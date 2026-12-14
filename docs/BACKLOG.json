@@ -15,7 +15,10 @@
         "F05",
         "F06"
       ],
-      "owner_accepted": false
+      "owner_accepted": false,
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "version": "0.2",
@@ -28,7 +31,10 @@
         "L05",
         "L06"
       ],
-      "owner_accepted": false
+      "owner_accepted": false,
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "version": "0.3",
@@ -41,7 +47,10 @@
         "E05",
         "E06"
       ],
-      "owner_accepted": false
+      "owner_accepted": false,
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "version": "0.4",
@@ -53,7 +62,10 @@
         "M04",
         "M05"
       ],
-      "owner_accepted": false
+      "owner_accepted": false,
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "version": "0.5",
@@ -66,7 +78,10 @@
         "V05",
         "V06"
       ],
-      "owner_accepted": false
+      "owner_accepted": false,
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "version": "0.6",
@@ -78,7 +93,10 @@
         "D04",
         "D05"
       ],
-      "owner_accepted": false
+      "owner_accepted": false,
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "version": "0.7",
@@ -91,7 +109,10 @@
         "P05",
         "P06"
       ],
-      "owner_accepted": false
+      "owner_accepted": false,
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "version": "0.8",
@@ -102,7 +123,10 @@
         "A03",
         "A04"
       ],
-      "owner_accepted": false
+      "owner_accepted": false,
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "version": "0.9",
@@ -115,7 +139,10 @@
         "Q05",
         "Q06"
       ],
-      "owner_accepted": false
+      "owner_accepted": false,
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "version": "1.0",
@@ -125,7 +152,10 @@
         "R02",
         "R03"
       ],
-      "owner_accepted": false
+      "owner_accepted": false,
+      "visual_direction": [
+        "VD01"
+      ]
     }
   ],
   "packages": [
@@ -136,7 +166,10 @@
       "dependencies": [],
       "title": "Rust workspace, desktop shell and CI",
       "status": "backlog",
-      "evidence": []
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "id": "F02",
@@ -147,7 +180,10 @@
       ],
       "title": "Benchmark Rust UI and local inference",
       "status": "backlog",
-      "evidence": []
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "id": "F03",
@@ -158,7 +194,10 @@
       ],
       "title": "Transactional storage, schemas and encryption",
       "status": "backlog",
-      "evidence": []
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "id": "F04",
@@ -169,7 +208,10 @@
       ],
       "title": "Content-addressed asset storage",
       "status": "backlog",
-      "evidence": []
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "id": "F05",
@@ -181,7 +223,10 @@
       ],
       "title": "Inference routing, model manager and permissions",
       "status": "backlog",
-      "evidence": []
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "id": "F06",
@@ -207,7 +252,10 @@
       ],
       "title": "PDF/EPUB reader, TOC and OCR",
       "status": "backlog",
-      "evidence": []
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "id": "L02",
@@ -218,7 +266,10 @@
       ],
       "title": "Collections, editions and metadata",
       "status": "backlog",
-      "evidence": []
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "id": "L03",
@@ -230,7 +281,10 @@
       ],
       "title": "Source anchors and annotations",
       "status": "backlog",
-      "evidence": []
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "id": "L04",
@@ -243,7 +297,10 @@
       ],
       "title": "Hybrid index and retrieval",
       "status": "backlog",
-      "evidence": []
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "id": "L05",
@@ -268,7 +325,10 @@
       ],
       "title": "Editable knowledge graph and semantic search",
       "status": "backlog",
-      "evidence": []
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "id": "E01",
@@ -280,7 +340,10 @@
       ],
       "title": "Learner profile and optional onboarding",
       "status": "backlog",
-      "evidence": []
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "id": "E02",
@@ -293,7 +356,10 @@
       ],
       "title": "Adaptive teaching and prerequisite policy",
       "status": "backlog",
-      "evidence": []
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "id": "E03",
@@ -306,7 +372,10 @@
       ],
       "title": "Validated components and rendering engine",
       "status": "backlog",
-      "evidence": []
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "id": "E04",
@@ -318,7 +387,10 @@
       ],
       "title": "Persistent chapter workspaces and branching follow-ups",
       "status": "backlog",
-      "evidence": []
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "id": "E05",
@@ -331,7 +403,10 @@
       ],
       "title": "Claim integrity, coverage and corrections",
       "status": "backlog",
-      "evidence": []
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "id": "E06",
@@ -344,7 +419,10 @@
       ],
       "title": "Continue-learning dashboard and vertical slice",
       "status": "backlog",
-      "evidence": []
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "id": "M01",
@@ -355,7 +433,10 @@
       ],
       "title": "Adaptive assessments and mastery evidence",
       "status": "backlog",
-      "evidence": []
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "id": "M02",
@@ -380,7 +461,10 @@
       ],
       "title": "Objective-based learning paths",
       "status": "backlog",
-      "evidence": []
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "id": "M04",
@@ -392,7 +476,10 @@
       ],
       "title": "Knowledge gaps and learning profile",
       "status": "backlog",
-      "evidence": []
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "id": "M05",
@@ -416,7 +503,10 @@
       ],
       "title": "Interactive graph, diagrams, timelines and plots",
       "status": "backlog",
-      "evidence": []
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "id": "V02",
@@ -428,7 +518,10 @@
       ],
       "title": "Educational animations and visual design",
       "status": "backlog",
-      "evidence": []
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "id": "V03",
@@ -440,7 +533,10 @@
       ],
       "title": "Safe simulations and branching scenarios",
       "status": "backlog",
-      "evidence": []
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "id": "V04",
@@ -453,7 +549,10 @@
       ],
       "title": "Comic/manga storyboards and character consistency",
       "status": "backlog",
-      "evidence": []
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "id": "V05",
@@ -466,7 +565,10 @@
       ],
       "title": "Component composition editor and versioning",
       "status": "backlog",
-      "evidence": []
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "id": "V06",
@@ -478,7 +580,10 @@
       ],
       "title": "Presentation mode and multilingual learning",
       "status": "backlog",
-      "evidence": []
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "id": "D01",
@@ -491,7 +596,10 @@
       ],
       "title": "Narration, conversational TTS and audio synchronization",
       "status": "backlog",
-      "evidence": []
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "id": "D02",
@@ -504,7 +612,10 @@
       ],
       "title": "Concept-matched video discovery and approval",
       "status": "backlog",
-      "evidence": []
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "id": "D03",
@@ -516,7 +627,10 @@
       ],
       "title": "Local/cloud illustration providers",
       "status": "backlog",
-      "evidence": []
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "id": "D04",
@@ -529,7 +643,10 @@
       ],
       "title": "arXiv imports and scientific research mode",
       "status": "backlog",
-      "evidence": []
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "id": "D05",
@@ -541,7 +658,10 @@
       ],
       "title": "Book discovery and external evidence",
       "status": "backlog",
-      "evidence": []
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "id": "P01",
@@ -554,7 +674,10 @@
       ],
       "title": "Complete portable library and educational exports",
       "status": "backlog",
-      "evidence": []
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "id": "P02",
@@ -567,7 +690,10 @@
       ],
       "title": "Versioned backups, recovery and migrations",
       "status": "backlog",
-      "evidence": []
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "id": "P03",
@@ -603,7 +729,10 @@
       ],
       "title": "Accessibility, privacy and storage controls",
       "status": "backlog",
-      "evidence": []
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "id": "P06",
@@ -627,7 +756,10 @@
       ],
       "title": "Invited alpha onboarding and distribution",
       "status": "backlog",
-      "evidence": []
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "id": "A02",
@@ -651,7 +783,10 @@
       ],
       "title": "Usability, performance and cost study",
       "status": "backlog",
-      "evidence": []
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "id": "A04",
@@ -674,7 +809,10 @@
       ],
       "title": "Complete 134-decision traceability and scope reconciliation",
       "status": "backlog",
-      "evidence": []
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "id": "Q02",
@@ -685,7 +823,10 @@
       ],
       "title": "Feature completion and end-to-end audit",
       "status": "backlog",
-      "evidence": []
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "id": "Q03",
@@ -723,7 +864,10 @@
       ],
       "title": "Visual polish, accessibility and release documentation",
       "status": "backlog",
-      "evidence": []
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
       "id": "Q06",
@@ -804,5 +948,63 @@
       "status": "pending",
       "title": "Approve educational evaluation and provider/rights constraints"
     }
-  ]
+  ],
+  "visual_direction": {
+    "id": "VD01",
+    "status": "approved-direction-reference-pending",
+    "document": "docs/VISUAL-DIRECTION.md",
+    "reference_policy": "Owner-supplied new Figma files only after approval; earlier assistant designs exploratory.",
+    "gate_issues": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+    ],
+    "affected_package_issues": [
+      11,
+      12,
+      13,
+      14,
+      15,
+      17,
+      18,
+      19,
+      20,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      31,
+      32,
+      34,
+      35,
+      36,
+      37,
+      38,
+      39,
+      40,
+      41,
+      42,
+      43,
+      44,
+      45,
+      46,
+      49,
+      51,
+      53,
+      55,
+      56,
+      59
+    ]
+  }
 }
