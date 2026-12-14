@@ -1,6 +1,6 @@
 # Discovery decision register
 
-Baseline: 2026-12-13. All numbered entries below are confirmed user selections, summarized faithfully. Proposed implementation details elsewhere do not override this register.
+Baseline: 2026-12-13. All numbered entries below are confirmed user selections, summarized faithfully. Proposed implementation details elsewhere do not override this register. The subsequent 24 approved primary UI/UX decisions are recorded separately in [UI-UX-DESIGN.md](UI-UX-DESIGN.md), which refines presentation and interaction defaults.
 
 ## Round 1 — Product identity (1–10)
 1. Home: continue-learning dashboard.
