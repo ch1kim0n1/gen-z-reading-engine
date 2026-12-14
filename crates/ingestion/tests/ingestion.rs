@@ -155,8 +155,8 @@ fn build_pdf_fixture(with_outline: bool, with_text: bool) -> Vec<u8> {
     bytes
 }
 
-fn engine() -> Option<PdfiumEngine> {
-    PdfiumEngine::load_default().ok()
+fn engine() -> Option<std::sync::Arc<PdfiumEngine>> {
+    PdfiumEngine::shared().ok()
 }
 
 #[test]
@@ -301,7 +301,7 @@ fn scanned_fixture_requires_ocr_and_rasterizes() {
         detect_format(bytes).unwrap(),
         gzre_ingestion::BookFormat::Pdf
     );
-    let engine = PdfiumEngine::load_default().expect("pdfium engine");
+    let engine = PdfiumEngine::shared().expect("pdfium engine");
     let doc = parse_pdf(&engine, bytes, &IngestionLimits::default()).expect("parse scanned pdf");
     assert_eq!(doc.page_or_chapter_count, 2);
     assert!(

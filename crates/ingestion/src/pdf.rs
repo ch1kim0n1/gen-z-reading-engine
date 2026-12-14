@@ -35,6 +35,26 @@ impl PdfiumEngine {
         Self::load(&candidate)
     }
 
+    /// Process-global shared engine. pdfium bindings initialize exactly once
+    /// per process — a second `bind_to_library` fails with
+    /// `PdfiumLibraryBindingsAlreadyInitialized` — so concurrent tests and the
+    /// UI/job-worker threads must share one instance (`Pdfium` is Send+Sync).
+    /// The initialization outcome is cached either way; a missing engine
+    /// degrades honestly on every caller rather than retrying forever.
+    pub fn shared() -> IngestionResult<std::sync::Arc<Self>> {
+        use std::sync::{Arc, OnceLock};
+        static SHARED: OnceLock<Result<Arc<PdfiumEngine>, String>> = OnceLock::new();
+        let result = SHARED.get_or_init(|| {
+            Self::load_default()
+                .map(Arc::new)
+                .map_err(|error| error.to_string())
+        });
+        match result {
+            Ok(engine) => Ok(engine.clone()),
+            Err(message) => Err(IngestionError::EngineUnavailable(message.clone())),
+        }
+    }
+
     pub(crate) fn pdfium(&self) -> &Pdfium {
         &self.pdfium
     }

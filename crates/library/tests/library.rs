@@ -112,8 +112,8 @@ fn pdf_import_requires_engine() {
     let pdf = temp.path().join("x.pdf");
     std::fs::write(&pdf, b"%PDF-1.7 junk").unwrap();
     assert!(import_book(&pdf, None, &assets, &mut storage).is_err());
-    if let Ok(engine) = PdfiumEngine::load_default() {
-        assert!(import_book(&pdf, Some(&engine), &assets, &mut storage).is_err());
+    if let Ok(engine) = PdfiumEngine::shared() {
+        assert!(import_book(&pdf, Some(engine.as_ref()), &assets, &mut storage).is_err());
     }
 }
 
@@ -225,9 +225,10 @@ fn scanned_pdf_import_then_ocr_job_pass() {
     let db = temp.path().join("ocr.sqlite");
     let mut storage = open_storage(&db);
     let assets = AssetStore::new(temp.path().join("assets"), 64 * 1024 * 1024).expect("assets");
-    let engine = PdfiumEngine::load_default().expect("pdfium engine");
+    let engine = PdfiumEngine::shared().expect("pdfium engine");
 
-    let outcome = import_book(&book_path, Some(&engine), &assets, &mut storage).expect("import");
+    let outcome =
+        import_book(&book_path, Some(engine.as_ref()), &assets, &mut storage).expect("import");
     assert_eq!(outcome.kind, ImportOutcomeKind::Imported);
     assert!(outcome.entry.requires_ocr, "scan must be flagged");
     let record = load_book(&storage, &outcome.entry.record_id)
@@ -293,7 +294,8 @@ fn scanned_pdf_import_then_ocr_job_pass() {
     let db2 = temp2.path().join("ocr2.sqlite");
     let mut storage2 = open_storage(&db2);
     let assets2 = AssetStore::new(temp2.path().join("assets"), 64 * 1024 * 1024).expect("assets");
-    let outcome2 = import_book(&book2, Some(&engine), &assets2, &mut storage2).expect("import");
+    let outcome2 =
+        import_book(&book2, Some(engine.as_ref()), &assets2, &mut storage2).expect("import");
     let abort = gzre_library::ocr_book(
         &outcome2.entry.record_id,
         &engine,

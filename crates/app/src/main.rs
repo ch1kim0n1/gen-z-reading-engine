@@ -201,7 +201,7 @@ impl FoundationApp {
                 status_message: String::new(),
                 import_path: String::new(),
                 asset_status: String::new(),
-                pdfium: PdfiumEngine::load_default().ok().map(std::sync::Arc::new),
+                pdfium: PdfiumEngine::shared().ok(),
                 library_entries: Vec::new(),
                 book_import_path: String::new(),
                 library_status: String::new(),
@@ -526,7 +526,7 @@ impl Runtime {
             .map_err(|error| error.to_string())?;
         // pdfium bindings initialize exactly once per process; the single
         // engine is shared with the job worker thread (Pdfium is Send+Sync).
-        let pdfium = PdfiumEngine::load_default().ok().map(std::sync::Arc::new);
+        let pdfium = PdfiumEngine::shared().ok();
         let worker_stop = Arc::new(AtomicBool::new(false));
         let worker_handle = spawn_worker(db_path, key, worker_stop.clone(), pdfium.clone());
         Ok(Self {
