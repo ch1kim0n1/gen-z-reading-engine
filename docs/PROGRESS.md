@@ -1,7 +1,7 @@
 # Progress dashboard — baseline 2026-12-13
 
 **Implementation: 0/53 verified work packages merged (0%). Milestone gates: 0/10 owner-accepted. Owner decisions: 0/5 resolved.**
-Local branch `agent/ms01-foundation` contains six milestone 0.1 package implementations and real hands-on evidence, but they are **not counted as verified packages** until pushed, reviewed through PR, merged and reconciled against issues. Planning/docs and unmerged code are not working software delivered to the owner.
+Branch `agent/ms01-foundation` is published as [PR #69](https://github.com/ch1kim0n1/gen-z-reading-engine/pull/69) with six milestone 0.1 package implementations and real hands-on evidence. They are **not counted as verified packages** until PR review/merge and issue reconciliation complete. Planning/docs and unmerged code are not working software delivered to the owner.
 
 | Milestone | Gate | Work packages | Verified | User-visible deliverable |
 |---|---|---|---|---|
@@ -21,7 +21,7 @@ Local branch `agent/ms01-foundation` contains six milestone 0.1 package implemen
 - VD01 owner-approved visual refinement recorded in [VISUAL-DIRECTION.md](VISUAL-DIRECTION.md): cosmic global shell and per-book immersive visual identity. New owner-supplied Figma references and exact visual fidelity approval remain pending; previous assistant mockups are exploratory only. No changes to implementation counts or milestone acceptance.
 
 ## Current focus
-Milestone 0.1 implementation is locally end-to-end on `agent/ms01-foundation` through `bfede35`, with hands-on evidence in [evidence/ms01](evidence/ms01/README.md). It remains unpushed/unmerged and owner acceptance is pending. Next concrete action: obtain owner authorization to push/create PR, reconcile issue evidence, merge if approved, then close package issues only after merged verification. Gate #1 remains open. Do not choose the final UI framework prematurely; egui shell is provisional scaffolding.
+Milestone 0.1 implementation is end-to-end on `agent/ms01-foundation` and published as [PR #69](https://github.com/ch1kim0n1/gen-z-reading-engine/pull/69), with hands-on evidence in [evidence/ms01](evidence/ms01/README.md). Remote CI passed at commit `042d99ad820aa83514d723ea0be8e88c4f972fbc` before final bookkeeping reconciliation; use live PR checks for current-head state. The PR is unmerged and owner acceptance is pending. Next concrete action: owner review/merge decision, then reconcile issue evidence and close package issues only after merged verification. Gate #1 remains open. Do not choose the final UI framework prematurely; egui shell is provisional scaffolding.
 
 ## Metrics and updates
 Live status: [GitHub issues](https://github.com/ch1kim0n1/gen-z-reading-engine/issues). Stable package IDs, dependencies and status/evidence snapshot: [BACKLOG.json](BACKLOG.json). Count only merged, tested, evidence-backed packages marked completed; gate acceptance and owner decisions separately. Report denominator changes; no progress by line count, commits or AI-generated estimates. Current native milestone/project provisioning has not been performed; use gate issues until native metadata is verified. After each task record exact state, SHA, PR, checks, demo, blockers and next task in HANDOFF.md; reconcile before displaying percentages. No unverified estimate treated as measured result.

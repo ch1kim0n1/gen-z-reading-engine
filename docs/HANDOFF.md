@@ -1,13 +1,13 @@
 # Current agent handoff
 
-Date: 2026-12-14T05:40Z. Phase: milestone 0.1 implemented locally end-to-end; push/PR/merge and owner acceptance pending.
+Date: 2026-12-14T05:55Z. Phase: milestone 0.1 implemented end-to-end and published for review; PR merge and owner acceptance pending.
 
 ## Current session
 - Agent: Devin CLI, branch `agent/ms01-foundation`
 - Base HEAD: `5dcdb3f57b2543bbfdecbc125cf6a40134ce7a36`
 - Resulting implementation HEAD before evidence/docs bookkeeping: `bfede35ed8782a9e88881420c0cf4a201be6976d`
 - Issues touched: F01–F06 / #11–#16; gate #1 evidence prepared but not accepted
-- Current status: local atomic commits exist; no push, PR, merge, remote CI, issue closure, or owner gate acceptance
+- Current status: branch `agent/ms01-foundation` is pushed; PR #69 is open at https://github.com/ch1kim0n1/gen-z-reading-engine/pull/69; no merge, issue closure, or owner gate acceptance
 
 ## User-visible change
 A provisional macOS egui shell now opens Home/Settings/Jobs/Assets, scans and selects explicit local GGUF models, runs real llama.cpp inference, blocks denied/over-budget cloud requests before network, persists encrypted settings/jobs/assets, imports duplicate assets with dedupe/references, and recovers/cancels durable jobs. This is engineering scaffolding only; no final UI framework or VD01 visual signoff is claimed.
@@ -20,6 +20,8 @@ A provisional macOS egui shell now opens Home/Settings/Jobs/Assets, scans and se
 - `1400bdc01ea609cd4a23b6a562061a984db0e106` F05 inference routing/permissions
 - `ec98fb4951e1febddff06a62fb9af9a8badf6b8f` F06 durable jobs/diagnostics
 - `bfede35ed8782a9e88881420c0cf4a201be6976d` integrated shell end-to-end
+- `516d1305be344472d206cb8f2f41828cd2de8586` redacted hands-on gate evidence/progress ledger
+- `042d99ad820aa83514d723ea0be8e88c4f972fbc` issue reconciliation note
 
 ## Commands run and actual results
 At `bfede35`:
@@ -46,16 +48,22 @@ Hands-on macOS evidence is in `docs/evidence/ms01/README.md`. Engineering result
 - `figma-mock-design/` remains untracked exploratory material and must not be committed or treated as approved design evidence.
 
 ## Remaining blockers/risks/decisions
-1. Branch is local-only because this session did not have explicit owner instruction to push. Next action requires owner authorization: push branch and create PR.
-2. Remote CI has not run.
-3. Package issues #11–#16 remain open and must not close until merged evidence exists.
-4. Gate #1 remains open pending owner hands-on review/explicit acceptance.
-5. Real BYOK cloud completion remains unverified due absent credential.
-6. Windows lifecycle/watchdog behavior is not verified; milestone evidence is macOS-only.
-7. Owner decisions #64–#68 remain unresolved.
+1. PR #69 is open and unmerged; owner review/merge decision is required.
+2. Package issues #11–#16 remain open and must not close until merged evidence exists.
+3. Gate #1 remains open pending owner hands-on review/explicit acceptance.
+4. Real BYOK cloud completion remains unverified due absent credential.
+5. Windows lifecycle/watchdog behavior is not verified; milestone evidence is macOS-only.
+6. Owner decisions #64–#68 remain unresolved, including exact license before distribution.
+7. CI had non-blocking Node.js 20 deprecation and macOS capacity annotations.
+
+## Remote PR/CI
+- PR: https://github.com/ch1kim0n1/gen-z-reading-engine/pull/69
+- Remote CI run https://github.com/ch1kim0n1/gen-z-reading-engine/actions/runs/49221973407 passed on commit `042d99ad820aa83514d723ea0be8e88c4f972fbc` in 5m27s before this final bookkeeping reconciliation. Check live PR checks for current-head state.
+- GitGuardian Security Checks passed.
+- Non-blocking annotations: GitHub Node.js 20 deprecation warning for `actions/checkout@v4`; macOS arm64 runner capacity warning.
 
 ## Next concrete action
-Ask owner whether to push `agent/ms01-foundation` and open a PR. If approved, push exactly this branch, create PR linking #11–#16 and gate #1, paste the evidence summary, wait for remote CI/review, reconcile issues/ledger to merged state, and only then consider package completion. Do not close gate #1 without explicit owner acceptance.
+Owner reviews PR #69 and decides whether to merge. After merge, reconcile package issue checklists/state, progress ledger and gate evidence; close #11–#16 only if merged implementation satisfies their acceptance text. Do not close gate #1 without explicit owner hands-on acceptance.
 
 ## Progress ledger/issue state reconciled
 Local docs were updated in the evidence/bookkeeping commit. Status comments were posted to issues #1 and #11–#16 with explicit non-completion caveats; issue checklists/state still need reconciliation after push/PR/merge. No completion claims, closures, or gate acceptance have been made.
