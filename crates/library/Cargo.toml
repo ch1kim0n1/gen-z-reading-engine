@@ -1,0 +1,20 @@
+[package]
+name = "gzre-library"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+gzre-domain = { path = "../domain" }
+gzre-storage = { path = "../storage" }
+gzre-assets = { path = "../assets" }
+gzre-ingestion = { path = "../ingestion" }
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+zip = { version = "=9.8.1", default-features = false, features = ["deflate"] }

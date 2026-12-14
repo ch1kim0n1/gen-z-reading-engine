@@ -13,9 +13,11 @@ use gzre_inference::{
     CLOUD_PROVIDER, FoundationInferenceSettings, HardwareProfile, InferenceRequest,
     InferenceService, LOCAL_PROVIDER, LocalBackendPool, scan_models, verify_local_model,
 };
+use gzre_ingestion::PdfiumEngine;
 use gzre_jobs::{
     InterruptedJobDisposition, Job, JobControlState, JobExecutionContext, JobOutcome, JobScheduler,
 };
+use gzre_library::{BookRecord, LibraryEntry, import_book, list_books, load_book};
 use gzre_storage::{KeyringSecretStore, ProviderPolicy, SecretStore, StorageKey, default_data_dir};
 use serde::{Deserialize, Serialize};
 use theme::{ShellTheme, paint_starfield};
@@ -46,6 +48,8 @@ fn main() -> eframe::Result<()> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Screen {
     Home,
+    Library,
+    Reader,
     Settings,
     Jobs,
     Assets,
@@ -85,6 +89,13 @@ struct FoundationApp {
     status_message: String,
     import_path: String,
     asset_status: String,
+    pdfium: Option<PdfiumEngine>,
+    library_entries: Vec<LibraryEntry>,
+    book_import_path: String,
+    library_status: String,
+    open_book_id: Option<String>,
+    open_book: Option<BookRecord>,
+    open_unit: usize,
     jobs: Vec<Job>,
     last_jobs_refresh: std::time::Instant,
 }
@@ -154,6 +165,13 @@ impl FoundationApp {
                     status_message: "Encrypted foundation storage ready.".to_string(),
                     import_path: String::new(),
                     asset_status: String::new(),
+                    pdfium: PdfiumEngine::load_default().ok(),
+                    library_entries: Vec::new(),
+                    book_import_path: String::new(),
+                    library_status: String::new(),
+                    open_book_id: None,
+                    open_book: None,
+                    open_unit: 0,
                     jobs,
                     last_jobs_refresh: std::time::Instant::now(),
                 }
@@ -175,6 +193,13 @@ impl FoundationApp {
                 status_message: String::new(),
                 import_path: String::new(),
                 asset_status: String::new(),
+                pdfium: PdfiumEngine::load_default().ok(),
+                library_entries: Vec::new(),
+                book_import_path: String::new(),
+                library_status: String::new(),
+                open_book_id: None,
+                open_book: None,
+                open_unit: 0,
                 jobs: Vec::new(),
                 last_jobs_refresh: std::time::Instant::now(),
             },
@@ -187,6 +212,9 @@ impl FoundationApp {
         }
         if let Some(runtime) = &mut self.runtime {
             self.jobs = runtime.scheduler.list_jobs(12).unwrap_or_default();
+            if let Ok(entries) = list_books(runtime.scheduler.storage()) {
+                self.library_entries = entries;
+            }
         }
         self.last_jobs_refresh = std::time::Instant::now();
     }
@@ -513,6 +541,7 @@ impl eframe::App for FoundationApp {
                 ui.label("provisional shell");
                 ui.separator();
                 ui.selectable_value(&mut self.screen, Screen::Home, "Home");
+                ui.selectable_value(&mut self.screen, Screen::Library, "Library");
                 ui.selectable_value(&mut self.screen, Screen::Settings, "Settings");
                 ui.selectable_value(&mut self.screen, Screen::Jobs, "Jobs");
                 ui.selectable_value(&mut self.screen, Screen::Assets, "Assets");
@@ -535,6 +564,8 @@ impl eframe::App for FoundationApp {
             }
             match self.screen {
                 Screen::Home => self.home_ui(ui, &theme),
+                Screen::Library => self.library_ui(ui, &theme),
+                Screen::Reader => self.reader_ui(ui, &theme),
                 Screen::Settings => self.settings_ui(ui, &theme),
                 Screen::Jobs => self.jobs_ui(ui, &theme),
                 Screen::Assets => self.assets_ui(ui, &theme),
@@ -819,6 +850,237 @@ impl FoundationApp {
         }
         if jobs.is_empty() {
             ui.label("No jobs yet.");
+        }
+    }
+
+    fn refresh_library(&mut self) {
+        if let Some(runtime) = &self.runtime
+            && let Ok(entries) = list_books(runtime.scheduler.storage())
+        {
+            self.library_entries = entries;
+        }
+    }
+
+    fn import_book_action(&mut self) {
+        let Some(runtime) = &mut self.runtime else {
+            self.library_status = "Storage unavailable; import cannot start.".to_string();
+            return;
+        };
+        let input = self.book_import_path.trim().to_string();
+        if input.is_empty() {
+            self.library_status = "Enter a PDF or EPUB path first.".to_string();
+            return;
+        }
+        let path = PathBuf::from(&input);
+        if !path.is_file() {
+            self.library_status = format!("Book file not found: {input}");
+            return;
+        }
+        let needs_pdf = std::fs::read(&path)
+            .map(|bytes| bytes.starts_with(b"%PDF-"))
+            .unwrap_or(false);
+        if needs_pdf && self.pdfium.is_none() {
+            self.library_status =
+                "PDF engine unavailable; run scripts/fetch-pdfium.sh first.".to_string();
+            return;
+        }
+        let storage = runtime.scheduler.storage_mut();
+        match import_book(&path, self.pdfium.as_ref(), &runtime.asset_store, storage) {
+            Ok(outcome) => {
+                self.library_status = match outcome.kind {
+                    gzre_library::ImportOutcomeKind::Imported => format!(
+                        "Imported \"{}\" — {} units{}.",
+                        outcome.entry.title,
+                        outcome.entry.page_or_chapter_count,
+                        if outcome.entry.requires_ocr {
+                            " (scanned: OCR pending)"
+                        } else {
+                            ""
+                        }
+                    ),
+                    gzre_library::ImportOutcomeKind::Duplicate => format!(
+                        "Duplicate detected: \"{}\" already in library.",
+                        outcome.entry.title
+                    ),
+                };
+                self.refresh_library();
+            }
+            Err(error) => {
+                self.library_status = format!("Import rejected: {error}");
+            }
+        }
+    }
+
+    fn open_book_action(&mut self, record_id: &str) {
+        if let Some(runtime) = &self.runtime {
+            match load_book(runtime.scheduler.storage(), record_id) {
+                Ok(Some(record)) => {
+                    self.open_book = Some(record);
+                    self.open_book_id = Some(record_id.to_string());
+                    self.open_unit = 0;
+                    self.screen = Screen::Reader;
+                }
+                Ok(None) => {
+                    self.library_status = "Book record missing.".to_string();
+                }
+                Err(error) => {
+                    self.library_status = format!("Could not open book: {error}");
+                }
+            }
+        }
+    }
+
+    fn library_ui(&mut self, ui: &mut egui::Ui, theme: &ShellTheme) {
+        ui.heading("Library");
+        ui.label("Import PDF or EPUB. Original bytes are hashed into the content-addressed store and never modified; extracted text is derivative.");
+        ui.separator();
+        ui.label("Book file path");
+        let path_response = ui.text_edit_singleline(&mut self.book_import_path);
+        let enter_submitted =
+            path_response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+        if ui.button("Import book").clicked() || enter_submitted {
+            self.import_book_action();
+        }
+        if !self.library_status.is_empty() {
+            ui.colored_label(theme.accent, &self.library_status);
+        }
+        ui.separator();
+        if self.library_entries.is_empty() {
+            ui.label("No books imported yet.");
+        }
+        for entry in self.library_entries.clone() {
+            let format_label = match entry.format {
+                gzre_ingestion::BookFormat::Pdf => "PDF",
+                gzre_ingestion::BookFormat::Epub => "EPUB",
+            };
+            let title = format!(
+                "{} · {} · {} units{}",
+                entry.title,
+                format_label,
+                entry.page_or_chapter_count,
+                if entry.requires_ocr {
+                    " · scanned"
+                } else {
+                    ""
+                }
+            );
+            if ui.selectable_label(false, title).clicked() {
+                self.open_book_action(&entry.record_id.clone());
+            }
+            if !entry.creators.is_empty() {
+                ui.label(format!("  {}", entry.creators.join(", ")));
+            }
+        }
+    }
+
+    fn reader_ui(&mut self, ui: &mut egui::Ui, theme: &ShellTheme) {
+        let Some(book) = self.open_book.clone() else {
+            ui.heading("Reader");
+            ui.label("No book open.");
+            return;
+        };
+        ui.horizontal(|ui| {
+            if ui.button("< Library").clicked() {
+                self.screen = Screen::Library;
+            }
+            ui.heading(&book.title);
+        });
+        if !book.creators.is_empty() {
+            ui.label(book.creators.join(", "));
+        }
+        if book.requires_ocr {
+            ui.colored_label(
+                theme.error,
+                "Scanned document: OCR has not run yet, text may be absent.",
+            );
+        }
+        ui.separator();
+
+        // TOC-authoritative navigation: entries are exactly what the source declares.
+        if !book.toc.is_empty() {
+            ui.collapsing("Table of contents (original)", |ui| {
+                fn toc_entries(
+                    ui: &mut egui::Ui,
+                    entries: &[gzre_ingestion::TocEntry],
+                    selected: &mut Option<String>,
+                ) {
+                    for entry in entries {
+                        if ui.selectable_label(false, &entry.title).clicked() {
+                            *selected = Some(entry.anchor.clone());
+                        }
+                        if !entry.children.is_empty() {
+                            ui.indent(&entry.anchor, |ui| {
+                                toc_entries(ui, &entry.children, selected);
+                            });
+                        }
+                    }
+                }
+                let mut selected = None;
+                toc_entries(ui, &book.toc, &mut selected);
+                if let Some(anchor) = selected {
+                    self.jump_to_anchor(&anchor);
+                }
+            });
+        }
+
+        let unit_count = book.units.len();
+        if unit_count == 0 {
+            ui.label("No extracted text units.");
+            return;
+        }
+        self.open_unit = self.open_unit.min(unit_count - 1);
+        ui.horizontal(|ui| {
+            if ui.button("< Prev").clicked() && self.open_unit > 0 {
+                self.open_unit -= 1;
+            }
+            ui.label(format!(
+                "{} {}/{}",
+                if book.format == gzre_ingestion::BookFormat::Pdf {
+                    "page"
+                } else {
+                    "chapter"
+                },
+                self.open_unit + 1,
+                unit_count
+            ));
+            if ui.button("Next >").clicked() && self.open_unit + 1 < unit_count {
+                self.open_unit += 1;
+            }
+        });
+        let unit = &book.units[self.open_unit];
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            if unit.text.is_empty() {
+                ui.label("(no extracted text on this unit)");
+            } else {
+                ui.label(&unit.text);
+            }
+        });
+    }
+
+    fn jump_to_anchor(&mut self, anchor: &str) {
+        let Some(book) = &self.open_book else {
+            return;
+        };
+        match book.format {
+            gzre_ingestion::BookFormat::Pdf => {
+                if let Ok(index) = anchor.parse::<usize>()
+                    && index < book.units.len()
+                {
+                    self.open_unit = index;
+                }
+            }
+            gzre_ingestion::BookFormat::Epub => {
+                let href = anchor.split('#').next().unwrap_or(anchor);
+                // EPUB anchors in NCX are often relative to the TOC file; match
+                // by filename suffix against spine hrefs.
+                if let Some(index) = book.units.iter().position(|unit| {
+                    unit.anchor == href
+                        || unit.anchor.ends_with(href)
+                        || href.ends_with(unit.anchor.rsplit('/').next().unwrap_or(""))
+                }) {
+                    self.open_unit = index;
+                }
+            }
         }
     }
 
@@ -1277,6 +1539,13 @@ mod tests {
             status_message: String::new(),
             import_path: String::new(),
             asset_status: String::new(),
+            pdfium: None,
+            library_entries: Vec::new(),
+            book_import_path: String::new(),
+            library_status: String::new(),
+            open_book_id: None,
+            open_book: None,
+            open_unit: 0,
             jobs: Vec::new(),
             last_jobs_refresh: std::time::Instant::now(),
         };

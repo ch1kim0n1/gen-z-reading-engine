@@ -309,6 +309,28 @@ impl Storage {
             .map_err(Into::into)
     }
 
+    pub fn records_by_kind(&self, kind: &str) -> StorageResult<Vec<Record>> {
+        let mut statement = self.conn.prepare(
+            "SELECT id,kind,schema_version,payload_json,created_at,updated_at FROM records WHERE kind=?1 ORDER BY created_at ASC",
+        )?;
+        let rows = statement.query_map(params![kind], |row| {
+            Ok(Record {
+                id: RecordId::parse(row.get::<_, String>(0)?)
+                    .map_err(|_| rusqlite::Error::InvalidQuery)?,
+                kind: row.get(1)?,
+                schema_version: row.get(2)?,
+                payload_json: row.get(3)?,
+                created_at: row.get(4)?,
+                updated_at: row.get(5)?,
+            })
+        })?;
+        let mut records = Vec::new();
+        for row in rows {
+            records.push(row?);
+        }
+        Ok(records)
+    }
+
     pub fn save_visual_profile(&mut self, profile: &BookVisualProfile) -> StorageResult<()> {
         profile.validate()?;
         self.conn.execute(

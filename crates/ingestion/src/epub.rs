@@ -1,0 +1,430 @@
+//! EPUB 2/3 parsing implemented directly on zip + XML.
+//!
+//! The `epub` crate was rejected: GPL-3.0 constrains the unresolved license
+//! decision (#64), it is weakly maintained, and the format is a well-specified
+//! zip/XML container we can parse with full control over error handling and
+//! resource limits.
+
+use std::collections::HashMap;
+use std::io::{Cursor, Read};
+
+use quick_xml::Reader;
+use quick_xml::events::Event;
+
+use crate::{
+    BookFormat, BookMetadata, ImportedDocument, IngestionError, IngestionLimits, IngestionResult,
+    TextUnit, TocEntry,
+};
+
+fn malformed(msg: impl Into<String>) -> IngestionError {
+    IngestionError::Malformed(msg.into())
+}
+
+fn read_entry(
+    archive: &mut zip::ZipArchive<Cursor<&[u8]>>,
+    name: &str,
+) -> IngestionResult<Vec<u8>> {
+    let mut file = archive
+        .by_name(name)
+        .map_err(|_| malformed(format!("missing entry {name}")))?;
+    let mut buf = Vec::new();
+    file.read_to_end(&mut buf)?;
+    Ok(buf)
+}
+
+fn local_name(name: &[u8]) -> &[u8] {
+    match name.iter().position(|b| *b == b':') {
+        Some(pos) => &name[pos + 1..],
+        None => name,
+    }
+}
+
+struct Opf {
+    metadata: BookMetadata,
+    /// spine hrefs in reading order
+    spine: Vec<String>,
+    nav_href: Option<String>,
+    ncx_href: Option<String>,
+}
+
+fn attr_value(tag: &[u8], attr: &str) -> Option<String> {
+    // `attr` is the bare `name=` prefix; both quote styles are accepted.
+    let haystack = String::from_utf8_lossy(tag);
+    for quote in ['"', '\''] {
+        let needle = format!("{attr}{quote}");
+        if let Some(pos) = haystack.find(&needle) {
+            let start = pos + needle.len();
+            if let Some(end) = haystack[start..].find(quote) {
+                return Some(haystack[start..start + end].to_string());
+            }
+        }
+    }
+    None
+}
+
+fn parse_opf(xml: &str, opf_path: &str) -> IngestionResult<Opf> {
+    let mut reader = Reader::from_str(xml);
+    let mut metadata = BookMetadata::default();
+    let mut manifest = HashMap::new();
+    let mut nav_href = None;
+    let mut ncx_href = None;
+    let mut current_meta: Option<String> = None;
+
+    let opf_dir = match opf_path.rfind('/') {
+        Some(pos) => opf_path[..pos + 1].to_string(),
+        None => String::new(),
+    };
+
+    let mut buf = Vec::new();
+    loop {
+        match reader.read_event_into(&mut buf) {
+            Ok(Event::Start(e)) | Ok(Event::Empty(e)) => {
+                let name = local_name(e.name().as_ref()).to_vec();
+                let raw = String::from_utf8_lossy(e.as_ref()).to_string();
+                match name.as_slice() {
+                    b"title" | b"creator" | b"language" | b"publisher" => {
+                        current_meta = Some(String::from_utf8_lossy(&name).to_string());
+                    }
+                    b"identifier" => current_meta = Some("identifier".to_string()),
+                    b"item" => {
+                        let id = attr_value(raw.as_bytes(), "id=");
+                        let href = attr_value(raw.as_bytes(), "href=");
+                        let media = attr_value(raw.as_bytes(), "media-type=").unwrap_or_default();
+                        let props = attr_value(raw.as_bytes(), "properties=").unwrap_or_default();
+                        if let (Some(id), Some(href)) = (id, href) {
+                            if props.split_whitespace().any(|p| p == "nav") {
+                                nav_href = Some(join_path(&opf_dir, &href));
+                            }
+                            if media.contains("ncx") {
+                                ncx_href = Some(join_path(&opf_dir, &href));
+                            }
+                            manifest.insert(id, (join_path(&opf_dir, &href), media, props));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            Ok(Event::Text(e)) => {
+                if let Some(field) = &current_meta {
+                    let text = e.decode().unwrap_or_default().trim().to_string();
+                    if !text.is_empty() {
+                        match field.as_str() {
+                            "title" => metadata.title = Some(text),
+                            "creator" => metadata.creators.push(text),
+                            "language" => metadata.language = Some(text),
+                            "identifier" => metadata.identifier = Some(text),
+                            "publisher" => metadata.publisher = Some(text),
+                            _ => {}
+                        }
+                    }
+                }
+            }
+            Ok(Event::End(e)) => {
+                let name = local_name(e.name().as_ref()).to_vec();
+                if matches!(
+                    name.as_slice(),
+                    b"title" | b"creator" | b"language" | b"identifier" | b"publisher"
+                ) {
+                    current_meta = None;
+                }
+            }
+            Ok(Event::Eof) => break,
+            Err(error) => return Err(malformed(format!("opf xml error: {error}"))),
+            _ => {}
+        }
+        buf.clear();
+    }
+
+    // Spine order is document order: collect itemrefs in a second pass.
+    let mut ordered_spine = Vec::new();
+    {
+        let mut reader = Reader::from_str(xml);
+        let mut buf = Vec::new();
+        loop {
+            match reader.read_event_into(&mut buf) {
+                Ok(Event::Start(e)) | Ok(Event::Empty(e)) => {
+                    if local_name(e.name().as_ref()) == b"itemref" {
+                        let raw = String::from_utf8_lossy(e.as_ref()).to_string();
+                        if let Some(idref) = attr_value(raw.as_bytes(), "idref=")
+                            && let Some((href, _, _)) = manifest.get(&idref)
+                        {
+                            ordered_spine.push(href.clone());
+                        }
+                    }
+                }
+                Ok(Event::Eof) => break,
+                Err(_) => break,
+                _ => {}
+            }
+            buf.clear();
+        }
+    }
+    let spine = ordered_spine;
+
+    let _ = opf_dir;
+    Ok(Opf {
+        metadata,
+        spine,
+        nav_href,
+        ncx_href,
+    })
+}
+
+fn join_path(base: &str, href: &str) -> String {
+    let href = href.replace('\\', "/");
+    if href.starts_with('/') {
+        return href.trim_start_matches('/').to_string();
+    }
+    let mut parts: Vec<&str> = base.split('/').filter(|p| !p.is_empty()).collect();
+    for seg in href.split('/') {
+        match seg {
+            ".." => {
+                parts.pop();
+            }
+            "." | "" => {}
+            other => parts.push(other),
+        }
+    }
+    parts.join("/")
+}
+
+/// Strip XHTML to plain text, preserving paragraph breaks. Script/style/svg
+/// content is dropped entirely — documents are data, never executable.
+pub(crate) fn xhtml_to_text(xhtml: &str, max_chars: usize) -> String {
+    let mut reader = Reader::from_str(xhtml);
+    let mut out = String::new();
+    let mut skip_depth = 0i32;
+    let mut buf = Vec::new();
+    loop {
+        match reader.read_event_into(&mut buf) {
+            Ok(Event::Start(e)) => {
+                let name = local_name(e.name().as_ref()).to_vec();
+                if matches!(name.as_slice(), b"script" | b"style" | b"svg") {
+                    skip_depth += 1;
+                } else if matches!(
+                    name.as_slice(),
+                    b"p" | b"div" | b"br" | b"li" | b"h1" | b"h2" | b"h3" | b"h4" | b"tr"
+                ) && skip_depth == 0
+                    && !out.ends_with('\n')
+                    && !out.is_empty()
+                {
+                    out.push('\n');
+                }
+            }
+            Ok(Event::End(e)) => {
+                let name = local_name(e.name().as_ref()).to_vec();
+                if matches!(name.as_slice(), b"script" | b"style" | b"svg") && skip_depth > 0 {
+                    skip_depth -= 1;
+                } else if matches!(
+                    name.as_slice(),
+                    b"p" | b"div" | b"li" | b"h1" | b"h2" | b"h3" | b"h4" | b"tr"
+                ) && skip_depth == 0
+                    && !out.ends_with('\n')
+                {
+                    out.push('\n');
+                }
+            }
+            Ok(Event::Text(e)) => {
+                if skip_depth == 0 && out.len() < max_chars {
+                    let text = e.decode().unwrap_or_default();
+                    let collapsed = text.split_whitespace().collect::<Vec<_>>().join(" ");
+                    if !collapsed.is_empty() {
+                        if !out.is_empty() && !out.ends_with(['\n', ' ']) {
+                            out.push(' ');
+                        }
+                        out.push_str(&collapsed);
+                    }
+                }
+            }
+            Ok(Event::Eof) => break,
+            Err(_) => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+    out.chars().take(max_chars).collect()
+}
+
+fn parse_ncx(xml: &str) -> IngestionResult<Vec<TocEntry>> {
+    // EPUB2 NCX: navMap/navPoint hierarchy with navLabel/text and content src.
+    let mut reader = Reader::from_str(xml);
+    let mut roots: Vec<TocEntry> = Vec::new();
+    // stack of nested navpoint entries under construction
+    let mut stack: Vec<(String, String, Vec<TocEntry>)> = Vec::new();
+    let mut in_navpoint = false;
+    let mut in_label = false;
+    let mut buf = Vec::new();
+
+    loop {
+        match reader.read_event_into(&mut buf) {
+            Ok(Event::Start(e)) => {
+                match local_name(e.name().as_ref()) {
+                    b"navPoint" => {
+                        if in_navpoint {
+                            // nested: will be attached on close
+                        }
+                        in_navpoint = true;
+                        stack.push((String::new(), String::new(), Vec::new()));
+                    }
+                    b"text" => in_label = true,
+                    b"content" => {}
+                    _ => {}
+                }
+            }
+            Ok(Event::Empty(e)) => {
+                if local_name(e.name().as_ref()) == b"content" {
+                    let raw = String::from_utf8_lossy(e.as_ref()).to_string();
+                    if let Some(src) = attr_value(raw.as_bytes(), "src=")
+                        && let Some(top) = stack.last_mut()
+                    {
+                        top.1 = src;
+                    }
+                }
+            }
+            Ok(Event::Text(e)) => {
+                if in_label && let Some(top) = stack.last_mut() {
+                    top.0.push_str(&e.decode().unwrap_or_default());
+                }
+            }
+            Ok(Event::End(e)) => match local_name(e.name().as_ref()) {
+                b"text" => in_label = false,
+                b"navPoint" => {
+                    if let Some((title, src, children)) = stack.pop() {
+                        let entry = TocEntry {
+                            title: title.trim().to_string(),
+                            anchor: src,
+                            children,
+                        };
+                        if let Some(parent) = stack.last_mut() {
+                            parent.2.push(entry);
+                        } else {
+                            roots.push(entry);
+                        }
+                    }
+                    if stack.is_empty() {
+                        in_navpoint = false;
+                    }
+                }
+                _ => {}
+            },
+            Ok(Event::Eof) => break,
+            Err(error) => return Err(malformed(format!("ncx xml error: {error}"))),
+            _ => {}
+        }
+        buf.clear();
+    }
+    Ok(roots)
+}
+
+fn parse_nav(xhtml: &str) -> IngestionResult<Vec<TocEntry>> {
+    // EPUB3 nav document: first <nav epub:type="toc"> <ol> hierarchy of <a href>.
+    // We parse anchors in document order with simple depth tracking.
+    let mut reader = Reader::from_str(xhtml);
+    let mut entries = Vec::new();
+    let mut current_href: Option<String> = None;
+    let mut buf = Vec::new();
+    loop {
+        match reader.read_event_into(&mut buf) {
+            Ok(Event::Start(e)) => {
+                if local_name(e.name().as_ref()) == b"a" {
+                    let raw = String::from_utf8_lossy(e.as_ref()).to_string();
+                    current_href = attr_value(raw.as_bytes(), "href=");
+                }
+            }
+            Ok(Event::Text(e)) => {
+                if let Some(href) = current_href.take() {
+                    let title = e.decode().unwrap_or_default().trim().to_string();
+                    if !title.is_empty() {
+                        entries.push(TocEntry {
+                            title,
+                            anchor: href,
+                            children: Vec::new(),
+                        });
+                    }
+                }
+            }
+            Ok(Event::End(e)) => {
+                if local_name(e.name().as_ref()) == b"a" {
+                    current_href = None;
+                }
+            }
+            Ok(Event::Eof) => break,
+            Err(_) => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+    Ok(entries)
+}
+
+pub fn parse_epub(bytes: &[u8], limits: &IngestionLimits) -> IngestionResult<ImportedDocument> {
+    if bytes.len() as u64 > limits.max_file_bytes {
+        return Err(IngestionError::InputTooLarge {
+            size: bytes.len() as u64,
+            limit: limits.max_file_bytes,
+        });
+    }
+    let mut archive = zip::ZipArchive::new(Cursor::new(bytes))
+        .map_err(|error| malformed(format!("not a readable epub zip: {error}")))?;
+
+    let container_bytes = read_entry(&mut archive, "META-INF/container.xml")?;
+    let container_xml = String::from_utf8_lossy(&container_bytes).to_string();
+    let rootfile = {
+        let raw = container_xml.clone();
+        attr_value(raw.as_bytes(), "full-path=")
+            .ok_or_else(|| malformed("container.xml missing rootfile full-path"))?
+    };
+
+    let opf_bytes = read_entry(&mut archive, &rootfile)?;
+    let opf_xml = String::from_utf8_lossy(&opf_bytes).to_string();
+    let opf = parse_opf(&opf_xml, &rootfile)?;
+
+    if opf.spine.len() > limits.max_pages_or_chapters {
+        return Err(malformed(format!(
+            "spine length {} exceeds limit {}",
+            opf.spine.len(),
+            limits.max_pages_or_chapters
+        )));
+    }
+
+    let toc = if let Some(nav) = &opf.nav_href {
+        let bytes = read_entry(&mut archive, nav)?;
+        parse_nav(&String::from_utf8_lossy(&bytes))?
+    } else if let Some(ncx) = &opf.ncx_href {
+        let bytes = read_entry(&mut archive, ncx)?;
+        parse_ncx(&String::from_utf8_lossy(&bytes))?
+    } else {
+        Vec::new()
+    };
+
+    let mut units = Vec::new();
+    for href in &opf.spine {
+        match read_entry(&mut archive, href) {
+            Ok(chapter_bytes) => {
+                let xhtml = String::from_utf8_lossy(&chapter_bytes).to_string();
+                let text = xhtml_to_text(&xhtml, limits.max_text_chars_per_unit);
+                units.push(TextUnit {
+                    anchor: href.clone(),
+                    text,
+                    ocr_derived: false,
+                });
+            }
+            Err(_) => {
+                units.push(TextUnit {
+                    anchor: href.clone(),
+                    text: String::new(),
+                    ocr_derived: false,
+                });
+            }
+        }
+    }
+
+    Ok(ImportedDocument {
+        format: BookFormat::Epub,
+        metadata: opf.metadata,
+        toc,
+        page_or_chapter_count: units.len(),
+        units,
+        requires_ocr: false,
+    })
+}
