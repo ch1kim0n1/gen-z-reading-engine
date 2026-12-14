@@ -59,6 +59,7 @@ pub enum JobOutcome {
     Retry { message: String },
     Failed { message: String },
     Cancelled,
+    Paused,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,6 +72,7 @@ pub enum InterruptedJobDisposition {
 pub enum JobControlState {
     None,
     CancelRequested,
+    PauseRequested,
 }
 
 pub struct JobExecutionContext<'a> {
@@ -103,6 +105,8 @@ impl<'a> JobExecutionContext<'a> {
         )?;
         Ok(if control == "cancel_requested" {
             JobControlState::CancelRequested
+        } else if control == "pause_requested" {
+            JobControlState::PauseRequested
         } else {
             JobControlState::None
         })
@@ -223,12 +227,16 @@ impl JobScheduler {
         if job.is_terminal() {
             return Ok(());
         }
-        if job.state == "queued" {
+        if job.state == "queued" || job.state == "paused" {
             self.storage.raw_connection().execute(
-                "UPDATE jobs SET state='cancelled', control='none', updated_at=?1 WHERE id=?2 AND state='queued'",
+                "UPDATE jobs SET state='cancelled', control='none', updated_at=?1 WHERE id=?2 AND state IN ('queued','paused')",
                 params![utc_now_iso(), id.as_str()],
             )?;
-            self.event(id, "info", "queued job cancelled before start")?;
+            self.event(
+                id,
+                "info",
+                "non-running job cancelled before further execution",
+            )?;
         } else {
             self.storage.raw_connection().execute(
                 "UPDATE jobs SET control='cancel_requested', updated_at=?1 WHERE id=?2 AND state='running'",
@@ -236,6 +244,55 @@ impl JobScheduler {
             )?;
             self.event(id, "info", "cancellation requested")?;
         }
+        Ok(())
+    }
+
+    pub fn request_pause(&mut self, id: &JobId) -> JobResult<()> {
+        let Some(job) = self.job(id)? else {
+            return Err(JobError::NotFound(id.to_string()));
+        };
+        if job.is_terminal() || job.state == "paused" {
+            return Ok(());
+        }
+        if job.state == "queued" {
+            let changed = self.storage.raw_connection().execute(
+                "UPDATE jobs SET state='paused', control='none', updated_at=?1 WHERE id=?2 AND state='queued'",
+                params![utc_now_iso(), id.as_str()],
+            )?;
+            if changed > 0 {
+                self.event(id, "info", "queued job paused before start")?;
+                return Ok(());
+            }
+        }
+        let current = self.job(id)?.unwrap_or(job);
+        if current.state == "running" {
+            let changed = self.storage.raw_connection().execute(
+                "UPDATE jobs SET control='pause_requested', updated_at=?1 WHERE id=?2 AND state='running' AND control='none'",
+                params![utc_now_iso(), id.as_str()],
+            )?;
+            if changed > 0 {
+                self.event(id, "info", "pause requested")?;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn resume(&mut self, id: &JobId) -> JobResult<()> {
+        let Some(job) = self.job(id)? else {
+            return Err(JobError::NotFound(id.to_string()));
+        };
+        if job.state != "paused" {
+            return Ok(());
+        }
+        self.storage.raw_connection().execute(
+            "UPDATE jobs SET state='queued', control='none', updated_at=?1 WHERE id=?2 AND state='paused'",
+            params![utc_now_iso(), id.as_str()],
+        )?;
+        self.event(
+            id,
+            "info",
+            "paused job resumed and requeued from durable checkpoint",
+        )?;
         Ok(())
     }
 
@@ -257,6 +314,17 @@ impl JobScheduler {
         let count = running.len();
         for job in running {
             match disposition(&job) {
+                InterruptedJobDisposition::Requeue if job.control == "pause_requested" => {
+                    self.storage.raw_connection().execute(
+                        "UPDATE jobs SET state='paused', control='none', updated_at=?1 WHERE id=?2 AND state='running'",
+                        params![utc_now_iso(), job.id.as_str()],
+                    )?;
+                    self.event(
+                        &job.id,
+                        "warning",
+                        "interrupted pause-requested job paused at durable checkpoint",
+                    )?;
+                }
                 InterruptedJobDisposition::Requeue => {
                     self.storage.raw_connection().execute(
                         "UPDATE jobs SET state='queued', control='none', updated_at=?1 WHERE id=?2 AND state='running'",
@@ -331,6 +399,7 @@ impl JobScheduler {
             |row| row.get(0),
         )?;
         let cancel_requested = current_control == "cancel_requested";
+        let pause_requested = current_control == "pause_requested";
         let (state, result_json, error, level, message) =
             if cancel_requested || matches!(outcome, JobOutcome::Cancelled) {
                 (
@@ -339,6 +408,14 @@ impl JobScheduler {
                     None,
                     "warning",
                     "job cancelled; resources released before final commit".to_string(),
+                )
+            } else if pause_requested || matches!(outcome, JobOutcome::Paused) {
+                (
+                    "paused".to_string(),
+                    None,
+                    None,
+                    "info",
+                    "job paused at durable checkpoint".to_string(),
                 )
             } else {
                 match outcome {
@@ -375,7 +452,7 @@ impl JobScheduler {
                         "error",
                         format!("job failed permanently: {}", redacted_short(&message)),
                     ),
-                    JobOutcome::Cancelled => unreachable!(),
+                    JobOutcome::Cancelled | JobOutcome::Paused => unreachable!(),
                 }
             };
         self.storage.raw_connection().execute(
@@ -551,6 +628,135 @@ mod tests {
         assert_eq!(job.state, "succeeded");
         assert_eq!(job.attempts, 2);
         assert!(job.result_json.expect("result").contains("committed"));
+    }
+
+    #[test]
+    fn queued_job_pauses_and_resumes_with_same_id() {
+        let temp = TempDir::new().expect("temp");
+        let (mut scheduler, _) = fixture(&temp);
+        let id = scheduler
+            .enqueue("pause-test", &json!({}), 0, 3)
+            .expect("enqueue");
+        scheduler.request_pause(&id).expect("pause");
+        assert_eq!(
+            scheduler.job(&id).expect("job").expect("exists").state,
+            "paused"
+        );
+        let mut ran = false;
+        assert!(
+            scheduler
+                .run_next(&mut |_job, _ctx| {
+                    ran = true;
+                    JobOutcome::Success(json!({}))
+                })
+                .expect("run")
+                .is_none()
+        );
+        assert!(!ran);
+        scheduler.resume(&id).expect("resume");
+        scheduler
+            .run_next(&mut |job, _ctx| {
+                assert_eq!(job.id, id);
+                ran = true;
+                JobOutcome::Success(json!({"resumed":true}))
+            })
+            .expect("run after resume");
+        assert!(ran);
+        let job = scheduler.job(&id).expect("job").expect("exists");
+        assert_eq!(job.state, "succeeded");
+        assert!(job.result_json.expect("result").contains("resumed"));
+    }
+
+    #[test]
+    fn running_job_observes_pause_at_checkpoint_and_resumes() {
+        let temp = TempDir::new().expect("temp");
+        let (mut scheduler, key) = fixture(&temp);
+        let id = scheduler
+            .enqueue("running-pause-test", &json!({}), 0, 3)
+            .expect("enqueue");
+        let path = temp.path().join("jobs.sqlite");
+        scheduler
+            .run_next(&mut |job, ctx| {
+                let mut controller = JobScheduler::open(&path, &key).expect("controller");
+                controller.request_pause(&job.id).expect("pause");
+                assert_eq!(
+                    ctx.checkpoint(&json!({"step":1})).expect("checkpoint"),
+                    JobControlState::PauseRequested
+                );
+                JobOutcome::Paused
+            })
+            .expect("run");
+        let job = scheduler.job(&id).expect("job").expect("exists");
+        assert_eq!(job.state, "paused");
+        assert_eq!(job.control, "none");
+        assert!(job.result_json.is_none());
+        scheduler.resume(&id).expect("resume");
+        scheduler
+            .run_next(&mut |_job, _ctx| JobOutcome::Success(json!({"committed":true})))
+            .expect("run after resume");
+        let job = scheduler.job(&id).expect("job").expect("exists");
+        assert_eq!(job.state, "succeeded");
+        assert_eq!(job.attempts, 2);
+        assert!(job.result_json.expect("result").contains("committed"));
+    }
+
+    #[test]
+    fn interrupted_pause_requested_job_recovers_paused_then_resumes() {
+        let temp = TempDir::new().expect("temp");
+        let (mut scheduler, key) = fixture(&temp);
+        let id = scheduler
+            .enqueue("interrupted-pause-test", &json!({}), 0, 3)
+            .expect("enqueue");
+        assert!(scheduler.claim_next().expect("claim").is_some());
+        scheduler.request_pause(&id).expect("pause request");
+        drop(scheduler);
+
+        let mut recovered =
+            JobScheduler::open(temp.path().join("jobs.sqlite"), &key).expect("open");
+        assert_eq!(recovered.recover_interrupted().expect("recover"), 1);
+        let job = recovered.job(&id).expect("job").expect("exists");
+        assert_eq!(job.state, "paused");
+        assert_eq!(job.control, "none");
+        assert!(
+            recovered
+                .run_next(&mut |_job, _ctx| JobOutcome::Success(json!({})))
+                .expect("no run while paused")
+                .is_none()
+        );
+        recovered.resume(&id).expect("resume");
+        recovered
+            .run_next(&mut |_job, _ctx| JobOutcome::Success(json!({"committed":true})))
+            .expect("run after resume");
+        let job = recovered.job(&id).expect("job").expect("exists");
+        assert_eq!(job.state, "succeeded");
+        assert_eq!(job.attempts, 2);
+        assert!(job.result_json.expect("result").contains("committed"));
+    }
+
+    #[test]
+    fn paused_job_can_cancel_without_running() {
+        let temp = TempDir::new().expect("temp");
+        let (mut scheduler, _) = fixture(&temp);
+        let id = scheduler
+            .enqueue("paused-cancel-test", &json!({}), 0, 3)
+            .expect("enqueue");
+        scheduler.request_pause(&id).expect("pause");
+        scheduler.request_cancel(&id).expect("cancel");
+        let mut ran = false;
+        assert!(
+            scheduler
+                .run_next(&mut |_job, _ctx| {
+                    ran = true;
+                    JobOutcome::Success(json!({}))
+                })
+                .expect("run")
+                .is_none()
+        );
+        assert!(!ran);
+        assert_eq!(
+            scheduler.job(&id).expect("job").expect("exists").state,
+            "cancelled"
+        );
     }
 
     #[test]

@@ -1,0 +1,17 @@
+F-05 pause/terminate/reopen/resume correction evidence
+Interactive implementation commit: ef6a76500e080e6c5e424f4fae47da3723c2e3a3
+Post-evidence race-hardening commit: 004ae71e57a5eee833e647e817c2fa713f2ad441 (automated verification rerun; interactive evidence not rerun because the normal checkpoint pause path was unchanged)
+Environment: macOS 27.2.1, Darwin 27.2.0, Apple M6, aarch64, 12 cores, 32 GiB RAM
+Build: target/debug/gzre built from the exact interactive implementation content before commit ef6a765
+Isolated data dir: /tmp/gzre-pausefinal-data
+Keychain namespace: fresh per-run service, no owner personal secret
+
+Timeline (UTC):
+1. Real model-scan job fa0adede was queued from Settings and claimed by the worker. It was visible as state=running, control=none, attempts=1/1 with checkpoint {"step":"scanning"}.
+2. The Jobs Pause control was clicked. Before termination the same row showed state=running, control=pause_requested and the Pause control became disabled as "Pause requested". Evidence: f05-pause-requested-before-terminate.png.
+3. App process 37961 was terminated with SIGTERM at 2026-12-14T06:45:43Z; subsequent process inspection showed it exited.
+4. The same build/data directory/keychain namespace was reopened as process 38074. Startup recovery preserved the same job ID fa0adede and showed state=paused, control=none, attempts=1/1. Evidence: f05-pause-recovered-paused.png.
+5. Resume was clicked at 2026-12-14T06:46:07Z. The same job ID became state=running, control=none, attempts=2/1. Evidence: f05-pause-resumed-running.png.
+6. At 2026-12-14T06:48:33Z the same job ID had completed once as state=succeeded, control=none, attempts=2/1, result "scan found 4 GGUF model(s)". Evidence: f05-pause-resume-complete.png.
+
+Result: PASS for explicit pause -> terminate -> reopen -> resume. One model-scan job ID was visible throughout; no duplicate committed scan result was visible.
