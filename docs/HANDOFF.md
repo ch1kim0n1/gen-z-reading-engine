@@ -58,4 +58,4 @@ Hands-on macOS evidence is in `docs/evidence/ms01/README.md`. Engineering result
 Ask owner whether to push `agent/ms01-foundation` and open a PR. If approved, push exactly this branch, create PR linking #11–#16 and gate #1, paste the evidence summary, wait for remote CI/review, reconcile issues/ledger to merged state, and only then consider package completion. Do not close gate #1 without explicit owner acceptance.
 
 ## Progress ledger/issue state reconciled
-Local docs were updated in the evidence/bookkeeping commit. GitHub issue comments/state still need reconciliation after push/PR; no remote completion claims have been made.
+Local docs were updated in the evidence/bookkeeping commit. Status comments were posted to issues #1 and #11–#16 with explicit non-completion caveats; issue checklists/state still need reconciliation after push/PR/merge. No completion claims, closures, or gate acceptance have been made.
