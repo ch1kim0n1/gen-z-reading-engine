@@ -165,7 +165,7 @@
       "milestone": "0.1",
       "dependencies": [],
       "title": "Rust workspace, desktop shell and CI",
-      "status": "implemented-pending-merge",
+      "status": "completed",
       "evidence": [
         {
           "type": "local-commit",
@@ -192,6 +192,12 @@
           "number": 69,
           "url": "https://github.com/ch1kim0n1/gen-z-reading-engine/pull/69",
           "note": "open; remote CI and GitGuardian passed at 0ba0b60f9fa6933f3b4997cd1150a6d5383423ee after post-review budget hardening"
+        },
+        {
+          "type": "merge",
+          "commit": "f844ba6a9218f962b8ceb94af4882fcc63811acb",
+          "pull_request": 69,
+          "note": "merged to main; package issue closed after evidence reconciliation"
         }
       ],
       "visual_direction": [
@@ -206,7 +212,7 @@
         "F01"
       ],
       "title": "Benchmark Rust UI and local inference",
-      "status": "implemented-pending-merge",
+      "status": "completed",
       "evidence": [
         {
           "type": "local-commit",
@@ -233,6 +239,17 @@
           "number": 69,
           "url": "https://github.com/ch1kim0n1/gen-z-reading-engine/pull/69",
           "note": "open; remote CI and GitGuardian passed at 0ba0b60f9fa6933f3b4997cd1150a6d5383423ee after post-review budget hardening"
+        },
+        {
+          "type": "merge",
+          "commit": "f844ba6a9218f962b8ceb94af4882fcc63811acb",
+          "pull_request": 69,
+          "note": "merged to main; package issue closed after evidence reconciliation"
+        },
+        {
+          "type": "owner-scope-acceptance",
+          "date": "2026-12-14",
+          "note": "owner accepted milestone 0.1 spike scope without Dioxus benchmark; final framework remains pending"
         }
       ],
       "visual_direction": [
@@ -247,7 +264,7 @@
         "F01"
       ],
       "title": "Transactional storage, schemas and encryption",
-      "status": "implemented-pending-merge",
+      "status": "completed",
       "evidence": [
         {
           "type": "local-commit",
@@ -274,6 +291,17 @@
           "number": 69,
           "url": "https://github.com/ch1kim0n1/gen-z-reading-engine/pull/69",
           "note": "open; remote CI and GitGuardian passed at 0ba0b60f9fa6933f3b4997cd1150a6d5383423ee after post-review budget hardening"
+        },
+        {
+          "type": "merge",
+          "commit": "f844ba6a9218f962b8ceb94af4882fcc63811acb",
+          "pull_request": 69,
+          "note": "merged to main; package issue closed after evidence reconciliation"
+        },
+        {
+          "type": "owner-adr-approval",
+          "date": "2026-12-14",
+          "note": "owner approved ADR 0001 storage key strategy for foundation scope"
         }
       ],
       "visual_direction": [
@@ -288,7 +316,7 @@
         "F03"
       ],
       "title": "Content-addressed asset storage",
-      "status": "implemented-pending-merge",
+      "status": "completed",
       "evidence": [
         {
           "type": "local-commit",
@@ -315,6 +343,12 @@
           "number": 69,
           "url": "https://github.com/ch1kim0n1/gen-z-reading-engine/pull/69",
           "note": "open; remote CI and GitGuardian passed at 0ba0b60f9fa6933f3b4997cd1150a6d5383423ee after post-review budget hardening"
+        },
+        {
+          "type": "merge",
+          "commit": "f844ba6a9218f962b8ceb94af4882fcc63811acb",
+          "pull_request": 69,
+          "note": "merged to main; package issue closed after evidence reconciliation"
         }
       ],
       "visual_direction": [
@@ -330,7 +364,7 @@
         "F03"
       ],
       "title": "Inference routing, model manager and permissions",
-      "status": "implemented-pending-merge",
+      "status": "completed",
       "evidence": [
         {
           "type": "local-commit",
@@ -362,6 +396,12 @@
           "number": 69,
           "url": "https://github.com/ch1kim0n1/gen-z-reading-engine/pull/69",
           "note": "open; remote CI and GitGuardian passed at 0ba0b60f9fa6933f3b4997cd1150a6d5383423ee after post-review budget hardening"
+        },
+        {
+          "type": "merge",
+          "commit": "f844ba6a9218f962b8ceb94af4882fcc63811acb",
+          "pull_request": 69,
+          "note": "merged to main; package issue closed after evidence reconciliation"
         }
       ],
       "visual_direction": [
@@ -377,7 +417,7 @@
         "F05"
       ],
       "title": "Durable scheduler and diagnostics",
-      "status": "implemented-pending-merge",
+      "status": "completed",
       "evidence": [
         {
           "type": "local-commit",
@@ -404,6 +444,12 @@
           "number": 69,
           "url": "https://github.com/ch1kim0n1/gen-z-reading-engine/pull/69",
           "note": "open; remote CI and GitGuardian passed at 0ba0b60f9fa6933f3b4997cd1150a6d5383423ee after post-review budget hardening"
+        },
+        {
+          "type": "merge",
+          "commit": "f844ba6a9218f962b8ceb94af4882fcc63811acb",
+          "pull_request": 69,
+          "note": "merged to main; package issue closed after evidence reconciliation"
         }
       ]
     },
@@ -1174,6 +1220,6 @@
       59
     ]
   },
-  "last_updated": "2026-12-14T06:10Z",
-  "status_note": "F01-F06 are implemented on agent/ms01-foundation and published in PR #69. They are not counted as completed/verified packages until PR review/merge and issue evidence reconciliation complete."
+  "last_updated": "2026-12-14T06:20Z",
+  "status_note": "F01-F06 are merged, verified and closed as completed. Milestone gate #1 remains owner-acceptance pending; package completion does not imply milestone acceptance."
 }
