@@ -1,1 +1,33 @@
-# gen-z-reading-engine
+# Gen Z Reading Engine
+
+**A private, personalized university powered by your own library.**
+
+An independent, Rust-first, local-first, open-source personal knowledge and education operating system for nonfiction books, research papers and authorized multimedia. Books are the input; understanding is the output.
+
+> Product design baseline: 2026-12-13. Discovery complete (134 decisions). Implementation and educational effectiveness are not yet validated.
+
+## What it will do
+- Import PDF/EPUB libraries and research papers, organize collections, and preserve original source documents.
+- Build hybrid retrieval and a persistent cross-book knowledge graph with evidence, competing claims and personal notes.
+- Turn chapters into adaptive, interactive lessons: visual explanations, animated diagrams, comics/manga, videos, audio, simulations and scenarios.
+- Let learners explore concepts indefinitely, restore previous sessions and permanently enrich chapter workspaces.
+- Track demonstrated mastery separately from exploration, identify gaps and recommend learning paths and new sources.
+- Run locally with supported hardware, or use explicit, budgeted BYOK providers; no mandatory account or cloud.
+
+## Documentation
+| Document | Purpose |
+|---|---|
+| [Product requirements](docs/PRD.md) | Scope, personas, capabilities, product principles |
+| [Decision register](docs/DECISIONS.md) | All 134 approved discovery decisions |
+| [Architecture](docs/ARCHITECTURE.md) | Rust modules, knowledge ontology, ingestion, retrieval, storage and security |
+| [Adaptive learning](docs/LEARNING.md) | Learner state, teaching policy, assessment, retention, discovery |
+| [UX and multimedia](docs/UX.md) | User journeys, chapter workspaces, UI, rendering and media |
+| [Roadmap and backlog](docs/ROADMAP.md) | Internal milestones, work packages, acceptance gates |
+| [Evaluation](docs/EVALUATION.md) | Technical and educational verification |
+| [Governance and ecosystem](docs/GOVERNANCE.md) | Open source, business, distribution, rights |
+| [Open decisions and risks](docs/OPEN-DECISIONS.md) | Proposed additions, unresolved tradeoffs, research gates |
+
+## Status
+Planning only. No implementation, release date, final framework, or exact license is claimed. Copyleft is the approved licensing philosophy; the specific license and LICENSE file remain pending. macOS first, Windows second. Private development milestones precede the complete public release. Future ecosystem scope requires explicit boundary approval.
+
+Education adapts to the individual, not the individual to education.
