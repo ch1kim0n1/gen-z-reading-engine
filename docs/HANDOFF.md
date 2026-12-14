@@ -1,6 +1,6 @@
 # Current agent handoff
 
-Date: 2026-12-14T05:55Z. Phase: milestone 0.1 implemented end-to-end and published for review; PR merge and owner acceptance pending.
+Date: 2026-12-14T06:10Z. Phase: milestone 0.1 implemented end-to-end and published for review; PR merge and owner acceptance pending.
 
 ## Current session
 - Agent: Devin CLI, branch `agent/ms01-foundation`
@@ -23,6 +23,7 @@ A provisional macOS egui shell now opens Home/Settings/Jobs/Assets, scans and se
 - `516d1305be344472d206cb8f2f41828cd2de8586` redacted hands-on gate evidence/progress ledger
 - `042d99ad820aa83514d723ea0be8e88c4f972fbc` issue reconciliation note
 - `fd471d9` post-review cloud budget preflight hardening
+- `0ba0b60` documentation of post-review hardening
 
 ## Commands run and actual results
 At `bfede35`:
@@ -62,7 +63,7 @@ Post-review hardening commit `fd471d9` changed cloud budget estimation to a cons
 
 ## Remote PR/CI
 - PR: https://github.com/ch1kim0n1/gen-z-reading-engine/pull/69
-- Remote CI run https://github.com/ch1kim0n1/gen-z-reading-engine/actions/runs/49221973407 passed on commit `042d99ad820aa83514d723ea0be8e88c4f972fbc` in 5m27s before this final bookkeeping reconciliation. Check live PR checks for current-head state.
+- Remote CI run https://github.com/ch1kim0n1/gen-z-reading-engine/actions/runs/49223385487 passed on commit `0ba0b60f9fa6933f3b4997cd1150a6d5383423ee` in 58s after the budget-hardening change. This handoff cannot embed its own future commit SHA; check live PR checks for current-head state.
 - GitGuardian Security Checks passed.
 - Non-blocking annotations: GitHub Node.js 20 deprecation warning for `actions/checkout@v4`; macOS arm64 runner capacity warning.
 
@@ -70,4 +71,4 @@ Post-review hardening commit `fd471d9` changed cloud budget estimation to a cons
 Owner reviews PR #69 and decides whether to merge. After merge, reconcile package issue checklists/state, progress ledger and gate evidence; close #11–#16 only if merged implementation satisfies their acceptance text. Do not close gate #1 without explicit owner hands-on acceptance.
 
 ## Progress ledger/issue state reconciled
-Local docs were updated in the evidence/bookkeeping commit. Status comments were posted to issues #1 and #11–#16 with explicit non-completion caveats; issue checklists/state still need reconciliation after push/PR/merge. No completion claims, closures, or gate acceptance have been made.
+Local docs were updated in the evidence/bookkeeping commits. Status comments on issues #1 and #11–#16 were updated to reference PR #69, current-head CI and explicit non-completion caveats; issue checklists/state still need reconciliation after merge. No completion claims, closures, or gate acceptance have been made.

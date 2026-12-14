@@ -191,7 +191,7 @@
           "type": "pull-request",
           "number": 69,
           "url": "https://github.com/ch1kim0n1/gen-z-reading-engine/pull/69",
-          "note": "open; remote CI passed at 042d99ad820aa83514d723ea0be8e88c4f972fbc before final bookkeeping reconciliation"
+          "note": "open; remote CI and GitGuardian passed at 0ba0b60f9fa6933f3b4997cd1150a6d5383423ee after post-review budget hardening"
         }
       ],
       "visual_direction": [
@@ -232,7 +232,7 @@
           "type": "pull-request",
           "number": 69,
           "url": "https://github.com/ch1kim0n1/gen-z-reading-engine/pull/69",
-          "note": "open; remote CI passed at 042d99ad820aa83514d723ea0be8e88c4f972fbc before final bookkeeping reconciliation"
+          "note": "open; remote CI and GitGuardian passed at 0ba0b60f9fa6933f3b4997cd1150a6d5383423ee after post-review budget hardening"
         }
       ],
       "visual_direction": [
@@ -273,7 +273,7 @@
           "type": "pull-request",
           "number": 69,
           "url": "https://github.com/ch1kim0n1/gen-z-reading-engine/pull/69",
-          "note": "open; remote CI passed at 042d99ad820aa83514d723ea0be8e88c4f972fbc before final bookkeeping reconciliation"
+          "note": "open; remote CI and GitGuardian passed at 0ba0b60f9fa6933f3b4997cd1150a6d5383423ee after post-review budget hardening"
         }
       ],
       "visual_direction": [
@@ -314,7 +314,7 @@
           "type": "pull-request",
           "number": 69,
           "url": "https://github.com/ch1kim0n1/gen-z-reading-engine/pull/69",
-          "note": "open; remote CI passed at 042d99ad820aa83514d723ea0be8e88c4f972fbc before final bookkeeping reconciliation"
+          "note": "open; remote CI and GitGuardian passed at 0ba0b60f9fa6933f3b4997cd1150a6d5383423ee after post-review budget hardening"
         }
       ],
       "visual_direction": [
@@ -361,7 +361,7 @@
           "type": "pull-request",
           "number": 69,
           "url": "https://github.com/ch1kim0n1/gen-z-reading-engine/pull/69",
-          "note": "open; remote CI passed at 042d99ad820aa83514d723ea0be8e88c4f972fbc before final bookkeeping reconciliation"
+          "note": "open; remote CI and GitGuardian passed at 0ba0b60f9fa6933f3b4997cd1150a6d5383423ee after post-review budget hardening"
         }
       ],
       "visual_direction": [
@@ -403,7 +403,7 @@
           "type": "pull-request",
           "number": 69,
           "url": "https://github.com/ch1kim0n1/gen-z-reading-engine/pull/69",
-          "note": "open; remote CI passed at 042d99ad820aa83514d723ea0be8e88c4f972fbc before final bookkeeping reconciliation"
+          "note": "open; remote CI and GitGuardian passed at 0ba0b60f9fa6933f3b4997cd1150a6d5383423ee after post-review budget hardening"
         }
       ]
     },
@@ -1174,6 +1174,6 @@
       59
     ]
   },
-  "last_updated": "2026-12-14T05:55Z",
+  "last_updated": "2026-12-14T06:10Z",
   "status_note": "F01-F06 are implemented on agent/ms01-foundation and published in PR #69. They are not counted as completed/verified packages until PR review/merge and issue evidence reconciliation complete."
 }
