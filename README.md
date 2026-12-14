@@ -38,3 +38,5 @@ Education adapts to the individual, not the individual to education.
 - [Progress dashboard](docs/PROGRESS.md) and [machine-readable backlog](docs/BACKLOG.json)
 - [Project management](docs/PROJECT-MANAGEMENT.md), [native project setup](docs/PROJECT-BOOTSTRAP.md), [handoff](docs/HANDOFF.md), [ADRs](docs/adr/README.md)
 - [Live GitHub issues](https://github.com/ch1kim0n1/gen-z-reading-engine/issues): 10 gate issues, 53 implementation packages, 5 owner decisions. No implementation verified yet.
+
+- [Milestone acceptance tests](docs/MILESTONE-ACCEPTANCE.md) — 58 planned hands-on app tests across ten gates.
