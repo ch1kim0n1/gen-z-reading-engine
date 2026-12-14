@@ -18,7 +18,7 @@ Planning/docs and issue creation are administrative achievements, not working so
 
 ## Design planning
 - 134 product discovery decisions and 24 primary UI/UX decisions recorded (158 total planning decisions). See [UI-UX-DESIGN.md](UI-UX-DESIGN.md).
-- Figma tokens, high-fidelity screens, interactive prototype and design approval remain pending. No changes to implementation counts or milestone acceptance.
+- VD01 owner-approved visual refinement recorded in [VISUAL-DIRECTION.md](VISUAL-DIRECTION.md): cosmic global shell and per-book immersive visual identity. New owner-supplied Figma references and exact visual fidelity approval remain pending; previous assistant mockups are exploratory only. No changes to implementation counts or milestone acceptance.
 
 ## Current focus
 Next: [F01 #11](https://github.com/ch1kim0n1/gen-z-reading-engine/issues/11), establish Rust workspace, desktop shell and CI. Parallel owner decision preparation #64–#68 where appropriate. Foundation is not yet started. Do not choose the final UI framework prematurely: F02 benchmark follows F01 and may use an explicitly provisional shell.
