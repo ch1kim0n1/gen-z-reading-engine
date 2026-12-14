@@ -110,6 +110,16 @@ Status: planned, 0 tests executed. All cases below are proposed engineering acce
 | R-04 | Release recovery | Verify update/rollback and issue-reporting paths on released version. | Recovery steps and support work; zero unresolved critical defects at publication. |
 | R-05 | Owner sign-off | Review actual milestone evidence and release approval. | All required packages verified; 10/10 gates accepted by end of release; owner explicitly authorizes publication. |
 
+## VD01 visual direction — cross-cutting checks (within existing scenarios)
+These additions extend existing cases, not the 58-scenario denominator. Verify on real builds and compare against the incoming owner-approved Figma reference; no visual signoff before that reference is supplied.
+- F-01: shared shell and semantic token/context boundary; provisional styling explicitly identified.
+- L-01/L-02/L-03: cosmic library, two distinct permitted book visual profiles, exact source pixels/text and anchors retained; return to cosmic shell, no cross-tab or split-pane theme leakage; missing cover/font/profile fallback.
+- E-01/E-04: illustrated, source-grounded book-styled lesson and modes; theme/user overrides, chapter/selection/branch/scroll/audio survive theme switching, restart and offline resume.
+- V-01/V-02/V-04/V-06: meaningful visuals, consistent per-book styles, functional reversible shell-to-book transition and reduced motion; no decorative gamification; original evidence unaltered.
+- D-01/D-03/D-06: permitted media and illustrations follow book profile; denied/offline/missing assets show honest fallback with no unauthorized request.
+- P-01/P-02/P-05: profile revisions/assets and user preferences survive allowed export, migration/restore; contrast, keyboard and text scaling across distinct palettes.
+- Q-01/Q-06: map VD01 plus all 24 UX decisions to test/demo evidence or explicit owner-approved exceptions; compare actual screenshots and flows with exact approved Figma version. Record mismatches; owner approves final visual fidelity.
+
 ## Evidence record template
 
 - Milestone / test ID / date / agent:
