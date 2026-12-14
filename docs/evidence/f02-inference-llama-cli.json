@@ -1,0 +1,39 @@
+{
+  "backend": "llama.cpp llama-cli subprocess",
+  "benchmark": "inference-backend",
+  "hardware": {
+    "arch": "aarch64",
+    "cpu_brand": "Apple M6",
+    "cpu_count": 12,
+    "kernel": "27.2.0",
+    "os": "27.2.1",
+    "total_memory_bytes": 34359738368
+  },
+  "iterations": 2,
+  "limitations": [
+    "process startup and model load included in every sample",
+    "stdout parsing is brittle",
+    "not a final model selection"
+  ],
+  "model": "Qwen3-4B-Instruct-2507-Q4_0.gguf",
+  "model_sha256": "e0ba675d86ab277c61701c6793659b2ae801d95e3be791464c321e6fbf613be2",
+  "samples": [
+    {
+      "output_verified": true,
+      "process_exit": 0,
+      "wall_ms": 4033.112666
+    },
+    {
+      "output_verified": true,
+      "process_exit": 0,
+      "wall_ms": 2586.581459
+    }
+  ],
+  "schema_version": 1,
+  "summary": {
+    "max_wall_ms": 4033.112666,
+    "mean_wall_ms": 3309.8470625,
+    "min_wall_ms": 2586.581459,
+    "p95_wall_ms": 4033.112666
+  }
+}

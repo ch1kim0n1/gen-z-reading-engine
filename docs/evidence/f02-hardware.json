@@ -1,0 +1,13 @@
+{
+  "benchmark": "hardware-detection",
+  "captured_at": "2026-12-14T04:00:21.989202Z",
+  "hardware": {
+    "arch": "aarch64",
+    "cpu_brand": "Apple M6",
+    "cpu_count": 12,
+    "kernel": "27.2.0",
+    "os": "27.2.1",
+    "total_memory_bytes": 34359738368
+  },
+  "schema_version": 1
+}

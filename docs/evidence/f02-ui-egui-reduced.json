@@ -1,0 +1,38 @@
+{
+  "accessibility_notes": {
+    "accesskit_integration": "present in eframe dependency tree",
+    "keyboard_navigation": "basic focus traversal available in widgets; not manually audited",
+    "reduced_motion": "benchmark supports static mode"
+  },
+  "benchmark": "ui-animation-graph",
+  "captured_at": "2026-12-14T04:03:32.696682Z",
+  "duration_seconds_requested": 2.0,
+  "frame_stats": {
+    "approx_fps": 5.7778514819772315,
+    "frames": 12,
+    "max_frame_ms": 252.425542,
+    "mean_frame_ms": 173.07471525000003,
+    "p50_frame_ms": 251.39608400000003,
+    "p95_frame_ms": 251.88433300000003
+  },
+  "framework": "egui/eframe",
+  "hardware": {
+    "arch": "aarch64",
+    "cpu_brand": "Apple M6",
+    "cpu_count": 12,
+    "kernel": "27.2.0",
+    "os": "27.2.1",
+    "total_memory_bytes": 34359738368
+  },
+  "limitations": [
+    "short synthetic spike, not production workload",
+    "window compositor and foreground state affect timings",
+    "iced tick timing approximates update cadence rather than exact vsync frame completion",
+    "accessibility notes are implementation inspection, not a passed screen-reader audit",
+    "not a final framework selection"
+  ],
+  "process_memory_bytes_end": 132939776,
+  "reduced_motion": true,
+  "scene": "72-star animated cosmic field, 32-node knowledge graph, vector cover illustration, semantic theme palette switching",
+  "schema_version": 1
+}

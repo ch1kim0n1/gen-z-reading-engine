@@ -1,0 +1,3 @@
+Foundation milestone asset fixture.
+This repository-owned plaintext file is safe for duplicate import and content-addressed storage checks.
+It is not user book data and carries no confidential information.

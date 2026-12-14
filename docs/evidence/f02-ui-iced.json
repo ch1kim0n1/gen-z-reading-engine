@@ -1,0 +1,38 @@
+{
+  "accessibility_notes": {
+    "accesskit_integration": "not established by this spike",
+    "keyboard_navigation": "not manually audited",
+    "reduced_motion": "benchmark supports static mode"
+  },
+  "benchmark": "ui-animation-graph",
+  "captured_at": "2026-12-14T04:03:56.072259Z",
+  "duration_seconds_requested": 3.0,
+  "frame_stats": {
+    "approx_fps": 127.10201599434663,
+    "frames": 373,
+    "max_frame_ms": 41.722457999999996,
+    "mean_frame_ms": 7.867695820375335,
+    "p50_frame_ms": 8.316583000000001,
+    "p95_frame_ms": 8.827708
+  },
+  "framework": "iced",
+  "hardware": {
+    "arch": "aarch64",
+    "cpu_brand": "Apple M6",
+    "cpu_count": 12,
+    "kernel": "27.2.0",
+    "os": "27.2.1",
+    "total_memory_bytes": 34359738368
+  },
+  "limitations": [
+    "short synthetic spike, not production workload",
+    "window compositor and foreground state affect timings",
+    "iced tick timing approximates update cadence rather than exact vsync frame completion",
+    "accessibility notes are implementation inspection, not a passed screen-reader audit",
+    "not a final framework selection"
+  ],
+  "process_memory_bytes_end": 119848960,
+  "reduced_motion": false,
+  "scene": "72-star animated cosmic field, 32-node knowledge graph, vector cover illustration, semantic theme palette switching",
+  "schema_version": 1
+}

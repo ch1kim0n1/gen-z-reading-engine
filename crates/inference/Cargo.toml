@@ -1,0 +1,24 @@
+[package]
+name = "gzre-inference"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+gzre-domain = { path = "../domain" }
+gzre-storage = { path = "../storage" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
+hex.workspace = true
+time.workspace = true
+sha2.workspace = true
+ureq.workspace = true
+sysinfo.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -165,8 +165,35 @@
       "milestone": "0.1",
       "dependencies": [],
       "title": "Rust workspace, desktop shell and CI",
-      "status": "backlog",
-      "evidence": [],
+      "status": "implemented-pending-merge",
+      "evidence": [
+        {
+          "type": "local-commit",
+          "commit": "d54ea126b8e52aa253d35cf8085b0d741fcb8893",
+          "note": "atomic package implementation on agent/ms01-foundation"
+        },
+        {
+          "type": "integration-commit",
+          "commit": "bfede35ed8782a9e88881420c0cf4a201be6976d",
+          "note": "end-to-end desktop shell wiring"
+        },
+        {
+          "type": "gate-evidence",
+          "path": "docs/evidence/ms01/README.md",
+          "note": "hands-on F-01 through F-06 evidence; owner acceptance pending"
+        },
+        {
+          "type": "verification",
+          "command": "cargo fmt/clippy/test/build workspace",
+          "result": "exit 0; 43 tests passed, 0 failed, 2 ignored"
+        },
+        {
+          "type": "pull-request",
+          "number": 69,
+          "url": "https://github.com/ch1kim0n1/gen-z-reading-engine/pull/69",
+          "note": "open; remote CI and GitGuardian passed at 0ba0b60f9fa6933f3b4997cd1150a6d5383423ee after post-review budget hardening"
+        }
+      ],
       "visual_direction": [
         "VD01"
       ]
@@ -179,8 +206,35 @@
         "F01"
       ],
       "title": "Benchmark Rust UI and local inference",
-      "status": "backlog",
-      "evidence": [],
+      "status": "implemented-pending-merge",
+      "evidence": [
+        {
+          "type": "local-commit",
+          "commit": "1d01540b9aa8527453850997423ef0d23a0bf21a",
+          "note": "atomic package implementation on agent/ms01-foundation"
+        },
+        {
+          "type": "integration-commit",
+          "commit": "bfede35ed8782a9e88881420c0cf4a201be6976d",
+          "note": "end-to-end desktop shell wiring"
+        },
+        {
+          "type": "gate-evidence",
+          "path": "docs/evidence/ms01/README.md",
+          "note": "hands-on F-01 through F-06 evidence; owner acceptance pending"
+        },
+        {
+          "type": "verification",
+          "command": "cargo fmt/clippy/test/build workspace",
+          "result": "exit 0; 43 tests passed, 0 failed, 2 ignored"
+        },
+        {
+          "type": "pull-request",
+          "number": 69,
+          "url": "https://github.com/ch1kim0n1/gen-z-reading-engine/pull/69",
+          "note": "open; remote CI and GitGuardian passed at 0ba0b60f9fa6933f3b4997cd1150a6d5383423ee after post-review budget hardening"
+        }
+      ],
       "visual_direction": [
         "VD01"
       ]
@@ -193,8 +247,35 @@
         "F01"
       ],
       "title": "Transactional storage, schemas and encryption",
-      "status": "backlog",
-      "evidence": [],
+      "status": "implemented-pending-merge",
+      "evidence": [
+        {
+          "type": "local-commit",
+          "commit": "a67194730e177ba0ae0e00ea0a9e8b331b3d71e0",
+          "note": "atomic package implementation on agent/ms01-foundation"
+        },
+        {
+          "type": "integration-commit",
+          "commit": "bfede35ed8782a9e88881420c0cf4a201be6976d",
+          "note": "end-to-end desktop shell wiring"
+        },
+        {
+          "type": "gate-evidence",
+          "path": "docs/evidence/ms01/README.md",
+          "note": "hands-on F-01 through F-06 evidence; owner acceptance pending"
+        },
+        {
+          "type": "verification",
+          "command": "cargo fmt/clippy/test/build workspace",
+          "result": "exit 0; 43 tests passed, 0 failed, 2 ignored"
+        },
+        {
+          "type": "pull-request",
+          "number": 69,
+          "url": "https://github.com/ch1kim0n1/gen-z-reading-engine/pull/69",
+          "note": "open; remote CI and GitGuardian passed at 0ba0b60f9fa6933f3b4997cd1150a6d5383423ee after post-review budget hardening"
+        }
+      ],
       "visual_direction": [
         "VD01"
       ]
@@ -207,8 +288,35 @@
         "F03"
       ],
       "title": "Content-addressed asset storage",
-      "status": "backlog",
-      "evidence": [],
+      "status": "implemented-pending-merge",
+      "evidence": [
+        {
+          "type": "local-commit",
+          "commit": "21431e989ed0f656aa086f45f816a66ba181eddf",
+          "note": "atomic package implementation on agent/ms01-foundation"
+        },
+        {
+          "type": "integration-commit",
+          "commit": "bfede35ed8782a9e88881420c0cf4a201be6976d",
+          "note": "end-to-end desktop shell wiring"
+        },
+        {
+          "type": "gate-evidence",
+          "path": "docs/evidence/ms01/README.md",
+          "note": "hands-on F-01 through F-06 evidence; owner acceptance pending"
+        },
+        {
+          "type": "verification",
+          "command": "cargo fmt/clippy/test/build workspace",
+          "result": "exit 0; 43 tests passed, 0 failed, 2 ignored"
+        },
+        {
+          "type": "pull-request",
+          "number": 69,
+          "url": "https://github.com/ch1kim0n1/gen-z-reading-engine/pull/69",
+          "note": "open; remote CI and GitGuardian passed at 0ba0b60f9fa6933f3b4997cd1150a6d5383423ee after post-review budget hardening"
+        }
+      ],
       "visual_direction": [
         "VD01"
       ]
@@ -222,8 +330,40 @@
         "F03"
       ],
       "title": "Inference routing, model manager and permissions",
-      "status": "backlog",
-      "evidence": [],
+      "status": "implemented-pending-merge",
+      "evidence": [
+        {
+          "type": "local-commit",
+          "commit": "1400bdc01ea609cd4a23b6a562061a984db0e106",
+          "note": "atomic package implementation on agent/ms01-foundation"
+        },
+        {
+          "type": "local-commit",
+          "commit": "fd471d9",
+          "note": "post-review hardening: conservative byte-based cloud budget preflight estimate"
+        },
+        {
+          "type": "integration-commit",
+          "commit": "bfede35ed8782a9e88881420c0cf4a201be6976d",
+          "note": "end-to-end desktop shell wiring"
+        },
+        {
+          "type": "gate-evidence",
+          "path": "docs/evidence/ms01/README.md",
+          "note": "hands-on F-01 through F-06 evidence; owner acceptance pending"
+        },
+        {
+          "type": "verification",
+          "command": "cargo fmt/clippy/test/build workspace",
+          "result": "exit 0; 43 tests passed, 0 failed, 2 ignored"
+        },
+        {
+          "type": "pull-request",
+          "number": 69,
+          "url": "https://github.com/ch1kim0n1/gen-z-reading-engine/pull/69",
+          "note": "open; remote CI and GitGuardian passed at 0ba0b60f9fa6933f3b4997cd1150a6d5383423ee after post-review budget hardening"
+        }
+      ],
       "visual_direction": [
         "VD01"
       ]
@@ -237,8 +377,35 @@
         "F05"
       ],
       "title": "Durable scheduler and diagnostics",
-      "status": "backlog",
-      "evidence": []
+      "status": "implemented-pending-merge",
+      "evidence": [
+        {
+          "type": "local-commit",
+          "commit": "ec98fb4951e1febddff06a62fb9af9a8badf6b8f",
+          "note": "atomic package implementation on agent/ms01-foundation"
+        },
+        {
+          "type": "integration-commit",
+          "commit": "bfede35ed8782a9e88881420c0cf4a201be6976d",
+          "note": "end-to-end desktop shell wiring"
+        },
+        {
+          "type": "gate-evidence",
+          "path": "docs/evidence/ms01/README.md",
+          "note": "hands-on F-01 through F-06 evidence; owner acceptance pending"
+        },
+        {
+          "type": "verification",
+          "command": "cargo fmt/clippy/test/build workspace",
+          "result": "exit 0; 43 tests passed, 0 failed, 2 ignored"
+        },
+        {
+          "type": "pull-request",
+          "number": 69,
+          "url": "https://github.com/ch1kim0n1/gen-z-reading-engine/pull/69",
+          "note": "open; remote CI and GitGuardian passed at 0ba0b60f9fa6933f3b4997cd1150a6d5383423ee after post-review budget hardening"
+        }
+      ]
     },
     {
       "id": "L01",
@@ -1006,5 +1173,7 @@
       56,
       59
     ]
-  }
+  },
+  "last_updated": "2026-12-14T06:10Z",
+  "status_note": "F01-F06 are implemented on agent/ms01-foundation and published in PR #69. They are not counted as completed/verified packages until PR review/merge and issue evidence reconciliation complete."
 }
