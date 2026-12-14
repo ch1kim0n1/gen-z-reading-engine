@@ -261,8 +261,11 @@ impl JobScheduler {
             )?;
             if changed > 0 {
                 self.event(id, "info", "queued job paused before start")?;
+                return Ok(());
             }
-        } else if job.state == "running" && job.control == "none" {
+        }
+        let current = self.job(id)?.unwrap_or(job);
+        if current.state == "running" {
             let changed = self.storage.raw_connection().execute(
                 "UPDATE jobs SET control='pause_requested', updated_at=?1 WHERE id=?2 AND state='running' AND control='none'",
                 params![utc_now_iso(), id.as_str()],
