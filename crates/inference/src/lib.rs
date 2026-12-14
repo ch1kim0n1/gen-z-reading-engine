@@ -1,0 +1,1027 @@
+use std::collections::HashMap;
+use std::fs;
+use std::io::Read;
+use std::net::TcpListener;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+use gzre_domain::{ProviderId, utc_now_iso};
+use gzre_storage::{ProviderPolicy, SecretStore, Storage, StorageError, UsageRecord};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use sha2::Digest;
+use url::Url;
+
+pub const LOCAL_PROVIDER: &str = "local-llamacpp";
+pub const CLOUD_PROVIDER: &str = "openai-compatible";
+pub const VERIFICATION_PROMPT: &str =
+    "Reply with exactly these two words and nothing else: foundation ready";
+pub const VERIFICATION_EXPECTED: &str = "foundation ready";
+
+pub type InferenceResult<T> = Result<T, InferenceError>;
+
+#[derive(Debug, thiserror::Error)]
+pub enum InferenceError {
+    #[error("invalid inference request: {0}")]
+    InvalidRequest(String),
+    #[error("cloud provider `{0}` is not authorized")]
+    CloudDenied(String),
+    #[error(
+        "provider budget exceeded: spent {spent_microusd} micro-USD + estimated {estimated_microusd} micro-USD > budget {budget_microusd} micro-USD"
+    )]
+    BudgetExceeded {
+        spent_microusd: i64,
+        estimated_microusd: i64,
+        budget_microusd: i64,
+    },
+    #[error("no BYOK secret is configured for provider `{0}`")]
+    MissingSecret(String),
+    #[error("invalid cloud configuration: {0}")]
+    InvalidCloudConfig(String),
+    #[error("local inference backend error: {0}")]
+    LocalBackend(String),
+    #[error("local model verification failed: {0}")]
+    ModelVerification(String),
+    #[error("provider transport error: {0}")]
+    Transport(#[from] ureq::Error),
+    #[error("io error: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("json error: {0}")]
+    Json(#[from] serde_json::Error),
+    #[error("storage error: {0}")]
+    Storage(#[from] StorageError),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FoundationInferenceSettings {
+    pub active_provider: String,
+    pub local_model_path: Option<String>,
+    pub cloud_base_url: String,
+    pub cloud_model: String,
+    pub cloud_input_price_microusd_per_million: i64,
+    pub cloud_output_price_microusd_per_million: i64,
+}
+
+impl Default for FoundationInferenceSettings {
+    fn default() -> Self {
+        Self {
+            active_provider: LOCAL_PROVIDER.to_string(),
+            local_model_path: None,
+            cloud_base_url: "https://api.openai.com/v1".to_string(),
+            cloud_model: String::new(),
+            cloud_input_price_microusd_per_million: 0,
+            cloud_output_price_microusd_per_million: 0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HardwareProfile {
+    pub os: String,
+    pub kernel: String,
+    pub arch: String,
+    pub cpu_count: usize,
+    pub cpu_brand: String,
+    pub total_memory_bytes: u64,
+}
+
+impl HardwareProfile {
+    pub fn detect() -> Self {
+        let system = sysinfo::System::new_all()
+            .or_else(|_| sysinfo::System::new())
+            .ok();
+        Self {
+            os: sysinfo::System::os_version().unwrap_or_else(|_| "unknown".to_string()),
+            kernel: sysinfo::System::kernel_version().unwrap_or_else(|_| "unknown".to_string()),
+            arch: std::env::consts::ARCH.to_string(),
+            cpu_count: system.as_ref().map(|value| value.cpus().len()).unwrap_or(0),
+            cpu_brand: system
+                .as_ref()
+                .and_then(|value| value.cpus().first().map(|cpu| cpu.brand().to_string()))
+                .unwrap_or_else(|| "unknown".to_string()),
+            total_memory_bytes: system
+                .as_ref()
+                .map(|value| value.total_memory())
+                .unwrap_or(0),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LocalModel {
+    pub path: PathBuf,
+    pub file_name: String,
+    pub size_bytes: u64,
+    pub sha256: String,
+    pub likely_compatible: bool,
+    pub compatibility_reason: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ModelScanReport {
+    pub root: PathBuf,
+    pub models: Vec<LocalModel>,
+    pub errors: Vec<String>,
+    pub truncated: bool,
+}
+
+pub fn scan_models(root: &Path, max_depth: usize, limit: usize) -> ModelScanReport {
+    let mut report = ModelScanReport {
+        root: root.to_path_buf(),
+        models: Vec::new(),
+        errors: Vec::new(),
+        truncated: false,
+    };
+    scan_recursive(root, 0, max_depth, limit, &mut report);
+    report
+        .models
+        .sort_by(|left, right| left.file_name.cmp(&right.file_name));
+    report
+}
+
+fn scan_recursive(
+    path: &Path,
+    depth: usize,
+    max_depth: usize,
+    limit: usize,
+    report: &mut ModelScanReport,
+) {
+    if report.models.len() >= limit {
+        report.truncated = true;
+        return;
+    }
+    if depth > max_depth {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(path) else {
+        report
+            .errors
+            .push(format!("cannot read {}", redacted_path(path)));
+        return;
+    };
+    for entry in entries.flatten() {
+        if report.models.len() >= limit {
+            report.truncated = true;
+            return;
+        }
+        let entry_path = entry.path();
+        let Ok(metadata) = fs::symlink_metadata(&entry_path) else {
+            report
+                .errors
+                .push(format!("cannot inspect {}", redacted_path(&entry_path)));
+            continue;
+        };
+        if metadata.file_type().is_symlink() {
+            continue;
+        }
+        if metadata.is_dir() {
+            scan_recursive(&entry_path, depth + 1, max_depth, limit, report);
+        } else if metadata.is_file()
+            && entry_path
+                .extension()
+                .and_then(|extension| extension.to_str())
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("gguf"))
+        {
+            match inspect_model(&entry_path) {
+                Ok(model) => report.models.push(model),
+                Err(error) => report
+                    .errors
+                    .push(format!("{}: {error}", redacted_path(&entry_path))),
+            }
+        }
+    }
+}
+
+pub fn inspect_model(path: &Path) -> InferenceResult<LocalModel> {
+    let metadata = fs::symlink_metadata(path)?;
+    if metadata.file_type().is_symlink() || !metadata.is_file() {
+        return Err(InferenceError::InvalidRequest(
+            "local model must be a regular non-symlink file".to_string(),
+        ));
+    }
+    if path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_none_or(|extension| !extension.eq_ignore_ascii_case("gguf"))
+    {
+        return Err(InferenceError::InvalidRequest(
+            "local model must use a .gguf extension".to_string(),
+        ));
+    }
+    let hardware = HardwareProfile::detect();
+    let size_bytes = metadata.len();
+    let estimated_required = size_bytes.saturating_add(1024 * 1024 * 1024);
+    let likely_compatible =
+        hardware.total_memory_bytes == 0 || estimated_required <= hardware.total_memory_bytes / 2;
+    let compatibility_reason = if likely_compatible {
+        "GGUF file with estimated memory headroom; inference verification still required"
+            .to_string()
+    } else {
+        format!(
+            "estimated requirement {estimated_required} bytes exceeds conservative half-memory budget of {} bytes",
+            hardware.total_memory_bytes / 2
+        )
+    };
+    Ok(LocalModel {
+        path: path.to_path_buf(),
+        file_name: path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("model.gguf")
+            .to_string(),
+        size_bytes,
+        sha256: sha256_file(path)?,
+        likely_compatible,
+        compatibility_reason,
+    })
+}
+
+fn redacted_path(path: &Path) -> String {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("redacted-path")
+        .to_string()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InferenceRequest {
+    pub provider_id: ProviderId,
+    pub model: String,
+    pub task_kind: String,
+    pub prompt: String,
+    pub max_tokens: u32,
+}
+
+impl InferenceRequest {
+    pub fn local(model_path: impl Into<String>, prompt: impl Into<String>) -> Self {
+        Self {
+            provider_id: ProviderId::local_llamacpp(),
+            model: model_path.into(),
+            task_kind: "interactive-check".to_string(),
+            prompt: prompt.into(),
+            max_tokens: 32,
+        }
+    }
+
+    pub fn cloud(model: impl Into<String>, prompt: impl Into<String>) -> Self {
+        Self {
+            provider_id: ProviderId::openai_compatible(),
+            model: model.into(),
+            task_kind: "interactive-check".to_string(),
+            prompt: prompt.into(),
+            max_tokens: 32,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct InferenceResponse {
+    pub provider_id: String,
+    pub model_label: String,
+    pub task_kind: String,
+    pub output_text: String,
+    pub prompt_tokens: i64,
+    pub completion_tokens: i64,
+    pub cost_microusd: i64,
+    pub wall_ms: f64,
+    pub request_hash: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TokenUsage {
+    pub prompt_tokens: i64,
+    pub completion_tokens: i64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct BackendResponse {
+    pub output_text: String,
+    pub usage: Option<TokenUsage>,
+    pub wall_ms: f64,
+}
+
+pub struct InferenceService<'a> {
+    storage: &'a mut Storage,
+    secrets: &'a dyn SecretStore,
+    local_pool: &'a mut LocalBackendPool,
+}
+
+impl<'a> InferenceService<'a> {
+    pub fn new(
+        storage: &'a mut Storage,
+        secrets: &'a dyn SecretStore,
+        local_pool: &'a mut LocalBackendPool,
+    ) -> Self {
+        Self {
+            storage,
+            secrets,
+            local_pool,
+        }
+    }
+
+    pub fn execute(
+        &mut self,
+        request: &InferenceRequest,
+        cloud_settings: &FoundationInferenceSettings,
+    ) -> InferenceResult<InferenceResponse> {
+        validate_request(request)?;
+        let request_hash = request_hash(request);
+        if request.provider_id.as_str() == LOCAL_PROVIDER {
+            let path = PathBuf::from(&request.model);
+            let backend = self
+                .local_pool
+                .execute(&path, &request.prompt, request.max_tokens)?;
+            let usage = backend.usage.unwrap_or(TokenUsage {
+                prompt_tokens: estimate_prompt_tokens(&request.prompt),
+                completion_tokens: i64::from(request.max_tokens),
+            });
+            let response = InferenceResponse {
+                provider_id: request.provider_id.to_string(),
+                model_label: redacted_path(&path),
+                task_kind: request.task_kind.clone(),
+                output_text: backend.output_text,
+                prompt_tokens: usage.prompt_tokens,
+                completion_tokens: usage.completion_tokens,
+                cost_microusd: 0,
+                wall_ms: backend.wall_ms,
+                request_hash: request_hash.clone(),
+            };
+            self.record_usage(&response, &request_hash)?;
+            return Ok(response);
+        }
+
+        if request.provider_id.as_str() != CLOUD_PROVIDER {
+            return Err(InferenceError::InvalidRequest(format!(
+                "unsupported provider `{}`",
+                request.provider_id
+            )));
+        }
+        let policy = self
+            .storage
+            .provider_policy(&request.provider_id)?
+            .unwrap_or(ProviderPolicy {
+                provider_id: request.provider_id.clone(),
+                cloud_allowed: false,
+                budget_microusd: 0,
+                updated_at: utc_now_iso(),
+            });
+        if !policy.cloud_allowed {
+            let _ = self.storage.audit(
+                "permission",
+                "cloud inference denied before network for openai-compatible",
+            );
+            return Err(InferenceError::CloudDenied(request.provider_id.to_string()));
+        }
+        validate_cloud_settings(cloud_settings)?;
+        if cloud_settings.cloud_model != request.model {
+            return Err(InferenceError::InvalidCloudConfig(
+                "request model does not match configured cloud model".to_string(),
+            ));
+        }
+        let estimated = estimate_cost_microusd(
+            estimate_prompt_tokens(&request.prompt),
+            i64::from(request.max_tokens),
+            cloud_settings.cloud_input_price_microusd_per_million,
+            cloud_settings.cloud_output_price_microusd_per_million,
+        );
+        let spent = self.storage.spent_microusd(&request.provider_id)?;
+        if spent.saturating_add(estimated) > policy.budget_microusd {
+            let _ = self.storage.audit(
+                "budget",
+                &format!(
+                    "cloud inference denied before network: spent {spent} estimate {estimated} budget {}",
+                    policy.budget_microusd
+                ),
+            );
+            return Err(InferenceError::BudgetExceeded {
+                spent_microusd: spent,
+                estimated_microusd: estimated,
+                budget_microusd: policy.budget_microusd,
+            });
+        }
+        let secret = self
+            .secrets
+            .provider_secret(&request.provider_id)?
+            .ok_or_else(|| InferenceError::MissingSecret(request.provider_id.to_string()))?;
+        let backend = execute_cloud(request, cloud_settings, &secret)?;
+        let usage = backend.usage.unwrap_or(TokenUsage {
+            prompt_tokens: estimate_prompt_tokens(&request.prompt),
+            completion_tokens: i64::from(request.max_tokens),
+        });
+        let cost = estimate_cost_microusd(
+            usage.prompt_tokens,
+            usage.completion_tokens,
+            cloud_settings.cloud_input_price_microusd_per_million,
+            cloud_settings.cloud_output_price_microusd_per_million,
+        );
+        let response = InferenceResponse {
+            provider_id: request.provider_id.to_string(),
+            model_label: request.model.clone(),
+            task_kind: request.task_kind.clone(),
+            output_text: backend.output_text,
+            prompt_tokens: usage.prompt_tokens,
+            completion_tokens: usage.completion_tokens,
+            cost_microusd: cost,
+            wall_ms: backend.wall_ms,
+            request_hash: request_hash.clone(),
+        };
+        self.record_usage(&response, &request_hash)?;
+        Ok(response)
+    }
+
+    fn record_usage(&mut self, response: &InferenceResponse, hash: &str) -> InferenceResult<()> {
+        self.storage.record_usage(&UsageRecord {
+            id: uuid::Uuid::new_v4().to_string(),
+            provider_id: ProviderId::parse(response.provider_id.clone()).map_err(|error| {
+                InferenceError::InvalidRequest(format!("invalid response provider id: {error}"))
+            })?,
+            model_id: response.model_label.clone(),
+            task_kind: response.task_kind.clone(),
+            prompt_tokens: response.prompt_tokens,
+            completion_tokens: response.completion_tokens,
+            cost_microusd: response.cost_microusd,
+            request_hash: hash.to_string(),
+            created_at: utc_now_iso(),
+        })?;
+        self.storage.audit(
+            "inference",
+            &format!(
+                "provider {} model {} task {} tokens {}/{} cost {} micro-USD",
+                response.provider_id,
+                response.model_label,
+                response.task_kind,
+                response.prompt_tokens,
+                response.completion_tokens,
+                response.cost_microusd
+            ),
+        )?;
+        Ok(())
+    }
+}
+
+fn validate_request(request: &InferenceRequest) -> InferenceResult<()> {
+    if request.prompt.trim().is_empty() {
+        return Err(InferenceError::InvalidRequest(
+            "prompt cannot be empty".to_string(),
+        ));
+    }
+    if request.prompt.chars().count() > 100_000 {
+        return Err(InferenceError::InvalidRequest(
+            "prompt exceeds 100k character foundation limit".to_string(),
+        ));
+    }
+    if !(1..=1024).contains(&request.max_tokens) {
+        return Err(InferenceError::InvalidRequest(
+            "max_tokens must be between 1 and 1024".to_string(),
+        ));
+    }
+    if request.model.trim().is_empty() || request.task_kind.trim().is_empty() {
+        return Err(InferenceError::InvalidRequest(
+            "model and task kind are required".to_string(),
+        ));
+    }
+    Ok(())
+}
+
+fn validate_cloud_settings(settings: &FoundationInferenceSettings) -> InferenceResult<()> {
+    validate_cloud_base_url(&settings.cloud_base_url)?;
+    if settings.cloud_model.trim().is_empty() {
+        return Err(InferenceError::InvalidCloudConfig(
+            "cloud model is required".to_string(),
+        ));
+    }
+    if settings.cloud_input_price_microusd_per_million <= 0
+        || settings.cloud_output_price_microusd_per_million <= 0
+    {
+        return Err(InferenceError::InvalidCloudConfig(
+            "explicit positive input and output prices are required before cloud use".to_string(),
+        ));
+    }
+    Ok(())
+}
+
+fn validate_cloud_base_url(value: &str) -> InferenceResult<()> {
+    let url = Url::parse(value).map_err(|error| {
+        InferenceError::InvalidCloudConfig(format!("base URL cannot be parsed: {error}"))
+    })?;
+    if !url.username().is_empty() || url.password().is_some() {
+        return Err(InferenceError::InvalidCloudConfig(
+            "base URL must not contain credentials".to_string(),
+        ));
+    }
+    let Some(host) = url.host_str() else {
+        return Err(InferenceError::InvalidCloudConfig(
+            "base URL requires a host".to_string(),
+        ));
+    };
+    let loopback = host == "localhost" || host == "127.0.0.1" || host == "::1" || host == "[::1]";
+    if url.scheme() != "https" && !(url.scheme() == "http" && loopback) {
+        return Err(InferenceError::InvalidCloudConfig(
+            "cloud base URL must use HTTPS; HTTP is allowed only for loopback tests".to_string(),
+        ));
+    }
+    Ok(())
+}
+
+fn estimate_prompt_tokens(prompt: &str) -> i64 {
+    (prompt.chars().count() as i64 / 4).max(1)
+}
+
+fn estimate_cost_microusd(
+    prompt_tokens: i64,
+    completion_tokens: i64,
+    input_price_per_million: i64,
+    output_price_per_million: i64,
+) -> i64 {
+    let input = (i128::from(prompt_tokens.max(0)) * i128::from(input_price_per_million.max(0))
+        + 999_999)
+        / 1_000_000;
+    let output = (i128::from(completion_tokens.max(0))
+        * i128::from(output_price_per_million.max(0))
+        + 999_999)
+        / 1_000_000;
+    let total = input + output;
+    i64::try_from(total).unwrap_or(i64::MAX).max(1)
+}
+
+fn request_hash(request: &InferenceRequest) -> String {
+    let canonical = json!({
+        "provider": request.provider_id.as_str(),
+        "model": request.model,
+        "task_kind": request.task_kind,
+        "prompt": request.prompt,
+        "max_tokens": request.max_tokens,
+    });
+    let mut hasher = sha2::Sha256::new();
+    hasher.update(canonical.to_string().as_bytes());
+    hex::encode(hasher.finalize())
+}
+
+fn execute_cloud(
+    request: &InferenceRequest,
+    settings: &FoundationInferenceSettings,
+    secret: &str,
+) -> InferenceResult<BackendResponse> {
+    let endpoint = format!(
+        "{}/chat/completions",
+        settings.cloud_base_url.trim_end_matches('/')
+    );
+    let body = json!({
+        "model": request.model,
+        "messages": [{"role":"user","content":request.prompt}],
+        "max_tokens": request.max_tokens,
+        "temperature": 0
+    });
+    let started = Instant::now();
+    let response: serde_json::Value = ureq::post(&endpoint)
+        .header("Authorization", &format!("Bearer {secret}"))
+        .header("Content-Type", "application/json")
+        .send_json(&body)?
+        .body_mut()
+        .read_json()?;
+    let output_text = response
+        .pointer("/choices/0/message/content")
+        .and_then(|value| value.as_str())
+        .unwrap_or_default()
+        .to_string();
+    if output_text.trim().is_empty() {
+        return Err(InferenceError::InvalidRequest(
+            "cloud provider returned an empty completion".to_string(),
+        ));
+    }
+    Ok(BackendResponse {
+        output_text,
+        usage: parse_usage(&response),
+        wall_ms: started.elapsed().as_secs_f64() * 1000.0,
+    })
+}
+
+fn parse_usage(response: &serde_json::Value) -> Option<TokenUsage> {
+    Some(TokenUsage {
+        prompt_tokens: response.pointer("/usage/prompt_tokens")?.as_i64()?,
+        completion_tokens: response.pointer("/usage/completion_tokens")?.as_i64()?,
+    })
+}
+
+#[derive(Default)]
+pub struct LocalBackendPool {
+    servers: HashMap<String, LlamaCppServer>,
+}
+
+impl LocalBackendPool {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn execute(
+        &mut self,
+        model_path: &Path,
+        prompt: &str,
+        max_tokens: u32,
+    ) -> InferenceResult<BackendResponse> {
+        inspect_model_metadata_only(model_path)?;
+        let key = model_path.to_string_lossy().to_string();
+        if !self.servers.contains_key(&key) {
+            let server = LlamaCppServer::start(model_path)?;
+            self.servers.insert(key.clone(), server);
+        }
+        let server = self.servers.get_mut(&key).ok_or_else(|| {
+            InferenceError::LocalBackend("server missing after start".to_string())
+        })?;
+        match server.execute(prompt, max_tokens) {
+            Ok(response) => Ok(response),
+            Err(error) => {
+                self.servers.remove(&key);
+                Err(error)
+            }
+        }
+    }
+
+    pub fn running_servers(&self) -> usize {
+        self.servers.len()
+    }
+
+    pub fn shutdown(&mut self) {
+        self.servers.clear();
+    }
+}
+
+fn inspect_model_metadata_only(path: &Path) -> InferenceResult<()> {
+    let metadata = fs::symlink_metadata(path)?;
+    if metadata.file_type().is_symlink() || !metadata.is_file() {
+        return Err(InferenceError::InvalidRequest(
+            "local model must be a regular non-symlink file".to_string(),
+        ));
+    }
+    if path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_none_or(|extension| !extension.eq_ignore_ascii_case("gguf"))
+    {
+        return Err(InferenceError::InvalidRequest(
+            "local model must use a .gguf extension".to_string(),
+        ));
+    }
+    Ok(())
+}
+
+pub fn verify_local_model(
+    pool: &mut LocalBackendPool,
+    model_path: &Path,
+) -> InferenceResult<serde_json::Value> {
+    let model = inspect_model(model_path)?;
+    let started = Instant::now();
+    let response = pool.execute(model_path, VERIFICATION_PROMPT, 16)?;
+    if !response.output_text.contains(VERIFICATION_EXPECTED) {
+        return Err(InferenceError::ModelVerification(format!(
+            "output did not contain expected verification phrase; got {} characters",
+            response.output_text.chars().count()
+        )));
+    }
+    Ok(json!({
+        "verified": true,
+        "model_file": model.file_name,
+        "model_sha256": model.sha256,
+        "model_size_bytes": model.size_bytes,
+        "compatibility": model.compatibility_reason,
+        "wall_ms": started.elapsed().as_secs_f64() * 1000.0,
+        "output_checked": VERIFICATION_EXPECTED,
+    }))
+}
+
+struct LlamaCppServer {
+    child: Child,
+    port: u16,
+}
+
+impl LlamaCppServer {
+    fn start(model_path: &Path) -> InferenceResult<Self> {
+        let binary = find_llama_server()?;
+        let port = unused_port()?;
+        let child = Command::new(binary)
+            .arg("--model")
+            .arg(model_path)
+            .arg("--host")
+            .arg("127.0.0.1")
+            .arg("--port")
+            .arg(port.to_string())
+            .arg("-c")
+            .arg("2048")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()?;
+        let mut server = Self { child, port };
+        match server.wait_until_ready() {
+            Ok(()) => Ok(server),
+            Err(error) => {
+                server.shutdown();
+                Err(error)
+            }
+        }
+    }
+
+    fn wait_until_ready(&mut self) -> InferenceResult<()> {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let url = format!("http://127.0.0.1:{}/health", self.port);
+        while Instant::now() < deadline {
+            if let Ok(Some(status)) = self.child.try_wait() {
+                return Err(InferenceError::LocalBackend(format!(
+                    "llama-server exited during startup with status {status}"
+                )));
+            }
+            if ureq::get(&url).call().is_ok() {
+                return Ok(());
+            }
+            std::thread::sleep(Duration::from_millis(150));
+        }
+        Err(InferenceError::LocalBackend(
+            "llama-server did not become ready within 30 seconds".to_string(),
+        ))
+    }
+
+    fn execute(&mut self, prompt: &str, max_tokens: u32) -> InferenceResult<BackendResponse> {
+        if let Ok(Some(status)) = self.child.try_wait() {
+            return Err(InferenceError::LocalBackend(format!(
+                "llama-server is not running; status {status}"
+            )));
+        }
+        let url = format!("http://127.0.0.1:{}/v1/chat/completions", self.port);
+        let body = json!({
+            "model": "local",
+            "messages": [{"role":"user","content":prompt}],
+            "max_tokens": max_tokens,
+            "temperature": 0
+        });
+        let started = Instant::now();
+        let response: serde_json::Value =
+            ureq::post(&url).send_json(&body)?.body_mut().read_json()?;
+        let output_text = response
+            .pointer("/choices/0/message/content")
+            .and_then(|value| value.as_str())
+            .unwrap_or_default()
+            .to_string();
+        if output_text.trim().is_empty() {
+            return Err(InferenceError::LocalBackend(
+                "llama-server returned empty completion".to_string(),
+            ));
+        }
+        Ok(BackendResponse {
+            output_text,
+            usage: parse_usage(&response),
+            wall_ms: started.elapsed().as_secs_f64() * 1000.0,
+        })
+    }
+
+    fn shutdown(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+impl Drop for LlamaCppServer {
+    fn drop(&mut self) {
+        self.shutdown();
+    }
+}
+
+fn find_llama_server() -> InferenceResult<PathBuf> {
+    if let Some(explicit) = std::env::var_os("GZRE_LLAMA_SERVER") {
+        let path = PathBuf::from(explicit);
+        if path.is_file() {
+            return Ok(path);
+        }
+        return Err(InferenceError::LocalBackend(
+            "GZRE_LLAMA_SERVER does not point to a file".to_string(),
+        ));
+    }
+    if let Some(path) = std::env::var_os("PATH") {
+        for directory in std::env::split_paths(&path) {
+            let candidate = directory.join("llama-server");
+            if candidate.is_file() {
+                return Ok(candidate);
+            }
+        }
+    }
+    Err(InferenceError::LocalBackend(
+        "llama-server not found on PATH; install llama.cpp or set GZRE_LLAMA_SERVER".to_string(),
+    ))
+}
+
+fn unused_port() -> InferenceResult<u16> {
+    let listener = TcpListener::bind(("127.0.0.1", 0))?;
+    Ok(listener.local_addr()?.port())
+}
+
+fn sha256_file(path: &Path) -> InferenceResult<String> {
+    let mut file = fs::File::open(path)?;
+    let mut hasher = sha2::Sha256::new();
+    let mut buffer = [0_u8; 1024 * 1024];
+    loop {
+        let read = file.read(&mut buffer)?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
+    Ok(hex::encode(hasher.finalize()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gzre_storage::{MemorySecretStore, SecretStore};
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpStream;
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+    use tempfile::TempDir;
+
+    fn storage_fixture(temp: &TempDir) -> (Storage, MemorySecretStore) {
+        let secrets = MemorySecretStore::new();
+        let key = secrets.get_or_create_database_key().expect("key");
+        let storage = Storage::open(temp.path().join("db.sqlite"), &key).expect("db");
+        (storage, secrets)
+    }
+
+    fn cloud_settings(base_url: String) -> FoundationInferenceSettings {
+        FoundationInferenceSettings {
+            active_provider: CLOUD_PROVIDER.to_string(),
+            local_model_path: None,
+            cloud_base_url: base_url,
+            cloud_model: "test-model".to_string(),
+            cloud_input_price_microusd_per_million: 1_000_000,
+            cloud_output_price_microusd_per_million: 2_000_000,
+        }
+    }
+
+    fn mock_server(response: &'static str) -> (String, Arc<AtomicUsize>) {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("bind");
+        let address = listener.local_addr().expect("addr");
+        let hits = Arc::new(AtomicUsize::new(0));
+        let thread_hits = hits.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { break };
+                thread_hits.fetch_add(1, Ordering::SeqCst);
+                read_http_request(&mut stream);
+                let bytes = format!(
+                    "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
+                    response.len(),
+                    response
+                );
+                let _ = stream.write_all(bytes.as_bytes());
+            }
+        });
+        (format!("http://{address}"), hits)
+    }
+
+    fn read_http_request(stream: &mut TcpStream) {
+        let mut reader = BufReader::new(stream.try_clone().expect("clone"));
+        let mut content_length = 0_usize;
+        loop {
+            let mut line = String::new();
+            if reader.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
+                break;
+            }
+            if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                content_length = value.trim().parse().unwrap_or(0);
+            }
+        }
+        let mut body = vec![0_u8; content_length];
+        let _ = reader.read_exact(&mut body);
+    }
+
+    fn set_cloud_policy(storage: &mut Storage, allowed: bool, budget: i64) {
+        storage
+            .upsert_provider_policy(&ProviderPolicy {
+                provider_id: ProviderId::openai_compatible(),
+                cloud_allowed: allowed,
+                budget_microusd: budget,
+                updated_at: utc_now_iso(),
+            })
+            .expect("policy");
+    }
+
+    #[test]
+    fn denied_cloud_makes_zero_network_requests() {
+        let temp = TempDir::new().expect("temp");
+        let (mut storage, secrets) = storage_fixture(&temp);
+        let (base_url, hits) = mock_server("{}");
+        set_cloud_policy(&mut storage, false, 1_000_000_000);
+        secrets
+            .set_provider_secret(&ProviderId::openai_compatible(), "sk-test-secret")
+            .expect("secret");
+        let mut pool = LocalBackendPool::new();
+        let mut service = InferenceService::new(&mut storage, &secrets, &mut pool);
+        let request = InferenceRequest::cloud("test-model", "hello");
+        let error = service
+            .execute(&request, &cloud_settings(base_url))
+            .expect_err("must deny");
+        assert!(matches!(error, InferenceError::CloudDenied(_)));
+        assert_eq!(hits.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn over_budget_cloud_makes_zero_network_requests() {
+        let temp = TempDir::new().expect("temp");
+        let (mut storage, secrets) = storage_fixture(&temp);
+        let (base_url, hits) = mock_server("{}");
+        set_cloud_policy(&mut storage, true, 0);
+        secrets
+            .set_provider_secret(&ProviderId::openai_compatible(), "sk-test-secret")
+            .expect("secret");
+        let mut pool = LocalBackendPool::new();
+        let mut service = InferenceService::new(&mut storage, &secrets, &mut pool);
+        let request = InferenceRequest::cloud("test-model", "hello");
+        let error = service
+            .execute(&request, &cloud_settings(base_url))
+            .expect_err("must deny");
+        assert!(matches!(error, InferenceError::BudgetExceeded { .. }));
+        assert_eq!(hits.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn missing_cloud_secret_makes_zero_network_requests() {
+        let temp = TempDir::new().expect("temp");
+        let (mut storage, secrets) = storage_fixture(&temp);
+        let (base_url, hits) = mock_server("{}");
+        set_cloud_policy(&mut storage, true, 1_000_000_000);
+        let mut pool = LocalBackendPool::new();
+        let mut service = InferenceService::new(&mut storage, &secrets, &mut pool);
+        let request = InferenceRequest::cloud("test-model", "hello");
+        let error = service
+            .execute(&request, &cloud_settings(base_url))
+            .expect_err("must deny");
+        assert!(matches!(error, InferenceError::MissingSecret(_)));
+        assert_eq!(hits.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn cloud_success_records_usage_and_redacts_secret() {
+        let temp = TempDir::new().expect("temp");
+        let (mut storage, secrets) = storage_fixture(&temp);
+        let response_body = r#"{"choices":[{"message":{"content":"cloud ok"}}],"usage":{"prompt_tokens":5,"completion_tokens":2}}"#;
+        let (base_url, hits) = mock_server(response_body);
+        set_cloud_policy(&mut storage, true, 1_000_000_000);
+        secrets
+            .set_provider_secret(&ProviderId::openai_compatible(), "sk-test-secret")
+            .expect("secret");
+        let mut pool = LocalBackendPool::new();
+        let response = {
+            let mut service = InferenceService::new(&mut storage, &secrets, &mut pool);
+            service
+                .execute(
+                    &InferenceRequest::cloud("test-model", "hello"),
+                    &cloud_settings(base_url),
+                )
+                .expect("cloud response")
+        };
+        assert_eq!(response.output_text, "cloud ok");
+        assert_eq!(hits.load(Ordering::SeqCst), 1);
+        assert!(response.cost_microusd > 0);
+        assert_eq!(
+            storage
+                .spent_microusd(&ProviderId::openai_compatible())
+                .expect("spent"),
+            response.cost_microusd
+        );
+        let audit = storage.audit_messages().expect("audit").join("\n");
+        assert!(!audit.contains("sk-test-secret"));
+    }
+
+    #[test]
+    fn https_cloud_url_required_except_loopback() {
+        assert!(validate_cloud_base_url("https://api.openai.com/v1").is_ok());
+        assert!(validate_cloud_base_url("http://127.0.0.1:1234").is_ok());
+        assert!(validate_cloud_base_url("http://example.com").is_err());
+        assert!(validate_cloud_base_url("https://user:pass@example.com").is_err());
+    }
+
+    #[test]
+    fn scan_models_finds_regular_gguf_and_skips_symlink() {
+        let temp = TempDir::new().expect("temp");
+        let root = temp.path().join("models");
+        fs::create_dir_all(&root).expect("mkdir");
+        fs::write(root.join("small.gguf"), b"gguf").expect("model");
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(root.join("small.gguf"), root.join("link.gguf"))
+                .expect("symlink");
+        }
+        let report = scan_models(&root, 2, 10);
+        assert_eq!(report.models.len(), 1);
+        assert_eq!(report.models[0].file_name, "small.gguf");
+    }
+
+    #[test]
+    fn local_model_path_must_be_gguf() {
+        let temp = TempDir::new().expect("temp");
+        let path = temp.path().join("model.bin");
+        fs::write(&path, b"not a model").expect("write");
+        let mut pool = LocalBackendPool::new();
+        assert!(pool.execute(&path, "hello", 1).is_err());
+    }
+}
