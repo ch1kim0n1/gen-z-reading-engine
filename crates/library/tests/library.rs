@@ -480,3 +480,53 @@ fn organization_multi_book_overlap() {
         .expect("only");
     assert_eq!(only.1, vec![first]);
 }
+
+#[test]
+fn edition_groups_share_bibliographic_identity_not_digest() {
+    // Decision 21: two fixture EPUBs have the same embedded metadata
+    // (title "Integration Book", creator "Test Author") but different chapter
+    // bytes — one work, two editions. They must group without merging away
+    // their differences.
+    let temp = tempfile::tempdir().expect("tempdir");
+    let db = temp.path().join("editions.sqlite");
+    let mut storage = open_storage(&db);
+    let first = import_epub_book(&mut storage, temp.path(), "ed-one.epub");
+    let second = import_epub_book(&mut storage, temp.path(), "ed-two.epub");
+    assert_ne!(first, second, "distinct content must not dedupe");
+
+    let groups = gzre_library::list_edition_groups(&storage).expect("groups");
+    assert_eq!(
+        groups.len(),
+        1,
+        "same bibliographic identity groups together"
+    );
+    let group = &groups[0];
+    assert_eq!(group.title, "Integration Book");
+    assert_eq!(group.members.len(), 2);
+    let digests: std::collections::HashSet<_> = group
+        .members
+        .iter()
+        .map(|m| m.asset_digest.clone())
+        .collect();
+    assert_eq!(digests.len(), 2, "edition differences retained, not merged");
+}
+
+#[test]
+fn edition_group_key_normalizes_but_does_not_guess() {
+    use gzre_library::edition_group_key as key;
+    // whitespace and casing normalize
+    assert_eq!(
+        key("  Systems   Thinking ", &["Author".to_string()]),
+        key("systems thinking", &["author".to_string()])
+    );
+    // different creators do not merge
+    assert_ne!(
+        key("Same Title", &["One".to_string()]),
+        key("Same Title", &["Two".to_string()])
+    );
+    // punctuation differences split honestly rather than guessing sameness
+    assert_ne!(
+        key("Title, Subtitle", &["A".to_string()]),
+        key("Title Subtitle", &["A".to_string()])
+    );
+}

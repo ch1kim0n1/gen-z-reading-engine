@@ -37,3 +37,33 @@ Honest gaps: comma-separated text editing is provisional UX (no chip widgets,
 no autocomplete, no collection creation independent of books); AI organization
 suggestions (decision 11) not yet implemented; edition grouping (slice 2) and
 duplicate-safe removal (slice 3) pending; no VD01 visual signoff.
+
+## Slice 2 — edition grouping
+
+- `l02-s2-edition-grouping.png` — two EPUB files of the same work (identical
+  embedded metadata `Entropy Notes`/`Demo Writer`, different chapter bytes)
+  imported into one library: the list renders `Entropy Notes — 2 editions`
+  with per-edition rows (`EPUB edition · 2 units` ×2). Each edition keeps its
+  own record/format/digest identity; differences are never merged away.
+
+Model (decision 21): edition groups derive from normalized bibliographic
+identity (title + primary creator), never content digest — identical files are
+one edition (digest dedupe), differing files with same metadata group.
+Normalization lowercases/trims/collapses whitespace; punctuation differences
+split honestly rather than guessing sameness. Grouping is computed at read
+time from book records — no denormalized group table to drift.
+
+Also in this slice: Cmd+1–5 sidebar navigation shortcuts (raw-event detection
+since focused text edits consume key events). Added because keyboard-only
+operation of the shell needed deterministic navigation — genuine desktop UX,
+not just automation glue.
+
+Automated: edition grouping tests — two same-metadata/different-bytes EPUBs
+group into one group with both digests retained; key normalization unit tests
+(whitespace/case normalize, creator/punctuation differences split). Full
+workspace verification in PR checks.
+
+Honest gaps: edition rows don't yet surface which file/digest they are
+(provisional UX); page-specific citations across editions are a later L03/L04
+concern; metadata-less files group by fallback filename title, which can
+mis-group — documented behavior, not hidden.
