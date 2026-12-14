@@ -31,7 +31,7 @@ cargo run -p gzre-bench -- ui iced --seconds 3 --output docs/evidence/ui-iced.js
 ## Workspace boundaries
 
 - `crates/domain`: typed IDs, schema constants and visual context contracts
-- `crates/app`: provisional desktop shell only; final UI framework remains undecided pending F02 evidence
+- `crates/app`: provisional desktop shell only; final UI framework remains undecided pending owner decision #67 and later evidence
 - `crates/storage`: SQLCipher-backed transactional store, schema migrations, keychain secret boundary, visual-profile persistence and audit redaction
 - `crates/assets`: content-addressed immutable asset objects, digest verification, references, quotas, provenance/rights metadata and safe pruning
 - `crates/bench`: reproducible hardware, UI-candidate and local-inference spike harness; evidence writer, not production routing
