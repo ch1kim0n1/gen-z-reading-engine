@@ -1,0 +1,98 @@
+{
+  "backend": "llama.cpp llama-server localhost OpenAI-compatible API",
+  "benchmark": "inference-backend",
+  "hardware": {
+    "arch": "aarch64",
+    "cpu_brand": "Apple M6",
+    "cpu_count": 12,
+    "kernel": "27.2.0",
+    "os": "27.2.1",
+    "total_memory_bytes": 34359738368
+  },
+  "iterations": 3,
+  "limitations": [
+    "server startup excluded after readiness",
+    "localhost loopback only",
+    "not a final model selection"
+  ],
+  "model": "Qwen3-4B-Instruct-2507-Q4_0.gguf",
+  "model_sha256": "e0ba675d86ab277c61701c6793659b2ae801d95e3be791464c321e6fbf613be2",
+  "samples": [
+    {
+      "output_verified": true,
+      "timings": {
+        "cache_n": 0,
+        "predicted_ms": 43.404,
+        "predicted_n": 3,
+        "predicted_per_second": 46.07870242373974,
+        "predicted_per_token_ms": 21.702,
+        "prompt_ms": 41.452,
+        "prompt_n": 14,
+        "prompt_per_second": 337.74003666891826,
+        "prompt_per_token_ms": 2.960857142857143
+      },
+      "usage": {
+        "completion_tokens": 3,
+        "prompt_tokens": 14,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "total_tokens": 17
+      },
+      "wall_ms": 86.21487499999999
+    },
+    {
+      "output_verified": true,
+      "timings": {
+        "cache_n": 13,
+        "predicted_ms": 42.767,
+        "predicted_n": 3,
+        "predicted_per_second": 46.76502911123062,
+        "predicted_per_token_ms": 21.3835,
+        "prompt_ms": 20.937,
+        "prompt_n": 1,
+        "prompt_per_second": 47.76233462291636,
+        "prompt_per_token_ms": 20.937
+      },
+      "usage": {
+        "completion_tokens": 3,
+        "prompt_tokens": 14,
+        "prompt_tokens_details": {
+          "cached_tokens": 13
+        },
+        "total_tokens": 17
+      },
+      "wall_ms": 64.992916
+    },
+    {
+      "output_verified": true,
+      "timings": {
+        "cache_n": 13,
+        "predicted_ms": 42.197,
+        "predicted_n": 3,
+        "predicted_per_second": 47.396734365002246,
+        "predicted_per_token_ms": 21.0985,
+        "prompt_ms": 21.641,
+        "prompt_n": 1,
+        "prompt_per_second": 46.20858555519616,
+        "prompt_per_token_ms": 21.641
+      },
+      "usage": {
+        "completion_tokens": 3,
+        "prompt_tokens": 14,
+        "prompt_tokens_details": {
+          "cached_tokens": 13
+        },
+        "total_tokens": 17
+      },
+      "wall_ms": 65.08758300000001
+    }
+  ],
+  "schema_version": 1,
+  "summary": {
+    "max_wall_ms": 86.21487499999999,
+    "mean_wall_ms": 72.098458,
+    "min_wall_ms": 64.992916,
+    "p95_wall_ms": 86.21487499999999
+  }
+}
