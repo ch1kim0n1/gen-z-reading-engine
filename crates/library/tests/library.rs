@@ -307,3 +307,176 @@ fn scanned_pdf_import_then_ocr_job_pass() {
     assert!(abort.incomplete);
     assert_eq!(abort.pages_ocr_succeeded, 0);
 }
+
+fn write_epub_fixture_with_text(path: &std::path::Path, unique: &str) {
+    write_epub_fixture(path);
+    // Rewrite c1.xhtml inside the zip so each fixture has distinct content
+    // (identical bytes would — correctly — dedupe to one book record).
+    let bytes = std::fs::read(path).expect("read");
+    let mut cursor = std::io::Cursor::new(bytes);
+    let mut archive = zip::ZipArchive::new(&mut cursor).expect("archive");
+    let mut entries: Vec<(String, Vec<u8>)> = Vec::new();
+    for index in 0..archive.len() {
+        let mut file = archive.by_index(index).expect("entry");
+        let mut buffer = Vec::new();
+        std::io::Read::read_to_end(&mut file, &mut buffer).expect("bytes");
+        let name = file.name().expect("entry name").to_string();
+        if name == "c1.xhtml" {
+            buffer = format!(
+                r#"<?xml version="1.0"?>
+<html xmlns="http://www.w3.org/1999/xhtml"><body><p>{unique}</p></body></html>"#
+            )
+            .into_bytes();
+        }
+        entries.push((name, buffer));
+    }
+    drop(archive);
+    let file = std::fs::File::create(path).expect("recreate");
+    let mut zip = zip::ZipWriter::new(file);
+    let options = zip::write::SimpleFileOptions::default();
+    for (name, bytes) in entries {
+        zip.start_file(name, options).unwrap();
+        zip.write_all(&bytes).unwrap();
+    }
+    zip.finish().unwrap();
+}
+
+fn import_epub_book(storage: &mut Storage, dir: &std::path::Path, name: &str) -> String {
+    let path = dir.join(name);
+    write_epub_fixture_with_text(&path, &format!("Unique chapter text for {name}."));
+    let assets =
+        AssetStore::new(dir.join(format!("{name}-assets")), 64 * 1024 * 1024).expect("assets");
+    let outcome = import_book(&path, None, &assets, storage).expect("import");
+    outcome.entry.record_id
+}
+
+#[test]
+fn organization_roundtrip_normalizes_and_persists() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let db = temp.path().join("org.sqlite");
+    let secrets = MemorySecretStore::new();
+    let mut storage = open_storage_with(&db, &secrets);
+    let record_id = import_epub_book(&mut storage, temp.path(), "org-book.epub");
+
+    gzre_library::update_book_organization(
+        &mut storage,
+        &record_id,
+        &[
+            "  systems   thinking ".to_string(),
+            "systems thinking".to_string(), // case-insensitive duplicate
+            "FAVORITES".to_string(),
+            "   ".to_string(), // whitespace-only dropped
+        ],
+        &[
+            "To Read".to_string(),
+            "to read".to_string(),
+            "Research".to_string(),
+        ],
+    )
+    .expect("organization update");
+
+    // Reopen storage with the same key: organization survives restart.
+    drop(storage);
+    let storage = open_storage_with(&db, &secrets);
+    let book = load_book(&storage, &record_id)
+        .expect("load")
+        .expect("book");
+    assert_eq!(book.tags, vec!["systems thinking", "FAVORITES"]);
+    assert_eq!(book.collections, vec!["To Read", "Research"]);
+
+    // Aggregation across the library.
+    let collections = gzre_library::list_collections(&storage).expect("collections");
+    assert_eq!(collections.len(), 2);
+    assert_eq!(collections[0].0, "Research");
+    assert_eq!(collections[0].1, vec![record_id.clone()]);
+    let tags = gzre_library::list_tags(&storage).expect("tags");
+    assert_eq!(tags.len(), 2);
+
+    // list_books carries organization for UI display.
+    let entries = list_books(&storage).expect("entries");
+    assert_eq!(entries[0].collections, vec!["To Read", "Research"]);
+}
+
+#[test]
+fn schema1_records_without_organization_load_with_empty_labels() {
+    // Backward compatibility: pre-L02 payloads have no tags/collections keys.
+    let payload = r#"{
+        "schema": 1,
+        "format": "Epub",
+        "title": "Legacy Book",
+        "creators": [],
+        "language": null,
+        "asset_digest": "ab12",
+        "page_or_chapter_count": 1,
+        "requires_ocr": false,
+        "toc": [],
+        "units": []
+    }"#;
+    let book: gzre_library::BookRecord = serde_json::from_str(payload).expect("legacy payload");
+    assert!(book.tags.is_empty());
+    assert!(book.collections.is_empty());
+}
+
+#[test]
+fn organization_update_is_idempotent_full_replace() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let db = temp.path().join("org2.sqlite");
+    let mut storage = open_storage(&db);
+    let record_id = import_epub_book(&mut storage, temp.path(), "org2-book.epub");
+
+    gzre_library::update_book_organization(
+        &mut storage,
+        &record_id,
+        &["a".to_string()],
+        &["X".to_string()],
+    )
+    .expect("first");
+    // Removal is absence: replacing with a smaller set drops old labels.
+    gzre_library::update_book_organization(&mut storage, &record_id, &[], &["Y".to_string()])
+        .expect("second");
+    let book = load_book(&storage, &record_id)
+        .expect("load")
+        .expect("book");
+    assert!(book.tags.is_empty());
+    assert_eq!(book.collections, vec!["Y"]);
+
+    // Unknown record errors honestly.
+    let bogus = "00000000-0000-0000-0000-000000000000";
+    assert!(
+        gzre_library::update_book_organization(&mut storage, bogus, &[], &[]).is_err(),
+        "unknown record must error"
+    );
+}
+
+#[test]
+fn organization_multi_book_overlap() {
+    // Decision 12: overlapping collections — two books share one collection,
+    // one book sits in several at once.
+    let temp = tempfile::tempdir().expect("tempdir");
+    let db = temp.path().join("org3.sqlite");
+    let mut storage = open_storage(&db);
+    let first = import_epub_book(&mut storage, temp.path(), "first.epub");
+    let second = import_epub_book(&mut storage, temp.path(), "second.epub");
+
+    gzre_library::update_book_organization(
+        &mut storage,
+        &first,
+        &[],
+        &["Shared".to_string(), "OnlyFirst".to_string()],
+    )
+    .expect("first org");
+    gzre_library::update_book_organization(&mut storage, &second, &[], &["Shared".to_string()])
+        .expect("second org");
+
+    let collections = gzre_library::list_collections(&storage).expect("collections");
+    let shared = collections
+        .iter()
+        .find(|(name, _)| name == "Shared")
+        .expect("shared");
+    assert_eq!(shared.1.len(), 2, "both books overlap in Shared");
+    let only = collections
+        .iter()
+        .find(|(name, _)| name == "OnlyFirst")
+        .expect("only");
+    assert_eq!(only.1, vec![first]);
+}

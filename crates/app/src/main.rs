@@ -101,6 +101,10 @@ struct FoundationApp {
     open_book_id: Option<String>,
     open_book: Option<BookRecord>,
     open_unit: usize,
+    organization_tags_input: String,
+    organization_collections_input: String,
+    organization_loaded_for: Option<String>,
+    organization_status: String,
     last_applied_ocr_job: Option<String>,
     jobs: Vec<Job>,
     last_jobs_refresh: std::time::Instant,
@@ -179,6 +183,10 @@ impl FoundationApp {
                     open_book_id: None,
                     open_book: None,
                     open_unit: 0,
+                    organization_tags_input: String::new(),
+                    organization_collections_input: String::new(),
+                    organization_loaded_for: None,
+                    organization_status: String::new(),
                     last_applied_ocr_job: None,
                     jobs,
                     last_jobs_refresh: std::time::Instant::now(),
@@ -209,6 +217,10 @@ impl FoundationApp {
                 open_book_id: None,
                 open_book: None,
                 open_unit: 0,
+                organization_tags_input: String::new(),
+                organization_collections_input: String::new(),
+                organization_loaded_for: None,
+                organization_status: String::new(),
                 last_applied_ocr_job: None,
                 jobs: Vec::new(),
                 last_jobs_refresh: std::time::Instant::now(),
@@ -992,6 +1004,45 @@ impl FoundationApp {
         self.last_applied_ocr_job = Some(job_id);
     }
 
+    fn save_organization_action(&mut self) {
+        let Some(record_id) = self.open_book_id.clone() else {
+            return;
+        };
+        let tags: Vec<String> = self
+            .organization_tags_input
+            .split(',')
+            .map(|part| part.to_string())
+            .collect();
+        let collections: Vec<String> = self
+            .organization_collections_input
+            .split(',')
+            .map(|part| part.to_string())
+            .collect();
+        let Some(runtime) = &mut self.runtime else {
+            self.organization_status = "Storage unavailable.".to_string();
+            return;
+        };
+        match gzre_library::update_book_organization(
+            runtime.scheduler.storage_mut(),
+            &record_id,
+            &tags,
+            &collections,
+        ) {
+            Ok(updated) => {
+                self.organization_status = format!(
+                    "Saved: {} tag(s), {} collection(s).",
+                    updated.tags.len(),
+                    updated.collections.len()
+                );
+                self.open_book = Some(updated);
+                self.refresh_library();
+            }
+            Err(error) => {
+                self.organization_status = format!("Save failed: {error}");
+            }
+        }
+    }
+
     fn open_book_action(&mut self, record_id: &str) {
         if let Some(runtime) = &self.runtime {
             match load_book(runtime.scheduler.storage(), record_id) {
@@ -1002,6 +1053,10 @@ impl FoundationApp {
                         .unwrap_or(0);
                     let max_index = record.units.len().saturating_sub(1);
                     self.open_unit = saved.min(max_index);
+                    self.organization_tags_input = record.tags.join(", ");
+                    self.organization_collections_input = record.collections.join(", ");
+                    self.organization_loaded_for = Some(record_id.to_string());
+                    self.organization_status = String::new();
                     self.open_book = Some(record);
                     self.open_book_id = Some(record_id.to_string());
                     self.screen = Screen::Reader;
@@ -1060,6 +1115,16 @@ impl FoundationApp {
             if !entry.creators.is_empty() {
                 ui.label(format!("  {}", entry.creators.join(", ")));
             }
+            if !entry.collections.is_empty() || !entry.tags.is_empty() {
+                let mut parts = Vec::new();
+                if !entry.collections.is_empty() {
+                    parts.push(format!("collections: {}", entry.collections.join(", ")));
+                }
+                if !entry.tags.is_empty() {
+                    parts.push(format!("tags: {}", entry.tags.join(", ")));
+                }
+                ui.label(format!("  {}", parts.join(" · ")));
+            }
         }
     }
 
@@ -1084,6 +1149,63 @@ impl FoundationApp {
                 "Scanned document: OCR has not run yet, text may be absent.",
             );
         }
+
+        // Organization (decision 12): overlapping tags and collections per
+        // book. Inputs populate once per opened book; saving is explicit.
+        egui::CollapsingHeader::new("Organization (tags / collections)")
+            .default_open(true)
+            .show(ui, |ui| {
+                // Keyboard access: Cmd+T focuses tags, Cmd+L collections —
+                // the reader is otherwise keyboard-navigable and these inputs
+                // are unreachable without a pointer otherwise.
+                let tags_id = egui::Id::unique("organization-tags-input");
+                let collections_id = egui::Id::unique("organization-collections-input");
+                // Detection uses raw frame events: a focused TextEdit consumes
+                // key events, so `key_pressed` never fires while typing. Focus
+                // must also be surrendered explicitly or the lock wins.
+                let shortcut = ui.ctx().input(|input| {
+                    input.events.iter().find_map(|event| {
+                        if let egui::Event::Key {
+                            key,
+                            pressed: true,
+                            modifiers,
+                            ..
+                        } = event
+                            && modifiers.command
+                        {
+                            return Some(*key);
+                        }
+                        None
+                    })
+                });
+                if shortcut == Some(egui::Key::T) {
+                    ui.ctx().memory_mut(|memory| {
+                        memory.surrender_focus(collections_id);
+                        memory.surrender_focus(tags_id);
+                        memory.request_focus(tags_id);
+                    });
+                }
+                if shortcut == Some(egui::Key::L) {
+                    ui.ctx().memory_mut(|memory| {
+                        memory.surrender_focus(tags_id);
+                        memory.surrender_focus(collections_id);
+                        memory.request_focus(collections_id);
+                    });
+                }
+                ui.label("Tags (comma-separated) — Cmd+T to edit");
+                ui.add(egui::TextEdit::singleline(&mut self.organization_tags_input).id(tags_id));
+                ui.label("Collections (comma-separated) — Cmd+L to edit");
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.organization_collections_input)
+                        .id(collections_id),
+                );
+                if ui.button("Save organization").clicked() {
+                    self.save_organization_action();
+                }
+                if !self.organization_status.is_empty() {
+                    ui.colored_label(theme.accent, &self.organization_status);
+                }
+            });
         ui.separator();
 
         // TOC-authoritative navigation: entries are exactly what the source declares.
@@ -1127,11 +1249,18 @@ impl FoundationApp {
         let mut moved = false;
         // Arrow-key reading navigation. The reader screen has no text inputs,
         // so arrows never conflict with typing here.
-        if ui.input(|input| input.key_pressed(egui::Key::ArrowLeft)) && self.open_unit > 0 {
+        // Organization editing adds text inputs to this screen: arrows only
+        // navigate when no input wants the keyboard.
+        let typing = ui.ctx().egui_wants_keyboard_input();
+        if !typing
+            && ui.input(|input| input.key_pressed(egui::Key::ArrowLeft))
+            && self.open_unit > 0
+        {
             self.open_unit -= 1;
             moved = true;
         }
-        if ui.input(|input| input.key_pressed(egui::Key::ArrowRight))
+        if !typing
+            && ui.input(|input| input.key_pressed(egui::Key::ArrowRight))
             && self.open_unit + 1 < unit_count
         {
             self.open_unit += 1;
@@ -1796,6 +1925,10 @@ mod tests {
             open_book_id: None,
             open_book: None,
             open_unit: 0,
+            organization_tags_input: String::new(),
+            organization_collections_input: String::new(),
+            organization_loaded_for: None,
+            organization_status: String::new(),
             last_applied_ocr_job: None,
             jobs: Vec::new(),
             last_jobs_refresh: std::time::Instant::now(),

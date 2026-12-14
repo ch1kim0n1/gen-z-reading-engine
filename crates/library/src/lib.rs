@@ -48,6 +48,16 @@ pub struct BookRecord {
     /// Extracted text units in reading order. Derivative data — the original
     /// bytes in the asset store remain the sole primary evidence.
     pub units: Vec<gzre_ingestion::TextUnit>,
+    /// User-assigned freeform labels (decision 12: multiple per book).
+    /// User data, not derivative ingestion output. `serde(default)` keeps
+    /// schema-1 records loadable without migration.
+    #[serde(default)]
+    pub tags: Vec<String>,
+    /// User-assigned collection names. A book may belong to any number of
+    /// overlapping collections; membership is stored per book so removing a
+    /// collection never touches the source or derivative text.
+    #[serde(default)]
+    pub collections: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -59,6 +69,8 @@ pub struct LibraryEntry {
     pub page_or_chapter_count: usize,
     pub requires_ocr: bool,
     pub asset_digest: String,
+    pub tags: Vec<String>,
+    pub collections: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -235,13 +247,15 @@ pub fn import_book(
                     page_or_chapter_count: existing.page_or_chapter_count,
                     requires_ocr: existing.requires_ocr,
                     asset_digest: existing.asset_digest,
+                    tags: existing.tags,
+                    collections: existing.collections,
                 },
             });
         }
     }
 
     let record_payload = BookRecord {
-        schema: 1,
+        schema: 2,
         format,
         title: provisional_title,
         creators: parsed.metadata.creators.clone(),
@@ -251,6 +265,8 @@ pub fn import_book(
         requires_ocr: parsed.requires_ocr,
         toc: parsed.toc.clone(),
         units: parsed.units.clone(),
+        tags: Vec::new(),
+        collections: Vec::new(),
     };
     let record_id = storage.put_record("book", &record_payload)?;
     // Rebind the asset reference to the durable book record id.
@@ -266,6 +282,8 @@ pub fn import_book(
             page_or_chapter_count: record_payload.page_or_chapter_count,
             requires_ocr: record_payload.requires_ocr,
             asset_digest: record_payload.asset_digest,
+            tags: record_payload.tags,
+            collections: record_payload.collections,
         },
     })
 }
@@ -282,10 +300,98 @@ pub fn list_books(storage: &Storage) -> LibraryResult<Vec<LibraryEntry>> {
                 page_or_chapter_count: parsed.page_or_chapter_count,
                 requires_ocr: parsed.requires_ocr,
                 asset_digest: parsed.asset_digest,
+                tags: parsed.tags,
+                collections: parsed.collections,
             });
         }
     }
     Ok(entries)
+}
+
+/// Normalize one label: trim and collapse interior whitespace. Returns None
+/// for empty/whitespace-only input — callers decide whether that is an error.
+fn normalize_label(raw: &str) -> Option<String> {
+    let collapsed: String = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+    if collapsed.is_empty() {
+        None
+    } else {
+        Some(collapsed)
+    }
+}
+
+/// Normalize a label list: drop empties, dedupe case-insensitively while
+/// preserving the first occurrence's casing and order.
+pub fn normalize_labels(raw: &[String]) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for label in raw {
+        if let Some(normalized) = normalize_label(label)
+            && seen.insert(normalized.to_lowercase())
+        {
+            out.push(normalized);
+        }
+    }
+    out
+}
+
+/// Replace a book's tags and collections in one transactional write.
+/// Full-replace semantics: idempotent, no partial-update races, and removal
+/// is just absence. Labels are normalized (trimmed, whitespace-collapsed,
+/// deduped case-insensitively); organization is user data and never touches
+/// derivative text or original bytes.
+pub fn update_book_organization(
+    storage: &mut Storage,
+    record_id: &str,
+    tags: &[String],
+    collections: &[String],
+) -> LibraryResult<BookRecord> {
+    use gzre_domain::RecordId;
+    let id = RecordId::parse(record_id).map_err(|error| {
+        LibraryError::Storage(gzre_storage::StorageError::InvalidInput(error.to_string()))
+    })?;
+    let record = storage.record(&id)?.ok_or_else(|| {
+        LibraryError::Storage(gzre_storage::StorageError::InvalidInput(format!(
+            "book record {record_id} not found"
+        )))
+    })?;
+    let mut book: BookRecord = serde_json::from_str(&record.payload_json)?;
+    book.tags = normalize_labels(tags);
+    book.collections = normalize_labels(collections);
+    storage.update_record(&id, &book)?;
+    Ok(book)
+}
+
+/// Aggregate collection membership across the library, sorted by name.
+/// Each entry is (collection name, book record ids in insertion order).
+pub fn list_collections(storage: &Storage) -> LibraryResult<Vec<(String, Vec<String>)>> {
+    let mut map: std::collections::BTreeMap<String, Vec<String>> =
+        std::collections::BTreeMap::new();
+    for record in storage.records_by_kind("book")? {
+        if let Ok(parsed) = serde_json::from_str::<BookRecord>(&record.payload_json) {
+            for collection in &parsed.collections {
+                map.entry(collection.clone())
+                    .or_default()
+                    .push(record.id.as_str().to_string());
+            }
+        }
+    }
+    Ok(map.into_iter().collect())
+}
+
+/// Aggregate tag usage across the library, sorted by name.
+pub fn list_tags(storage: &Storage) -> LibraryResult<Vec<(String, Vec<String>)>> {
+    let mut map: std::collections::BTreeMap<String, Vec<String>> =
+        std::collections::BTreeMap::new();
+    for record in storage.records_by_kind("book")? {
+        if let Ok(parsed) = serde_json::from_str::<BookRecord>(&record.payload_json) {
+            for tag in &parsed.tags {
+                map.entry(tag.clone())
+                    .or_default()
+                    .push(record.id.as_str().to_string());
+            }
+        }
+    }
+    Ok(map.into_iter().collect())
 }
 
 pub fn load_book(storage: &Storage, record_id: &str) -> LibraryResult<Option<BookRecord>> {
