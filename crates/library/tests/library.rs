@@ -112,8 +112,8 @@ fn pdf_import_requires_engine() {
     let pdf = temp.path().join("x.pdf");
     std::fs::write(&pdf, b"%PDF-1.7 junk").unwrap();
     assert!(import_book(&pdf, None, &assets, &mut storage).is_err());
-    if let Ok(engine) = PdfiumEngine::load_default() {
-        assert!(import_book(&pdf, Some(&engine), &assets, &mut storage).is_err());
+    if let Ok(engine) = PdfiumEngine::shared() {
+        assert!(import_book(&pdf, Some(engine.as_ref()), &assets, &mut storage).is_err());
     }
 }
 
@@ -211,4 +211,99 @@ fn reading_position_roundtrip_and_isolation() {
         load_reading_position(&storage, "book-b").expect("load"),
         Some(1)
     );
+}
+#[cfg(target_os = "macos")]
+#[test]
+fn scanned_pdf_import_then_ocr_job_pass() {
+    // Slice-3 design: import is fast and queues nothing itself at library level;
+    // OCR is a separate durable-job pass via `ocr_book` that progressively
+    // persists derivative text into the encrypted record.
+    let temp = tempfile::TempDir::new().expect("temp");
+    let book_path = temp.path().join("scan.pdf");
+    std::fs::write(&book_path, include_bytes!("fixtures/scanned-two-pages.pdf")).expect("write");
+
+    let db = temp.path().join("ocr.sqlite");
+    let mut storage = open_storage(&db);
+    let assets = AssetStore::new(temp.path().join("assets"), 64 * 1024 * 1024).expect("assets");
+    let engine = PdfiumEngine::shared().expect("pdfium engine");
+
+    let outcome =
+        import_book(&book_path, Some(engine.as_ref()), &assets, &mut storage).expect("import");
+    assert_eq!(outcome.kind, ImportOutcomeKind::Imported);
+    assert!(outcome.entry.requires_ocr, "scan must be flagged");
+    let record = load_book(&storage, &outcome.entry.record_id)
+        .expect("load")
+        .expect("present");
+    assert!(
+        !record.units[0].ocr_derived,
+        "import itself must not synchronously OCR"
+    );
+
+    // OCR pass, as the durable job handler drives it.
+    let original_bytes = std::fs::read(&book_path).expect("bytes");
+    let mut seen_progress = Vec::new();
+    let report = gzre_library::ocr_book(
+        &outcome.entry.record_id,
+        &engine,
+        &original_bytes,
+        &mut storage,
+        &mut |completed, total| {
+            seen_progress.push((completed, total));
+            true
+        },
+    )
+    .expect("ocr pass");
+    assert_eq!(report.pages_total, 2);
+    assert_eq!(report.pages_ocr_succeeded, 2, "both pages OCR: {report:?}");
+    assert!(!report.incomplete);
+    assert_eq!(seen_progress.first().copied(), Some((0, 2)));
+
+    let record = load_book(&storage, &outcome.entry.record_id)
+        .expect("load")
+        .expect("present");
+    let first = &record.units[0];
+    assert!(first.ocr_derived, "page 1 OCR-derived: {:?}", first.text);
+    assert!(
+        first.text.to_lowercase().contains("quick brown fox"),
+        "Vision must recover the pangram, got: {}",
+        first.text
+    );
+    let second = &record.units[1];
+    assert!(second.ocr_derived);
+    assert!(
+        second.text.to_lowercase().contains("liquor jugs"),
+        "Vision must recover page 2, got: {}",
+        second.text
+    );
+
+    // Re-running the pass is cheap: already-recognized pages are skipped.
+    let rerun = gzre_library::ocr_book(
+        &outcome.entry.record_id,
+        &engine,
+        &original_bytes,
+        &mut storage,
+        &mut |_, _| true,
+    )
+    .expect("rerun");
+    assert_eq!(rerun.pages_ocr_failed, 0);
+
+    // Cooperative abort: control returning false stops before finishing.
+    let temp2 = tempfile::TempDir::new().expect("temp2");
+    let book2 = temp2.path().join("scan.pdf");
+    std::fs::write(&book2, include_bytes!("fixtures/scanned-two-pages.pdf")).expect("write");
+    let db2 = temp2.path().join("ocr2.sqlite");
+    let mut storage2 = open_storage(&db2);
+    let assets2 = AssetStore::new(temp2.path().join("assets"), 64 * 1024 * 1024).expect("assets");
+    let outcome2 =
+        import_book(&book2, Some(engine.as_ref()), &assets2, &mut storage2).expect("import");
+    let abort = gzre_library::ocr_book(
+        &outcome2.entry.record_id,
+        &engine,
+        &std::fs::read(&book2).expect("bytes"),
+        &mut storage2,
+        &mut |_, _| false,
+    )
+    .expect("abort pass");
+    assert!(abort.incomplete);
+    assert_eq!(abort.pages_ocr_succeeded, 0);
 }

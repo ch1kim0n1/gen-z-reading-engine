@@ -61,6 +61,7 @@ enum Screen {
 struct Runtime {
     scheduler: JobScheduler,
     asset_store: AssetStore,
+    pdfium: Option<std::sync::Arc<PdfiumEngine>>,
     secrets: KeyringSecretStore,
     worker_stop: Arc<AtomicBool>,
     worker_handle: Option<JoinHandle<()>>,
@@ -92,7 +93,7 @@ struct FoundationApp {
     status_message: String,
     import_path: String,
     asset_status: String,
-    pdfium: Option<PdfiumEngine>,
+    pdfium: Option<std::sync::Arc<PdfiumEngine>>,
     library_entries: Vec<LibraryEntry>,
     book_import_path: String,
     library_status: String,
@@ -100,6 +101,7 @@ struct FoundationApp {
     open_book_id: Option<String>,
     open_book: Option<BookRecord>,
     open_unit: usize,
+    last_applied_ocr_job: Option<String>,
     jobs: Vec<Job>,
     last_jobs_refresh: std::time::Instant,
 }
@@ -156,6 +158,7 @@ impl FoundationApp {
                     screen: Screen::Home,
                     reduced_motion,
                     started_at: std::time::Instant::now(),
+                    pdfium: runtime.pdfium.clone(),
                     runtime: Some(runtime),
                     startup_error: None,
                     hardware,
@@ -169,7 +172,6 @@ impl FoundationApp {
                     status_message: "Encrypted foundation storage ready.".to_string(),
                     import_path: String::new(),
                     asset_status: String::new(),
-                    pdfium: PdfiumEngine::load_default().ok(),
                     library_entries: Vec::new(),
                     book_import_path: String::new(),
                     library_status: String::new(),
@@ -177,6 +179,7 @@ impl FoundationApp {
                     open_book_id: None,
                     open_book: None,
                     open_unit: 0,
+                    last_applied_ocr_job: None,
                     jobs,
                     last_jobs_refresh: std::time::Instant::now(),
                 }
@@ -198,7 +201,7 @@ impl FoundationApp {
                 status_message: String::new(),
                 import_path: String::new(),
                 asset_status: String::new(),
-                pdfium: PdfiumEngine::load_default().ok(),
+                pdfium: PdfiumEngine::shared().ok(),
                 library_entries: Vec::new(),
                 book_import_path: String::new(),
                 library_status: String::new(),
@@ -206,6 +209,7 @@ impl FoundationApp {
                 open_book_id: None,
                 open_book: None,
                 open_unit: 0,
+                last_applied_ocr_job: None,
                 jobs: Vec::new(),
                 last_jobs_refresh: std::time::Instant::now(),
             },
@@ -520,12 +524,16 @@ impl Runtime {
             .map_err(|error| error.to_string())?;
         let asset_store = AssetStore::new(data_dir.join("assets"), ASSET_QUOTA_BYTES)
             .map_err(|error| error.to_string())?;
+        // pdfium bindings initialize exactly once per process; the single
+        // engine is shared with the job worker thread (Pdfium is Send+Sync).
+        let pdfium = PdfiumEngine::shared().ok();
         let worker_stop = Arc::new(AtomicBool::new(false));
-        let worker_handle = spawn_worker(db_path, key, worker_stop.clone());
+        let worker_handle = spawn_worker(db_path, key, worker_stop.clone(), pdfium.clone());
         Ok(Self {
             scheduler,
             asset_store,
             secrets,
+            pdfium,
             worker_stop,
             worker_handle: Some(worker_handle),
         })
@@ -535,6 +543,7 @@ impl Runtime {
 impl eframe::App for FoundationApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.refresh_jobs();
+        self.reload_book_after_ocr();
         let ctx = ui.ctx().clone();
         let theme = ShellTheme::cosmic(self.reduced_motion);
         theme.apply(&ctx);
@@ -900,7 +909,7 @@ impl FoundationApp {
         }
         let outcome = {
             let storage = runtime.scheduler.storage_mut();
-            import_book(&path, self.pdfium.as_ref(), &runtime.asset_store, storage)
+            import_book(&path, self.pdfium.as_deref(), &runtime.asset_store, storage)
         };
         match outcome {
             Ok(outcome) => {
@@ -921,7 +930,31 @@ impl FoundationApp {
                     ),
                 };
                 let record_id = outcome.entry.record_id.clone();
+                let needs_ocr = outcome.entry.requires_ocr;
                 self.refresh_library();
+                if needs_ocr && let Some(runtime) = &mut self.runtime {
+                    // OCR is heavy recognition work: durable background job,
+                    // never a synchronous import block.
+                    let payload = BookOcrPayload {
+                        record_id: record_id.clone(),
+                    };
+                    match runtime
+                        .scheduler
+                        .enqueue("book-ocr", &payload, PRIORITY_BACKGROUND, 1)
+                    {
+                        Ok(id) => {
+                            self.library_status = format!(
+                                "{} OCR queued as job {}.",
+                                self.library_status,
+                                short_id(id.as_str())
+                            );
+                        }
+                        Err(error) => {
+                            self.library_status =
+                                format!("{} OCR not queued: {error}.", self.library_status);
+                        }
+                    }
+                }
                 // Land the reader directly in the book they just imported.
                 self.open_book_action(&record_id);
             }
@@ -929,6 +962,34 @@ impl FoundationApp {
                 self.library_status = format!("Import rejected: {error}");
             }
         }
+    }
+
+    /// When a background OCR pass finishes for the currently open book,
+    /// reload its derivative record so recognized text appears live without
+    /// losing the reader position.
+    fn reload_book_after_ocr(&mut self) {
+        let Some(open_id) = self.open_book_id.clone() else {
+            return;
+        };
+        let completed_job = self.jobs.iter().find(|job| {
+            job.kind == "book-ocr"
+                && job.state == "succeeded"
+                && job.payload_json.contains(&open_id)
+                && self.last_applied_ocr_job.as_deref() != Some(job.id.as_str())
+        });
+        let Some(job) = completed_job else {
+            return;
+        };
+        let job_id = job.id.as_str().to_string();
+        if let Some(runtime) = &self.runtime
+            && let Ok(Some(record)) = load_book(runtime.scheduler.storage(), &open_id)
+        {
+            let max_index = record.units.len().saturating_sub(1);
+            self.open_unit = self.open_unit.min(max_index);
+            self.open_book = Some(record);
+            self.library_status = "OCR pass completed; text updated.".to_string();
+        }
+        self.last_applied_ocr_job = Some(job_id);
     }
 
     fn open_book_action(&mut self, record_id: &str) {
@@ -1170,6 +1231,11 @@ impl FoundationApp {
     }
 }
 
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+struct BookOcrPayload {
+    record_id: String,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 struct ModelScanPayload {
     root: String,
@@ -1191,15 +1257,21 @@ struct InferenceJobPayload {
     cloud_settings: FoundationInferenceSettings,
 }
 
-fn spawn_worker(db_path: PathBuf, key: StorageKey, stop: Arc<AtomicBool>) -> JoinHandle<()> {
+fn spawn_worker(
+    db_path: PathBuf,
+    key: StorageKey,
+    stop: Arc<AtomicBool>,
+    pdfium: Option<std::sync::Arc<PdfiumEngine>>,
+) -> JoinHandle<()> {
     std::thread::spawn(move || {
         let Ok(mut scheduler) = JobScheduler::open(&db_path, &key) else {
             return;
         };
         let mut pool = LocalBackendPool::new();
         while !stop.load(Ordering::SeqCst) {
-            let result = scheduler
-                .run_next(&mut |job, ctx| dispatch_job(&db_path, &key, &mut pool, job, ctx));
+            let result = scheduler.run_next(&mut |job, ctx| {
+                dispatch_job(&db_path, &key, &mut pool, pdfium.as_deref(), job, ctx)
+            });
             match result {
                 Ok(Some(_)) => {}
                 Ok(None) => std::thread::sleep(Duration::from_millis(150)),
@@ -1214,6 +1286,7 @@ fn dispatch_job(
     db_path: &Path,
     key: &StorageKey,
     pool: &mut LocalBackendPool,
+    pdfium: Option<&PdfiumEngine>,
     job: &Job,
     ctx: &mut JobExecutionContext<'_>,
 ) -> JobOutcome {
@@ -1221,10 +1294,130 @@ fn dispatch_job(
         "model-scan" => dispatch_model_scan(job, ctx),
         "model-verification" => dispatch_model_verification(pool, job, ctx),
         "inference-request" => dispatch_inference(db_path, key, pool, job, ctx),
+        "book-ocr" => dispatch_book_ocr(db_path, key, pdfium, job, ctx),
         _ => JobOutcome::Failed {
             message: format!("unknown job kind `{}`", job.kind),
         },
     }
+}
+
+fn dispatch_book_ocr(
+    db_path: &Path,
+    key: &StorageKey,
+    pdfium: Option<&PdfiumEngine>,
+    job: &Job,
+    ctx: &mut JobExecutionContext<'_>,
+) -> JobOutcome {
+    let payload: Result<BookOcrPayload, _> = serde_json::from_str(&job.payload_json);
+    let payload = match payload {
+        Ok(payload) => payload,
+        Err(error) => {
+            return JobOutcome::Failed {
+                message: format!("invalid book-ocr payload: {error}"),
+            };
+        }
+    };
+    let mut storage = match gzre_storage::Storage::open(db_path, key) {
+        Ok(storage) => storage,
+        Err(error) => {
+            return JobOutcome::Retry {
+                message: format!("storage unavailable for OCR: {error}"),
+            };
+        }
+    };
+    let Some(book) = (match gzre_library::load_book(&storage, &payload.record_id) {
+        Ok(book) => book,
+        Err(error) => {
+            return JobOutcome::Retry {
+                message: format!("book record load failed: {error}"),
+            };
+        }
+    }) else {
+        return JobOutcome::Failed {
+            message: "book record missing for OCR".to_string(),
+        };
+    };
+    // Original bytes are read from the content-addressed store; derivative
+    // OCR text never replaces them.
+    if book.asset_digest.len() < 4 {
+        return JobOutcome::Failed {
+            message: "invalid asset digest in book record".to_string(),
+        };
+    }
+    let asset_root = db_path
+        .parent()
+        .map(|parent| parent.join("assets"))
+        .unwrap_or_else(|| PathBuf::from("assets"));
+    let object_path = asset_root
+        .join("objects")
+        .join(&book.asset_digest[..2])
+        .join(&book.asset_digest[2..4])
+        .join(&book.asset_digest);
+    let bytes = match std::fs::read(&object_path) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            return JobOutcome::Retry {
+                message: format!("original asset bytes unreadable: {error}"),
+            };
+        }
+    };
+    let Some(engine) = pdfium else {
+        return JobOutcome::Failed {
+            message: "pdfium engine unavailable for OCR".to_string(),
+        };
+    };
+
+    let mut control_error: Option<JobControlState> = None;
+    let mut control = |completed: usize, total: usize| -> bool {
+        let state = checkpoint_control(
+            ctx,
+            serde_json::json!({"step": "ocr", "pages_completed": completed, "pages_total": total}),
+        );
+        if state != JobControlState::None {
+            control_error = Some(state);
+            return false;
+        }
+        true
+    };
+    eprintln!(
+        "[book-ocr] job {} start: book={} bytes={}",
+        job.id,
+        payload.record_id,
+        bytes.len()
+    );
+    match gzre_library::ocr_book(
+        &payload.record_id,
+        engine,
+        &bytes,
+        &mut storage,
+        &mut control,
+    ) {
+        Ok(report) => {
+            eprintln!("[book-ocr] job {} finished: {report:?}", job.id);
+            if incomplete_or_stopped(&report) {
+                match control_error {
+                    Some(JobControlState::CancelRequested) => return JobOutcome::Cancelled,
+                    Some(JobControlState::PauseRequested) => return JobOutcome::Paused,
+                    _ => {}
+                }
+            }
+            JobOutcome::Success(
+                serde_json::to_value(&report).unwrap_or_else(
+                    |_| serde_json::json!({"error":"ocr report serialization failed"}),
+                ),
+            )
+        }
+        Err(error) => {
+            eprintln!("[book-ocr] job {} failed: {error}", job.id);
+            JobOutcome::Failed {
+                message: format!("OCR pass failed: {error}"),
+            }
+        }
+    }
+}
+
+fn incomplete_or_stopped(report: &gzre_library::OcrReport) -> bool {
+    report.incomplete
 }
 
 fn dispatch_model_scan(job: &Job, ctx: &mut JobExecutionContext<'_>) -> JobOutcome {
@@ -1603,6 +1796,7 @@ mod tests {
             open_book_id: None,
             open_book: None,
             open_unit: 0,
+            last_applied_ocr_job: None,
             jobs: Vec::new(),
             last_jobs_refresh: std::time::Instant::now(),
         };
@@ -1633,7 +1827,7 @@ mod tests {
             .expect("enqueue");
         drop(scheduler);
         let stop = Arc::new(AtomicBool::new(false));
-        let handle = spawn_worker(db_path.clone(), key.clone(), stop.clone());
+        let handle = spawn_worker(db_path.clone(), key.clone(), stop.clone(), None);
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
         let mut completed = None;
         while std::time::Instant::now() < deadline {

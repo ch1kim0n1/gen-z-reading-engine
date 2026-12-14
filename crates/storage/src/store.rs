@@ -289,6 +289,22 @@ impl Storage {
         Ok(id)
     }
 
+    /// Replace the payload of an existing record, bumping `updated_at`.
+    /// Returns false when the record does not exist — callers decide whether
+    /// that is an error in their domain.
+    pub fn update_record(
+        &mut self,
+        id: &RecordId,
+        payload: &impl Serialize,
+    ) -> StorageResult<bool> {
+        let now = utc_now_iso();
+        let changed = self.conn.execute(
+            "UPDATE records SET payload_json=?1, updated_at=?2 WHERE id=?3",
+            params![serde_json::to_string(payload)?, now, id.as_str()],
+        )?;
+        Ok(changed > 0)
+    }
+
     pub fn record(&self, id: &RecordId) -> StorageResult<Option<Record>> {
         self.conn
             .query_row(

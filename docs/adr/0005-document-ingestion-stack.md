@@ -34,10 +34,24 @@ documents.
 - `epub` crate: rejected — GPL-3.0 (constrains unresolved #64), OpenSSF 3.3/10,
   unmaintained.
 
-### OCR (slice 3, not yet implemented)
-- **macOS Vision via objc2-vision (chosen direction)**: Neural Engine
-  recognition, no network, permissive license, no extra binary. Windows
-  candidate: Tesseract. Rasterization of scanned PDF pages via pdfium.
+### OCR (slice 3, implemented)
+- **macOS Vision via direct objc2 FFI (implemented)**: `gzre-ocr` drives
+  `VNRecognizeTextRequest` through the standard `objc2`/`objc2-foundation`/
+  `objc2-vision` crates already aligned with eframe's versions — no
+  intermediary OCR crate dependency. On-device recognition, no network, no
+  model binary download. `rightkit-ocr` 0.3.0 was evaluated as a reference
+  implementation; direct FFI was chosen to keep dependency surface and unsafe
+  code auditable in-repo.
+- **Architecture**: import stays fast — scanned PDFs are detected at ingest
+  (rasterized pages, no text layer) and OCR runs as a durable `book-ocr`
+  background job: pause/resume/cancel and restart recovery apply, page
+  progress persists incrementally in encrypted storage, re-runs skip
+  recognized pages. pdfium rasterizes pages at 1800px long edge; the pdfium
+  engine is process-global (bindings initialize once) and shared with the
+  worker thread as `Arc<PdfiumEngine>`.
+- OCR output is derivative data marked `ocr_derived` per unit; original
+  bytes remain sole primary evidence. Windows OCR remains a future platform
+  slice (Tesseract or WinRT OCR evaluation deferred).
 
 ## Consequences
 

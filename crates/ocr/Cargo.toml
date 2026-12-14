@@ -1,0 +1,19 @@
+[package]
+name = "gzre-ocr"
+description = "OCR for scanned document pages: macOS Vision backend, honest degradation elsewhere"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+image = { version = "=0.25.10", default-features = false, features = ["png"] }
+thiserror = "2.0.21"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "=0.6.5"
+objc2-foundation = "=0.3.2"
+objc2-core-foundation = "=0.3.2"
+objc2-core-graphics = "=0.3.2"
+objc2-vision = "=0.3.2"

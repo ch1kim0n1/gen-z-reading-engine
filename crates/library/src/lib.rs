@@ -9,7 +9,7 @@ use std::path::Path;
 use gzre_assets::{AssetStore, ImportRequest};
 use gzre_ingestion::{
     BookFormat, ImportedDocument, IngestionError, IngestionLimits, PdfiumEngine, TocEntry,
-    detect_format, parse_epub, parse_pdf,
+    detect_format, parse_epub, parse_pdf, rasterize_pdf_page,
 };
 use gzre_storage::Storage;
 use serde::{Deserialize, Serialize};
@@ -74,6 +74,105 @@ pub struct BookImportOutcome {
     pub entry: LibraryEntry,
 }
 
+/// Report for one OCR pass over a scanned book.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OcrReport {
+    pub record_id: String,
+    pub pages_total: usize,
+    pub pages_ocr_succeeded: usize,
+    pub pages_ocr_failed: usize,
+    /// True when the pass was aborted cooperatively before finishing; the
+    /// derivative record still contains every page completed so far.
+    pub incomplete: bool,
+}
+
+/// OCR one scanned book in place: rasterize each page with pdfium, recognize
+/// with the platform backend, and persist derivative text into the stored
+/// record progressively (after every page, so an interrupted pass never loses
+/// finished work). `control` is called before each page with
+/// (completed, total); returning false aborts cooperatively.
+pub fn ocr_book(
+    record_id: &str,
+    engine: &PdfiumEngine,
+    original_bytes: &[u8],
+    storage: &mut Storage,
+    control: &mut dyn FnMut(usize, usize) -> bool,
+) -> LibraryResult<OcrReport> {
+    use gzre_domain::RecordId;
+    let id = RecordId::parse(record_id).map_err(|error| {
+        LibraryError::Storage(gzre_storage::StorageError::InvalidInput(error.to_string()))
+    })?;
+    let record = storage.record(&id)?.ok_or_else(|| {
+        LibraryError::Storage(gzre_storage::StorageError::InvalidInput(format!(
+            "book record {record_id} not found"
+        )))
+    })?;
+    let mut book: BookRecord = serde_json::from_str(&record.payload_json)?;
+    if book.format != BookFormat::Pdf {
+        return Err(LibraryError::Storage(
+            gzre_storage::StorageError::InvalidInput("OCR applies to PDF books only".into()),
+        ));
+    }
+
+    let total = book.units.len();
+    let mut succeeded = 0usize;
+    let mut failed = 0usize;
+    let mut incomplete = false;
+    for index in 0..total {
+        if !control(index, total) {
+            incomplete = true;
+            break;
+        }
+        let page_index = match book.units[index].anchor.parse::<usize>() {
+            Ok(page_index) => page_index,
+            Err(_) => {
+                failed += 1;
+                continue;
+            }
+        };
+        // Skip pages already recognized — requeued/resumed passes are cheap.
+        if book.units[index].ocr_derived && !book.units[index].text.is_empty() {
+            succeeded += 1;
+            continue;
+        }
+        let outcome = rasterize_pdf_page(engine, original_bytes, page_index, 1_800)
+            .map_err(|error| error.to_string())
+            .and_then(|image| gzre_ocr::recognize_text(&image).map_err(|error| error.to_string()));
+        match outcome {
+            Ok(lines) if !lines.is_empty() => {
+                let text = lines
+                    .iter()
+                    .map(|line| line.text.as_str())
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                if text.len() > book.units[index].text.len() {
+                    book.units[index].text = text;
+                }
+                book.units[index].ocr_derived = true;
+                succeeded += 1;
+            }
+            _ => {
+                failed += 1;
+            }
+        }
+        // Progressive persistence: finished pages survive interruption.
+        storage.update_record(&id, &book)?;
+    }
+
+    // Once every page either yielded OCR text or the pass finished, the
+    // import-time pending flag clears; failed or interrupted passes keep it.
+    book.requires_ocr = incomplete || failed > 0;
+    storage.update_record(&id, &book)?;
+
+    Ok(OcrReport {
+        record_id: record_id.to_string(),
+        pages_total: total,
+        pages_ocr_succeeded: succeeded,
+        pages_ocr_failed: failed,
+        incomplete,
+    })
+}
+
 fn fallback_title(path: &Path) -> String {
     path.file_stem()
         .map(|stem| stem.to_string_lossy().to_string())
@@ -98,6 +197,9 @@ pub fn import_book(
         }
         BookFormat::Epub => parse_epub(&bytes, &limits)?,
     };
+    // OCR is deliberately NOT run synchronously here: a scanned book can mean
+    // minutes of recognition work, so it is queued as a durable job by the
+    // caller (see `ocr_book`) instead of blocking import.
 
     // Duplicate detection happens before creating a new book record: same
     // content digest means same edition already in library.
