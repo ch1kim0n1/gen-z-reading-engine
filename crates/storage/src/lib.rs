@@ -2,7 +2,10 @@ mod secrets;
 mod store;
 
 pub use secrets::{KeyringSecretStore, MemorySecretStore, SecretStore, StorageKey};
-pub use store::{Record, Storage, StorageError, StorageResult};
+pub use store::{
+    AssetReference, ProviderPolicy, Record, Storage, StorageError, StorageResult, StoredAsset,
+    UsageRecord,
+};
 
 pub fn default_data_dir() -> Result<std::path::PathBuf, StorageError> {
     let project =

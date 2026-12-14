@@ -3,6 +3,7 @@ members = [
     "crates/app",
     "crates/domain",
     "crates/storage",
+    "crates/assets",
 ]
 resolver = "3"
 
@@ -26,6 +27,7 @@ rusqlite = { version = "=0.43.0", features = ["bundled-sqlcipher"] }
 keyring = { version = "=3.6.3", features = ["apple-native"] }
 directories = "=6.0.0"
 tempfile = "=3.27.0"
+sha2 = "=0.11.3"
 
 [profile.release]
 strip = "debuginfo"
