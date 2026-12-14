@@ -1,20 +1,45 @@
 mod theme;
 
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread::JoinHandle;
+use std::time::Duration;
+
 use eframe::egui;
+use gzre_assets::{AssetStore, ImportRequest};
+use gzre_domain::{ProviderId, utc_now_iso};
+use gzre_inference::{
+    CLOUD_PROVIDER, FoundationInferenceSettings, HardwareProfile, InferenceRequest,
+    InferenceService, LOCAL_PROVIDER, LocalBackendPool, scan_models, verify_local_model,
+};
+use gzre_jobs::{
+    InterruptedJobDisposition, Job, JobControlState, JobExecutionContext, JobOutcome, JobScheduler,
+};
+use gzre_storage::{KeyringSecretStore, ProviderPolicy, SecretStore, StorageKey, default_data_dir};
+use serde::{Deserialize, Serialize};
 use theme::{ShellTheme, paint_starfield};
+
+const SECRET_SERVICE: &str = "dev.gen-z-reading-engine";
+const INFERENCE_SETTINGS_KEY: &str = "inference.settings";
+const REDUCED_MOTION_KEY: &str = "ui.reduced_motion";
+const ASSET_QUOTA_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+const PRIORITY_INTERACTIVE: i64 = 100;
+const PRIORITY_MAINTENANCE: i64 = 10;
+const PRIORITY_BACKGROUND: i64 = 0;
 
 fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Gen Z Reading Engine — Foundation")
-            .with_inner_size([980.0, 680.0])
-            .with_min_inner_size([760.0, 520.0]),
+            .with_inner_size([1120.0, 760.0])
+            .with_min_inner_size([820.0, 560.0]),
         ..Default::default()
     };
     eframe::run_native(
         "gen-z-reading-engine",
         options,
-        Box::new(|_cc| Ok(Box::new(FoundationApp::default()))),
+        Box::new(|_cc| Ok(Box::new(FoundationApp::bootstrap()))),
     )
 }
 
@@ -22,26 +47,436 @@ fn main() -> eframe::Result<()> {
 enum Screen {
     Home,
     Settings,
+    Jobs,
+    Assets,
+}
+
+struct Runtime {
+    scheduler: JobScheduler,
+    asset_store: AssetStore,
+    secrets: KeyringSecretStore,
+    worker_stop: Arc<AtomicBool>,
+    worker_handle: Option<JoinHandle<()>>,
+}
+
+impl Drop for Runtime {
+    fn drop(&mut self) {
+        self.worker_stop.store(true, Ordering::SeqCst);
+        // Do not block UI shutdown on an inference in progress. Detaching leaves a durable
+        // `running` row if the process terminates, which startup recovery handles honestly.
+        let _ = self.worker_handle.take();
+    }
 }
 
 struct FoundationApp {
     screen: Screen,
     reduced_motion: bool,
     started_at: std::time::Instant,
+    runtime: Option<Runtime>,
+    startup_error: Option<String>,
+    hardware: HardwareProfile,
+    inference_settings: FoundationInferenceSettings,
+    cloud_allowed: bool,
+    budget_usd: String,
+    api_key_input: String,
+    api_key_configured: bool,
+    scan_dir: String,
+    prompt_input: String,
+    status_message: String,
+    import_path: String,
+    asset_status: String,
+    jobs: Vec<Job>,
+    last_jobs_refresh: std::time::Instant,
 }
 
-impl Default for FoundationApp {
-    fn default() -> Self {
-        Self {
-            screen: Screen::Home,
-            reduced_motion: false,
-            started_at: std::time::Instant::now(),
+impl FoundationApp {
+    fn bootstrap() -> Self {
+        let hardware = HardwareProfile::detect();
+        let scan_dir = std::env::var_os("HOME")
+            .map(|home| {
+                PathBuf::from(home)
+                    .join("models")
+                    .to_string_lossy()
+                    .to_string()
+            })
+            .unwrap_or_default();
+        match Runtime::start() {
+            Ok(runtime) => {
+                let mut inference_settings = runtime
+                    .scheduler
+                    .storage()
+                    .setting::<FoundationInferenceSettings>(INFERENCE_SETTINGS_KEY)
+                    .ok()
+                    .flatten()
+                    .unwrap_or_default();
+                if inference_settings.active_provider.trim().is_empty() {
+                    inference_settings.active_provider = LOCAL_PROVIDER.to_string();
+                }
+                let reduced_motion = runtime
+                    .scheduler
+                    .storage()
+                    .setting::<bool>(REDUCED_MOTION_KEY)
+                    .ok()
+                    .flatten()
+                    .unwrap_or(false);
+                let policy = runtime
+                    .scheduler
+                    .storage()
+                    .provider_policy(&ProviderId::openai_compatible())
+                    .ok()
+                    .flatten();
+                let cloud_allowed = policy.as_ref().is_some_and(|policy| policy.cloud_allowed);
+                let budget_usd = policy
+                    .as_ref()
+                    .map(|policy| format_micro_usd(policy.budget_microusd))
+                    .unwrap_or_else(|| "0.000000".to_string());
+                let api_key_configured = runtime
+                    .secrets
+                    .provider_secret(&ProviderId::openai_compatible())
+                    .ok()
+                    .flatten()
+                    .is_some();
+                let jobs = runtime.scheduler.list_jobs(12).unwrap_or_default();
+                Self {
+                    screen: Screen::Home,
+                    reduced_motion,
+                    started_at: std::time::Instant::now(),
+                    runtime: Some(runtime),
+                    startup_error: None,
+                    hardware,
+                    inference_settings,
+                    cloud_allowed,
+                    budget_usd,
+                    api_key_input: String::new(),
+                    api_key_configured,
+                    scan_dir,
+                    prompt_input: gzre_inference::VERIFICATION_PROMPT.to_string(),
+                    status_message: "Encrypted foundation storage ready.".to_string(),
+                    import_path: String::new(),
+                    asset_status: String::new(),
+                    jobs,
+                    last_jobs_refresh: std::time::Instant::now(),
+                }
+            }
+            Err(error) => Self {
+                screen: Screen::Home,
+                reduced_motion: false,
+                started_at: std::time::Instant::now(),
+                runtime: None,
+                startup_error: Some(error),
+                hardware,
+                inference_settings: FoundationInferenceSettings::default(),
+                cloud_allowed: false,
+                budget_usd: "0.000000".to_string(),
+                api_key_input: String::new(),
+                api_key_configured: false,
+                scan_dir,
+                prompt_input: gzre_inference::VERIFICATION_PROMPT.to_string(),
+                status_message: String::new(),
+                import_path: String::new(),
+                asset_status: String::new(),
+                jobs: Vec::new(),
+                last_jobs_refresh: std::time::Instant::now(),
+            },
         }
+    }
+
+    fn refresh_jobs(&mut self) {
+        if self.last_jobs_refresh.elapsed() < Duration::from_millis(400) {
+            return;
+        }
+        if let Some(runtime) = &mut self.runtime {
+            self.jobs = runtime.scheduler.list_jobs(12).unwrap_or_default();
+        }
+        self.last_jobs_refresh = std::time::Instant::now();
+    }
+
+    fn save_settings(&mut self) {
+        let Some(runtime) = &mut self.runtime else {
+            self.status_message = "Storage unavailable; settings cannot be saved.".to_string();
+            return;
+        };
+        match save_settings(
+            runtime,
+            &self.inference_settings,
+            self.reduced_motion,
+            self.cloud_allowed,
+            &self.budget_usd,
+            &self.api_key_input,
+        ) {
+            Ok(()) => {
+                if !self.api_key_input.is_empty() {
+                    self.api_key_configured = true;
+                    self.api_key_input.clear();
+                }
+                self.status_message = "Settings saved in encrypted storage.".to_string();
+            }
+            Err(error) => {
+                self.status_message = format!("Settings not saved: {error}");
+            }
+        }
+    }
+
+    fn clear_api_key(&mut self) {
+        let Some(runtime) = &mut self.runtime else {
+            return;
+        };
+        match runtime
+            .secrets
+            .delete_provider_secret(&ProviderId::openai_compatible())
+        {
+            Ok(()) => {
+                self.api_key_configured = false;
+                self.api_key_input.clear();
+                self.status_message =
+                    "Cloud API key removed from platform secret store.".to_string();
+            }
+            Err(error) => {
+                self.status_message = format!("Could not remove API key: {error}");
+            }
+        }
+    }
+
+    fn persist_reduced_motion(&mut self) {
+        if let Some(runtime) = &mut self.runtime
+            && let Err(error) = runtime
+                .scheduler
+                .storage_mut()
+                .set_setting(REDUCED_MOTION_KEY, &self.reduced_motion)
+        {
+            self.status_message = format!("Reduced-motion preference not saved: {error}");
+        }
+    }
+
+    fn enqueue_model_scan(&mut self) {
+        let Some(runtime) = &mut self.runtime else {
+            self.status_message = "Storage unavailable; scan cannot start.".to_string();
+            return;
+        };
+        if self.scan_dir.trim().is_empty() {
+            self.status_message = "Enter an explicit model directory before scanning.".to_string();
+            return;
+        }
+        let payload = ModelScanPayload {
+            root: self.scan_dir.trim().to_string(),
+            max_depth: 2,
+            limit: 32,
+        };
+        match runtime
+            .scheduler
+            .enqueue("model-scan", &payload, PRIORITY_BACKGROUND, 1)
+        {
+            Ok(id) => {
+                self.status_message =
+                    format!("Model scan queued as job {}.", short_id(id.as_str()));
+                self.refresh_jobs_force();
+            }
+            Err(error) => self.status_message = format!("Model scan not queued: {error}"),
+        }
+    }
+
+    fn enqueue_model_verification(&mut self) {
+        let Some(runtime) = &mut self.runtime else {
+            self.status_message = "Storage unavailable; verification cannot start.".to_string();
+            return;
+        };
+        let Some(model_path) = self.inference_settings.local_model_path.clone() else {
+            self.status_message = "Select or enter a local GGUF model first.".to_string();
+            return;
+        };
+        let payload = ModelVerificationPayload { model_path };
+        match runtime
+            .scheduler
+            .enqueue("model-verification", &payload, PRIORITY_MAINTENANCE, 2)
+        {
+            Ok(id) => {
+                self.status_message = format!(
+                    "Model verification queued as job {}.",
+                    short_id(id.as_str())
+                );
+                self.refresh_jobs_force();
+            }
+            Err(error) => self.status_message = format!("Verification not queued: {error}"),
+        }
+    }
+
+    fn enqueue_inference(&mut self) {
+        let Some(runtime) = &mut self.runtime else {
+            self.status_message = "Storage unavailable; inference cannot start.".to_string();
+            return;
+        };
+        if self.prompt_input.trim().is_empty() {
+            self.status_message = "Prompt cannot be empty.".to_string();
+            return;
+        }
+        let request = if self.inference_settings.active_provider == CLOUD_PROVIDER {
+            InferenceRequest::cloud(
+                self.inference_settings.cloud_model.clone(),
+                self.prompt_input.clone(),
+            )
+        } else {
+            let Some(model_path) = self.inference_settings.local_model_path.clone() else {
+                self.status_message = "Select or enter a local GGUF model first.".to_string();
+                return;
+            };
+            InferenceRequest::local(model_path, self.prompt_input.clone())
+        };
+        let preflight_result = {
+            let mut pool = LocalBackendPool::new();
+            let mut service =
+                InferenceService::new(runtime.scheduler.storage_mut(), &runtime.secrets, &mut pool);
+            service.preflight(&request, &self.inference_settings)
+        };
+        if let Err(error) = preflight_result {
+            self.status_message = format!("Request blocked before any provider call: {error}");
+            return;
+        }
+        let payload = InferenceJobPayload {
+            provider_id: request.provider_id.to_string(),
+            model: request.model.clone(),
+            prompt: request.prompt.clone(),
+            max_tokens: request.max_tokens,
+            cloud_settings: self.inference_settings.clone(),
+        };
+        match runtime
+            .scheduler
+            .enqueue("inference-request", &payload, PRIORITY_INTERACTIVE, 1)
+        {
+            Ok(id) => {
+                self.status_message = format!("Inference queued as job {}.", short_id(id.as_str()));
+                self.refresh_jobs_force();
+            }
+            Err(error) => self.status_message = format!("Inference not queued: {error}"),
+        }
+    }
+
+    fn cancel_job(&mut self, id: &gzre_domain::JobId) {
+        if let Some(runtime) = &mut self.runtime {
+            match runtime.scheduler.request_cancel(id) {
+                Ok(()) => {
+                    self.status_message =
+                        format!("Cancellation requested for {}.", short_id(id.as_str()))
+                }
+                Err(error) => self.status_message = format!("Cancellation failed: {error}"),
+            }
+            self.refresh_jobs_force();
+        }
+    }
+
+    fn import_asset(&mut self) {
+        let Some(runtime) = &mut self.runtime else {
+            self.asset_status = "Storage unavailable; import cannot start.".to_string();
+            return;
+        };
+        let source = self.import_path.trim().to_string();
+        if source.is_empty() {
+            self.asset_status = "Enter an authorized test file path.".to_string();
+            return;
+        }
+        let rights = serde_json::json!({
+            "scope": "owner-authorized foundation test",
+            "redistribution": "not granted",
+        });
+        let owner_id = format!("manual-import-{}", uuid::Uuid::new_v4());
+        let mut request = ImportRequest::new(
+            Path::new(&source),
+            "foundation-test",
+            &owner_id,
+            &rights,
+            "manual foundation gate import",
+        );
+        request.mime_type = if source.ends_with(".txt") {
+            Some("text/plain")
+        } else {
+            None
+        };
+        match runtime
+            .asset_store
+            .import_file(runtime.scheduler.storage_mut(), request)
+        {
+            Ok(outcome) => {
+                let references = runtime
+                    .scheduler
+                    .storage()
+                    .asset_reference_count(&outcome.digest)
+                    .unwrap_or_default();
+                self.asset_status = format!(
+                    "Imported digest {}…; new object: {}; new reference: {}; references: {}",
+                    &outcome.digest.as_str()[..12],
+                    outcome.created_asset,
+                    outcome.created_reference,
+                    references
+                );
+            }
+            Err(error) => {
+                self.asset_status = format!("Asset import rejected: {error}");
+            }
+        }
+    }
+
+    fn refresh_jobs_force(&mut self) {
+        self.last_jobs_refresh = std::time::Instant::now() - Duration::from_secs(1);
+        self.refresh_jobs();
+    }
+}
+
+fn runtime_data_dir() -> Result<PathBuf, String> {
+    if let Some(path) = std::env::var_os("GZRE_DATA_DIR") {
+        let path = PathBuf::from(path);
+        if path.as_os_str().is_empty() {
+            return Err("GZRE_DATA_DIR cannot be empty".to_string());
+        }
+        return Ok(path);
+    }
+    default_data_dir().map_err(|error| error.to_string())
+}
+
+fn secret_service() -> String {
+    std::env::var("GZRE_SECRET_SERVICE")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(|| SECRET_SERVICE.to_string())
+}
+
+impl Runtime {
+    fn start() -> Result<Self, String> {
+        let data_dir = runtime_data_dir()?;
+        let db_path = data_dir.join("foundation.sqlite");
+        let secrets = KeyringSecretStore::new(secret_service());
+        let key = secrets
+            .get_or_create_database_key()
+            .map_err(|error| error.to_string())?;
+        let mut scheduler =
+            JobScheduler::open(&db_path, &key).map_err(|error| error.to_string())?;
+        scheduler
+            .recover_interrupted_with(|job| {
+                if job.kind == "inference-request" {
+                    InterruptedJobDisposition::Fail {
+                        reason: "interrupted inference is not automatically retried because provider side effects are uncertain"
+                            .to_string(),
+                    }
+                } else {
+                    InterruptedJobDisposition::Requeue
+                }
+            })
+            .map_err(|error| error.to_string())?;
+        let asset_store = AssetStore::new(data_dir.join("assets"), ASSET_QUOTA_BYTES)
+            .map_err(|error| error.to_string())?;
+        let worker_stop = Arc::new(AtomicBool::new(false));
+        let worker_handle = spawn_worker(db_path, key, worker_stop.clone());
+        Ok(Self {
+            scheduler,
+            asset_store,
+            secrets,
+            worker_stop,
+            worker_handle: Some(worker_handle),
+        })
     }
 }
 
 impl eframe::App for FoundationApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.refresh_jobs();
         let ctx = ui.ctx().clone();
         let theme = ShellTheme::cosmic(self.reduced_motion);
         theme.apply(&ctx);
@@ -55,44 +490,661 @@ impl eframe::App for FoundationApp {
                 ui.separator();
                 ui.selectable_value(&mut self.screen, Screen::Home, "Home");
                 ui.selectable_value(&mut self.screen, Screen::Settings, "Settings");
+                ui.selectable_value(&mut self.screen, Screen::Jobs, "Jobs");
+                ui.selectable_value(&mut self.screen, Screen::Assets, "Assets");
                 ui.separator();
+                let before = self.reduced_motion;
                 ui.checkbox(&mut self.reduced_motion, "Reduce motion");
+                if before != self.reduced_motion {
+                    self.persist_reduced_motion();
+                }
             });
 
         egui::CentralPanel::default().show(ui, |ui| {
             let elapsed = self.started_at.elapsed().as_secs_f32();
             paint_starfield(ui, elapsed, theme.semantic.motion_enabled);
+            if let Some(error) = &self.startup_error {
+                ui.heading("Foundation startup failed");
+                ui.colored_label(theme.error, error);
+                ui.label("No fallback plaintext or in-memory production storage is used.");
+                return;
+            }
             match self.screen {
-                Screen::Home => {
-                    ui.heading("Home");
-                    ui.label("Personal university foundation workspace.");
-                    ui.separator();
-                    ui.group(|ui| {
-                        ui.heading("Continue Learning");
-                        ui.label("No books imported yet. Library ingestion arrives in milestone 0.2.");
-                    });
-                    ui.add_space(12.0);
-                    ui.group(|ui| {
-                        ui.heading("Foundation status");
-                        ui.label("Desktop shell: running");
-                        ui.label("Storage, inference, assets and jobs are being wired in milestone 0.1.");
-                    });
-                }
-                Screen::Settings => {
-                    ui.heading("Settings");
-                    ui.label("Foundation settings shell. Provider controls arrive in F05.");
-                    ui.separator();
-                    ui.checkbox(&mut self.reduced_motion, "Reduced motion");
-                    ui.label("Visual style: provisional cosmic engineering scaffold; final owner Figma pending.");
-                }
+                Screen::Home => self.home_ui(ui, &theme),
+                Screen::Settings => self.settings_ui(ui, &theme),
+                Screen::Jobs => self.jobs_ui(ui, &theme),
+                Screen::Assets => self.assets_ui(ui, &theme),
             }
         });
 
-        if theme.semantic.motion_enabled {
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(100));
+        ui.ctx().request_repaint_after(Duration::from_millis(250));
+    }
+}
+
+impl FoundationApp {
+    fn home_ui(&mut self, ui: &mut egui::Ui, theme: &ShellTheme) {
+        ui.heading("Home");
+        ui.label("Personal university foundation workspace.");
+        ui.separator();
+        ui.group(|ui| {
+            ui.heading("Foundation status");
+            ui.label(format!(
+                "Hardware: {} · {} cores · {:.1} GiB · {}",
+                self.hardware.cpu_brand,
+                self.hardware.cpu_count,
+                self.hardware.total_memory_bytes as f64 / 1_073_741_824.0,
+                self.hardware.arch
+            ));
+            ui.label(format!(
+                "Active provider: {}",
+                provider_label(&self.inference_settings.active_provider)
+            ));
+            ui.label(format!(
+                "Encrypted storage schema: {}",
+                self.runtime
+                    .as_ref()
+                    .and_then(|runtime| runtime.scheduler.storage().schema_version().ok())
+                    .map(|version| version.to_string())
+                    .unwrap_or_else(|| "unavailable".to_string())
+            ));
+        });
+        ui.add_space(10.0);
+        ui.group(|ui| {
+            ui.heading("Inference check");
+            ui.label("Prompt");
+            ui.add(
+                egui::TextEdit::multiline(&mut self.prompt_input)
+                    .desired_rows(3)
+                    .desired_width(f32::INFINITY),
+            );
+            if ui.button("Run inference check").clicked() {
+                self.enqueue_inference();
+            }
+            if ui.button("Verify selected local model").clicked() {
+                self.enqueue_model_verification();
+            }
+        });
+        ui.add_space(10.0);
+        if !self.status_message.is_empty() {
+            ui.colored_label(theme.accent, &self.status_message);
+        }
+        if let Some(summary) = self
+            .jobs
+            .iter()
+            .find(|job| job.kind == "inference-request" && job.state == "succeeded")
+            .and_then(|job| job.result_json.as_deref())
+            .and_then(job_result_summary)
+        {
+            ui.group(|ui| {
+                ui.heading("Latest inference result");
+                ui.label(summary);
+            });
         }
     }
+
+    fn settings_ui(&mut self, ui: &mut egui::Ui, theme: &ShellTheme) {
+        let scan_result_json = self
+            .jobs
+            .iter()
+            .find(|job| job.kind == "model-scan" && job.state == "succeeded")
+            .and_then(|job| job.result_json.clone());
+        egui::ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+        ui.heading("Settings");
+        ui.label("Foundation controls. Cloud is deny-by-default; BYOK secrets stay in the platform secret store.");
+        ui.horizontal(|ui| {
+            if ui.button("Save settings").clicked() {
+                self.save_settings();
+            }
+            ui.label("Settings are stored only in encrypted local storage.");
+        });
+        ui.separator();
+        ui.group(|ui| {
+            ui.heading("Local model manager");
+            ui.horizontal(|ui| {
+                ui.label("Explicit scan directory");
+                ui.text_edit_singleline(&mut self.scan_dir);
+                if ui.button("Queue scan").clicked() {
+                    self.enqueue_model_scan();
+                }
+            });
+            ui.label("Local GGUF model path");
+            ui.text_edit_singleline(
+                self.inference_settings
+                    .local_model_path
+                    .get_or_insert_with(String::new),
+            );
+            if ui.button("Verify model").clicked() {
+                self.enqueue_model_verification();
+            }
+            if let Some(result) = scan_result_json.as_deref()
+                && let Some(scan_summary) = parse_scan_report_json(result)
+            {
+                ui.separator();
+                ui.label(format!("Last scan: {scan_summary}"));
+                if let Ok(report) = serde_json::from_str::<serde_json::Value>(result)
+                    && let Some(models) = report.get("models").and_then(|v| v.as_array())
+                {
+                    for model in models.iter().take(5) {
+                        let path = model
+                            .get("path")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or_default();
+                        let name = model
+                            .get("file_name")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("model");
+                        let size = model
+                            .get("size_bytes")
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or_default();
+                        let compatible = model
+                            .get("likely_compatible")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(false);
+                        ui.horizontal(|ui| {
+                            ui.label(format!(
+                                "{name} · {:.2} GiB · {}",
+                                size as f64 / 1_073_741_824.0,
+                                if compatible {
+                                    "likely compatible"
+                                } else {
+                                    "memory risk"
+                                }
+                            ));
+                            if ui.button("Select").clicked() {
+                                self.inference_settings.local_model_path = Some(path.to_string());
+                                self.inference_settings.active_provider =
+                                    LOCAL_PROVIDER.to_string();
+                            }
+                        });
+                    }
+                }
+            }
+        });
+        ui.add_space(10.0);
+        ui.group(|ui| {
+            ui.heading("Provider routing");
+            ui.horizontal(|ui| {
+                ui.radio_value(
+                    &mut self.inference_settings.active_provider,
+                    LOCAL_PROVIDER.to_string(),
+                    "Local llama.cpp",
+                );
+                ui.radio_value(
+                    &mut self.inference_settings.active_provider,
+                    CLOUD_PROVIDER.to_string(),
+                    "OpenAI-compatible BYOK",
+                );
+            });
+            ui.checkbox(&mut self.cloud_allowed, "Allow approved cloud requests");
+            ui.horizontal(|ui| {
+                ui.label("Cloud base URL");
+                ui.text_edit_singleline(&mut self.inference_settings.cloud_base_url);
+            });
+            ui.horizontal(|ui| {
+                ui.label("Cloud model");
+                ui.text_edit_singleline(&mut self.inference_settings.cloud_model);
+            });
+            ui.horizontal(|ui| {
+                ui.label("Input price micro-USD / million tokens");
+                ui.add(egui::DragValue::new(
+                    &mut self
+                        .inference_settings
+                        .cloud_input_price_microusd_per_million,
+                ));
+            });
+            ui.horizontal(|ui| {
+                ui.label("Output price micro-USD / million tokens");
+                ui.add(egui::DragValue::new(
+                    &mut self
+                        .inference_settings
+                        .cloud_output_price_microusd_per_million,
+                ));
+            });
+            ui.horizontal(|ui| {
+                ui.label("Budget USD (up to 6 decimals)");
+                ui.text_edit_singleline(&mut self.budget_usd);
+            });
+            ui.horizontal(|ui| {
+                ui.label(format!(
+                    "API key: {}",
+                    if self.api_key_configured {
+                        "configured in secret store"
+                    } else {
+                        "not configured"
+                    }
+                ));
+            });
+            ui.label("Enter replacement API key (never written to app storage):");
+            ui.add(egui::TextEdit::singleline(&mut self.api_key_input).password(true));
+            if ui.button("Clear API key").clicked() {
+                self.clear_api_key();
+            }
+        });
+        ui.add_space(10.0);
+        let before = self.reduced_motion;
+        ui.checkbox(&mut self.reduced_motion, "Reduced motion");
+        if before != self.reduced_motion {
+            self.persist_reduced_motion();
+        }
+        if ui.button("Save settings").clicked() {
+            self.save_settings();
+        }
+        if !self.status_message.is_empty() {
+            ui.colored_label(theme.accent, &self.status_message);
+        }
+            });
+    }
+
+    fn jobs_ui(&mut self, ui: &mut egui::Ui, theme: &ShellTheme) {
+        ui.heading("Jobs");
+        ui.label(
+            "Durable queue state from encrypted storage. Payloads are intentionally not shown.",
+        );
+        ui.separator();
+        if let Some(runtime) = &self.runtime
+            && let Ok(report) = runtime.scheduler.diagnostics_report()
+        {
+            ui.label(format!("Diagnostics: {}", report));
+        }
+        ui.add_space(8.0);
+        let jobs = self.jobs.clone();
+        for job in &jobs {
+            ui.group(|ui| {
+                ui.horizontal(|ui| {
+                    ui.strong(format!("{} · {}", short_id(job.id.as_str()), job.kind));
+                    ui.label(format!(
+                        "state {} · attempts {}/{} · priority {}",
+                        job.state, job.attempts, job.max_attempts, job.priority
+                    ));
+                    if !job.is_terminal() && ui.button("Cancel").clicked() {
+                        let id = job.id.clone();
+                        self.cancel_job(&id);
+                    }
+                });
+                if let Some(error) = &job.error {
+                    ui.colored_label(theme.error, format!("error: {error}"));
+                }
+                if let Some(checkpoint) = &job.checkpoint_json {
+                    ui.label(format!("checkpoint: {checkpoint}"));
+                }
+                if let Some(summary) = job.result_json.as_deref().and_then(job_result_summary) {
+                    ui.label(format!("result: {summary}"));
+                }
+            });
+        }
+        if jobs.is_empty() {
+            ui.label("No jobs yet.");
+        }
+    }
+
+    fn assets_ui(&mut self, ui: &mut egui::Ui, theme: &ShellTheme) {
+        ui.heading("Assets");
+        ui.label("Manual foundation asset import for gate verification. Library ingestion arrives in milestone 0.2.");
+        ui.separator();
+        ui.label("Authorized test file path");
+        ui.text_edit_singleline(&mut self.import_path);
+        if ui.button("Import test asset").clicked() {
+            self.import_asset();
+        }
+        if !self.asset_status.is_empty() {
+            ui.colored_label(theme.accent, &self.asset_status);
+        }
+        if let Some(runtime) = &self.runtime {
+            let total = runtime
+                .scheduler
+                .storage()
+                .total_asset_bytes()
+                .unwrap_or_default();
+            ui.label(format!(
+                "Stored asset bytes: {} of quota {}",
+                total, ASSET_QUOTA_BYTES
+            ));
+            ui.label(format!(
+                "Asset root: {}",
+                redacted_display_path(runtime.asset_store.root())
+            ));
+        }
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct ModelScanPayload {
+    root: String,
+    max_depth: usize,
+    limit: usize,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct ModelVerificationPayload {
+    model_path: String,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct InferenceJobPayload {
+    provider_id: String,
+    model: String,
+    prompt: String,
+    max_tokens: u32,
+    cloud_settings: FoundationInferenceSettings,
+}
+
+fn spawn_worker(db_path: PathBuf, key: StorageKey, stop: Arc<AtomicBool>) -> JoinHandle<()> {
+    std::thread::spawn(move || {
+        let Ok(mut scheduler) = JobScheduler::open(&db_path, &key) else {
+            return;
+        };
+        let mut pool = LocalBackendPool::new();
+        while !stop.load(Ordering::SeqCst) {
+            let result = scheduler
+                .run_next(&mut |job, ctx| dispatch_job(&db_path, &key, &mut pool, job, ctx));
+            match result {
+                Ok(Some(_)) => {}
+                Ok(None) => std::thread::sleep(Duration::from_millis(150)),
+                Err(_) => std::thread::sleep(Duration::from_millis(500)),
+            }
+        }
+        pool.shutdown();
+    })
+}
+
+fn dispatch_job(
+    db_path: &Path,
+    key: &StorageKey,
+    pool: &mut LocalBackendPool,
+    job: &Job,
+    ctx: &mut JobExecutionContext<'_>,
+) -> JobOutcome {
+    match job.kind.as_str() {
+        "model-scan" => dispatch_model_scan(job, ctx),
+        "model-verification" => dispatch_model_verification(pool, job, ctx),
+        "inference-request" => dispatch_inference(db_path, key, pool, job, ctx),
+        _ => JobOutcome::Failed {
+            message: format!("unknown job kind `{}`", job.kind),
+        },
+    }
+}
+
+fn dispatch_model_scan(job: &Job, ctx: &mut JobExecutionContext<'_>) -> JobOutcome {
+    let payload: Result<ModelScanPayload, _> = serde_json::from_str(&job.payload_json);
+    let payload = match payload {
+        Ok(payload) => payload,
+        Err(error) => {
+            return JobOutcome::Failed {
+                message: format!("invalid model scan payload: {error}"),
+            };
+        }
+    };
+    if checkpoint_or_cancel(ctx, serde_json::json!({"step":"scanning"})) {
+        return JobOutcome::Cancelled;
+    }
+    let report = scan_models(Path::new(&payload.root), payload.max_depth, payload.limit);
+    if checkpoint_or_cancel(ctx, serde_json::json!({"step":"scan-complete"})) {
+        return JobOutcome::Cancelled;
+    }
+    JobOutcome::Success(
+        serde_json::to_value(report)
+            .unwrap_or_else(|_| serde_json::json!({"error":"scan report serialization failed"})),
+    )
+}
+
+fn dispatch_model_verification(
+    pool: &mut LocalBackendPool,
+    job: &Job,
+    ctx: &mut JobExecutionContext<'_>,
+) -> JobOutcome {
+    let payload: Result<ModelVerificationPayload, _> = serde_json::from_str(&job.payload_json);
+    let payload = match payload {
+        Ok(payload) => payload,
+        Err(error) => {
+            return JobOutcome::Failed {
+                message: format!("invalid model verification payload: {error}"),
+            };
+        }
+    };
+    if checkpoint_or_cancel(ctx, serde_json::json!({"step":"starting-verification"})) {
+        return JobOutcome::Cancelled;
+    }
+    let result = verify_local_model(pool, Path::new(&payload.model_path));
+    if checkpoint_or_cancel(ctx, serde_json::json!({"step":"verification-finished"})) {
+        pool.shutdown();
+        return JobOutcome::Cancelled;
+    }
+    match result {
+        Ok(report) => JobOutcome::Success(report),
+        Err(error) => JobOutcome::Retry {
+            message: error.to_string(),
+        },
+    }
+}
+
+fn dispatch_inference(
+    db_path: &Path,
+    key: &StorageKey,
+    pool: &mut LocalBackendPool,
+    job: &Job,
+    ctx: &mut JobExecutionContext<'_>,
+) -> JobOutcome {
+    let payload: Result<InferenceJobPayload, _> = serde_json::from_str(&job.payload_json);
+    let payload = match payload {
+        Ok(payload) => payload,
+        Err(error) => {
+            return JobOutcome::Failed {
+                message: format!("invalid inference payload: {error}"),
+            };
+        }
+    };
+    if checkpoint_or_cancel(
+        ctx,
+        serde_json::json!({"step":"authorized-before-provider-call"}),
+    ) {
+        return JobOutcome::Cancelled;
+    }
+    let mut storage = match gzre_storage::Storage::open(db_path, key) {
+        Ok(storage) => storage,
+        Err(error) => {
+            return JobOutcome::Retry {
+                message: format!("storage unavailable for inference: {error}"),
+            };
+        }
+    };
+    let secrets = KeyringSecretStore::new(secret_service());
+    let provider = match ProviderId::parse(payload.provider_id.clone()) {
+        Ok(provider) => provider,
+        Err(error) => {
+            return JobOutcome::Failed {
+                message: format!("invalid provider id: {error}"),
+            };
+        }
+    };
+    let request = InferenceRequest {
+        provider_id: provider,
+        model: payload.model,
+        task_kind: job.kind.clone(),
+        prompt: payload.prompt,
+        max_tokens: payload.max_tokens,
+    };
+    let response = {
+        let mut service = InferenceService::new(&mut storage, &secrets, pool);
+        service.execute(&request, &payload.cloud_settings)
+    };
+    if checkpoint_or_cancel(ctx, serde_json::json!({"step":"provider-call-finished"})) {
+        pool.shutdown();
+        return JobOutcome::Cancelled;
+    }
+    match response {
+        Ok(response) => JobOutcome::Success(
+            serde_json::to_value(response)
+                .unwrap_or_else(|_| serde_json::json!({"error":"response serialization failed"})),
+        ),
+        Err(error) => JobOutcome::Failed {
+            message: error.to_string(),
+        },
+    }
+}
+
+fn checkpoint_or_cancel(ctx: &mut JobExecutionContext<'_>, checkpoint: serde_json::Value) -> bool {
+    matches!(
+        ctx.checkpoint(&checkpoint),
+        Ok(JobControlState::CancelRequested)
+    )
+}
+
+fn save_settings(
+    runtime: &mut Runtime,
+    settings: &FoundationInferenceSettings,
+    reduced_motion: bool,
+    cloud_allowed: bool,
+    budget_usd: &str,
+    api_key_input: &str,
+) -> Result<(), String> {
+    if settings.active_provider != LOCAL_PROVIDER && settings.active_provider != CLOUD_PROVIDER {
+        return Err("active provider is unsupported".to_string());
+    }
+    let budget = parse_usd_to_micro(budget_usd)?;
+    let storage = runtime.scheduler.storage_mut();
+    storage
+        .set_setting(INFERENCE_SETTINGS_KEY, settings)
+        .map_err(|error| error.to_string())?;
+    storage
+        .set_setting(REDUCED_MOTION_KEY, &reduced_motion)
+        .map_err(|error| error.to_string())?;
+    storage
+        .upsert_provider_policy(&ProviderPolicy {
+            provider_id: ProviderId::openai_compatible(),
+            cloud_allowed,
+            budget_microusd: budget,
+            updated_at: utc_now_iso(),
+        })
+        .map_err(|error| error.to_string())?;
+    if !api_key_input.is_empty() {
+        runtime
+            .secrets
+            .set_provider_secret(&ProviderId::openai_compatible(), api_key_input)
+            .map_err(|error| error.to_string())?;
+    }
+    storage
+        .audit(
+            "settings",
+            "foundation settings and cloud provider policy updated; secret value omitted",
+        )
+        .map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+fn parse_usd_to_micro(input: &str) -> Result<i64, String> {
+    let input = input.trim();
+    if input.is_empty() || input.starts_with('-') {
+        return Err("budget must be a non-negative USD amount".to_string());
+    }
+    let mut parts = input.split('.');
+    let dollars = parts
+        .next()
+        .unwrap_or("0")
+        .parse::<u64>()
+        .map_err(|_| "budget dollars must be numeric".to_string())?;
+    let fraction = parts.next().unwrap_or("");
+    if parts.next().is_some() || fraction.len() > 6 || !fraction.chars().all(|c| c.is_ascii_digit())
+    {
+        return Err("budget supports at most six decimal places".to_string());
+    }
+    let fraction_micro = format!("{fraction:0<6}")
+        .parse::<u64>()
+        .map_err(|_| "budget fraction must be numeric".to_string())?;
+    let total = dollars
+        .checked_mul(1_000_000)
+        .and_then(|value| value.checked_add(fraction_micro))
+        .ok_or_else(|| "budget is too large".to_string())?;
+    i64::try_from(total).map_err(|_| "budget is too large".to_string())
+}
+
+fn format_micro_usd(value: i64) -> String {
+    format!("{}.{:06}", value / 1_000_000, value % 1_000_000)
+}
+
+fn provider_label(provider: &str) -> &'static str {
+    match provider {
+        LOCAL_PROVIDER => "Local llama.cpp",
+        CLOUD_PROVIDER => "OpenAI-compatible BYOK",
+        _ => "Unsupported provider",
+    }
+}
+
+fn job_result_summary(json: &str) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_str(json).ok()?;
+    if let Some(output) = value.get("output_text").and_then(|v| v.as_str()) {
+        let provider = value
+            .get("provider_id")
+            .and_then(|v| v.as_str())
+            .unwrap_or("unknown");
+        let model = value
+            .get("model_label")
+            .and_then(|v| v.as_str())
+            .unwrap_or("unknown");
+        let cost = value
+            .get("cost_microusd")
+            .and_then(|v| v.as_i64())
+            .unwrap_or_default();
+        return Some(format!(
+            "{} · provider {} · model {} · cost {} micro-USD",
+            truncate_chars(output, 180),
+            provider_label(provider),
+            model,
+            cost
+        ));
+    }
+    if value.get("verified").and_then(|v| v.as_bool()) == Some(true) {
+        let model_file = value
+            .get("model_file")
+            .and_then(|v| v.as_str())
+            .unwrap_or("model");
+        let sha = value
+            .get("model_sha256")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default();
+        return Some(format!(
+            "verified {model_file} · sha256 {}… · output check passed",
+            sha.chars().take(12).collect::<String>()
+        ));
+    }
+    if let Some(models) = value.get("models").and_then(|v| v.as_array()) {
+        return Some(format!("scan found {} GGUF model(s)", models.len()));
+    }
+    None
+}
+
+fn parse_scan_report_json(json: &str) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_str(json).ok()?;
+    let count = value.get("models").and_then(|v| v.as_array())?.len();
+    let truncated = value
+        .get("truncated")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    Some(format!(
+        "{count} model(s),{}",
+        if truncated { " truncated" } else { " complete" }
+    ))
+}
+
+fn truncate_chars(value: &str, max: usize) -> String {
+    let mut output = value.chars().take(max).collect::<String>();
+    if value.chars().count() > max {
+        output.push('…');
+    }
+    output
+}
+
+fn short_id(id: &str) -> String {
+    id.chars().take(8).collect()
+}
+
+fn redacted_display_path(path: &Path) -> String {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("asset-root")
+        .to_string()
 }
 
 #[cfg(test)]
@@ -100,9 +1152,109 @@ mod tests {
     use super::*;
 
     #[test]
+    fn parses_usd_budget_to_micro_units() {
+        assert_eq!(parse_usd_to_micro("1").expect("parse"), 1_000_000);
+        assert_eq!(parse_usd_to_micro("0.000001").expect("parse"), 1);
+        assert_eq!(parse_usd_to_micro("2.5").expect("parse"), 2_500_000);
+        assert!(parse_usd_to_micro("-1").is_err());
+        assert!(parse_usd_to_micro("0.0000001").is_err());
+    }
+
+    #[test]
+    fn inference_job_payload_does_not_contain_api_key_field() {
+        let payload = InferenceJobPayload {
+            provider_id: CLOUD_PROVIDER.to_string(),
+            model: "model".to_string(),
+            prompt: "prompt".to_string(),
+            max_tokens: 1,
+            cloud_settings: FoundationInferenceSettings::default(),
+        };
+        let json = serde_json::to_string(&payload).expect("json");
+        assert!(!json.contains("api_key"));
+        assert!(!json.contains("secret"));
+    }
+
+    #[test]
+    fn inference_result_summary_uses_provider_label_and_truncates() {
+        let json = serde_json::json!({
+            "output_text": "foundation ready",
+            "provider_id": LOCAL_PROVIDER,
+            "model_label": "model.gguf",
+            "cost_microusd": 0
+        })
+        .to_string();
+        let summary = job_result_summary(&json).expect("summary");
+        assert!(summary.contains("foundation ready"));
+        assert!(summary.contains("Local llama.cpp"));
+    }
+
+    #[test]
     fn default_screen_is_home() {
-        let app = FoundationApp::default();
+        let app = FoundationApp {
+            screen: Screen::Home,
+            reduced_motion: false,
+            started_at: std::time::Instant::now(),
+            runtime: None,
+            startup_error: Some("test".to_string()),
+            hardware: HardwareProfile::detect(),
+            inference_settings: FoundationInferenceSettings::default(),
+            cloud_allowed: false,
+            budget_usd: "0.000000".to_string(),
+            api_key_input: String::new(),
+            api_key_configured: false,
+            scan_dir: String::new(),
+            prompt_input: String::new(),
+            status_message: String::new(),
+            import_path: String::new(),
+            asset_status: String::new(),
+            jobs: Vec::new(),
+            last_jobs_refresh: std::time::Instant::now(),
+        };
         assert_eq!(app.screen, Screen::Home);
+    }
+
+    #[test]
+    fn worker_processes_model_scan_job() {
+        let temp = tempfile::TempDir::new().expect("temp");
+        let model_dir = temp.path().join("models");
+        std::fs::create_dir_all(&model_dir).expect("mkdir");
+        std::fs::write(model_dir.join("small.gguf"), b"gguf").expect("model");
+        let secrets = gzre_storage::MemorySecretStore::new();
+        let key = secrets.get_or_create_database_key().expect("key");
+        let db_path = temp.path().join("jobs.sqlite");
+        let mut scheduler = JobScheduler::open(&db_path, &key).expect("scheduler");
+        let id = scheduler
+            .enqueue(
+                "model-scan",
+                &ModelScanPayload {
+                    root: model_dir.to_string_lossy().to_string(),
+                    max_depth: 1,
+                    limit: 4,
+                },
+                PRIORITY_BACKGROUND,
+                1,
+            )
+            .expect("enqueue");
+        drop(scheduler);
+        let stop = Arc::new(AtomicBool::new(false));
+        let handle = spawn_worker(db_path.clone(), key.clone(), stop.clone());
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let mut completed = None;
+        while std::time::Instant::now() < deadline {
+            let checker = JobScheduler::open(&db_path, &key).expect("checker");
+            if let Some(job) = checker.job(&id).expect("job")
+                && job.state == "succeeded"
+            {
+                completed = Some(job);
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        stop.store(true, Ordering::SeqCst);
+        handle.join().expect("worker join");
+        let job = completed.expect("scan job should succeed");
+        let result = job.result_json.expect("result");
+        assert!(result.contains("small.gguf"));
     }
 
     #[test]

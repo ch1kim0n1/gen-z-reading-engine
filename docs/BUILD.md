@@ -18,6 +18,9 @@ cargo test --workspace
 cargo build --workspace
 cargo run -p gzre
 
+# isolated smoke data/keychain namespace; production default remains platform data directory
+GZRE_DATA_DIR=/tmp/gzre-smoke GZRE_SECRET_SERVICE=dev.gen-z-reading-engine.smoke cargo run -p gzre
+
 # benchmark spikes; use an explicitly user-authorized local GGUF model
 cargo run -p gzre-bench -- hardware --output docs/evidence/hardware.json
 cargo run -p gzre-bench -- inference llama-server --model /path/to/model.gguf --iterations 3 --output docs/evidence/inference.json

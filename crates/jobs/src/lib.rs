@@ -61,6 +61,12 @@ pub enum JobOutcome {
     Cancelled,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InterruptedJobDisposition {
+    Requeue,
+    Fail { reason: String },
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum JobControlState {
     None,
@@ -234,26 +240,46 @@ impl JobScheduler {
     }
 
     pub fn recover_interrupted(&mut self) -> JobResult<usize> {
-        let running: Vec<String> = {
-            let mut stmt = self
-                .storage
-                .raw_connection()
-                .prepare("SELECT id FROM jobs WHERE state='running'")?;
-            let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
+        self.recover_interrupted_with(|_job| InterruptedJobDisposition::Requeue)
+    }
+
+    pub fn recover_interrupted_with(
+        &mut self,
+        mut disposition: impl FnMut(&Job) -> InterruptedJobDisposition,
+    ) -> JobResult<usize> {
+        let running: Vec<Job> = {
+            let mut stmt = self.storage.raw_connection().prepare(
+                "SELECT id,kind,state,control,payload_json,checkpoint_json,result_json,error,priority,attempts,max_attempts,created_at,updated_at FROM jobs WHERE state='running'",
+            )?;
+            let rows = stmt.query_map([], row_to_job)?;
             rows.collect::<Result<Vec<_>, _>>()?
         };
         let count = running.len();
-        for id in running {
-            self.storage.raw_connection().execute(
-                "UPDATE jobs SET state='queued', control='none', updated_at=?1 WHERE id=?2 AND state='running'",
-                params![utc_now_iso(), id],
-            )?;
-            if let Ok(parsed) = JobId::parse(id) {
-                self.event(
-                    &parsed,
-                    "warning",
-                    "interrupted running job requeued from durable checkpoint",
-                )?;
+        for job in running {
+            match disposition(&job) {
+                InterruptedJobDisposition::Requeue => {
+                    self.storage.raw_connection().execute(
+                        "UPDATE jobs SET state='queued', control='none', updated_at=?1 WHERE id=?2 AND state='running'",
+                        params![utc_now_iso(), job.id.as_str()],
+                    )?;
+                    self.event(
+                        &job.id,
+                        "warning",
+                        "interrupted running job requeued from durable checkpoint",
+                    )?;
+                }
+                InterruptedJobDisposition::Fail { reason } => {
+                    let reason = redact_sensitive(&reason);
+                    self.storage.raw_connection().execute(
+                        "UPDATE jobs SET state='failed', control='none', error=?1, updated_at=?2 WHERE id=?3 AND state='running'",
+                        params![reason, utc_now_iso(), job.id.as_str()],
+                    )?;
+                    self.event(
+                        &job.id,
+                        "error",
+                        "interrupted job failed instead of requeued because side effects are not safely idempotent",
+                    )?;
+                }
             }
         }
         Ok(count)
@@ -548,6 +574,36 @@ mod tests {
             scheduler.job(&id).expect("job").expect("exists").state,
             "cancelled"
         );
+    }
+
+    #[test]
+    fn interrupted_non_idempotent_job_can_fail_instead_of_requeue() {
+        let temp = TempDir::new().expect("temp");
+        let (mut scheduler, key) = fixture(&temp);
+        let id = scheduler
+            .enqueue("inference-request", &json!({}), 100, 1)
+            .expect("enqueue");
+        assert!(scheduler.claim_next().expect("claim").is_some());
+        drop(scheduler);
+        let mut recovered =
+            JobScheduler::open(temp.path().join("jobs.sqlite"), &key).expect("open");
+        assert_eq!(
+            recovered
+                .recover_interrupted_with(|job| {
+                    if job.kind == "inference-request" {
+                        InterruptedJobDisposition::Fail {
+                            reason: "provider side effect uncertain".to_string(),
+                        }
+                    } else {
+                        InterruptedJobDisposition::Requeue
+                    }
+                })
+                .expect("recover"),
+            1
+        );
+        let job = recovered.job(&id).expect("job").expect("exists");
+        assert_eq!(job.state, "failed");
+        assert!(job.error.expect("error").contains("provider side effect"));
     }
 
     #[test]

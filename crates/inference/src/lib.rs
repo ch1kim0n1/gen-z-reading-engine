@@ -211,10 +211,19 @@ pub fn inspect_model(path: &Path) -> InferenceResult<LocalModel> {
     }
     let hardware = HardwareProfile::detect();
     let size_bytes = metadata.len();
+    let file_name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("model.gguf")
+        .to_string();
+    let projection_file = file_name.to_ascii_lowercase().starts_with("mmproj");
     let estimated_required = size_bytes.saturating_add(1024 * 1024 * 1024);
-    let likely_compatible =
+    let memory_headroom =
         hardware.total_memory_bytes == 0 || estimated_required <= hardware.total_memory_bytes / 2;
-    let compatibility_reason = if likely_compatible {
+    let likely_compatible = memory_headroom && !projection_file;
+    let compatibility_reason = if projection_file {
+        "mmproj projection GGUF is not a standalone text-generation model".to_string()
+    } else if memory_headroom {
         "GGUF file with estimated memory headroom; inference verification still required"
             .to_string()
     } else {
@@ -225,11 +234,7 @@ pub fn inspect_model(path: &Path) -> InferenceResult<LocalModel> {
     };
     Ok(LocalModel {
         path: path.to_path_buf(),
-        file_name: path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or("model.gguf")
-            .to_string(),
+        file_name,
         size_bytes,
         sha256: sha256_file(path)?,
         likely_compatible,
@@ -320,37 +325,15 @@ impl<'a> InferenceService<'a> {
         }
     }
 
-    pub fn execute(
+    pub fn preflight(
         &mut self,
         request: &InferenceRequest,
         cloud_settings: &FoundationInferenceSettings,
-    ) -> InferenceResult<InferenceResponse> {
+    ) -> InferenceResult<()> {
         validate_request(request)?;
-        let request_hash = request_hash(request);
         if request.provider_id.as_str() == LOCAL_PROVIDER {
-            let path = PathBuf::from(&request.model);
-            let backend = self
-                .local_pool
-                .execute(&path, &request.prompt, request.max_tokens)?;
-            let usage = backend.usage.unwrap_or(TokenUsage {
-                prompt_tokens: estimate_prompt_tokens(&request.prompt),
-                completion_tokens: i64::from(request.max_tokens),
-            });
-            let response = InferenceResponse {
-                provider_id: request.provider_id.to_string(),
-                model_label: redacted_path(&path),
-                task_kind: request.task_kind.clone(),
-                output_text: backend.output_text,
-                prompt_tokens: usage.prompt_tokens,
-                completion_tokens: usage.completion_tokens,
-                cost_microusd: 0,
-                wall_ms: backend.wall_ms,
-                request_hash: request_hash.clone(),
-            };
-            self.record_usage(&response, &request_hash)?;
-            return Ok(response);
+            return inspect_model_metadata_only(Path::new(&request.model));
         }
-
         if request.provider_id.as_str() != CLOUD_PROVIDER {
             return Err(InferenceError::InvalidRequest(format!(
                 "unsupported provider `{}`",
@@ -400,6 +383,40 @@ impl<'a> InferenceService<'a> {
                 budget_microusd: policy.budget_microusd,
             });
         }
+        Ok(())
+    }
+
+    pub fn execute(
+        &mut self,
+        request: &InferenceRequest,
+        cloud_settings: &FoundationInferenceSettings,
+    ) -> InferenceResult<InferenceResponse> {
+        self.preflight(request, cloud_settings)?;
+        let request_hash = request_hash(request);
+        if request.provider_id.as_str() == LOCAL_PROVIDER {
+            let path = PathBuf::from(&request.model);
+            let backend = self
+                .local_pool
+                .execute(&path, &request.prompt, request.max_tokens)?;
+            let usage = backend.usage.unwrap_or(TokenUsage {
+                prompt_tokens: estimate_prompt_tokens(&request.prompt),
+                completion_tokens: i64::from(request.max_tokens),
+            });
+            let response = InferenceResponse {
+                provider_id: request.provider_id.to_string(),
+                model_label: redacted_path(&path),
+                task_kind: request.task_kind.clone(),
+                output_text: backend.output_text,
+                prompt_tokens: usage.prompt_tokens,
+                completion_tokens: usage.completion_tokens,
+                cost_microusd: 0,
+                wall_ms: backend.wall_ms,
+                request_hash: request_hash.clone(),
+            };
+            self.record_usage(&response, &request_hash)?;
+            return Ok(response);
+        }
+
         let secret = self
             .secrets
             .provider_secret(&request.provider_id)?
@@ -692,6 +709,7 @@ pub fn verify_local_model(
 
 struct LlamaCppServer {
     child: Child,
+    watchdog: Option<Child>,
     port: u16,
 }
 
@@ -711,7 +729,12 @@ impl LlamaCppServer {
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()?;
-        let mut server = Self { child, port };
+        let watchdog = spawn_parent_watchdog(child.id()).ok();
+        let mut server = Self {
+            child,
+            watchdog,
+            port,
+        };
         match server.wait_until_ready() {
             Ok(()) => Ok(server),
             Err(error) => {
@@ -776,6 +799,10 @@ impl LlamaCppServer {
     fn shutdown(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
+        if let Some(mut watchdog) = self.watchdog.take() {
+            let _ = watchdog.kill();
+            let _ = watchdog.wait();
+        }
     }
 }
 
@@ -783,6 +810,26 @@ impl Drop for LlamaCppServer {
     fn drop(&mut self) {
         self.shutdown();
     }
+}
+
+fn spawn_parent_watchdog(child_pid: u32) -> std::io::Result<Child> {
+    Command::new("/bin/sh")
+        .arg("-c")
+        .arg(
+            r#"parent="$1"; child="$2";
+while kill -0 "$parent" 2>/dev/null; do
+  if ! kill -0 "$child" 2>/dev/null; then exit 0; fi
+  sleep 1
+done
+kill "$child" 2>/dev/null || true"#,
+        )
+        .arg("gzre-llama-watchdog")
+        .arg(std::process::id().to_string())
+        .arg(child_pid.to_string())
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
 }
 
 fn find_llama_server() -> InferenceResult<PathBuf> {
@@ -1006,14 +1053,56 @@ mod tests {
         let root = temp.path().join("models");
         fs::create_dir_all(&root).expect("mkdir");
         fs::write(root.join("small.gguf"), b"gguf").expect("model");
+        fs::write(root.join("mmproj-vision.gguf"), b"gguf").expect("projection");
         #[cfg(unix)]
         {
             std::os::unix::fs::symlink(root.join("small.gguf"), root.join("link.gguf"))
                 .expect("symlink");
         }
         let report = scan_models(&root, 2, 10);
-        assert_eq!(report.models.len(), 1);
-        assert_eq!(report.models[0].file_name, "small.gguf");
+        assert_eq!(report.models.len(), 2);
+        assert!(
+            report
+                .models
+                .iter()
+                .any(|model| model.file_name == "small.gguf" && model.likely_compatible)
+        );
+        assert!(
+            report
+                .models
+                .iter()
+                .any(|model| model.file_name == "mmproj-vision.gguf" && !model.likely_compatible)
+        );
+    }
+
+    #[test]
+    #[ignore = "requires GZRE_TEST_GGUF to point at an authorized local GGUF model"]
+    fn real_local_gguf_executes_through_production_router() {
+        let path = std::env::var_os("GZRE_TEST_GGUF").expect("GZRE_TEST_GGUF");
+        let path = PathBuf::from(path);
+        let temp = TempDir::new().expect("temp");
+        let (mut storage, secrets) = storage_fixture(&temp);
+        let mut pool = LocalBackendPool::new();
+        let verification = verify_local_model(&mut pool, &path).expect("verify real model");
+        assert_eq!(
+            verification.get("verified").and_then(|v| v.as_bool()),
+            Some(true)
+        );
+        let response = {
+            let mut service = InferenceService::new(&mut storage, &secrets, &mut pool);
+            service
+                .execute(
+                    &InferenceRequest::local(
+                        path.to_string_lossy().to_string(),
+                        VERIFICATION_PROMPT,
+                    ),
+                    &FoundationInferenceSettings::default(),
+                )
+                .expect("local inference")
+        };
+        assert!(response.output_text.contains(VERIFICATION_EXPECTED));
+        assert_eq!(response.cost_microusd, 0);
+        assert!(pool.running_servers() <= 1);
     }
 
     #[test]

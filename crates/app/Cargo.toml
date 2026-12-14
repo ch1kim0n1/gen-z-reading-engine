@@ -8,5 +8,15 @@ publish.workspace = true
 
 [dependencies]
 gzre-domain = { path = "../domain" }
+gzre-storage = { path = "../storage" }
+gzre-assets = { path = "../assets" }
+gzre-inference = { path = "../inference" }
+gzre-jobs = { path = "../jobs" }
 eframe.workspace = true
 egui.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

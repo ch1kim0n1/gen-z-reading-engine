@@ -1949,7 +1949,15 @@ version = "0.1.0"
 dependencies = [
  "eframe",
  "egui",
+ "gzre-assets",
  "gzre-domain",
+ "gzre-inference",
+ "gzre-jobs",
+ "gzre-storage",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "uuid",
 ]
 
 [[package]]

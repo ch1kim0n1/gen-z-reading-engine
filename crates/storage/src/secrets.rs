@@ -34,6 +34,7 @@ pub trait SecretStore: Send + Sync {
     fn get_or_create_database_key(&self) -> Result<StorageKey, StorageError>;
     fn set_provider_secret(&self, provider: &ProviderId, secret: &str) -> Result<(), StorageError>;
     fn provider_secret(&self, provider: &ProviderId) -> Result<Option<String>, StorageError>;
+    fn delete_provider_secret(&self, provider: &ProviderId) -> Result<(), StorageError>;
 }
 
 pub struct KeyringSecretStore {
@@ -112,6 +113,19 @@ impl SecretStore for KeyringSecretStore {
             }),
         }
     }
+
+    fn delete_provider_secret(&self, provider: &ProviderId) -> Result<(), StorageError> {
+        match self
+            .entry(&format!("{PROVIDER_SECRET_PREFIX}{provider}"))?
+            .delete_credential()
+        {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(source) => Err(StorageError::SecretStore {
+                operation: "delete provider secret".to_string(),
+                detail: source.to_string(),
+            }),
+        }
+    }
 }
 
 /// In-memory secrets for deterministic tests only. Never use as production fallback.
@@ -160,5 +174,13 @@ impl SecretStore for MemorySecretStore {
             .map_err(|_| StorageError::LockPoisoned)?
             .get(&format!("{PROVIDER_SECRET_PREFIX}{provider}"))
             .cloned())
+    }
+
+    fn delete_provider_secret(&self, provider: &ProviderId) -> Result<(), StorageError> {
+        self.values
+            .lock()
+            .map_err(|_| StorageError::LockPoisoned)?
+            .remove(&format!("{PROVIDER_SECRET_PREFIX}{provider}"));
+        Ok(())
     }
 }

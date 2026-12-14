@@ -706,6 +706,18 @@ mod tests {
     }
 
     #[test]
+    fn memory_provider_secret_can_be_deleted() {
+        let secrets = MemorySecretStore::new();
+        let provider = ProviderId::openai_compatible();
+        secrets
+            .set_provider_secret(&provider, "test-secret")
+            .expect("set");
+        assert!(secrets.provider_secret(&provider).expect("get").is_some());
+        secrets.delete_provider_secret(&provider).expect("delete");
+        assert_eq!(secrets.provider_secret(&provider).expect("get"), None);
+    }
+
+    #[test]
     #[ignore = "uses the real macOS login keychain"]
     fn macos_keychain_roundtrip() {
         let store = KeyringSecretStore::new("dev.gen-z-reading-engine.test");
