@@ -541,7 +541,13 @@ impl eframe::App for FoundationApp {
             }
         });
 
-        ui.ctx().request_repaint_after(Duration::from_millis(250));
+        let repaint_ms = if theme.semantic.motion_enabled {
+            16
+        } else {
+            250
+        };
+        ui.ctx()
+            .request_repaint_after(Duration::from_millis(repaint_ms));
     }
 }
 
