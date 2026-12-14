@@ -162,6 +162,11 @@ Evidence:
 - `f06-budget-blocked.png`
 - `f06-loopback-listener.log`
 
+
+## Post-evidence hardening
+
+After the interactive evidence run and during PR self-review, commit `fd471d9` hardened cloud budget preflight estimation: prompts now use a conservative byte-based upper bound plus a chat-envelope margin rather than the earlier characters-divided-by-four heuristic. This affects only cloud cost preflight/missing-usage fallback; it does not alter the local inference, persistence, asset, recovery, or denial evidence above. A dense-Unicode regression test was added. Local workspace verification after that commit: fmt/clippy/test/build exit 0; 44 passed, 0 failed, 2 ignored. Interactive evidence was not rerun solely for this hardening commit, and real BYOK execution remains NOT RUN.
+
 ## Limitations and non-claims
 
 - The shell is provisional egui engineering scaffolding only. It is not final VD01 visual design and does not decide the production UI framework.

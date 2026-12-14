@@ -22,6 +22,7 @@ A provisional macOS egui shell now opens Home/Settings/Jobs/Assets, scans and se
 - `bfede35ed8782a9e88881420c0cf4a201be6976d` integrated shell end-to-end
 - `516d1305be344472d206cb8f2f41828cd2de8586` redacted hands-on gate evidence/progress ledger
 - `042d99ad820aa83514d723ea0be8e88c4f972fbc` issue reconciliation note
+- `fd471d9` post-review cloud budget preflight hardening
 
 ## Commands run and actual results
 At `bfede35`:
@@ -33,12 +34,15 @@ At `bfede35`:
 
 Hands-on macOS evidence is in `docs/evidence/ms01/README.md`. Engineering result recorded there: F-01 through F-06 passed with explicit limitations. Approved real BYOK cloud completion was not run because no credential was available.
 
+Post-review hardening commit `fd471d9` changed cloud budget estimation to a conservative byte-based upper bound plus chat-envelope margin and added a dense-Unicode regression test. Local verification after that change: fmt/clippy/test/build exit 0; 44 passed, 0 failed, 2 ignored. Interactive evidence was not rerun solely for this preflight hardening.
+
 ## Important implementation facts
 - Production secret path uses platform keychain; no plaintext production fallback.
 - `GZRE_DATA_DIR` and `GZRE_SECRET_SERVICE` exist only to isolate repeatable smoke tests; default remains platform data directory/service.
 - SQLCipher storage schema version is 1.
 - llama.cpp runs only on loopback through `llama-server`; a best-effort watchdog cleans orphaned server processes on macOS/Linux-style environments.
 - Cancellation is cooperative at checkpoints, not immediate interruption during multi-GB hashing or a blocked network/provider operation.
+- Cloud preflight cost estimation is conservative, not provider-tokenizer exact; exact tokenizers remain future work.
 - Model scanning hashes GGUFs and can take tens of seconds for multi-GB directories.
 - Unsigned local binary rebuilds may trigger macOS Keychain access prompts for existing items; fresh namespaces do not. Signed release handling is future work.
 

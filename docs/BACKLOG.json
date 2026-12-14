@@ -338,6 +338,11 @@
           "note": "atomic package implementation on agent/ms01-foundation"
         },
         {
+          "type": "local-commit",
+          "commit": "fd471d9",
+          "note": "post-review hardening: conservative byte-based cloud budget preflight estimate"
+        },
+        {
           "type": "integration-commit",
           "commit": "bfede35ed8782a9e88881420c0cf4a201be6976d",
           "note": "end-to-end desktop shell wiring"
