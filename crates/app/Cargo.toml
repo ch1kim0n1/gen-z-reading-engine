@@ -1,0 +1,12 @@
+[package]
+name = "gzre"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+gzre-domain = { path = "../domain" }
+eframe.workspace = true
+egui.workspace = true

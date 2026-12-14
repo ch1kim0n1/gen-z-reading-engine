@@ -1,0 +1,31 @@
+# Build and verification
+
+Status: provisional foundation instructions for milestone 0.1. No public release or final framework decision.
+
+## Requirements
+
+- macOS first development environment
+- Rust toolchain with `rustfmt` and `clippy`
+- Xcode command line tools / Apple clang
+- Optional local inference: `llama-server` and a licensed GGUF model visible to the user
+
+## Commands
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo build --workspace
+cargo run -p gzre
+```
+
+## Workspace boundaries
+
+- `crates/domain`: typed IDs, schema constants and visual context contracts
+- `crates/app`: provisional desktop shell only; final UI framework remains undecided pending F02 evidence
+
+Additional crates must keep storage, inference, providers, jobs, assets, diagnostics and UI separated. Do not put network calls or raw generated execution in the renderer.
+
+## Status limits
+
+The shell is engineering scaffolding for VD01 semantic context validation. It is not owner-approved final visual design. Earlier Figma-like files in `figma-mock-design/` are not implementation references unless the owner explicitly approves them.

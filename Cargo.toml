@@ -1,0 +1,27 @@
+[workspace]
+members = [
+    "crates/app",
+    "crates/domain",
+]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+repository = "https://github.com/ch1kim0n1/gen-z-reading-engine"
+publish = false
+
+[workspace.dependencies]
+eframe = "=0.37.0"
+egui = "=0.37.0"
+serde = { version = "=1.0.228", features = ["derive"] }
+thiserror = "2.0.21"
+uuid = { version = "1.29.3", features = ["v4", "serde"] }
+hex = "0.4.3"
+time = { version = "0.3.55", features = ["serde", "formatting", "parsing"] }
+
+[profile.release]
+strip = "debuginfo"
+lto = "thin"
+codegen-units = 1
