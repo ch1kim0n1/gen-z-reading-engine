@@ -394,6 +394,74 @@ pub fn list_tags(storage: &Storage) -> LibraryResult<Vec<(String, Vec<String>)>>
     Ok(map.into_iter().collect())
 }
 
+/// Normalize a title/creator pair into an edition-group key (decision 21).
+/// Editions of the same work — different formats, scans, encodings — share a
+/// key derived from metadata, never from content digest: identical files are
+/// one edition (dedupe handles that), while differing files with the same
+/// bibliographic identity group together. Normalization lowercases, trims and
+/// collapses whitespace; punctuation differences still split groups honestly
+/// rather than guessing sameness.
+pub fn edition_group_key(title: &str, creators: &[String]) -> String {
+    let normalize = |raw: &str| {
+        raw.split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    };
+    let title_key = normalize(title);
+    let creator_key = creators
+        .first()
+        .map(|creator| normalize(creator))
+        .unwrap_or_default();
+    format!("{title_key}::{creator_key}")
+}
+
+/// One edition inside a group: which record, which format, which digest.
+#[derive(Debug, Clone)]
+pub struct EditionMember {
+    pub record_id: String,
+    pub format: BookFormat,
+    pub asset_digest: String,
+    pub page_or_chapter_count: usize,
+    pub requires_ocr: bool,
+}
+
+/// A group of editions sharing one bibliographic identity.
+#[derive(Debug, Clone)]
+pub struct EditionGroup {
+    pub key: String,
+    pub title: String,
+    pub creators: Vec<String>,
+    pub members: Vec<EditionMember>,
+}
+
+/// Group the library into edition clusters (decision 21). Every book appears
+/// in exactly one group; differences between editions (format, digest, page
+/// counts) are retained on the members, never merged away.
+pub fn list_edition_groups(storage: &Storage) -> LibraryResult<Vec<EditionGroup>> {
+    let mut groups: std::collections::BTreeMap<String, EditionGroup> =
+        std::collections::BTreeMap::new();
+    for record in storage.records_by_kind("book")? {
+        if let Ok(parsed) = serde_json::from_str::<BookRecord>(&record.payload_json) {
+            let key = edition_group_key(&parsed.title, &parsed.creators);
+            let group = groups.entry(key.clone()).or_insert_with(|| EditionGroup {
+                key,
+                title: parsed.title.clone(),
+                creators: parsed.creators.clone(),
+                members: Vec::new(),
+            });
+            group.members.push(EditionMember {
+                record_id: record.id.as_str().to_string(),
+                format: parsed.format,
+                asset_digest: parsed.asset_digest,
+                page_or_chapter_count: parsed.page_or_chapter_count,
+                requires_ocr: parsed.requires_ocr,
+            });
+        }
+    }
+    Ok(groups.into_values().collect())
+}
+
 pub fn load_book(storage: &Storage, record_id: &str) -> LibraryResult<Option<BookRecord>> {
     let id = gzre_domain::RecordId::parse(record_id).map_err(|error| {
         LibraryError::Storage(gzre_storage::StorageError::InvalidInput(error.to_string()))

@@ -95,6 +95,7 @@ struct FoundationApp {
     asset_status: String,
     pdfium: Option<std::sync::Arc<PdfiumEngine>>,
     library_entries: Vec<LibraryEntry>,
+    edition_groups: Vec<gzre_library::EditionGroup>,
     book_import_path: String,
     library_status: String,
     library_focus_pending: bool,
@@ -177,6 +178,7 @@ impl FoundationApp {
                     import_path: String::new(),
                     asset_status: String::new(),
                     library_entries: Vec::new(),
+                    edition_groups: Vec::new(),
                     book_import_path: String::new(),
                     library_status: String::new(),
                     library_focus_pending: false,
@@ -211,6 +213,7 @@ impl FoundationApp {
                 asset_status: String::new(),
                 pdfium: PdfiumEngine::shared().ok(),
                 library_entries: Vec::new(),
+                edition_groups: Vec::new(),
                 book_import_path: String::new(),
                 library_status: String::new(),
                 library_focus_pending: false,
@@ -236,6 +239,9 @@ impl FoundationApp {
             self.jobs = runtime.scheduler.list_jobs(12).unwrap_or_default();
             if let Ok(entries) = list_books(runtime.scheduler.storage()) {
                 self.library_entries = entries;
+            }
+            if let Ok(groups) = gzre_library::list_edition_groups(runtime.scheduler.storage()) {
+                self.edition_groups = groups;
             }
         }
         self.last_jobs_refresh = std::time::Instant::now();
@@ -567,9 +573,9 @@ impl eframe::App for FoundationApp {
                 ui.heading("Reading Engine");
                 ui.label("provisional shell");
                 ui.separator();
-                ui.selectable_value(&mut self.screen, Screen::Home, "Home");
+                ui.selectable_value(&mut self.screen, Screen::Home, "Home ⌘1");
                 if ui
-                    .selectable_label(self.screen == Screen::Library, "Library")
+                    .selectable_label(self.screen == Screen::Library, "Library ⌘2")
                     .clicked()
                 {
                     if self.screen != Screen::Library {
@@ -577,9 +583,9 @@ impl eframe::App for FoundationApp {
                     }
                     self.screen = Screen::Library;
                 }
-                ui.selectable_value(&mut self.screen, Screen::Settings, "Settings");
-                ui.selectable_value(&mut self.screen, Screen::Jobs, "Jobs");
-                ui.selectable_value(&mut self.screen, Screen::Assets, "Assets");
+                ui.selectable_value(&mut self.screen, Screen::Settings, "Settings ⌘3");
+                ui.selectable_value(&mut self.screen, Screen::Jobs, "Jobs ⌘4");
+                ui.selectable_value(&mut self.screen, Screen::Assets, "Assets ⌘5");
                 ui.separator();
                 let before = self.reduced_motion;
                 ui.checkbox(&mut self.reduced_motion, "Reduce motion");
@@ -597,6 +603,38 @@ impl eframe::App for FoundationApp {
                 ui.label("No fallback plaintext or in-memory production storage is used.");
                 return;
             }
+            // Global navigation shortcuts (raw events: focused text edits
+            // consume key events before `key_pressed` can see them).
+            let nav_key = ui.ctx().input(|input| {
+                input.events.iter().find_map(|event| {
+                    if let egui::Event::Key {
+                        key,
+                        pressed: true,
+                        modifiers,
+                        ..
+                    } = event
+                        && modifiers.command
+                    {
+                        return Some(*key);
+                    }
+                    None
+                })
+            });
+            let nav_target = match nav_key {
+                Some(egui::Key::Num1) => Some(Screen::Home),
+                Some(egui::Key::Num2) => Some(Screen::Library),
+                Some(egui::Key::Num3) => Some(Screen::Settings),
+                Some(egui::Key::Num4) => Some(Screen::Jobs),
+                Some(egui::Key::Num5) => Some(Screen::Assets),
+                _ => None,
+            };
+            if let Some(target) = nav_target {
+                if target == Screen::Library && self.screen != Screen::Library {
+                    self.library_focus_pending = true;
+                }
+                self.screen = target;
+            }
+
             match self.screen {
                 Screen::Home => self.home_ui(ui, &theme),
                 Screen::Library => self.library_ui(ui, &theme),
@@ -889,10 +927,13 @@ impl FoundationApp {
     }
 
     fn refresh_library(&mut self) {
-        if let Some(runtime) = &self.runtime
-            && let Ok(entries) = list_books(runtime.scheduler.storage())
-        {
-            self.library_entries = entries;
+        if let Some(runtime) = &self.runtime {
+            if let Ok(entries) = list_books(runtime.scheduler.storage()) {
+                self.library_entries = entries;
+            }
+            if let Ok(groups) = gzre_library::list_edition_groups(runtime.scheduler.storage()) {
+                self.edition_groups = groups;
+            }
         }
     }
 
@@ -1093,7 +1134,46 @@ impl FoundationApp {
         if self.library_entries.is_empty() {
             ui.label("No books imported yet.");
         }
-        for entry in self.library_entries.clone() {
+        // Decision 21: editions of one work group under a shared header;
+        // each edition keeps its own format/digest identity and opens its own
+        // record. Single-edition works render flat.
+        let entries = self.library_entries.clone();
+        let groups = self.edition_groups.clone();
+        let mut rendered: std::collections::HashSet<String> = std::collections::HashSet::new();
+        for group in &groups {
+            if group.members.len() < 2 {
+                continue;
+            }
+            ui.label(format!(
+                "{} — {} editions",
+                group.title,
+                group.members.len()
+            ));
+            for member in &group.members {
+                rendered.insert(member.record_id.clone());
+                let format_label = match member.format {
+                    gzre_ingestion::BookFormat::Pdf => "PDF",
+                    gzre_ingestion::BookFormat::Epub => "EPUB",
+                };
+                let row = format!(
+                    "  {} edition · {} units{}",
+                    format_label,
+                    member.page_or_chapter_count,
+                    if member.requires_ocr {
+                        " · scanned"
+                    } else {
+                        ""
+                    }
+                );
+                if ui.selectable_label(false, row).clicked() {
+                    self.open_book_action(&member.record_id.clone());
+                }
+            }
+        }
+        for entry in entries {
+            if rendered.contains(&entry.record_id) {
+                continue;
+            }
             let format_label = match entry.format {
                 gzre_ingestion::BookFormat::Pdf => "PDF",
                 gzre_ingestion::BookFormat::Epub => "EPUB",
@@ -1919,6 +1999,7 @@ mod tests {
             asset_status: String::new(),
             pdfium: None,
             library_entries: Vec::new(),
+            edition_groups: Vec::new(),
             book_import_path: String::new(),
             library_status: String::new(),
             library_focus_pending: false,
