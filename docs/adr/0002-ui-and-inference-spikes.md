@@ -1,6 +1,6 @@
 # 0002 — UI and local-inference spike evidence
 
-Status: evidence recorded; final technical standards pending owner decision #67  
+Status: milestone 0.1 spike scope owner-accepted; final technical standards pending owner decision #67
 Date: 2026-12-13  
 Linked issue: #12  
 Decision IDs: 82,84–88,105; VD01
@@ -67,4 +67,4 @@ F01/F05 may proceed with egui shell scaffolding and a trait-isolated llama.cpp s
 
 ## Owner approval evidence
 
-Pending. This ADR records measurements and provisional engineering direction only.
+Owner explicitly accepted the milestone 0.1 spike scope without a Dioxus benchmark on 2026-12-14 after PR #69 merge. This acceptance closes the F02 evidence scope only; it does not select egui, iced, Dioxus, a final UI framework, a final model/runtime, accessibility compliance, license compatibility or technical standards. Those remain pending under decision #67 and later milestone evidence.

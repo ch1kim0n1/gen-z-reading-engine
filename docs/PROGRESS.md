@@ -1,11 +1,11 @@
 # Progress dashboard — baseline 2026-12-13
 
-**Implementation: 0/53 verified work packages merged (0%). Milestone gates: 0/10 owner-accepted. Owner decisions: 0/5 resolved.**
-Branch `agent/ms01-foundation` is published as [PR #69](https://github.com/ch1kim0n1/gen-z-reading-engine/pull/69) with six milestone 0.1 package implementations and real hands-on evidence. They are **not counted as verified packages** until PR review/merge and issue reconciliation complete. Planning/docs and unmerged code are not working software delivered to the owner.
+**Implementation: 6/53 verified work packages merged (11.3%). Milestone gates: 0/10 owner-accepted. Owner decisions: 0/5 resolved.**
+F01–F06 are merged through [PR #69](https://github.com/ch1kim0n1/gen-z-reading-engine/pull/69), remotely verified, evidence-reconciled and closed. This is package progress only: gate #1 remains open until the owner reviews the real demonstration and explicitly accepts it.
 
 | Milestone | Gate | Work packages | Verified | User-visible deliverable |
 |---|---|---|---|---|
-| 0.1 | [#1](https://github.com/ch1kim0n1/gen-z-reading-engine/issues/1) | #11–#16 | 0/6 merged; 6/6 local-pending-merge | Open desktop, configure inference, persist state |
+| 0.1 | [#1](https://github.com/ch1kim0n1/gen-z-reading-engine/issues/1) | #11–#16 | 6/6 | Open desktop, configure inference, persist state |
 | 0.2 | [#2](https://github.com/ch1kim0n1/gen-z-reading-engine/issues/2) | #17–#22 | 0/6 | Import/read books, search and explore graph |
 | 0.3 | [#3](https://github.com/ch1kim0n1/gen-z-reading-engine/issues/3) | #23–#28 | 0/6 | Personalized visual lesson with citations and restart/resume |
 | 0.4 | [#4](https://github.com/ch1kim0n1/gen-z-reading-engine/issues/4) | #29–#33 | 0/5 | Learning paths, mastery and knowledge gaps |
@@ -21,7 +21,7 @@ Branch `agent/ms01-foundation` is published as [PR #69](https://github.com/ch1ki
 - VD01 owner-approved visual refinement recorded in [VISUAL-DIRECTION.md](VISUAL-DIRECTION.md): cosmic global shell and per-book immersive visual identity. New owner-supplied Figma references and exact visual fidelity approval remain pending; previous assistant mockups are exploratory only. No changes to implementation counts or milestone acceptance.
 
 ## Current focus
-Milestone 0.1 implementation is end-to-end on `agent/ms01-foundation` and published as [PR #69](https://github.com/ch1kim0n1/gen-z-reading-engine/pull/69), with hands-on evidence in [evidence/ms01](evidence/ms01/README.md). Remote CI passed at commit `0ba0b60f9fa6933f3b4997cd1150a6d5383423ee` after post-review budget hardening; use live PR checks for current-head state. The PR is unmerged and owner acceptance is pending. Next concrete action: owner review/merge decision, then reconcile issue evidence and close package issues only after merged verification. Gate #1 remains open. Do not choose the final UI framework prematurely; egui shell is provisional scaffolding.
+Milestone 0.1 packages are merged in `main` at merge commit `f844ba6a9218f962b8ceb94af4882fcc63811acb`, with hands-on evidence in [evidence/ms01](evidence/ms01/README.md). Issues #11–#16 are closed. Gate #1 remains open pending owner hands-on review and explicit acceptance. Next concrete action: owner reviews the demonstration/evidence and accepts or rejects gate #1; only then start the next milestone slice. Do not choose the final UI framework prematurely; egui shell is provisional scaffolding.
 
 ## Metrics and updates
 Live status: [GitHub issues](https://github.com/ch1kim0n1/gen-z-reading-engine/issues). Stable package IDs, dependencies and status/evidence snapshot: [BACKLOG.json](BACKLOG.json). Count only merged, tested, evidence-backed packages marked completed; gate acceptance and owner decisions separately. Report denominator changes; no progress by line count, commits or AI-generated estimates. Current native milestone/project provisioning has not been performed; use gate issues until native metadata is verified. After each task record exact state, SHA, PR, checks, demo, blockers and next task in HANDOFF.md; reconcile before displaying percentages. No unverified estimate treated as measured result.

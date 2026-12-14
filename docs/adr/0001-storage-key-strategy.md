@@ -1,6 +1,6 @@
 # 0001 — Foundation storage key strategy
 
-Status: proposed; owner approval pending  
+Status: approved for milestone 0.1 foundation scope
 Date: 2026-12-13  
 Linked issue: #13  
 Decision IDs: 90–92,97
@@ -50,4 +50,4 @@ Schema migrations run transactionally. Failed migrations must roll back. Closing
 
 ## Owner approval evidence
 
-Pending. Do not treat as approved until the owner explicitly accepts this ADR or issue #13 evidence.
+Approved explicitly by the owner on 2026-12-14 after PR #69 merge. Scope of approval: SQLCipher database key in the platform keychain, no plaintext production fallback, and separate provider-secret entries for the milestone 0.1 foundation. This does not approve backup/recovery design, sync, distribution licensing, destructive migration or release readiness.
