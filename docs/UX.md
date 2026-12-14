@@ -1,17 +1,19 @@
 # User experience, rendering and multimedia
 
+> **Approved UI/UX baseline:** [UI-UX-DESIGN.md](UI-UX-DESIGN.md) records the 24 later owner-approved primary design decisions. Use it for presentation, default views, navigation, onboarding and exclusions; this document retains the underlying rendering and multimedia requirements. Exact visual implementation remains pending.
+
 ## Design
-Gen Z visual language: youthful but not childish; Apple-like spring motion, editorial typography, large cover art, calm surfaces, light/dark themes, interactive cards and visually rich educational content. Avoid overwhelming dashboards. Progressive disclosure: primary navigation Home, Library, Learn, Universe, Discover, Notebook; secondary contextual views Learning Paths, Knowledge Profile, Practice, Audio, Marketplace and Settings (proposed grouping). Keyboard navigation, accessible focus, screen reader semantics, captions, transcripts, high contrast, adjustable type/density, reduced motion. Every visualization has text/accessible alternative.
+Gen Z visual language: youthful but not childish; subtle functional motion, editorial typography, large cover art, calm surfaces, light/dark themes, interactive cards and visually rich educational content. Avoid overwhelming dashboards. Progressive disclosure: primary navigation Home, Library, Learn, Universe, Discover, Notebook; secondary contextual views Learning Paths, Knowledge Profile, Practice, Audio, Marketplace and Settings (proposed grouping). Keyboard navigation, accessible focus, screen reader semantics, captions, transcripts, high contrast, adjustable type/density, reduced motion. Every visualization has text/accessible alternative.
 
 ## User flows
 | Flow | Experience and durable result |
 |---|---|
-| First run | Optional questionnaire -> select local hardware or BYOK -> choose storage and permissions -> import first PDF -> open source while indexing -> first available lesson |
-| Library | Drag/drop PDF/EPUB or import paper -> metadata/TOC -> collection/tag assignment or suggestions -> import progress/errors -> original reader and chapter list |
+| First run | Select local hardware or authorized BYOK -> import first book -> first available interactive lesson; introduce optional questionnaire and advanced preferences progressively; obtain storage and permission choices when needed |
+| Library | Drag/drop PDF/EPUB or import paper -> metadata/TOC -> collection/tag assignment or suggestions -> import progress/errors -> book overview and chapter list; explicit Read Original action |
 | Resume | Home shows recent sessions/objectives -> restore exact chapter, selected component, reading/audio position and branch |
-| Learn chapter | Choose time/depth/format or adapt automatically -> show objectives -> generated dynamic page -> claims open highlighted original passage -> mark explored independently of mastery |
+| Learn chapter | Open adaptive editorial lesson by default -> choose time/depth/format or adapt automatically -> dynamically composed source-linked lesson -> claims open highlighted original passage -> mark explored independently of mastery |
 | Ask follow-up | Click any concept/selection -> ask deeper/simpler/alternate format -> generate linked component or branch -> persist previous versions and notes -> return to main lesson |
-| Explore universe | Filter workspaces/types/sources -> zoom graph -> preview concept/competing claims -> jump to original chapter or generate lesson |
+| Explore universe | Default clustered atlas -> semantic zoom by domain/subject/concept; optional unrestricted graph -> filter workspaces/types/sources -> preview concept/competing claims -> jump to original chapter or generate lesson |
 | Add external media | Concept recommendation -> reason, duration, segment and provenance -> accept/reject -> embedded reference/authorized asset attached to chapter |
 | Comic | Request or accept suggestion -> select style/characters -> review cost/storyboard -> generate panels -> edit/regenerate individual panels -> save permanent pages |
 | Listen | Choose exact narration, conversational or multi-character mode -> select voice/speed -> synchronized highlighting -> save audio and position |
