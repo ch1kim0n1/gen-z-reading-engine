@@ -25,3 +25,6 @@ No Rust workspace exists at baseline. F01 establishes actual commands. Once avai
 
 ## Continuity
 [docs/PROGRESS.md](docs/PROGRESS.md) is a checkpoint, [docs/BACKLOG.json](docs/BACKLOG.json) is the stable ID/dependency/evidence registry, GitHub Issues are live state, [docs/HANDOFF.md](docs/HANDOFF.md) is current handoff, ADRs are durable decisions. Reconcile drift against actual merged commits and issue state. Never reset existing progress blindly. Next agent reads those files before making changes.
+
+## Milestone demonstration
+Before requesting gate closure, execute all applicable cases from [docs/MILESTONE-ACCEPTANCE.md](docs/MILESTONE-ACCEPTANCE.md) on the real build, record per-case PASS/FAIL/NOT RUN evidence, reconcile gate checklists, and obtain explicit owner acceptance. Do not count mocks, unrun cases or proposed numerical targets as verified results.
