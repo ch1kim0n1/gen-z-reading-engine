@@ -6,6 +6,7 @@ members = [
     "crates/assets",
     "crates/bench",
     "crates/inference",
+    "crates/jobs",
 ]
 resolver = "3"
 

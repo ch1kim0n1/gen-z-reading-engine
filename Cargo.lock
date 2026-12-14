@@ -2019,6 +2019,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "gzre-jobs"
+version = "0.1.0"
+dependencies = [
+ "gzre-domain",
+ "gzre-storage",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "time",
+ "uuid",
+]
+
+[[package]]
 name = "gzre-storage"
 version = "0.1.0"
 dependencies = [

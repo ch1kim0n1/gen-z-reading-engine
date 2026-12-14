@@ -33,6 +33,7 @@ cargo run -p gzre-bench -- ui iced --seconds 3 --output docs/evidence/ui-iced.js
 - `crates/assets`: content-addressed immutable asset objects, digest verification, references, quotas, provenance/rights metadata and safe pruning
 - `crates/bench`: reproducible hardware, UI-candidate and local-inference spike harness; evidence writer, not production routing
 - `crates/inference`: explicit local GGUF inspection/verification, llama.cpp localhost backend, BYOK OpenAI-compatible routing, permission and preflight budget enforcement
+- `crates/jobs`: durable SQLite-backed job queue, priority claiming, checkpoint/cancel/retry/recovery and redacted diagnostics
 
 Additional crates must keep storage, inference, providers, jobs, assets, diagnostics and UI separated. Do not put network calls or raw generated execution in the renderer.
 
