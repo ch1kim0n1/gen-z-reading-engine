@@ -17,7 +17,10 @@ use gzre_ingestion::PdfiumEngine;
 use gzre_jobs::{
     InterruptedJobDisposition, Job, JobControlState, JobExecutionContext, JobOutcome, JobScheduler,
 };
-use gzre_library::{BookRecord, LibraryEntry, import_book, list_books, load_book};
+use gzre_library::{
+    BookRecord, LibraryEntry, import_book, list_books, load_book, load_reading_position,
+    resolve_unit_index, save_reading_position,
+};
 use gzre_storage::{KeyringSecretStore, ProviderPolicy, SecretStore, StorageKey, default_data_dir};
 use serde::{Deserialize, Serialize};
 use theme::{ShellTheme, paint_starfield};
@@ -93,6 +96,7 @@ struct FoundationApp {
     library_entries: Vec<LibraryEntry>,
     book_import_path: String,
     library_status: String,
+    library_focus_pending: bool,
     open_book_id: Option<String>,
     open_book: Option<BookRecord>,
     open_unit: usize,
@@ -169,6 +173,7 @@ impl FoundationApp {
                     library_entries: Vec::new(),
                     book_import_path: String::new(),
                     library_status: String::new(),
+                    library_focus_pending: false,
                     open_book_id: None,
                     open_book: None,
                     open_unit: 0,
@@ -197,6 +202,7 @@ impl FoundationApp {
                 library_entries: Vec::new(),
                 book_import_path: String::new(),
                 library_status: String::new(),
+                library_focus_pending: false,
                 open_book_id: None,
                 open_book: None,
                 open_unit: 0,
@@ -541,7 +547,15 @@ impl eframe::App for FoundationApp {
                 ui.label("provisional shell");
                 ui.separator();
                 ui.selectable_value(&mut self.screen, Screen::Home, "Home");
-                ui.selectable_value(&mut self.screen, Screen::Library, "Library");
+                if ui
+                    .selectable_label(self.screen == Screen::Library, "Library")
+                    .clicked()
+                {
+                    if self.screen != Screen::Library {
+                        self.library_focus_pending = true;
+                    }
+                    self.screen = Screen::Library;
+                }
                 ui.selectable_value(&mut self.screen, Screen::Settings, "Settings");
                 ui.selectable_value(&mut self.screen, Screen::Jobs, "Jobs");
                 ui.selectable_value(&mut self.screen, Screen::Assets, "Assets");
@@ -884,8 +898,11 @@ impl FoundationApp {
                 "PDF engine unavailable; run scripts/fetch-pdfium.sh first.".to_string();
             return;
         }
-        let storage = runtime.scheduler.storage_mut();
-        match import_book(&path, self.pdfium.as_ref(), &runtime.asset_store, storage) {
+        let outcome = {
+            let storage = runtime.scheduler.storage_mut();
+            import_book(&path, self.pdfium.as_ref(), &runtime.asset_store, storage)
+        };
+        match outcome {
             Ok(outcome) => {
                 self.library_status = match outcome.kind {
                     gzre_library::ImportOutcomeKind::Imported => format!(
@@ -903,7 +920,10 @@ impl FoundationApp {
                         outcome.entry.title
                     ),
                 };
+                let record_id = outcome.entry.record_id.clone();
                 self.refresh_library();
+                // Land the reader directly in the book they just imported.
+                self.open_book_action(&record_id);
             }
             Err(error) => {
                 self.library_status = format!("Import rejected: {error}");
@@ -915,9 +935,14 @@ impl FoundationApp {
         if let Some(runtime) = &self.runtime {
             match load_book(runtime.scheduler.storage(), record_id) {
                 Ok(Some(record)) => {
+                    let saved = load_reading_position(runtime.scheduler.storage(), record_id)
+                        .ok()
+                        .flatten()
+                        .unwrap_or(0);
+                    let max_index = record.units.len().saturating_sub(1);
+                    self.open_unit = saved.min(max_index);
                     self.open_book = Some(record);
                     self.open_book_id = Some(record_id.to_string());
-                    self.open_unit = 0;
                     self.screen = Screen::Reader;
                 }
                 Ok(None) => {
@@ -936,6 +961,10 @@ impl FoundationApp {
         ui.separator();
         ui.label("Book file path");
         let path_response = ui.text_edit_singleline(&mut self.book_import_path);
+        if self.library_focus_pending {
+            path_response.request_focus();
+            self.library_focus_pending = false;
+        }
         let enter_submitted =
             path_response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
         if ui.button("Import book").clicked() || enter_submitted {
@@ -1003,20 +1032,25 @@ impl FoundationApp {
                     ui: &mut egui::Ui,
                     entries: &[gzre_ingestion::TocEntry],
                     selected: &mut Option<String>,
+                    book: &BookRecord,
+                    current_unit: usize,
                 ) {
                     for entry in entries {
-                        if ui.selectable_label(false, &entry.title).clicked() {
+                        let is_current =
+                            resolve_unit_index(book.format, &entry.anchor, &book.units)
+                                == Some(current_unit);
+                        if ui.selectable_label(is_current, &entry.title).clicked() {
                             *selected = Some(entry.anchor.clone());
                         }
                         if !entry.children.is_empty() {
                             ui.indent(&entry.anchor, |ui| {
-                                toc_entries(ui, &entry.children, selected);
+                                toc_entries(ui, &entry.children, selected, book, current_unit);
                             });
                         }
                     }
                 }
                 let mut selected = None;
-                toc_entries(ui, &book.toc, &mut selected);
+                toc_entries(ui, &book.toc, &mut selected, &book, self.open_unit);
                 if let Some(anchor) = selected {
                     self.jump_to_anchor(&anchor);
                 }
@@ -1029,9 +1063,23 @@ impl FoundationApp {
             return;
         }
         self.open_unit = self.open_unit.min(unit_count - 1);
+        let mut moved = false;
+        // Arrow-key reading navigation. The reader screen has no text inputs,
+        // so arrows never conflict with typing here.
+        if ui.input(|input| input.key_pressed(egui::Key::ArrowLeft)) && self.open_unit > 0 {
+            self.open_unit -= 1;
+            moved = true;
+        }
+        if ui.input(|input| input.key_pressed(egui::Key::ArrowRight))
+            && self.open_unit + 1 < unit_count
+        {
+            self.open_unit += 1;
+            moved = true;
+        }
         ui.horizontal(|ui| {
             if ui.button("< Prev").clicked() && self.open_unit > 0 {
                 self.open_unit -= 1;
+                moved = true;
             }
             ui.label(format!(
                 "{} {}/{}",
@@ -1045,9 +1093,26 @@ impl FoundationApp {
             ));
             if ui.button("Next >").clicked() && self.open_unit + 1 < unit_count {
                 self.open_unit += 1;
+                moved = true;
             }
         });
+        if moved {
+            self.persist_reading_position();
+        }
         let unit = &book.units[self.open_unit];
+        ui.label(
+            egui::RichText::new(format!(
+                "source anchor: {}{}",
+                unit.anchor,
+                if unit.ocr_derived {
+                    " · OCR-derived"
+                } else {
+                    ""
+                }
+            ))
+            .small()
+            .color(theme.text_secondary),
+        );
         egui::ScrollArea::vertical().show(ui, |ui| {
             if unit.text.is_empty() {
                 ui.label("(no extracted text on this unit)");
@@ -1057,30 +1122,21 @@ impl FoundationApp {
         });
     }
 
+    fn persist_reading_position(&mut self) {
+        let unit_index = self.open_unit;
+        if let (Some(runtime), Some(book_id)) = (&mut self.runtime, self.open_book_id.clone()) {
+            // Best-effort: position persistence must never break reading.
+            let _ = save_reading_position(runtime.scheduler.storage_mut(), &book_id, unit_index);
+        }
+    }
+
     fn jump_to_anchor(&mut self, anchor: &str) {
         let Some(book) = &self.open_book else {
             return;
         };
-        match book.format {
-            gzre_ingestion::BookFormat::Pdf => {
-                if let Ok(index) = anchor.parse::<usize>()
-                    && index < book.units.len()
-                {
-                    self.open_unit = index;
-                }
-            }
-            gzre_ingestion::BookFormat::Epub => {
-                let href = anchor.split('#').next().unwrap_or(anchor);
-                // EPUB anchors in NCX are often relative to the TOC file; match
-                // by filename suffix against spine hrefs.
-                if let Some(index) = book.units.iter().position(|unit| {
-                    unit.anchor == href
-                        || unit.anchor.ends_with(href)
-                        || href.ends_with(unit.anchor.rsplit('/').next().unwrap_or(""))
-                }) {
-                    self.open_unit = index;
-                }
-            }
+        if let Some(index) = resolve_unit_index(book.format, anchor, &book.units) {
+            self.open_unit = index;
+            self.persist_reading_position();
         }
     }
 
@@ -1543,6 +1599,7 @@ mod tests {
             library_entries: Vec::new(),
             book_import_path: String::new(),
             library_status: String::new(),
+            library_focus_pending: false,
             open_book_id: None,
             open_book: None,
             open_unit: 0,

@@ -170,6 +170,13 @@ fn parse_opf(xml: &str, opf_path: &str) -> IngestionResult<Opf> {
     })
 }
 
+fn dir_of(path: &str) -> &str {
+    match path.rfind('/') {
+        Some(pos) => &path[..pos + 1],
+        None => "",
+    }
+}
+
 fn join_path(base: &str, href: &str) -> String {
     let href = href.replace('\\', "/");
     if href.starts_with('/') {
@@ -186,6 +193,24 @@ fn join_path(base: &str, href: &str) -> String {
         }
     }
     parts.join("/")
+}
+
+/// Resolve a TOC `src`/`href` against the directory of the TOC document
+/// itself, preserving any `#fragment` so in-chapter anchors survive.
+fn resolve_href(base_dir: &str, href: &str) -> String {
+    let (path, fragment) = match href.split_once('#') {
+        Some((path, fragment)) => (path, Some(fragment)),
+        None => (href, None),
+    };
+    let joined = if path.is_empty() {
+        base_dir.trim_end_matches('/').to_string()
+    } else {
+        join_path(base_dir, path)
+    };
+    match fragment {
+        Some(fragment) if !fragment.is_empty() => format!("{joined}#{fragment}"),
+        _ => joined,
+    }
 }
 
 /// Strip XHTML to plain text, preserving paragraph breaks. Script/style/svg
@@ -245,7 +270,7 @@ pub(crate) fn xhtml_to_text(xhtml: &str, max_chars: usize) -> String {
     out.chars().take(max_chars).collect()
 }
 
-fn parse_ncx(xml: &str) -> IngestionResult<Vec<TocEntry>> {
+fn parse_ncx(xml: &str, base_dir: &str) -> IngestionResult<Vec<TocEntry>> {
     // EPUB2 NCX: navMap/navPoint hierarchy with navLabel/text and content src.
     let mut reader = Reader::from_str(xml);
     let mut roots: Vec<TocEntry> = Vec::new();
@@ -277,7 +302,7 @@ fn parse_ncx(xml: &str) -> IngestionResult<Vec<TocEntry>> {
                     if let Some(src) = attr_value(raw.as_bytes(), "src=")
                         && let Some(top) = stack.last_mut()
                     {
-                        top.1 = src;
+                        top.1 = resolve_href(base_dir, &src);
                     }
                 }
             }
@@ -316,7 +341,7 @@ fn parse_ncx(xml: &str) -> IngestionResult<Vec<TocEntry>> {
     Ok(roots)
 }
 
-fn parse_nav(xhtml: &str) -> IngestionResult<Vec<TocEntry>> {
+fn parse_nav(xhtml: &str, base_dir: &str) -> IngestionResult<Vec<TocEntry>> {
     // EPUB3 nav document: first <nav epub:type="toc"> <ol> hierarchy of <a href>.
     // We parse anchors in document order with simple depth tracking.
     let mut reader = Reader::from_str(xhtml);
@@ -337,7 +362,7 @@ fn parse_nav(xhtml: &str) -> IngestionResult<Vec<TocEntry>> {
                     if !title.is_empty() {
                         entries.push(TocEntry {
                             title,
-                            anchor: href,
+                            anchor: resolve_href(base_dir, &href),
                             children: Vec::new(),
                         });
                     }
@@ -389,10 +414,10 @@ pub fn parse_epub(bytes: &[u8], limits: &IngestionLimits) -> IngestionResult<Imp
 
     let toc = if let Some(nav) = &opf.nav_href {
         let bytes = read_entry(&mut archive, nav)?;
-        parse_nav(&String::from_utf8_lossy(&bytes))?
+        parse_nav(&String::from_utf8_lossy(&bytes), dir_of(nav))?
     } else if let Some(ncx) = &opf.ncx_href {
         let bytes = read_entry(&mut archive, ncx)?;
-        parse_ncx(&String::from_utf8_lossy(&bytes))?
+        parse_ncx(&String::from_utf8_lossy(&bytes), dir_of(ncx))?
     } else {
         Vec::new()
     };

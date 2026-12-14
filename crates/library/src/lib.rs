@@ -195,3 +195,60 @@ pub fn load_book(storage: &Storage, record_id: &str) -> LibraryResult<Option<Boo
         None => Ok(None),
     }
 }
+
+/// Resolve a TOC anchor to a unit index. Exact match wins; EPUB fragment
+/// anchors fall back to their containing chapter, then a filename-suffix
+/// match guards against path normalization drift in older records.
+pub fn resolve_unit_index(
+    format: BookFormat,
+    anchor: &str,
+    units: &[gzre_ingestion::TextUnit],
+) -> Option<usize> {
+    match format {
+        BookFormat::Pdf => {
+            let index = anchor.parse::<usize>().ok()?;
+            (index < units.len()).then_some(index)
+        }
+        BookFormat::Epub => {
+            let path = anchor.split('#').next().unwrap_or(anchor);
+            if let Some(index) = units.iter().position(|unit| unit.anchor == path) {
+                return Some(index);
+            }
+            let file_name = path.rsplit('/').next().unwrap_or(path);
+            if file_name.is_empty() {
+                return None;
+            }
+            let mut matches = units
+                .iter()
+                .enumerate()
+                .filter(|(_, unit)| unit.anchor.rsplit('/').next().unwrap_or("") == file_name);
+            match (matches.next(), matches.next()) {
+                (Some((index, _)), None) => Some(index),
+                // Ambiguous or absent suffix matches must never jump wrong.
+                _ => None,
+            }
+        }
+    }
+}
+
+fn reading_position_key(book_record_id: &str) -> String {
+    format!("reading-position:{book_record_id}")
+}
+
+/// Persist the reader position for one book. Stored in encrypted settings so
+/// it survives restart and backup/export like any other user state.
+pub fn save_reading_position(
+    storage: &mut Storage,
+    book_record_id: &str,
+    unit_index: usize,
+) -> LibraryResult<()> {
+    storage.set_setting(&reading_position_key(book_record_id), &unit_index)?;
+    Ok(())
+}
+
+pub fn load_reading_position(
+    storage: &Storage,
+    book_record_id: &str,
+) -> LibraryResult<Option<usize>> {
+    Ok(storage.setting(&reading_position_key(book_record_id))?)
+}

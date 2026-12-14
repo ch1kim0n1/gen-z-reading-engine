@@ -200,8 +200,12 @@ fn epub_metadata_spine_toc_and_text() {
     );
     assert_eq!(doc.toc.len(), 2, "ncx toc parsed: {:?}", doc.toc);
     assert_eq!(doc.toc[0].title, "Chapter One");
-    assert!(doc.toc[0].anchor.contains("ch1.xhtml"));
+    assert_eq!(
+        doc.toc[0].anchor, doc.units[0].anchor,
+        "ncx src must resolve exactly onto the spine unit anchor"
+    );
     assert_eq!(doc.toc[1].title, "Chapter Two");
+    assert_eq!(doc.toc[1].anchor, doc.units[1].anchor);
 }
 
 #[test]
