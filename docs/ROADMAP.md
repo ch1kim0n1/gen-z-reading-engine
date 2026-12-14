@@ -30,7 +30,7 @@ Foundation before ingestion and persistence. Source anchors before citation qual
 Gate: no silent source fabrication or unauthorized cloud use; no lost work; repeatable benchmark. Expand only after this core loop works.
 
 ## Definition of done per work package
-User-visible flow and failure handling; typed schemas and migration; unit/integration tests, representative fixture, access/rights enforcement; source fidelity and accessibility as applicable; documentation; measurable acceptance check; no fabricated completion status. IDs are proposed backlog keys, not GitHub issues.
+User-visible flow and failure handling; typed schemas and migration; unit/integration tests, representative fixture, access/rights enforcement; source fidelity and accessibility as applicable; documentation; measurable acceptance check; no fabricated completion status. Stable backlog IDs are now linked to real GitHub issues in BACKLOG.json; see PROGRESS.md and PROJECT-MANAGEMENT.md for live tracking and gate rules.
 
 ## Release discipline
 Private milestones 0.x are implementation checkpoints, not a public MVP. Each approved decision mapped to test evidence or explicit approved exception by 0.9. Track open questions separately from confirmed requirements; do not silently add proposed features or remove approved ones. No delivery date/effort estimate until framework, local model, graph and content-quality spikes are measured.

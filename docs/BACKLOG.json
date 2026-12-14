@@ -1,0 +1,808 @@
+{
+  "schema_version": 1,
+  "baseline": "2026-12-13",
+  "repository": "ch1kim0n1/gen-z-reading-engine",
+  "description": "Initial backlog snapshot; update via verified issue/PR evidence. GitHub Issues are canonical for open/closed state. Gate issues and owner decisions excluded from work-package completion denominator.",
+  "milestones": [
+    {
+      "version": "0.1",
+      "gate_issue": 1,
+      "work_packages": [
+        "F01",
+        "F02",
+        "F03",
+        "F04",
+        "F05",
+        "F06"
+      ],
+      "owner_accepted": false
+    },
+    {
+      "version": "0.2",
+      "gate_issue": 2,
+      "work_packages": [
+        "L01",
+        "L02",
+        "L03",
+        "L04",
+        "L05",
+        "L06"
+      ],
+      "owner_accepted": false
+    },
+    {
+      "version": "0.3",
+      "gate_issue": 3,
+      "work_packages": [
+        "E01",
+        "E02",
+        "E03",
+        "E04",
+        "E05",
+        "E06"
+      ],
+      "owner_accepted": false
+    },
+    {
+      "version": "0.4",
+      "gate_issue": 4,
+      "work_packages": [
+        "M01",
+        "M02",
+        "M03",
+        "M04",
+        "M05"
+      ],
+      "owner_accepted": false
+    },
+    {
+      "version": "0.5",
+      "gate_issue": 5,
+      "work_packages": [
+        "V01",
+        "V02",
+        "V03",
+        "V04",
+        "V05",
+        "V06"
+      ],
+      "owner_accepted": false
+    },
+    {
+      "version": "0.6",
+      "gate_issue": 6,
+      "work_packages": [
+        "D01",
+        "D02",
+        "D03",
+        "D04",
+        "D05"
+      ],
+      "owner_accepted": false
+    },
+    {
+      "version": "0.7",
+      "gate_issue": 7,
+      "work_packages": [
+        "P01",
+        "P02",
+        "P03",
+        "P04",
+        "P05",
+        "P06"
+      ],
+      "owner_accepted": false
+    },
+    {
+      "version": "0.8",
+      "gate_issue": 8,
+      "work_packages": [
+        "A01",
+        "A02",
+        "A03",
+        "A04"
+      ],
+      "owner_accepted": false
+    },
+    {
+      "version": "0.9",
+      "gate_issue": 9,
+      "work_packages": [
+        "Q01",
+        "Q02",
+        "Q03",
+        "Q04",
+        "Q05",
+        "Q06"
+      ],
+      "owner_accepted": false
+    },
+    {
+      "version": "1.0",
+      "gate_issue": 10,
+      "work_packages": [
+        "R01",
+        "R02",
+        "R03"
+      ],
+      "owner_accepted": false
+    }
+  ],
+  "packages": [
+    {
+      "id": "F01",
+      "issue": 11,
+      "milestone": "0.1",
+      "dependencies": [],
+      "title": "Rust workspace, desktop shell and CI",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "F02",
+      "issue": 12,
+      "milestone": "0.1",
+      "dependencies": [
+        "F01"
+      ],
+      "title": "Benchmark Rust UI and local inference",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "F03",
+      "issue": 13,
+      "milestone": "0.1",
+      "dependencies": [
+        "F01"
+      ],
+      "title": "Transactional storage, schemas and encryption",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "F04",
+      "issue": 14,
+      "milestone": "0.1",
+      "dependencies": [
+        "F03"
+      ],
+      "title": "Content-addressed asset storage",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "F05",
+      "issue": 15,
+      "milestone": "0.1",
+      "dependencies": [
+        "F02",
+        "F03"
+      ],
+      "title": "Inference routing, model manager and permissions",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "F06",
+      "issue": 16,
+      "milestone": "0.1",
+      "dependencies": [
+        "F03",
+        "F05"
+      ],
+      "title": "Durable scheduler and diagnostics",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "L01",
+      "issue": 17,
+      "milestone": "0.2",
+      "dependencies": [
+        "F01",
+        "F03",
+        "F04",
+        "F06"
+      ],
+      "title": "PDF/EPUB reader, TOC and OCR",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "L02",
+      "issue": 18,
+      "milestone": "0.2",
+      "dependencies": [
+        "L01"
+      ],
+      "title": "Collections, editions and metadata",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "L03",
+      "issue": 19,
+      "milestone": "0.2",
+      "dependencies": [
+        "L01",
+        "F03"
+      ],
+      "title": "Source anchors and annotations",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "L04",
+      "issue": 20,
+      "milestone": "0.2",
+      "dependencies": [
+        "L01",
+        "L03",
+        "F05"
+      ],
+      "title": "Hybrid index and retrieval",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "L05",
+      "issue": 21,
+      "milestone": "0.2",
+      "dependencies": [
+        "L03",
+        "L04",
+        "F05"
+      ],
+      "title": "Knowledge extraction and canonical graph",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "L06",
+      "issue": 22,
+      "milestone": "0.2",
+      "dependencies": [
+        "L02",
+        "L05"
+      ],
+      "title": "Editable knowledge graph and semantic search",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "E01",
+      "issue": 23,
+      "milestone": "0.3",
+      "dependencies": [
+        "F03",
+        "F05"
+      ],
+      "title": "Learner profile and optional onboarding",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "E02",
+      "issue": 24,
+      "milestone": "0.3",
+      "dependencies": [
+        "E01",
+        "L04",
+        "L05"
+      ],
+      "title": "Adaptive teaching and prerequisite policy",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "E03",
+      "issue": 25,
+      "milestone": "0.3",
+      "dependencies": [
+        "F02",
+        "E02",
+        "L03"
+      ],
+      "title": "Validated components and rendering engine",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "E04",
+      "issue": 26,
+      "milestone": "0.3",
+      "dependencies": [
+        "E03",
+        "F04"
+      ],
+      "title": "Persistent chapter workspaces and branching follow-ups",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "E05",
+      "issue": 27,
+      "milestone": "0.3",
+      "dependencies": [
+        "L03",
+        "L05",
+        "E03"
+      ],
+      "title": "Claim integrity, coverage and corrections",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "E06",
+      "issue": 28,
+      "milestone": "0.3",
+      "dependencies": [
+        "E01",
+        "E04",
+        "E05"
+      ],
+      "title": "Continue-learning dashboard and vertical slice",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "M01",
+      "issue": 29,
+      "milestone": "0.4",
+      "dependencies": [
+        "E06"
+      ],
+      "title": "Adaptive assessments and mastery evidence",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "M02",
+      "issue": 30,
+      "milestone": "0.4",
+      "dependencies": [
+        "M01",
+        "E02"
+      ],
+      "title": "Misconception diagnosis and revision",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "M03",
+      "issue": 31,
+      "milestone": "0.4",
+      "dependencies": [
+        "M01",
+        "L05",
+        "E02"
+      ],
+      "title": "Objective-based learning paths",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "M04",
+      "issue": 32,
+      "milestone": "0.4",
+      "dependencies": [
+        "M01",
+        "M03"
+      ],
+      "title": "Knowledge gaps and learning profile",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "M05",
+      "issue": 33,
+      "milestone": "0.4",
+      "dependencies": [
+        "M04",
+        "E05"
+      ],
+      "title": "Recommendation policy and learning evaluation",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "V01",
+      "issue": 34,
+      "milestone": "0.5",
+      "dependencies": [
+        "E03",
+        "L06"
+      ],
+      "title": "Interactive graph, diagrams, timelines and plots",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "V02",
+      "issue": 35,
+      "milestone": "0.5",
+      "dependencies": [
+        "V01",
+        "F02"
+      ],
+      "title": "Educational animations and visual design",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "V03",
+      "issue": 36,
+      "milestone": "0.5",
+      "dependencies": [
+        "E03",
+        "V01"
+      ],
+      "title": "Safe simulations and branching scenarios",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "V04",
+      "issue": 37,
+      "milestone": "0.5",
+      "dependencies": [
+        "E03",
+        "F05",
+        "F04"
+      ],
+      "title": "Comic/manga storyboards and character consistency",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "V05",
+      "issue": 38,
+      "milestone": "0.5",
+      "dependencies": [
+        "E04",
+        "V01",
+        "V04"
+      ],
+      "title": "Component composition editor and versioning",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "V06",
+      "issue": 39,
+      "milestone": "0.5",
+      "dependencies": [
+        "V01",
+        "V05"
+      ],
+      "title": "Presentation mode and multilingual learning",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "D01",
+      "issue": 40,
+      "milestone": "0.6",
+      "dependencies": [
+        "E04",
+        "F05",
+        "V06"
+      ],
+      "title": "Narration, conversational TTS and audio synchronization",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "D02",
+      "issue": 41,
+      "milestone": "0.6",
+      "dependencies": [
+        "L05",
+        "E04",
+        "F05"
+      ],
+      "title": "Concept-matched video discovery and approval",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "D03",
+      "issue": 42,
+      "milestone": "0.6",
+      "dependencies": [
+        "V04",
+        "F05"
+      ],
+      "title": "Local/cloud illustration providers",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "D04",
+      "issue": 43,
+      "milestone": "0.6",
+      "dependencies": [
+        "L01",
+        "L05",
+        "E05"
+      ],
+      "title": "arXiv imports and scientific research mode",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "D05",
+      "issue": 44,
+      "milestone": "0.6",
+      "dependencies": [
+        "M05",
+        "D04"
+      ],
+      "title": "Book discovery and external evidence",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "P01",
+      "issue": 45,
+      "milestone": "0.7",
+      "dependencies": [
+        "E04",
+        "V05",
+        "D01"
+      ],
+      "title": "Complete portable library and educational exports",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "P02",
+      "issue": 46,
+      "milestone": "0.7",
+      "dependencies": [
+        "F03",
+        "F04",
+        "P01"
+      ],
+      "title": "Versioned backups, recovery and migrations",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "P03",
+      "issue": 47,
+      "milestone": "0.7",
+      "dependencies": [
+        "P02"
+      ],
+      "title": "Optional encrypted synchronization and self-hosting",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "P04",
+      "issue": 48,
+      "milestone": "0.7",
+      "dependencies": [
+        "E03",
+        "F05"
+      ],
+      "title": "Permission-controlled plugin SDK and runtime",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "P05",
+      "issue": 49,
+      "milestone": "0.7",
+      "dependencies": [
+        "F04",
+        "F05",
+        "V06"
+      ],
+      "title": "Accessibility, privacy and storage controls",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "P06",
+      "issue": 50,
+      "milestone": "0.7",
+      "dependencies": [
+        "P02",
+        "F01"
+      ],
+      "title": "Signed updater and release channels",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "A01",
+      "issue": 51,
+      "milestone": "0.8",
+      "dependencies": [
+        "E06",
+        "P06"
+      ],
+      "title": "Invited alpha onboarding and distribution",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "A02",
+      "issue": 52,
+      "milestone": "0.8",
+      "dependencies": [
+        "M05",
+        "A01"
+      ],
+      "title": "Compare learning outcomes against reading and summaries",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "A03",
+      "issue": 53,
+      "milestone": "0.8",
+      "dependencies": [
+        "A01",
+        "F02"
+      ],
+      "title": "Usability, performance and cost study",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "A04",
+      "issue": 54,
+      "milestone": "0.8",
+      "dependencies": [
+        "A02",
+        "A03"
+      ],
+      "title": "Alpha feedback triage and critical defects",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "Q01",
+      "issue": 55,
+      "milestone": "0.9",
+      "dependencies": [
+        "A04"
+      ],
+      "title": "Complete 134-decision traceability and scope reconciliation",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "Q02",
+      "issue": 56,
+      "milestone": "0.9",
+      "dependencies": [
+        "Q01"
+      ],
+      "title": "Feature completion and end-to-end audit",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "Q03",
+      "issue": 57,
+      "milestone": "0.9",
+      "dependencies": [
+        "P04",
+        "P05",
+        "Q01"
+      ],
+      "title": "Security, privacy and license audit",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "Q04",
+      "issue": 58,
+      "milestone": "0.9",
+      "dependencies": [
+        "P02",
+        "P06",
+        "Q02"
+      ],
+      "title": "Crash, recovery, offline and regression qualification",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "Q05",
+      "issue": 59,
+      "milestone": "0.9",
+      "dependencies": [
+        "Q02",
+        "A04"
+      ],
+      "title": "Visual polish, accessibility and release documentation",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "Q06",
+      "issue": 60,
+      "milestone": "0.9",
+      "dependencies": [
+        "Q03",
+        "Q04",
+        "Q05"
+      ],
+      "title": "Sign and qualify macOS release installer",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "R01",
+      "issue": 61,
+      "milestone": "1.0",
+      "dependencies": [
+        "Q06"
+      ],
+      "title": "Publish signed macOS release",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "R02",
+      "issue": 62,
+      "milestone": "1.0",
+      "dependencies": [
+        "R01",
+        "Q03"
+      ],
+      "title": "Platform store readiness where practical",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "R03",
+      "issue": 63,
+      "milestone": "1.0",
+      "dependencies": [
+        "R01"
+      ],
+      "title": "Support, contribution and transparent roadmap",
+      "status": "backlog",
+      "evidence": []
+    }
+  ],
+  "owner_decisions": [
+    {
+      "issue": 64,
+      "id": "DEC01",
+      "status": "pending",
+      "title": "Resolve exact copyleft license and dependency policy"
+    },
+    {
+      "issue": 65,
+      "id": "DEC02",
+      "status": "pending",
+      "title": "Approve initial public scope and future ecosystem boundary"
+    },
+    {
+      "issue": 66,
+      "id": "DEC03",
+      "status": "pending",
+      "title": "Approve TOC-less import and essential proposed requirements"
+    },
+    {
+      "issue": 67,
+      "id": "DEC04",
+      "status": "pending",
+      "title": "Select technical standards after benchmark evidence"
+    },
+    {
+      "issue": 68,
+      "id": "DEC05",
+      "status": "pending",
+      "title": "Approve educational evaluation and provider/rights constraints"
+    }
+  ]
+}

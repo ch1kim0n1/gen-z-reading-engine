@@ -31,3 +31,10 @@ An independent, Rust-first, local-first, open-source personal knowledge and educ
 Planning only. No implementation, release date, final framework, or exact license is claimed. Copyleft is the approved licensing philosophy; the specific license and LICENSE file remain pending. macOS first, Windows second. Private development milestones precede the complete public release. Future ecosystem scope requires explicit boundary approval.
 
 Education adapts to the individual, not the individual to education.
+
+## AI engineering and project tracking
+- [AGENTS.md](AGENTS.md) — canonical agent operating contract ([AGENT.md](AGENT.md) alias)
+- [rules.md](rules.md) — mandatory engineering, quality, security and approval rules
+- [Progress dashboard](docs/PROGRESS.md) and [machine-readable backlog](docs/BACKLOG.json)
+- [Project management](docs/PROJECT-MANAGEMENT.md), [native project setup](docs/PROJECT-BOOTSTRAP.md), [handoff](docs/HANDOFF.md), [ADRs](docs/adr/README.md)
+- [Live GitHub issues](https://github.com/ch1kim0n1/gen-z-reading-engine/issues): 10 gate issues, 53 implementation packages, 5 owner decisions. No implementation verified yet.
