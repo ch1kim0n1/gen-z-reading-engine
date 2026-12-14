@@ -15,10 +15,12 @@
         "F05",
         "F06"
       ],
-      "owner_accepted": false,
+      "owner_accepted": true,
       "visual_direction": [
         "VD01"
-      ]
+      ],
+      "accepted_date": "2026-12-14",
+      "acceptance_note": "owner approved after live demo review; gate issue #1 closed"
     },
     {
       "version": "0.2",
@@ -1274,6 +1276,6 @@
       59
     ]
   },
-  "last_updated": "2026-12-14T06:53Z",
-  "status_note": "F01-F06 are merged, verified and closed as completed, including the PR #72 F06 explicit pause correction. Milestone gate #1 remains owner-acceptance pending; package completion does not imply milestone acceptance."
+  "last_updated": "2026-12-14T07:55Z",
+  "status_note": "F01-F06 merged, verified, closed. Milestone gate #1 OWNER-ACCEPTED 2026-12-14 after live demo review and closed. Includes PR #72 pause correction, PR #74 real DeepSeek BYOK evidence, PR #77 starfield frame-rate fix. Active milestone: 0.2 intelligent library; next package L01 #17. Owner decisions #64-#68 remain open."
 }
