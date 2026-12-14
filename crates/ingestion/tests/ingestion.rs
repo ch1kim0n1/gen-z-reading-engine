@@ -293,3 +293,27 @@ fn pdf_malformed_errors_not_panic() {
     );
     assert!(parse_pdf(&engine, b"", &IngestionLimits::default()).is_err());
 }
+
+#[test]
+fn scanned_fixture_requires_ocr_and_rasterizes() {
+    let bytes = include_bytes!("fixtures/scanned-two-pages.pdf");
+    assert_eq!(
+        detect_format(bytes).unwrap(),
+        gzre_ingestion::BookFormat::Pdf
+    );
+    let engine = PdfiumEngine::load_default().expect("pdfium engine");
+    let doc = parse_pdf(&engine, bytes, &IngestionLimits::default()).expect("parse scanned pdf");
+    assert_eq!(doc.page_or_chapter_count, 2);
+    assert!(
+        doc.requires_ocr,
+        "image-only fixture must be detected as scanned"
+    );
+    assert!(
+        doc.units.iter().all(|unit| unit.text.trim().len() < 10),
+        "scan must have no meaningful embedded text: {:?}",
+        doc.units.iter().map(|u| u.text.len()).collect::<Vec<_>>()
+    );
+
+    let image = gzre_ingestion::rasterize_pdf_page(&engine, bytes, 0, 1_800).expect("rasterize");
+    assert!(image.width() > 500 && image.height() > 700);
+}

@@ -11,6 +11,7 @@ gzre-domain = { path = "../domain" }
 gzre-storage = { path = "../storage" }
 gzre-assets = { path = "../assets" }
 gzre-ingestion = { path = "../ingestion" }
+gzre-ocr = { path = "../ocr" }
 thiserror.workspace = true
 serde.workspace = true
 serde_json.workspace = true

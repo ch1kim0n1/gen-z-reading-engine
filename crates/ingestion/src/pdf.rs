@@ -162,3 +162,50 @@ pub fn parse_pdf(
         requires_ocr,
     })
 }
+
+/// Rasterize one PDF page to RGB pixels for OCR. `target_max_dimension` bounds
+/// the longest edge; aspect ratio is preserved. Vision-grade OCR needs roughly
+/// 150 dpi — the caller picks the bound, not the document.
+pub fn rasterize_pdf_page(
+    engine: &PdfiumEngine,
+    bytes: &[u8],
+    page_index: usize,
+    target_max_dimension: u32,
+) -> IngestionResult<image::RgbImage> {
+    let document = engine
+        .pdfium()
+        .load_pdf_from_byte_slice(bytes, None)
+        .map_err(|error| IngestionError::Malformed(format!("pdf open failed: {error}")))?;
+    let pages = document.pages();
+    let page = pages
+        .get(page_index as i32)
+        .map_err(|error| IngestionError::Parser(format!("page {page_index}: {error}")))?;
+
+    let width_pt = page.width().value;
+    let height_pt = page.height().value;
+    if width_pt <= 0.0 || height_pt <= 0.0 {
+        return Err(IngestionError::Malformed(format!(
+            "page {page_index} has degenerate dimensions"
+        )));
+    }
+    // Render at the finer of 150 dpi or the caller cap on the longest edge.
+    let dpi_scale = 150.0 / 72.0;
+    let mut px_w = width_pt * dpi_scale;
+    let mut px_h = height_pt * dpi_scale;
+    let longest = px_w.max(px_h);
+    if longest > target_max_dimension as f32 {
+        let shrink = target_max_dimension as f32 / longest;
+        px_w *= shrink;
+        px_h *= shrink;
+    }
+    let width = px_w.round().max(1.0) as i32;
+    let height = px_h.round().max(1.0) as i32;
+
+    let bitmap = page
+        .render(width, height, None)
+        .map_err(|error| IngestionError::Parser(format!("rasterize page {page_index}: {error}")))?;
+    let dynamic = bitmap
+        .as_image()
+        .map_err(|error| IngestionError::Parser(format!("bitmap page {page_index}: {error}")))?;
+    Ok(dynamic.into_rgb8())
+}

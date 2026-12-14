@@ -9,6 +9,7 @@ members = [
     "crates/jobs",
     "crates/ingestion",
     "crates/library",
+    "crates/ocr",
 ]
 resolver = "3"
 
