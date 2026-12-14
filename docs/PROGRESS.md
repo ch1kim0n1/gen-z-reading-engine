@@ -21,3 +21,6 @@ Next: [F01 #11](https://github.com/ch1kim0n1/gen-z-reading-engine/issues/11), es
 
 ## Metrics and updates
 Live status: [GitHub issues](https://github.com/ch1kim0n1/gen-z-reading-engine/issues). Stable package IDs, dependencies and status/evidence snapshot: [BACKLOG.json](BACKLOG.json). Count only merged, tested, evidence-backed packages marked completed; gate acceptance and owner decisions separately. Report denominator changes; no progress by line count, commits or AI-generated estimates. Current native milestone/project provisioning has not been performed; use gate issues until native metadata is verified. After each task record exact state, SHA, PR, checks, demo, blockers and next task in HANDOFF.md; reconcile before displaying percentages. No unverified estimate treated as measured result.
+
+## Milestone test progress
+0/58 hands-on acceptance scenarios verified. See [MILESTONE-ACCEPTANCE.md](MILESTONE-ACCEPTANCE.md) and each gate issue for individual checklists. Track verified scenarios separately from package completion and owner gate acceptance; numerical targets are proposed until approved.
