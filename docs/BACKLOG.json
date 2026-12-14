@@ -238,7 +238,7 @@
           "type": "pull-request",
           "number": 69,
           "url": "https://github.com/ch1kim0n1/gen-z-reading-engine/pull/69",
-          "note": "open; remote CI and GitGuardian passed at 0ba0b60f9fa6933f3b4997cd1150a6d5383423ee after post-review budget hardening"
+          "note": "merged; remote CI and GitGuardian passed at 0ba0b60f9fa6933f3b4997cd1150a6d5383423ee after post-review budget hardening"
         },
         {
           "type": "merge",
@@ -250,6 +250,23 @@
           "type": "owner-scope-acceptance",
           "date": "2026-12-14",
           "note": "owner accepted milestone 0.1 spike scope without Dioxus benchmark; final framework remains pending"
+        },
+        {
+          "type": "gate-evidence",
+          "path": "docs/evidence/ms01/f02-byok-deepseek.log",
+          "note": "real owner-approved DeepSeek BYOK completion; output foundation ready; recorded cost 18 micro-USD under 0.001000 USD budget; credential cleared after test"
+        },
+        {
+          "type": "pull-request",
+          "number": 74,
+          "url": "https://github.com/ch1kim0n1/gen-z-reading-engine/pull/74",
+          "note": "merged; remote CI and GitGuardian passed on evidence-only update"
+        },
+        {
+          "type": "merge",
+          "commit": "8b153c9aa025401a456d0170ed54697865aa3c26",
+          "pull_request": 74,
+          "note": "merged real BYOK evidence to main; no runtime code changed"
         }
       ],
       "visual_direction": [
