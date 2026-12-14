@@ -18,6 +18,7 @@ pub const CLOUD_PROVIDER: &str = "openai-compatible";
 pub const VERIFICATION_PROMPT: &str =
     "Reply with exactly these two words and nothing else: foundation ready";
 pub const VERIFICATION_EXPECTED: &str = "foundation ready";
+const CHAT_ENVELOPE_TOKEN_MARGIN: i64 = 64;
 
 pub type InferenceResult<T> = Result<T, InferenceError>;
 
@@ -363,7 +364,7 @@ impl<'a> InferenceService<'a> {
             ));
         }
         let estimated = estimate_cost_microusd(
-            estimate_prompt_tokens(&request.prompt),
+            estimate_prompt_tokens_upper_bound(&request.prompt),
             i64::from(request.max_tokens),
             cloud_settings.cloud_input_price_microusd_per_million,
             cloud_settings.cloud_output_price_microusd_per_million,
@@ -423,7 +424,7 @@ impl<'a> InferenceService<'a> {
             .ok_or_else(|| InferenceError::MissingSecret(request.provider_id.to_string()))?;
         let backend = execute_cloud(request, cloud_settings, &secret)?;
         let usage = backend.usage.unwrap_or(TokenUsage {
-            prompt_tokens: estimate_prompt_tokens(&request.prompt),
+            prompt_tokens: estimate_prompt_tokens_upper_bound(&request.prompt),
             completion_tokens: i64::from(request.max_tokens),
         });
         let cost = estimate_cost_microusd(
@@ -543,6 +544,13 @@ fn validate_cloud_base_url(value: &str) -> InferenceResult<()> {
 
 fn estimate_prompt_tokens(prompt: &str) -> i64 {
     (prompt.chars().count() as i64 / 4).max(1)
+}
+
+fn estimate_prompt_tokens_upper_bound(prompt: &str) -> i64 {
+    i64::try_from(prompt.len())
+        .unwrap_or(i64::MAX)
+        .saturating_add(CHAT_ENVELOPE_TOKEN_MARGIN)
+        .max(1)
 }
 
 fn estimate_cost_microusd(
@@ -1037,6 +1045,14 @@ mod tests {
         );
         let audit = storage.audit_messages().expect("audit").join("\n");
         assert!(!audit.contains("sk-test-secret"));
+    }
+
+    #[test]
+    fn cloud_preflight_prompt_estimate_is_conservative_for_dense_unicode() {
+        let prompt = "\u{754c}".repeat(100);
+        let upper_bound = estimate_prompt_tokens_upper_bound(&prompt);
+        assert!(upper_bound >= prompt.len() as i64);
+        assert!(upper_bound > estimate_prompt_tokens(&prompt));
     }
 
     #[test]
