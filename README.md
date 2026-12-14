@@ -4,7 +4,7 @@
 
 An independent, Rust-first, local-first, open-source personal knowledge and education operating system for nonfiction books, research papers and authorized multimedia. Books are the input; understanding is the output.
 
-> Product design baseline: 2026-12-13. Discovery complete (134 decisions). Implementation and educational effectiveness are not yet validated.
+> Product design baseline: 2026-12-13. Discovery complete (134 decisions); primary UI/UX direction approved (24 decisions). Implementation and educational effectiveness are not yet validated.
 
 ## What it will do
 - Import PDF/EPUB libraries and research papers, organize collections, and preserve original source documents.
@@ -21,6 +21,7 @@ An independent, Rust-first, local-first, open-source personal knowledge and educ
 | [Decision register](docs/DECISIONS.md) | All 134 approved discovery decisions |
 | [Architecture](docs/ARCHITECTURE.md) | Rust modules, knowledge ontology, ingestion, retrieval, storage and security |
 | [Adaptive learning](docs/LEARNING.md) | Learner state, teaching policy, assessment, retention, discovery |
+| [Approved UI/UX design](docs/UI-UX-DESIGN.md) | 24 approved decisions, screen contracts, interaction flows and Figma handoff |
 | [UX and multimedia](docs/UX.md) | User journeys, chapter workspaces, UI, rendering and media |
 | [Roadmap and backlog](docs/ROADMAP.md) | Internal milestones, work packages, acceptance gates |
 | [Evaluation](docs/EVALUATION.md) | Technical and educational verification |
