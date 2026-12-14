@@ -7,6 +7,8 @@ members = [
     "crates/bench",
     "crates/inference",
     "crates/jobs",
+    "crates/ingestion",
+    "crates/library",
 ]
 resolver = "3"
 
