@@ -450,6 +450,43 @@
           "commit": "f844ba6a9218f962b8ceb94af4882fcc63811acb",
           "pull_request": 69,
           "note": "merged to main; package issue closed after evidence reconciliation"
+        },
+        {
+          "type": "local-commit",
+          "commit": "ef6a76500e080e6c5e424f4fae47da3723c2e3a3",
+          "note": "durable user pause/resume correction on agent/ms01-job-pause"
+        },
+        {
+          "type": "local-commit",
+          "commit": "004ae71e57a5eee833e647e817c2fa713f2ad441",
+          "note": "post-evidence hardening for pause requests across queued/running claim races"
+        },
+        {
+          "type": "evidence-commit",
+          "commit": "7ac7ecf4c2817121d18fe4f860a4c529c04abdd1",
+          "note": "corrected F-05 pause/terminate/reopen/resume evidence and ADR update"
+        },
+        {
+          "type": "gate-evidence",
+          "path": "docs/evidence/ms01/f05-pause-recovery.log",
+          "note": "explicit pause -> terminate -> reopen -> resume evidence for job fa0adede; owner acceptance pending"
+        },
+        {
+          "type": "verification",
+          "command": "cargo fmt/clippy/test/build workspace",
+          "result": "exit 0 at pause-correction head; 48 tests passed, 0 failed, 2 ignored"
+        },
+        {
+          "type": "pull-request",
+          "number": 72,
+          "url": "https://github.com/ch1kim0n1/gen-z-reading-engine/pull/72",
+          "note": "merged; remote CI and GitGuardian passed at 7ac7ecf4c2817121d18fe4f860a4c529c04abdd1"
+        },
+        {
+          "type": "merge",
+          "commit": "8c45706ad31b3d03fb3f48f03187763831c83c41",
+          "pull_request": 72,
+          "note": "pause correction merged to main; package issue closed after evidence reconciliation"
         }
       ]
     },
@@ -1220,6 +1257,6 @@
       59
     ]
   },
-  "last_updated": "2026-12-14T06:20Z",
-  "status_note": "F01-F06 are merged, verified and closed as completed. Milestone gate #1 remains owner-acceptance pending; package completion does not imply milestone acceptance."
+  "last_updated": "2026-12-14T06:53Z",
+  "status_note": "F01-F06 are merged, verified and closed as completed, including the PR #72 F06 explicit pause correction. Milestone gate #1 remains owner-acceptance pending; package completion does not imply milestone acceptance."
 }
