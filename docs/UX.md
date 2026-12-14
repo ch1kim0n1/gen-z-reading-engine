@@ -1,9 +1,9 @@
 # User experience, rendering and multimedia
 
-> **Approved UI/UX baseline:** [UI-UX-DESIGN.md](UI-UX-DESIGN.md) records the 24 later owner-approved primary design decisions. Use it for presentation, default views, navigation, onboarding and exclusions; this document retains the underlying rendering and multimedia requirements. Exact visual implementation remains pending.
+> **Approved UI/UX baseline:** [UI-UX-DESIGN.md](UI-UX-DESIGN.md) records the 24 later owner-approved primary design decisions. Use it for presentation, default views, navigation, onboarding and exclusions; this document retains the underlying rendering and multimedia requirements. [VD01](VISUAL-DIRECTION.md) is the later approved visual direction: cosmic global surfaces and book-specific visual worlds. Exact visual implementation awaits the owner's new Figma references.
 
 ## Design
-Gen Z visual language: youthful but not childish; subtle functional motion, editorial typography, large cover art, calm surfaces, light/dark themes, interactive cards and visually rich educational content. Avoid overwhelming dashboards. Progressive disclosure: primary navigation Home, Library, Learn, Universe, Discover, Notebook; secondary contextual views Learning Paths, Knowledge Profile, Practice, Audio, Marketplace and Settings (proposed grouping). Keyboard navigation, accessible focus, screen reader semantics, captions, transcripts, high contrast, adjustable type/density, reduced motion. Every visualization has text/accessible alternative.
+Gen Z visual language: youthful but not childish; subtle functional motion, editorial typography, large cover art, cosmic global surfaces with stars/night sky, book-specific colors, typography and images, accessible user appearance overrides, interactive cards and visually rich educational content. Avoid overwhelming dashboards. Progressive disclosure: primary navigation Home, Library, Learn, Universe, Discover, Notebook; secondary contextual views Learning Paths, Knowledge Profile, Practice, Audio, Marketplace and Settings (proposed grouping). Keyboard navigation, accessible focus, screen reader semantics, captions, transcripts, high contrast, adjustable type/density, reduced motion. Every visualization has text/accessible alternative.
 
 ## User flows
 | Flow | Experience and durable result |
