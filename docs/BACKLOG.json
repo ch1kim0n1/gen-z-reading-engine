@@ -520,8 +520,14 @@
         "F06"
       ],
       "title": "PDF/EPUB reader, TOC and OCR",
-      "status": "backlog",
-      "evidence": [],
+      "status": "in_progress",
+      "evidence": [
+        "PR #79 slice 1: ingestion + encrypted library + import UI",
+        "PR #81 slice 2: reader anchors/TOC resolution/reading position",
+        "PR #82 slice 3: scanned PDF rasterization + background Vision OCR",
+        "docs/evidence/l01/ live GUI evidence, 64/64 tests",
+        "issue #17 open: documented gaps (tables/figures, sandboxing, OCR matrix, Windows, VD01, owner click-through)"
+      ],
       "visual_direction": [
         "VD01"
       ]
