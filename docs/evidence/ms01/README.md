@@ -1,9 +1,11 @@
 # Milestone 0.1 gate evidence — Foundation
 
-Date: 2026-12-14T05:34Z  
-Agent: Devin (`agent/ms01-foundation`)  
-Build/source SHA for interactive evidence: `bfede35ed8782a9e88881420c0cf4a201be6976d`  
-Environment: macOS 27.2.1, Darwin 27.2.0, Apple M6, aarch64, 12 cores, 32 GiB RAM  
+Date: 2026-12-14T05:34Z; F-05 pause correction evidence added 2026-12-14T06:49Z\
+Agent: Devin (`agent/ms01-foundation`; correction branch `agent/ms01-job-pause`)\
+Build/source SHA for original interactive evidence: `bfede35ed8782a9e88881420c0cf4a201be6976d`\
+Interactive source SHA for pause correction evidence: `ef6a76500e080e6c5e424f4fae47da3723c2e3a3`\
+Post-evidence race-hardening SHA: `004ae71e57a5eee833e647e817c2fa713f2ad441`\
+Environment: macOS 27.2.1, Darwin 27.2.0, Apple M6, aarch64, 12 cores, 32 GiB RAM\
 Owner acceptance: **PENDING — not claimed**
 
 Implementation commits:
@@ -15,6 +17,8 @@ Implementation commits:
 - `1400bdc` F05 inference routing/model inspection
 - `ec98fb4` F06 durable scheduler/diagnostics
 - `bfede35` integrated end-to-end foundation shell
+- `ef6a765` correction: durable user pause/resume control for F-05
+- `004ae71` post-evidence hardening: atomic pause requests across queued/running claim races
 
 Verification at `bfede35`:
 
@@ -24,7 +28,14 @@ Verification at `bfede35`:
 - `cargo build --workspace --locked` — exit 0
 - `git diff --check` — exit 0
 
-See `local-verification.log`.
+Pause correction verification at `004ae71` (interactive evidence was captured at `ef6a765` before the race-only hardening):
+
+- `cargo fmt --all -- --check` — exit 0
+- `cargo clippy --workspace --all-targets -- -D warnings` — exit 0
+- `cargo test --workspace` — exit 0, 48 passed, 0 failed, 2 ignored
+- `cargo build --workspace --locked` — exit 0
+
+See `local-verification.log`, `f05-pause-local-verification.log` and `f05-pause-recovery.log`.
 
 ## Result summary
 
@@ -34,7 +45,7 @@ See `local-verification.log`.
 | F-02 hardware/model/inference | PASS, with BYOK execution NOT RUN | Hardware matched device. Real local Qwen GGUF inference returned exact output `foundation ready`. No approved cloud credential was available, so an approved BYOK completion was not run, as contemplated by the gate text. |
 | F-03 persistent settings | PASS | Provider/model settings, jobs and asset records survived process restart. A fake non-production API key was stored through the platform secret-store path, survived restart as “configured”, was not found in app data/logs, and was cleared after the check. |
 | F-04 offline and permissions | PASS | App ran with process network isolation denying non-loopback outbound network. Local inference completed; denied cloud request was visibly refused before provider call. Separate loopback listener recorded zero connection attempts for denied and over-budget requests. |
-| F-05 job recovery | PASS | Terminated running verification job `330ad9b1` reappeared after restart with the same job ID and completed on attempt 2/2. A second verification `93e40104` was cancelled and llama/watchdog processes were absent afterward. |
+| F-05 job recovery | PASS after correction | The first evidence run proved terminate/reopen recovery and cancellation but did **not** implement or exercise explicit pause, so the initial F-05 pass wording was an overclaim. Correction evidence now shows scan job `fa0adede` pause-requested before termination, recovered as `paused` under the same ID after reopen, resumed as attempt 2/1, and completed once. Prior cancellation/resource cleanup evidence remains valid. |
 | F-06 budget and assets | PASS | Duplicate fixture import produced one object file, `new object: false`, `new reference: true`, references `2`. Zero-budget cloud request was blocked preflight and loopback listener recorded no connection. |
 
 **Engineering result: 6/6 milestone 0.1 hands-on cases passed with the stated BYOK limitation.**  
@@ -123,7 +134,26 @@ Evidence:
 
 Expected: start real background job, pause, terminate/reopen; resume or cancel; one job ID; no duplicate committed result; accurate UI; cancellation releases resources.
 
-Actual:
+Correction note: the original run demonstrated terminate/reopen recovery and cancellation, but it did not implement or exercise the required explicit user pause. Treating F-05 as passed at that point was an overclaim. The pause/resume correction below is the controlling evidence for that portion of the case.
+
+Corrected pause/terminate/reopen/resume actual:
+
+- Real model-scan job `fa0adede` was running with checkpoint `{"step":"scanning"}`.
+- The Jobs `Pause` control was clicked. Before termination the same row showed `state running · control pause_requested · attempts 1/1`.
+- App process 37961 was terminated with SIGTERM at `2026-12-14T06:45:43Z`.
+- The same build, isolated data directory and keychain namespace were reopened. Startup recovery preserved the same job ID as `state paused · control none · attempts 1/1`; the paused job was not claimable by the worker.
+- `Resume` was clicked at `2026-12-14T06:46:07Z`. The same job ID returned to `running` as attempt `2/1`.
+- At `2026-12-14T06:48:33Z` the same job ID had completed once as `state succeeded · attempts 2/1`, with result `scan found 4 GGUF model(s)`. No duplicate model-scan job or duplicate committed scan result was visible.
+
+Corrected pause evidence:
+
+- `f05-pause-requested-before-terminate.png`
+- `f05-pause-recovered-paused.png`
+- `f05-pause-resumed-running.png`
+- `f05-pause-resume-complete.png`
+- `f05-pause-recovery.log`
+
+Original recovery/cancellation evidence that remains valid:
 
 - Verification job `330ad9b1` was running with checkpoint `starting-verification`.
 - App process was terminated.
@@ -132,7 +162,7 @@ Actual:
 - A separate verification job `93e40104` was cancelled. UI diagnostics showed `cancelled:1`; process inspection showed no `llama-server` or watchdog process afterward.
 - Terminating the app while a server had been active also left no llama/watchdog process.
 
-Evidence:
+Original recovery/cancellation artifacts:
 
 - `f05-job-running-before-terminate.png`
 - `f05-job-recovered-same-id.png`
@@ -140,7 +170,7 @@ Evidence:
 - `f05-job-cancelled.png`
 - `process-cleanup.log`
 
-Known granularity limitation: cancellation is checkpoint/cooperative. It is not an immediate interrupt while hashing a multi-GB model or while a provider call is blocked; resources were nevertheless released when cancellation was observed.
+Known granularity limitation: pause and cancellation are checkpoint/cooperative. They are not immediate interrupts while hashing a multi-GB model or while a provider call is blocked. Durable pause intent survives process termination before the next checkpoint for requeueable work; resume safely re-executes idempotent work under the same job ID rather than freezing at an exact byte/network operation. Cancellation resources were nevertheless released when cancellation was observed.
 
 ## F-06 — budget and assets
 
@@ -167,6 +197,8 @@ Evidence:
 
 After the interactive evidence run and during PR self-review, commit `fd471d9` hardened cloud budget preflight estimation: prompts now use a conservative byte-based upper bound plus a chat-envelope margin rather than the earlier characters-divided-by-four heuristic. This affects only cloud cost preflight/missing-usage fallback; it does not alter the local inference, persistence, asset, recovery, or denial evidence above. A dense-Unicode regression test was added. Local workspace verification after that commit: fmt/clippy/test/build exit 0; 44 passed, 0 failed, 2 ignored. Interactive evidence was not rerun solely for this hardening commit, and real BYOK execution remains NOT RUN.
 
+After the interactive pause evidence, commit `004ae71` hardened a narrow race in which a queued job could be claimed between the pause state read and conditional update. Automated fmt/clippy/test/build verification was rerun and passed (48 passed, 0 failed, 2 ignored). The interactive pause evidence was not rerun solely for this race hardening; the tested checkpoint pause/recovery path was unchanged.
+
 ## Limitations and non-claims
 
 - The shell is provisional egui engineering scaffolding only. It is not final VD01 visual design and does not decide the production UI framework.
@@ -174,5 +206,5 @@ After the interactive evidence run and during PR self-review, commit `fd471d9` h
 - No real BYOK credential or approved cloud completion was available/tested.
 - Offline evidence uses process-level network isolation rather than changing owner machine Wi-Fi/network settings.
 - Rebuilding an unsigned local binary can cause macOS Keychain to prompt before access to an existing keychain item; this is platform protection. A fresh keychain namespace did not prompt. Release signing/notarization remains future work.
-- Model scanning currently hashes multi-GB GGUF files and can take tens of seconds. It is durable/backgrounded but cancellation granularity is coarse.
-- No push, PR, remote CI result, issue closure, gate closure, or owner acceptance is claimed by this evidence file.
+- Model scanning currently hashes multi-GB GGUF files and can take tens of seconds. It is durable/backgrounded but pause/cancellation granularity is coarse.
+- This evidence file does not close any issue or gate by itself. Owner acceptance is separately required.

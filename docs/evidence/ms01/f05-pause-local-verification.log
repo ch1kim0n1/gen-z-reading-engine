@@ -1,0 +1,21 @@
+Pause correction automated verification
+Commit: 004ae71e57a5eee833e647e817c2fa713f2ad441
+Interactive pause evidence commit: ef6a76500e080e6c5e424f4fae47da3723c2e3a3
+Environment: macOS 27.2.1, Darwin 27.2.0, Apple M6, aarch64
+
+cargo fmt --all -- --check
+exit 0
+
+cargo clippy --workspace --all-targets -- -D warnings
+exit 0
+
+cargo test --workspace
+exit 0
+aggregate result: 48 passed, 0 failed, 2 ignored
+
+cargo build --workspace --locked
+exit 0
+
+Targeted gzre-jobs tests after pause implementation:
+12 passed, 0 failed, including queued pause/resume, checkpoint pause/resume,
+interrupted pause-requested recovery, and paused-job cancellation.
