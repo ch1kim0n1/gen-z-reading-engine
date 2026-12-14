@@ -1,15 +1,27 @@
 # Current agent handoff
 
-Date: 2026-12-14T08:05Z. Phase: milestone 0.1 owner-accepted/closed; milestone 0.2 intelligent library in progress (L01 slice 1 merged).
+Date: 2026-12-14T22:30Z. Phase: milestone 0.1 owner-accepted/closed; milestone 0.2 intelligent library in progress (L01 slices 1–3 merged, issue #17 open with documented gaps).
 
-## 2026-12-14 — L01 slice 1 merged (agent)
+## 2026-12-14 — L01 slices 2+3 merged (agent)
 
-Milestone 0.2 / #17 in progress. Slice 1 merged via PR #79 (commit `06f2fd8`):
-PDF/EPUB ingestion crates, encrypted library pipeline, provisional Library/reader
-UI, pinned pdfium supply chain, ADR 0005. 58/58 tests, CI green. Live GUI PDF
-import evidence in `docs/evidence/l01/`. Remaining for #17: EPUB live GUI
-click-through, reader anchors/TOC navigation hardening (slice 2), OCR (slice 3).
-Issue #17 stays open. No gate claims.
+Slice 2 via PR #81 (merge `0c3742a`): EPUB NCX/nav hrefs resolve relative to the
+TOC file so anchors exactly match spine units; TOC jumps and arrow-key navigation;
+reading position persisted in encrypted storage and restored after restart;
+import field auto-focus, Enter-to-import, auto-open imported book. 62/62 tests.
+
+Slice 3 via PR #82 (merge `b7b1f47`): scanned-PDF detection at ingest, pdfium
+page rasterization, macOS Vision OCR via direct objc2 FFI in new `gzre-ocr`
+crate. OCR is a durable `book-ocr` background job (pause/resume/cancel/restart
+recovery, incremental per-page persistence, idempotent re-runs) — import never
+blocks. Reader auto-refreshes when the open book's OCR job completes. Two real
+bugs found by live runs and fixed: process-global pdfium bindings now shared as
+`Arc` (`PdfiumEngine::shared()`), `requires_ocr` clears on full completion.
+64/64 tests, CI green. Live GUI before/after evidence in `docs/evidence/l01/`.
+
+Issue #17 stays OPEN with honest gaps documented in issue comment: no
+table/figure/footnote structure, in-process parsing (not sandboxed), OCR
+quality matrix missing, Windows OCR deferred, VD01 visual contract unmet,
+owner click-through pending.
 
 ## Current state
 - Gate #1: CLOSED, owner-accepted 2026-12-14 after live demo review ("phase 1 approved")
@@ -19,10 +31,10 @@ Issue #17 stays open. No gate claims.
 - Demo-driven starfield smoothness fix: PR #77, merge `88f1bc41cf5536b267531b33e985cf7aa7628bbb` (issue #76)
 - Package issues #11–#16: closed as completed
 - Owner decisions #64–#68: still unresolved
-- Active package: L01 #17 — claimed by agent; slice 1 merged (PR #79), slices 2–3 remain
+- Active package: L01 #17 — slices 1–3 merged (PRs #79/#81/#82); issue open with documented gaps; next package L02 not yet claimed
 
 ## Verified
-- 58 tests passing, clippy/fmt/build green on main; post-merge CI passed for every milestone 0.1 PR.
+- 64 tests passing, clippy/fmt/build green on main; post-merge CI passed for every milestone 0.1 PR.
 - 6/6 milestone 0.1 hands-on cases evidenced in `docs/evidence/ms01/`, including real local inference, one real DeepSeek BYOK completion (job `f2119c72`, cost 18 micro-USD), offline denial, pause/terminate/reopen/resume, asset dedup and budget blocking.
 - Live owner demo 2026-12-14: app launched from `target/debug/gzre`, negative asset-import path verified interactively.
 
