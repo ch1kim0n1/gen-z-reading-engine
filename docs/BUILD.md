@@ -23,6 +23,7 @@ cargo run -p gzre
 
 - `crates/domain`: typed IDs, schema constants and visual context contracts
 - `crates/app`: provisional desktop shell only; final UI framework remains undecided pending F02 evidence
+- `crates/storage`: SQLCipher-backed transactional store, schema migrations, keychain secret boundary, visual-profile persistence and audit redaction
 
 Additional crates must keep storage, inference, providers, jobs, assets, diagnostics and UI separated. Do not put network calls or raw generated execution in the renderer.
 
