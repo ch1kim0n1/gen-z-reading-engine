@@ -1,0 +1,7 @@
+xxd first 32 bytes:
+00000000: 8244 c3d0 9ce9 8c7b 5b5f ad51 dced 2b88  .D.....{[_.Q..+.
+00000010: 2b5f 6e1d 4884 809a 8919 8f48 361f 33fa  +_n.H......H6.3.
+
+sqlite3 without key:
+exit:1
+Parse error in 2nd command line argument: file is not a database (26)
