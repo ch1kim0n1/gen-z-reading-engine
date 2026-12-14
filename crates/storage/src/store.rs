@@ -292,6 +292,23 @@ impl Storage {
     /// Replace the payload of an existing record, bumping `updated_at`.
     /// Returns false when the record does not exist — callers decide whether
     /// that is an error in their domain.
+    /// Delete one record by id. Returns true when a row was removed.
+    /// Callers own cascade semantics; storage only guarantees atomicity.
+    pub fn delete_record(&mut self, id: &RecordId) -> StorageResult<bool> {
+        let affected = self
+            .conn
+            .execute("DELETE FROM records WHERE id=?1", params![id.as_str()])?;
+        Ok(affected > 0)
+    }
+
+    /// Delete one setting key. Returns true when a row was removed.
+    pub fn delete_setting(&mut self, key: &str) -> StorageResult<bool> {
+        let affected = self
+            .conn
+            .execute("DELETE FROM settings WHERE key=?1", params![key])?;
+        Ok(affected > 0)
+    }
+
     pub fn update_record(
         &mut self,
         id: &RecordId,
