@@ -1,0 +1,27 @@
+F-02 real BYOK cloud completion evidence
+Date: 2026-12-14T07:24Z to 2026-12-14T07:29Z UTC
+Build: target/debug/gzre from main commit db38f95e3fb09ad32d2ca1a9863974a901ded067 content
+Environment: macOS 27.2.1, Darwin 27.2.0, Apple M6, aarch64, 12 cores, 32 GiB RAM
+Isolated data dir: /tmp/gzre-byok-data
+Keychain namespace: fresh per-run service; owner-supplied DeepSeek credential not copied into repository, logs, docs, or this report
+
+Provider configuration shown in evidence:
+- OpenAI-compatible BYOK selected
+- approved cloud requests enabled
+- base URL https://api.deepseek.com
+- model deepseek-flash
+- conservative configured input price 300000 micro-USD / million tokens
+- conservative configured output price 1200000 micro-USD / million tokens
+- budget 0.001000 USD
+
+Execution:
+1. API key was pasted into the password-only field without printing it, saved through the platform secret-store path, then removed from clipboard/temporary local handling.
+2. Home inference job f2119c72 was started at 2026-12-14T07:24:21Z using the default exact-output prompt.
+3. Job f2119c72 succeeded on attempt 1/1 with visible output: foundation ready · provider OpenAI-compatible BYOK · model deepseek-flash · cost 18 micro-USD.
+4. Cost is the application-recorded estimate from actual returned token usage and the conservative configured prices: 18 micro-USD = 0.000018 USD, below the configured 0.001000 USD budget.
+5. App was terminated and reopened. Settings still showed the DeepSeek configuration and "API key: configured in secret store"; Jobs still showed the same completed result.
+6. API key was then cleared through the app. UI showed "API key: not configured" and "Cloud API key removed from platform secret store."
+7. Recursive grep of isolated app data and app stdout/stderr logs for generic `sk-` secret prefix returned zero matches.
+8. OCR scan of committed evidence images found no `vladislav`, `/Users`, or `sk-` matches.
+
+Result: PASS for one real approved BYOK cloud completion. This is evidence of provider connectivity/permission/budget accounting only, not provider policy approval, cost-control certification, or release readiness.
