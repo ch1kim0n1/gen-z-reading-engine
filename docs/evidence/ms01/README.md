@@ -1,6 +1,6 @@
 # Milestone 0.1 gate evidence — Foundation
 
-Date: 2026-12-14T05:34Z; F-05 pause correction evidence added 2026-12-14T06:49Z\
+Date: 2026-12-14T05:34Z; F-05 pause correction evidence added 2026-12-14T06:49Z; real BYOK evidence added 2026-12-14T07:29Z\
 Agent: Devin (`agent/ms01-foundation`; correction branch `agent/ms01-job-pause`)\
 Build/source SHA for original interactive evidence: `bfede35ed8782a9e88881420c0cf4a201be6976d`\
 Interactive source SHA for pause correction evidence: `ef6a76500e080e6c5e424f4fae47da3723c2e3a3`\
@@ -42,13 +42,13 @@ See `local-verification.log`, `f05-pause-local-verification.log` and `f05-pause-
 | Case | Result | Notes |
 |---|---|---|
 | F-01 clean launch | PASS | Two final-binary launches produced native windows and empty stderr/stdout logs. Home and Settings were exercised in the interactive run. |
-| F-02 hardware/model/inference | PASS, with BYOK execution NOT RUN | Hardware matched device. Real local Qwen GGUF inference returned exact output `foundation ready`. No approved cloud credential was available, so an approved BYOK completion was not run, as contemplated by the gate text. |
+| F-02 hardware/model/inference | PASS | Hardware matched device. Real local Qwen GGUF inference returned exact output `foundation ready`. A real approved DeepSeek BYOK completion also returned exact output `foundation ready` with recorded cost 18 micro-USD under a 0.001000 USD budget. |
 | F-03 persistent settings | PASS | Provider/model settings, jobs and asset records survived process restart. A fake non-production API key was stored through the platform secret-store path, survived restart as “configured”, was not found in app data/logs, and was cleared after the check. |
 | F-04 offline and permissions | PASS | App ran with process network isolation denying non-loopback outbound network. Local inference completed; denied cloud request was visibly refused before provider call. Separate loopback listener recorded zero connection attempts for denied and over-budget requests. |
 | F-05 job recovery | PASS after correction | The first evidence run proved terminate/reopen recovery and cancellation but did **not** implement or exercise explicit pause, so the initial F-05 pass wording was an overclaim. Correction evidence now shows scan job `fa0adede` pause-requested before termination, recovered as `paused` under the same ID after reopen, resumed as attempt 2/1, and completed once. Prior cancellation/resource cleanup evidence remains valid. |
 | F-06 budget and assets | PASS | Duplicate fixture import produced one object file, `new object: false`, `new reference: true`, references `2`. Zero-budget cloud request was blocked preflight and loopback listener recorded no connection. |
 
-**Engineering result: 6/6 milestone 0.1 hands-on cases passed with the stated BYOK limitation.**  
+**Engineering result: 6/6 milestone 0.1 hands-on cases passed.**\
 **Gate #1 must remain open until explicit owner acceptance.** This report does not claim owner approval, visual approval, framework selection, release readiness, or milestone completion.
 
 ## F-01 — clean launch
@@ -79,12 +79,20 @@ Actual:
 - Model scan found 4 GGUF files. The `mmproj` projection artifact was not treated as a compatible standalone text model.
 - Selected `Qwen3-4B-Instruct-2507-Q4_0.gguf` and ran the real app job `a36c8721`.
 - Output visible in UI: `foundation ready · provider Local llama.cpp · model Qwen3-4B-Instruct-2507-Q4_0.gguf · cost 0 micro-USD`.
-- Approved BYOK execution: **NOT RUN — no owner-approved credential available**. Permission/budget blocking was still tested negatively.
+- Approved BYOK execution added after the first evidence run: DeepSeek OpenAI-compatible endpoint `https://api.deepseek.com`, model `deepseek-flash`, cloud permission explicitly enabled, conservative input/output prices configured, budget `0.001000` USD.
+- Real inference job `f2119c72` succeeded on attempt 1/1 with visible output `foundation ready · provider OpenAI-compatible BYOK · model deepseek-flash · cost 18 micro-USD`.
+- Recorded cost estimate was 18 micro-USD (`0.000018` USD), below budget. Cost is application accounting from returned token usage and configured prices, not an invoice audit.
+- After process restart, Settings still showed DeepSeek configuration and `API key: configured in secret store`; Jobs still showed the same completed result.
+- The credential was then cleared through the app. Recursive grep of isolated app data/logs for generic `sk-` secret prefix returned zero matches. OCR scan of committed BYOK evidence images found no `vladislav`, `/Users`, or `sk-` matches.
 
 Evidence:
 
 - `f02-f03-model-settings-redacted.png` (personal paths redacted)
 - `f02-local-inference-result.png`
+- `f02-byok-deepseek-settings-cropped.png`
+- `f02-byok-deepseek-result.png`
+- `f02-byok-key-cleared-cropped.png`
+- `f02-byok-deepseek.log`
 - Prior spike reports in `docs/evidence/f02-*.json`
 
 ## F-03 — persistent settings
@@ -195,7 +203,7 @@ Evidence:
 
 ## Post-evidence hardening
 
-After the interactive evidence run and during PR self-review, commit `fd471d9` hardened cloud budget preflight estimation: prompts now use a conservative byte-based upper bound plus a chat-envelope margin rather than the earlier characters-divided-by-four heuristic. This affects only cloud cost preflight/missing-usage fallback; it does not alter the local inference, persistence, asset, recovery, or denial evidence above. A dense-Unicode regression test was added. Local workspace verification after that commit: fmt/clippy/test/build exit 0; 44 passed, 0 failed, 2 ignored. Interactive evidence was not rerun solely for this hardening commit, and real BYOK execution remains NOT RUN.
+After the interactive evidence run and during PR self-review, commit `fd471d9` hardened cloud budget preflight estimation: prompts now use a conservative byte-based upper bound plus a chat-envelope margin rather than the earlier characters-divided-by-four heuristic. This affects only cloud cost preflight/missing-usage fallback; it does not alter the local inference, persistence, asset, recovery, or denial evidence above. A dense-Unicode regression test was added. Local workspace verification after that commit: fmt/clippy/test/build exit 0; 44 passed, 0 failed, 2 ignored. Interactive evidence was not rerun solely for this hardening commit. Real BYOK execution was later added in the DeepSeek evidence above.
 
 After the interactive pause evidence, commit `004ae71` hardened a narrow race in which a queued job could be claimed between the pause state read and conditional update. Automated fmt/clippy/test/build verification was rerun and passed (48 passed, 0 failed, 2 ignored). The interactive pause evidence was not rerun solely for this race hardening; the tested checkpoint pause/recovery path was unchanged.
 
@@ -203,7 +211,6 @@ After the interactive pause evidence, commit `004ae71` hardened a narrow race in
 
 - The shell is provisional egui engineering scaffolding only. It is not final VD01 visual design and does not decide the production UI framework.
 - No owner-approved Figma reference was used or claimed.
-- No real BYOK credential or approved cloud completion was available/tested.
 - Offline evidence uses process-level network isolation rather than changing owner machine Wi-Fi/network settings.
 - Rebuilding an unsigned local binary can cause macOS Keychain to prompt before access to an existing keychain item; this is platform protection. A fresh keychain namespace did not prompt. Release signing/notarization remains future work.
 - Model scanning currently hashes multi-GB GGUF files and can take tens of seconds. It is durable/backgrounded but pause/cancellation granularity is coarse.
