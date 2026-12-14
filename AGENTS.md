@@ -4,7 +4,7 @@ Applies to every AI coding agent and every directory unless a narrower AGENTS.md
 
 ## Read before any modification
 1. Inspect git status, branch, latest commits, open issues and [docs/PROGRESS.md](docs/PROGRESS.md); check for concurrent work. Never overwrite uncommitted or unrelated changes.
-2. Read [DECISIONS](docs/DECISIONS.md), [PRD](docs/PRD.md), [ROADMAP](docs/ROADMAP.md), relevant architecture/learning/UX/evaluation specs and [OPEN-DECISIONS](docs/OPEN-DECISIONS.md). Approved decisions win over proposals; ask owner to resolve real contradictions.
+2. Read [DECISIONS](docs/DECISIONS.md), [PRD](docs/PRD.md), [ROADMAP](docs/ROADMAP.md), [approved UI/UX design](docs/UI-UX-DESIGN.md), relevant architecture/learning/UX/evaluation specs and [OPEN-DECISIONS](docs/OPEN-DECISIONS.md). Approved decisions win over proposals; ask owner to resolve real contradictions.
 3. Select ONE ready issue from the [backlog](docs/BACKLOG.json), starting with the earliest unqualified milestone. Verify dependencies, current issue status, and any active claim. Do not assume a prior agent's assertions are true.
 4. Identify acceptance criteria, impacted decisions, test plan, risk and demo. If no issue exists, create one before implementation where tools permit. If unable, record the limitation and temporary work ID.
 
@@ -22,6 +22,9 @@ Proceed autonomously on reversible local implementation choices within approved 
 
 ## Commands and checks
 No Rust workspace exists at baseline. F01 establishes actual commands. Once available: cargo fmt --all -- --check; cargo clippy --workspace --all-targets -- -D warnings; cargo test --workspace; cargo build --workspace. Run supported feature/platform variants, integration and targeted checks as needed. Do not invent scripts, fixtures or flags. For GUI changes run a real desktop smoke test where available and attach redacted screenshot/recording; otherwise mark unverified. Use permitted test documents only. No secrets or user book data in logs, commits or public issues.
+
+## UI/UX implementation
+Treat the 24 owner-approved [UI/UX decisions](docs/UI-UX-DESIGN.md) as the presentation baseline. Follow approved defaults and exclusions, including cover-first library, contextual AI, source-linked lessons, local-scope-first search, and no gamification. Do not invent final design tokens or claim Figma approval before owner review. Map UI work to applicable design decision IDs and acceptance evidence.
 
 ## Continuity
 [docs/PROGRESS.md](docs/PROGRESS.md) is a checkpoint, [docs/BACKLOG.json](docs/BACKLOG.json) is the stable ID/dependency/evidence registry, GitHub Issues are live state, [docs/HANDOFF.md](docs/HANDOFF.md) is current handoff, ADRs are durable decisions. Reconcile drift against actual merged commits and issue state. Never reset existing progress blindly. Next agent reads those files before making changes.
