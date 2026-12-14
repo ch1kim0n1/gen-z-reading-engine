@@ -102,6 +102,8 @@ struct FoundationApp {
     open_book_id: Option<String>,
     open_book: Option<BookRecord>,
     open_unit: usize,
+    removal_armed: Option<(String, std::time::Instant)>,
+    removal_status: String,
     organization_tags_input: String,
     organization_collections_input: String,
     organization_loaded_for: Option<String>,
@@ -189,6 +191,8 @@ impl FoundationApp {
                     organization_collections_input: String::new(),
                     organization_loaded_for: None,
                     organization_status: String::new(),
+                    removal_armed: None,
+                    removal_status: String::new(),
                     last_applied_ocr_job: None,
                     jobs,
                     last_jobs_refresh: std::time::Instant::now(),
@@ -224,6 +228,8 @@ impl FoundationApp {
                 organization_collections_input: String::new(),
                 organization_loaded_for: None,
                 organization_status: String::new(),
+                removal_armed: None,
+                removal_status: String::new(),
                 last_applied_ocr_job: None,
                 jobs: Vec::new(),
                 last_jobs_refresh: std::time::Instant::now(),
@@ -1084,6 +1090,80 @@ impl FoundationApp {
         }
     }
 
+    fn remove_book_action(&mut self, policy: gzre_library::RemovalPolicy) {
+        let Some(record_id) = self.open_book_id.clone() else {
+            return;
+        };
+        // Two-click arming: first press arms for five seconds, second press
+        // within the window executes. Policy is part of the armed key so
+        // switching buttons requires a fresh confirm.
+        let key = format!("{record_id}:{policy:?}");
+        let armed = self.removal_armed.as_ref().is_some_and(|(armed_key, at)| {
+            armed_key == &key && at.elapsed() < Duration::from_secs(5)
+        });
+        if !armed {
+            self.removal_armed = Some((key, std::time::Instant::now()));
+            self.removal_status = "Press again within 5 seconds to confirm removal.".to_string();
+            return;
+        }
+        self.removal_armed = None;
+        let Some(runtime) = &mut self.runtime else {
+            self.removal_status = "Storage unavailable.".to_string();
+            return;
+        };
+        let assets_root = runtime.asset_store.root().to_path_buf();
+        let assets = gzre_assets::AssetStore::new(assets_root, ASSET_QUOTA_BYTES);
+        let Ok(assets) = assets else {
+            self.removal_status = "Asset store unavailable.".to_string();
+            return;
+        };
+        match gzre_library::remove_book(
+            runtime.scheduler.storage_mut(),
+            &assets,
+            &record_id,
+            policy,
+        ) {
+            Ok(report) => {
+                match policy {
+                    gzre_library::RemovalPolicy::Cascade => {
+                        self.open_book = None;
+                        self.open_book_id = None;
+                        self.screen = Screen::Library;
+                        self.library_status = format!(
+                            "Book removed ({} reference(s), bytes {}).",
+                            report.references_removed,
+                            if report.bytes_pruned {
+                                "pruned"
+                            } else {
+                                "kept: shared"
+                            }
+                        );
+                    }
+                    gzre_library::RemovalPolicy::PreserveMarkUnavailable => {
+                        if let Ok(Some(record)) =
+                            gzre_library::load_book(runtime.scheduler.storage(), &record_id)
+                        {
+                            self.open_book = Some(record);
+                        }
+                        self.library_status = format!(
+                            "Source removed; derivative text kept (bytes {}).",
+                            if report.bytes_pruned {
+                                "pruned"
+                            } else {
+                                "kept: shared"
+                            }
+                        );
+                    }
+                }
+                self.removal_status = String::new();
+                self.refresh_library();
+            }
+            Err(error) => {
+                self.removal_status = format!("Removal failed: {error}");
+            }
+        }
+    }
+
     fn open_book_action(&mut self, record_id: &str) {
         if let Some(runtime) = &self.runtime {
             match load_book(runtime.scheduler.storage(), record_id) {
@@ -1286,6 +1366,28 @@ impl FoundationApp {
                     ui.colored_label(theme.accent, &self.organization_status);
                 }
             });
+        // Removal (decision 29): explicit policy choice, two-click armed
+        // confirmation — destructive operations never fire on a single press.
+        if book.source_unavailable {
+            ui.colored_label(
+                theme.error,
+                "Original source removed by user; derivative text preserved.",
+            );
+        }
+        ui.collapsing("Remove this book", |ui| {
+            ui.label("Cascade deletes record, position and source bytes. Preserve keeps derivative text but deletes the original file. Foreign asset references always protect shared bytes.");
+            ui.horizontal(|ui| {
+                if ui.button("Remove: delete everything").clicked() {
+                    self.remove_book_action(gzre_library::RemovalPolicy::Cascade);
+                }
+                if ui.button("Remove: keep text, delete original").clicked() {
+                    self.remove_book_action(gzre_library::RemovalPolicy::PreserveMarkUnavailable);
+                }
+            });
+            if !self.removal_status.is_empty() {
+                ui.colored_label(theme.error, &self.removal_status);
+            }
+        });
         ui.separator();
 
         // TOC-authoritative navigation: entries are exactly what the source declares.
@@ -2010,6 +2112,8 @@ mod tests {
             organization_collections_input: String::new(),
             organization_loaded_for: None,
             organization_status: String::new(),
+            removal_armed: None,
+            removal_status: String::new(),
             last_applied_ocr_job: None,
             jobs: Vec::new(),
             last_jobs_refresh: std::time::Instant::now(),

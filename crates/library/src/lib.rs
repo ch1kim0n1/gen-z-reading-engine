@@ -58,6 +58,11 @@ pub struct BookRecord {
     /// collection never touches the source or derivative text.
     #[serde(default)]
     pub collections: Vec<String>,
+    /// Decision 29: set when the user removed the original source bytes but
+    /// chose to keep derivative data. Reader must show the source as
+    /// unavailable rather than pretending the original still exists.
+    #[serde(default)]
+    pub source_unavailable: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -267,6 +272,7 @@ pub fn import_book(
         units: parsed.units.clone(),
         tags: Vec::new(),
         collections: Vec::new(),
+        source_unavailable: false,
     };
     let record_id = storage.put_record("book", &record_payload)?;
     // Rebind the asset reference to the durable book record id.
@@ -460,6 +466,92 @@ pub fn list_edition_groups(storage: &Storage) -> LibraryResult<Vec<EditionGroup>
         }
     }
     Ok(groups.into_values().collect())
+}
+
+/// How a book removal treats derivative data (decision 29).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RemovalPolicy {
+    /// Delete the book record, reading position and source bytes (when no
+    /// foreign reference protects them). Nothing of the book remains.
+    Cascade,
+    /// Keep derivative text/organization but mark the source unavailable and
+    /// delete the original bytes (when unprotected). The user explicitly
+    /// traded the original for kept notes/text.
+    PreserveMarkUnavailable,
+}
+
+#[derive(Debug, Clone)]
+pub struct RemovalReport {
+    pub record_id: String,
+    pub policy: RemovalPolicy,
+    pub references_removed: usize,
+    /// False when foreign (non-book) asset references still protect the
+    /// bytes — duplicate-safe removal never deletes shared content.
+    pub bytes_pruned: bool,
+}
+
+/// Remove a book from the library with an explicit policy.
+///
+/// Duplicate safety: asset bytes are refcounted. Only references owned by the
+/// book import chain (`book`/`book-record`) are removed; if anything else —
+/// a manual asset import, another owner kind — references the same digest,
+/// the bytes survive. Editions never share a digest, so removing one edition
+/// can never damage another.
+pub fn remove_book(
+    storage: &mut Storage,
+    assets: &AssetStore,
+    record_id: &str,
+    policy: RemovalPolicy,
+) -> LibraryResult<RemovalReport> {
+    use gzre_domain::RecordId;
+    let id = RecordId::parse(record_id).map_err(|error| {
+        LibraryError::Storage(gzre_storage::StorageError::InvalidInput(error.to_string()))
+    })?;
+    let record = storage.record(&id)?.ok_or_else(|| {
+        LibraryError::Storage(gzre_storage::StorageError::InvalidInput(format!(
+            "book record {record_id} not found"
+        )))
+    })?;
+    let mut book: BookRecord = serde_json::from_str(&record.payload_json)?;
+    let digest =
+        gzre_domain::AssetDigest::from_sha256_hex(&book.asset_digest).map_err(|error| {
+            LibraryError::Storage(gzre_storage::StorageError::InvalidInput(format!(
+                "invalid asset digest: {error}"
+            )))
+        })?;
+
+    // Remove only this book's own import-chain references.
+    let mut references_removed = 0usize;
+    let book_references: Vec<String> = storage
+        .asset_references(&digest)?
+        .into_iter()
+        .filter(|reference| reference.owner_kind == "book" || reference.owner_kind == "book-record")
+        .map(|reference| reference.id)
+        .collect();
+    for reference_id in book_references {
+        assets.remove_reference_and_prune(storage, &reference_id)?;
+        references_removed += 1;
+    }
+    let pruned = !assets.object_path(&digest).exists();
+
+    match policy {
+        RemovalPolicy::Cascade => {
+            let position_key = reading_position_key(record_id);
+            let _ = storage.delete_setting(&position_key)?;
+            storage.delete_record(&id)?;
+        }
+        RemovalPolicy::PreserveMarkUnavailable => {
+            book.source_unavailable = true;
+            storage.update_record(&id, &book)?;
+        }
+    }
+
+    Ok(RemovalReport {
+        record_id: record_id.to_string(),
+        policy,
+        references_removed,
+        bytes_pruned: pruned,
+    })
 }
 
 pub fn load_book(storage: &Storage, record_id: &str) -> LibraryResult<Option<BookRecord>> {

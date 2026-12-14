@@ -530,3 +530,159 @@ fn edition_group_key_normalizes_but_does_not_guess() {
         key("Title Subtitle", &["A".to_string()])
     );
 }
+
+fn import_epub_with_assets(
+    storage: &mut Storage,
+    dir: &std::path::Path,
+    name: &str,
+) -> (String, AssetStore) {
+    let path = dir.join(name);
+    write_epub_fixture_with_text(&path, &format!("Unique chapter text for {name}."));
+    let assets =
+        AssetStore::new(dir.join(format!("{name}-assets")), 64 * 1024 * 1024).expect("assets");
+    let outcome = import_book(&path, None, &assets, storage).expect("import");
+    (outcome.entry.record_id, assets)
+}
+
+#[test]
+fn cascade_removal_deletes_record_position_and_bytes() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let db = temp.path().join("rm1.sqlite");
+    let mut storage = open_storage(&db);
+    let (record_id, assets) = import_epub_with_assets(&mut storage, temp.path(), "rm-one.epub");
+    save_reading_position(&mut storage, &record_id, 1).expect("position");
+    let book = load_book(&storage, &record_id)
+        .expect("load")
+        .expect("book");
+    let digest = gzre_domain::AssetDigest::from_sha256_hex(&book.asset_digest).expect("digest");
+    assert!(
+        assets.object_path(&digest).exists(),
+        "bytes present before removal"
+    );
+
+    let report = gzre_library::remove_book(
+        &mut storage,
+        &assets,
+        &record_id,
+        gzre_library::RemovalPolicy::Cascade,
+    )
+    .expect("removal");
+    assert!(report.bytes_pruned);
+    assert!(report.references_removed >= 1);
+
+    assert!(
+        load_book(&storage, &record_id).expect("load").is_none(),
+        "record gone"
+    );
+    assert!(
+        load_reading_position(&storage, &record_id)
+            .expect("position")
+            .is_none(),
+        "reading position cascaded"
+    );
+    assert!(!assets.object_path(&digest).exists(), "bytes pruned");
+}
+
+#[test]
+fn removal_is_duplicate_safe_when_foreign_reference_protects_bytes() {
+    // Decision 29/acceptance: duplicate-safe removal. A foreign owner (e.g. a
+    // manual asset import) referencing the same digest must keep the bytes.
+    let temp = tempfile::tempdir().expect("tempdir");
+    let db = temp.path().join("rm2.sqlite");
+    let mut storage = open_storage(&db);
+    let (record_id, assets) = import_epub_with_assets(&mut storage, temp.path(), "rm-two.epub");
+    let book = load_book(&storage, &record_id)
+        .expect("load")
+        .expect("book");
+    let digest = gzre_domain::AssetDigest::from_sha256_hex(&book.asset_digest).expect("digest");
+    storage
+        .add_asset_reference(&digest, "foundation-test", "manual-import-xyz")
+        .expect("foreign reference");
+
+    let report = gzre_library::remove_book(
+        &mut storage,
+        &assets,
+        &record_id,
+        gzre_library::RemovalPolicy::Cascade,
+    )
+    .expect("removal");
+    assert!(!report.bytes_pruned, "foreign reference must protect bytes");
+    assert!(
+        assets.object_path(&digest).exists(),
+        "shared bytes survive removal"
+    );
+    assert!(
+        load_book(&storage, &record_id).expect("load").is_none(),
+        "record still gone"
+    );
+}
+
+#[test]
+fn preserve_marks_source_unavailable_but_keeps_derivatives() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let db = temp.path().join("rm3.sqlite");
+    let mut storage = open_storage(&db);
+    let (record_id, assets) = import_epub_with_assets(&mut storage, temp.path(), "rm-three.epub");
+
+    gzre_library::remove_book(
+        &mut storage,
+        &assets,
+        &record_id,
+        gzre_library::RemovalPolicy::PreserveMarkUnavailable,
+    )
+    .expect("removal");
+    let book = load_book(&storage, &record_id)
+        .expect("load")
+        .expect("book survives");
+    assert!(book.source_unavailable, "source marked unavailable");
+    assert!(!book.units.is_empty(), "derivative text preserved");
+    let digest = gzre_domain::AssetDigest::from_sha256_hex(&book.asset_digest).expect("digest");
+    assert!(
+        !assets.object_path(&digest).exists(),
+        "original bytes removed"
+    );
+}
+
+#[test]
+fn removing_one_edition_leaves_sibling_intact() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let db = temp.path().join("rm4.sqlite");
+    let mut storage = open_storage(&db);
+    let (first, assets1) = import_epub_with_assets(&mut storage, temp.path(), "ed-a.epub");
+    let (second, _assets2) = import_epub_with_assets(&mut storage, temp.path(), "ed-b.epub");
+    assert_ne!(first, second);
+
+    gzre_library::remove_book(
+        &mut storage,
+        &assets1,
+        &first,
+        gzre_library::RemovalPolicy::Cascade,
+    )
+    .expect("remove first");
+    assert!(load_book(&storage, &first).expect("load").is_none());
+    assert!(
+        load_book(&storage, &second).expect("load").is_some(),
+        "sibling edition intact"
+    );
+    let groups = gzre_library::list_edition_groups(&storage).expect("groups");
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].members.len(), 1, "group shrinks honestly");
+}
+
+#[test]
+fn removing_unknown_record_errors() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let db = temp.path().join("rm5.sqlite");
+    let mut storage = open_storage(&db);
+    let assets = AssetStore::new(temp.path().join("assets"), 64 * 1024 * 1024).expect("assets");
+    let bogus = "00000000-0000-0000-0000-000000000000";
+    assert!(
+        gzre_library::remove_book(
+            &mut storage,
+            &assets,
+            bogus,
+            gzre_library::RemovalPolicy::Cascade
+        )
+        .is_err()
+    );
+}

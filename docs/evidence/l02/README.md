@@ -67,3 +67,34 @@ Honest gaps: edition rows don't yet surface which file/digest they are
 (provisional UX); page-specific citations across editions are a later L03/L04
 concern; metadata-less files group by fallback filename title, which can
 mis-group — documented behavior, not hidden.
+
+## Slice 3 — duplicate-safe removal
+
+- `l02-s3-removal-ui-reader.png` — reader with `Remove this book` section;
+  visible book is the second edition (note "Second edition additional
+  material" in extracted text — editions are distinct records)
+
+Decision 29 implemented as explicit policy choice with two-click armed
+confirmation (5-second window, policy keyed — destructive ops never fire on
+one press):
+- Cascade: deletes book record, reading-position setting, and source bytes
+  when unprotected
+- Preserve: marks `source_unavailable` on the record (reader shows honest
+  banner), keeps derivative text/organization, deletes original bytes
+
+Duplicate safety is structural: asset bytes are refcounted and removal only
+drops references owned by the book import chain (`book`/`book-record`).
+Foreign owners — manual asset imports — keep shared bytes alive. Editions
+never share a digest, so removing one cannot damage another.
+
+Automated (5 integration tests, all byte-level verified): cascade deletes
+record/position/bytes; foreign reference protects shared bytes while the
+record still deletes; preserve keeps derivative text with unavailable-source
+marker; sibling edition survives removal intact and the edition group shrinks
+honestly; unknown record errors. 75/75 workspace tests, fmt/clippy clean.
+
+Honest gaps: armed two-click removal is integration-tested at library level
+but NOT click-demonstrated in GUI — keyboard focus chain through nested
+collapsing sections proved unreliable for automation and synthetic mouse is
+blocked on this machine. Owner click-through pending. Storage gains
+`delete_record`/`delete_setting` primitives (schema unchanged).
