@@ -363,6 +363,30 @@ impl FoundationApp {
         }
     }
 
+    fn pause_job(&mut self, id: &gzre_domain::JobId) {
+        if let Some(runtime) = &mut self.runtime {
+            match runtime.scheduler.request_pause(id) {
+                Ok(()) => {
+                    self.status_message = format!("Pause requested for {}.", short_id(id.as_str()))
+                }
+                Err(error) => self.status_message = format!("Pause failed: {error}"),
+            }
+            self.refresh_jobs_force();
+        }
+    }
+
+    fn resume_job(&mut self, id: &gzre_domain::JobId) {
+        if let Some(runtime) = &mut self.runtime {
+            match runtime.scheduler.resume(id) {
+                Ok(()) => {
+                    self.status_message = format!("Resume requested for {}.", short_id(id.as_str()))
+                }
+                Err(error) => self.status_message = format!("Resume failed: {error}"),
+            }
+            self.refresh_jobs_force();
+        }
+    }
+
     fn import_asset(&mut self) {
         let Some(runtime) = &mut self.runtime else {
             self.asset_status = "Storage unavailable; import cannot start.".to_string();
@@ -756,9 +780,21 @@ impl FoundationApp {
                 ui.horizontal(|ui| {
                     ui.strong(format!("{} · {}", short_id(job.id.as_str()), job.kind));
                     ui.label(format!(
-                        "state {} · attempts {}/{} · priority {}",
-                        job.state, job.attempts, job.max_attempts, job.priority
+                        "state {} · control {} · attempts {}/{} · priority {}",
+                        job.state, job.control, job.attempts, job.max_attempts, job.priority
                     ));
+                    if job.state == "paused" && ui.button("Resume").clicked() {
+                        let id = job.id.clone();
+                        self.resume_job(&id);
+                    }
+                    if !job.is_terminal() && job.state != "paused" {
+                        if job.control == "pause_requested" {
+                            ui.add_enabled(false, egui::Button::new("Pause requested"));
+                        } else if ui.button("Pause").clicked() {
+                            let id = job.id.clone();
+                            self.pause_job(&id);
+                        }
+                    }
                     if !job.is_terminal() && ui.button("Cancel").clicked() {
                         let id = job.id.clone();
                         self.cancel_job(&id);
@@ -877,12 +913,16 @@ fn dispatch_model_scan(job: &Job, ctx: &mut JobExecutionContext<'_>) -> JobOutco
             };
         }
     };
-    if checkpoint_or_cancel(ctx, serde_json::json!({"step":"scanning"})) {
-        return JobOutcome::Cancelled;
+    match checkpoint_control(ctx, serde_json::json!({"step":"scanning"})) {
+        JobControlState::CancelRequested => return JobOutcome::Cancelled,
+        JobControlState::PauseRequested => return JobOutcome::Paused,
+        JobControlState::None => {}
     }
     let report = scan_models(Path::new(&payload.root), payload.max_depth, payload.limit);
-    if checkpoint_or_cancel(ctx, serde_json::json!({"step":"scan-complete"})) {
-        return JobOutcome::Cancelled;
+    match checkpoint_control(ctx, serde_json::json!({"step":"scan-complete"})) {
+        JobControlState::CancelRequested => return JobOutcome::Cancelled,
+        JobControlState::PauseRequested => return JobOutcome::Paused,
+        JobControlState::None => {}
     }
     JobOutcome::Success(
         serde_json::to_value(report)
@@ -904,13 +944,22 @@ fn dispatch_model_verification(
             };
         }
     };
-    if checkpoint_or_cancel(ctx, serde_json::json!({"step":"starting-verification"})) {
-        return JobOutcome::Cancelled;
+    match checkpoint_control(ctx, serde_json::json!({"step":"starting-verification"})) {
+        JobControlState::CancelRequested => return JobOutcome::Cancelled,
+        JobControlState::PauseRequested => return JobOutcome::Paused,
+        JobControlState::None => {}
     }
     let result = verify_local_model(pool, Path::new(&payload.model_path));
-    if checkpoint_or_cancel(ctx, serde_json::json!({"step":"verification-finished"})) {
-        pool.shutdown();
-        return JobOutcome::Cancelled;
+    match checkpoint_control(ctx, serde_json::json!({"step":"verification-finished"})) {
+        JobControlState::CancelRequested => {
+            pool.shutdown();
+            return JobOutcome::Cancelled;
+        }
+        JobControlState::PauseRequested => {
+            pool.shutdown();
+            return JobOutcome::Paused;
+        }
+        JobControlState::None => {}
     }
     match result {
         Ok(report) => JobOutcome::Success(report),
@@ -936,11 +985,14 @@ fn dispatch_inference(
             };
         }
     };
-    if checkpoint_or_cancel(
+    let payload_provider_id = payload.provider_id.clone();
+    match checkpoint_control(
         ctx,
         serde_json::json!({"step":"authorized-before-provider-call"}),
     ) {
-        return JobOutcome::Cancelled;
+        JobControlState::CancelRequested => return JobOutcome::Cancelled,
+        JobControlState::PauseRequested => return JobOutcome::Paused,
+        JobControlState::None => {}
     }
     let mut storage = match gzre_storage::Storage::open(db_path, key) {
         Ok(storage) => storage,
@@ -951,7 +1003,7 @@ fn dispatch_inference(
         }
     };
     let secrets = KeyringSecretStore::new(secret_service());
-    let provider = match ProviderId::parse(payload.provider_id.clone()) {
+    let provider = match ProviderId::parse(payload_provider_id.clone()) {
         Ok(provider) => provider,
         Err(error) => {
             return JobOutcome::Failed {
@@ -970,9 +1022,21 @@ fn dispatch_inference(
         let mut service = InferenceService::new(&mut storage, &secrets, pool);
         service.execute(&request, &payload.cloud_settings)
     };
-    if checkpoint_or_cancel(ctx, serde_json::json!({"step":"provider-call-finished"})) {
-        pool.shutdown();
-        return JobOutcome::Cancelled;
+    match checkpoint_control(ctx, serde_json::json!({"step":"provider-call-finished"})) {
+        JobControlState::CancelRequested => {
+            pool.shutdown();
+            return JobOutcome::Cancelled;
+        }
+        JobControlState::PauseRequested => {
+            pool.shutdown();
+            if payload_provider_id == gzre_inference::CLOUD_PROVIDER {
+                return JobOutcome::Failed {
+                    message: "pause request arrived after the cloud provider call; job failed instead of resuming because duplicate provider side effects are uncertain".to_string(),
+                };
+            }
+            return JobOutcome::Paused;
+        }
+        JobControlState::None => {}
     }
     match response {
         Ok(response) => JobOutcome::Success(
@@ -985,11 +1049,11 @@ fn dispatch_inference(
     }
 }
 
-fn checkpoint_or_cancel(ctx: &mut JobExecutionContext<'_>, checkpoint: serde_json::Value) -> bool {
-    matches!(
-        ctx.checkpoint(&checkpoint),
-        Ok(JobControlState::CancelRequested)
-    )
+fn checkpoint_control(
+    ctx: &mut JobExecutionContext<'_>,
+    checkpoint: serde_json::Value,
+) -> JobControlState {
+    ctx.checkpoint(&checkpoint).unwrap_or(JobControlState::None)
 }
 
 fn save_settings(
