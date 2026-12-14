@@ -1,6 +1,6 @@
 # Discovery decision register
 
-Baseline: 2026-12-13. All numbered entries below are confirmed user selections, summarized faithfully. Proposed implementation details elsewhere do not override this register. The subsequent 24 approved primary UI/UX decisions are recorded separately in [UI-UX-DESIGN.md](UI-UX-DESIGN.md), which refines presentation and interaction defaults.
+Baseline: 2026-12-13. All numbered entries below are confirmed user selections, summarized faithfully. Proposed implementation details elsewhere do not override this register. The subsequent 24 approved primary UI/UX decisions are recorded separately in [UI-UX-DESIGN.md](UI-UX-DESIGN.md), which refines presentation and interaction defaults. Later owner-approved visual refinement [VD01 — Cosmos outside, book world inside](VISUAL-DIRECTION.md) clarifies UX24 and decisions 72, 73, 122 without renumbering the discovery register. Earlier visual mockups are exploratory; the owner will provide new Figma references.
 
 ## Round 1 — Product identity (1–10)
 1. Home: continue-learning dashboard.
