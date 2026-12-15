@@ -686,3 +686,111 @@ fn removing_unknown_record_errors() {
         .is_err()
     );
 }
+
+#[test]
+fn annotation_roundtrip_validates_quote_and_persists() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let db = temp.path().join("ann1.sqlite");
+    let secrets = MemorySecretStore::new();
+    let mut storage = open_storage_with(&db, &secrets);
+    let record_id = import_epub_book(&mut storage, temp.path(), "ann-book.epub");
+    let book = load_book(&storage, &record_id)
+        .expect("load")
+        .expect("book");
+    let anchor = book.units[0].anchor.clone();
+    let text = &book.units[0].text;
+    // annotate the first 10 chars of the unit
+    let end = text
+        .char_indices()
+        .nth(10)
+        .map(|(i, _)| i)
+        .unwrap_or(text.len());
+
+    let (ann_id, annotation) = gzre_library::create_annotation(
+        &mut storage,
+        &record_id,
+        &anchor,
+        0,
+        end,
+        "important definition",
+    )
+    .expect("create");
+    assert_eq!(annotation.quote, text[..end]);
+    assert_eq!(annotation.unit_anchor, anchor);
+
+    // persists across encrypted reopen
+    drop(storage);
+    let storage = open_storage_with(&db, &secrets);
+    let annotations = gzre_library::list_annotations(&storage, &record_id).expect("list");
+    assert_eq!(annotations.len(), 1);
+    assert_eq!(annotations[0].1.note, "important definition");
+    assert_eq!(annotations[0].1.quote, annotation.quote);
+
+    // note update works; quote immutable
+    drop(storage);
+    let mut storage = open_storage_with(&db, &secrets);
+    let updated = gzre_library::update_annotation_note(&mut storage, &ann_id, "revised note")
+        .expect("update");
+    assert_eq!(updated.note, "revised note");
+    assert_eq!(updated.quote, annotation.quote, "quote never mutates");
+    assert!(updated.updated_at >= updated.created_at);
+
+    // delete removes only the annotation
+    assert!(gzre_library::delete_annotation(&mut storage, &ann_id).expect("delete"));
+    assert!(
+        gzre_library::list_annotations(&storage, &record_id)
+            .expect("list")
+            .is_empty()
+    );
+    assert!(
+        load_book(&storage, &record_id).expect("load").is_some(),
+        "book unaffected"
+    );
+}
+
+#[test]
+fn annotation_rejects_bad_anchor_range_and_empty_quote() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let db = temp.path().join("ann2.sqlite");
+    let mut storage = open_storage(&db);
+    let record_id = import_epub_book(&mut storage, temp.path(), "ann2-book.epub");
+    let book = load_book(&storage, &record_id)
+        .expect("load")
+        .expect("book");
+    let anchor = book.units[0].anchor.clone();
+
+    // unknown anchor
+    assert!(
+        gzre_library::create_annotation(&mut storage, &record_id, "no/such.xhtml", 0, 5, "n")
+            .is_err(),
+        "unresolvable anchor must error"
+    );
+    // out-of-range offsets
+    assert!(
+        gzre_library::create_annotation(&mut storage, &record_id, &anchor, 0, usize::MAX, "n")
+            .is_err()
+    );
+    // empty range
+    assert!(gzre_library::create_annotation(&mut storage, &record_id, &anchor, 3, 3, "n").is_err());
+    // unknown book
+    assert!(
+        gzre_library::create_annotation(
+            &mut storage,
+            "00000000-0000-0000-0000-000000000000",
+            &anchor,
+            0,
+            5,
+            "n"
+        )
+        .is_err()
+    );
+    // non-char-boundary must error, not panic
+    let text = &book.units[0].text;
+    if let Some(bad) = (1..text.len().min(20)).find(|&i| !text.is_char_boundary(i)) {
+        assert!(
+            gzre_library::create_annotation(&mut storage, &record_id, &anchor, 0, bad, "n")
+                .is_err(),
+            "non-boundary offset must error honestly"
+        );
+    }
+}

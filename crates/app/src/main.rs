@@ -102,6 +102,9 @@ struct FoundationApp {
     open_book_id: Option<String>,
     open_book: Option<BookRecord>,
     open_unit: usize,
+    annotations: Vec<(String, gzre_library::AnnotationRecord)>,
+    annotation_note_input: String,
+    annotation_status: String,
     removal_armed: Option<(String, std::time::Instant)>,
     removal_status: String,
     organization_tags_input: String,
@@ -191,6 +194,9 @@ impl FoundationApp {
                     organization_collections_input: String::new(),
                     organization_loaded_for: None,
                     organization_status: String::new(),
+                    annotations: Vec::new(),
+                    annotation_note_input: String::new(),
+                    annotation_status: String::new(),
                     removal_armed: None,
                     removal_status: String::new(),
                     last_applied_ocr_job: None,
@@ -228,6 +234,9 @@ impl FoundationApp {
                 organization_collections_input: String::new(),
                 organization_loaded_for: None,
                 organization_status: String::new(),
+                annotations: Vec::new(),
+                annotation_note_input: String::new(),
+                annotation_status: String::new(),
                 removal_armed: None,
                 removal_status: String::new(),
                 last_applied_ocr_job: None,
@@ -1090,6 +1099,61 @@ impl FoundationApp {
         }
     }
 
+    fn create_annotation_action(&mut self) {
+        let (Some(record_id), Some(book)) = (self.open_book_id.clone(), self.open_book.clone())
+        else {
+            return;
+        };
+        let note = self.annotation_note_input.trim().to_string();
+        if note.is_empty() {
+            self.annotation_status = "Write a note first.".to_string();
+            return;
+        }
+        let Some(unit) = book.units.get(self.open_unit) else {
+            self.annotation_status = "No unit to annotate.".to_string();
+            return;
+        };
+        // Provisional capture: the excerpt is the first paragraph-ish span of
+        // the visible unit (up to 200 chars, char-boundary safe). Precise
+        // drag-selection capture is a documented UI gap, not hidden behavior.
+        let text = unit.text.clone();
+        let anchor = unit.anchor.clone();
+        let mut end = text.len().min(200);
+        while end > 0 && !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        if let Some(newline) = text[..end].find('\n') {
+            end = newline;
+        }
+        if end == 0 {
+            self.annotation_status = "Nothing to highlight on this unit.".to_string();
+            return;
+        }
+        let Some(runtime) = &mut self.runtime else {
+            self.annotation_status = "Storage unavailable.".to_string();
+            return;
+        };
+        match gzre_library::create_annotation(
+            runtime.scheduler.storage_mut(),
+            &record_id,
+            &anchor,
+            0,
+            end,
+            &note,
+        ) {
+            Ok((_id, _annotation)) => {
+                self.annotation_status = "Annotation saved.".to_string();
+                self.annotation_note_input = String::new();
+                self.annotations =
+                    gzre_library::list_annotations(runtime.scheduler.storage(), &record_id)
+                        .unwrap_or_default();
+            }
+            Err(error) => {
+                self.annotation_status = format!("Annotation failed: {error}");
+            }
+        }
+    }
+
     fn remove_book_action(&mut self, policy: gzre_library::RemovalPolicy) {
         let Some(record_id) = self.open_book_id.clone() else {
             return;
@@ -1178,6 +1242,11 @@ impl FoundationApp {
                     self.organization_collections_input = record.collections.join(", ");
                     self.organization_loaded_for = Some(record_id.to_string());
                     self.organization_status = String::new();
+                    self.annotations =
+                        gzre_library::list_annotations(runtime.scheduler.storage(), record_id)
+                            .unwrap_or_default();
+                    self.annotation_note_input = String::new();
+                    self.annotation_status = String::new();
                     self.open_book = Some(record);
                     self.open_book_id = Some(record_id.to_string());
                     self.screen = Screen::Reader;
@@ -1366,6 +1435,58 @@ impl FoundationApp {
                     ui.colored_label(theme.accent, &self.organization_status);
                 }
             });
+        // Annotations (decisions 5/19/70): durable anchored highlights.
+        // Quote renders verbatim — original-language evidence is never
+        // normalized or recolored misleadingly.
+        egui::CollapsingHeader::new(format!("Annotations ({})", self.annotations.len()))
+            .default_open(true)
+            .show(ui, |ui| {
+                ui.label("Note on current unit (highlights its opening excerpt) — Cmd+N to edit");
+                let note_id = egui::Id::unique("annotation-note-input");
+                let note_shortcut = ui.ctx().input(|input| {
+                    input.events.iter().any(|event| {
+                        matches!(
+                            event,
+                            egui::Event::Key {
+                                key: egui::Key::N,
+                                pressed: true,
+                                modifiers,
+                                ..
+                            } if modifiers.command
+                        )
+                    })
+                });
+                if note_shortcut {
+                    ui.ctx().memory_mut(|memory| {
+                        memory.surrender_focus(egui::Id::unique("organization-tags-input"));
+                        memory.surrender_focus(egui::Id::unique("organization-collections-input"));
+                        memory.request_focus(note_id);
+                    });
+                }
+                let note_response =
+                    ui.add(egui::TextEdit::singleline(&mut self.annotation_note_input).id(note_id));
+                let enter_save = note_response.lost_focus()
+                    && ui.input(|input| input.key_pressed(egui::Key::Enter));
+                if ui.button("Save annotation").clicked() || enter_save {
+                    self.create_annotation_action();
+                }
+                if !self.annotation_status.is_empty() {
+                    ui.colored_label(theme.accent, &self.annotation_status);
+                }
+                let annotations = self.annotations.clone();
+                let mut jump = None;
+                for (_id, annotation) in &annotations {
+                    let preview: String = annotation.quote.chars().take(80).collect();
+                    let label = format!("“{preview}” — {}", annotation.note);
+                    if ui.selectable_label(false, label).clicked() {
+                        jump = Some(annotation.unit_anchor.clone());
+                    }
+                }
+                if let Some(anchor) = jump {
+                    self.jump_to_anchor(&anchor);
+                }
+            });
+
         // Removal (decision 29): explicit policy choice, two-click armed
         // confirmation — destructive operations never fire on a single press.
         if book.source_unavailable {
@@ -2112,6 +2233,9 @@ mod tests {
             organization_collections_input: String::new(),
             organization_loaded_for: None,
             organization_status: String::new(),
+            annotations: Vec::new(),
+            annotation_note_input: String::new(),
+            annotation_status: String::new(),
             removal_armed: None,
             removal_status: String::new(),
             last_applied_ocr_job: None,
