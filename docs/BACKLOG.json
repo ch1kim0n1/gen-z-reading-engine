@@ -564,8 +564,10 @@
    "status": "in_progress",
    "evidence": [
     "PR #88 slice 1: durable annotations \u2014 create/list/jump-to-anchor, encrypted store",
-    "docs/evidence/l03/ live GUI: creation + restart persistence, 77/77 tests",
-    "issue #19 open: jump click-through pending, highlight-in-text rendering not started, source identity slice pending"
+    "PR #90 slice 2: in-text highlight rendering from verbatim validated offsets",
+    "PR #91 slice 3: source identity display, note editing, armed delete",
+    "docs/evidence/l03/ live GUI evidence, 77/77 tests",
+    "issue #19 open: owner click-through pending, provisional capture (opening excerpt not drag-selection), scroll-to-highlight on jump pending, VD01 unmet"
    ],
    "visual_direction": [
     "VD01"
