@@ -1,6 +1,6 @@
 use gzre_library::{AnnotationRecord, BookRecord};
 use gzre_retrieval::{
-    KIND_ANNOTATION_NOTE, KIND_UNIT, SearchScope, drop_book_from_index, ensure_index,
+    KIND_ANNOTATION_NOTE, KIND_UNIT, SearchHit, SearchScope, drop_book_from_index, ensure_index,
     reindex_annotation, reindex_book, search,
 };
 use gzre_storage::{MemorySecretStore, SecretStore, Storage};
@@ -284,4 +284,150 @@ fn measured_recall_at_5_on_fixture_corpus() {
         cases.len(),
         "recall@5 {recall:.2} on exact-term fixture corpus — indexing defect"
     );
+}
+
+fn unit_key(book: &str, anchor: &str) -> String {
+    format!("unit:{book}:{anchor}")
+}
+
+#[test]
+fn vector_search_ranks_by_cosine_and_scopes() {
+    let dir = tempfile::tempdir().expect("dir");
+    let storage = open_storage(&dir.path().join("test.sqlite"));
+    // 3-dim toy vectors: e1 axis for "thermo" units, e2 axis for "cs" units
+    gzre_retrieval::upsert_embedding(
+        &storage,
+        &unit_key("thermo", "c1"),
+        KIND_UNIT,
+        "thermo",
+        "c1",
+        &[1.0, 0.0, 0.0],
+    )
+    .expect("up");
+    gzre_retrieval::upsert_embedding(
+        &storage,
+        &unit_key("thermo", "c2"),
+        KIND_UNIT,
+        "thermo",
+        "c2",
+        &[0.9, 0.1, 0.0],
+    )
+    .expect("up");
+    gzre_retrieval::upsert_embedding(
+        &storage,
+        &unit_key("cs", "c1"),
+        KIND_UNIT,
+        "cs",
+        "c1",
+        &[0.0, 1.0, 0.0],
+    )
+    .expect("up");
+
+    let hits = gzre_retrieval::vector_search(
+        &storage,
+        &[1.0, 0.0, 0.0],
+        &SearchScope {
+            limit: 3,
+            ..Default::default()
+        },
+    )
+    .expect("search");
+    assert_eq!(hits.len(), 3);
+    assert_eq!(hits[0].unit_anchor, "c1");
+    assert_eq!(hits[0].book_record_id, "thermo");
+    assert_eq!(hits[2].book_record_id, "cs", "orthogonal vector ranks last");
+
+    let scoped = gzre_retrieval::vector_search(
+        &storage,
+        &[1.0, 0.0, 0.0],
+        &SearchScope {
+            book_record_id: Some("cs".to_string()),
+            limit: 3,
+            ..Default::default()
+        },
+    )
+    .expect("search");
+    assert_eq!(scoped.len(), 1);
+    assert_eq!(scoped[0].book_record_id, "cs");
+}
+
+#[test]
+fn upsert_replaces_vectors_and_dimensions_filter_mismatches() {
+    let dir = tempfile::tempdir().expect("dir");
+    let storage = open_storage(&dir.path().join("test.sqlite"));
+    let key = unit_key("b", "c1");
+    gzre_retrieval::upsert_embedding(&storage, &key, KIND_UNIT, "b", "c1", &[1.0, 0.0])
+        .expect("up");
+    gzre_retrieval::upsert_embedding(&storage, &key, KIND_UNIT, "b", "c1", &[0.0, 1.0])
+        .expect("up");
+    let hits = gzre_retrieval::vector_search(
+        &storage,
+        &[0.0, 1.0],
+        &SearchScope {
+            limit: 5,
+            ..Default::default()
+        },
+    )
+    .expect("search");
+    assert_eq!(hits.len(), 1, "replacement not duplication");
+    // mismatched query dimension silently matches nothing — honest empty
+    // result, never a wrong-dimension false positive
+    let hits = gzre_retrieval::vector_search(
+        &storage,
+        &[1.0, 0.0, 0.0],
+        &SearchScope {
+            limit: 5,
+            ..Default::default()
+        },
+    )
+    .expect("search");
+    assert!(hits.is_empty());
+}
+
+#[test]
+fn drop_book_from_index_cascades_embeddings() {
+    let dir = tempfile::tempdir().expect("dir");
+    let storage = open_storage(&dir.path().join("test.sqlite"));
+    gzre_retrieval::upsert_embedding(&storage, &unit_key("b", "c1"), KIND_UNIT, "b", "c1", &[1.0])
+        .expect("up");
+    drop_book_from_index(&storage, "b").expect("drop");
+    let hits = gzre_retrieval::vector_search(
+        &storage,
+        &[1.0],
+        &SearchScope {
+            limit: 5,
+            ..Default::default()
+        },
+    )
+    .expect("search");
+    assert!(hits.is_empty());
+}
+
+#[test]
+fn reciprocal_rank_fusion_reinforces_shared_hits() {
+    let mk = |anchor: &str| SearchHit {
+        kind: KIND_UNIT.to_string(),
+        book_record_id: "b".to_string(),
+        unit_anchor: anchor.to_string(),
+        annotation_id: String::new(),
+        snippet: String::new(),
+        rank: 0.0,
+    };
+    // lexical order: a, b; vector order: b, a — both fused should keep b and
+    // a on top, with shared-hit reinforcement ordering b first only if it
+    // outranks in fusion
+    let lexical = vec![mk("a"), mk("b"), mk("c")];
+    let vector = vec![mk("b"), mk("a"), mk("d")];
+    let fused = gzre_retrieval::reciprocal_rank_fusion(&lexical, &vector, 4);
+    assert_eq!(fused.len(), 4);
+    let positions: Vec<&str> = fused.iter().map(|h| h.unit_anchor.as_str()).collect();
+    let pa = positions.iter().position(|a| *a == "a").unwrap();
+    let pb = positions.iter().position(|a| *a == "b").unwrap();
+    let pc = positions.iter().position(|a| *a == "c").unwrap();
+    let pd = positions.iter().position(|a| *a == "d").unwrap();
+    assert!(
+        pa < pc && pb < pc,
+        "two-channel hits outrank single-channel"
+    );
+    assert!(pa < pd && pb < pd);
 }

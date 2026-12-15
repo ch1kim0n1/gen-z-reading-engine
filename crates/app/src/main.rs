@@ -114,6 +114,7 @@ struct FoundationApp {
     search_scope_book_only: bool,
     search_focus_pending: bool,
     search_status: String,
+    embedding_pool: gzre_inference::EmbeddingPool,
     removal_armed: Option<(String, std::time::Instant)>,
     removal_status: String,
     organization_tags_input: String,
@@ -214,6 +215,7 @@ impl FoundationApp {
                     search_scope_book_only: false,
                     search_focus_pending: false,
                     search_status: String::new(),
+                    embedding_pool: gzre_inference::EmbeddingPool::new(),
                     removal_armed: None,
                     removal_status: String::new(),
                     last_applied_ocr_job: None,
@@ -262,6 +264,7 @@ impl FoundationApp {
                 search_scope_book_only: false,
                 search_focus_pending: false,
                 search_status: String::new(),
+                embedding_pool: gzre_inference::EmbeddingPool::new(),
                 removal_armed: None,
                 removal_status: String::new(),
                 last_applied_ocr_job: None,
@@ -1040,6 +1043,7 @@ impl FoundationApp {
                 let needs_ocr = outcome.entry.requires_ocr;
                 // Retrieval index is derivative data maintained at the app
                 // orchestration layer — library code stays storage-only.
+                let mut indexed_book = None;
                 if let Some(runtime) = &self.runtime
                     && let Ok(Some(book)) = load_book(runtime.scheduler.storage(), &record_id)
                 {
@@ -1048,6 +1052,10 @@ impl FoundationApp {
                         &record_id,
                         &book,
                     );
+                    indexed_book = Some(book);
+                }
+                if let Some(book) = indexed_book {
+                    self.embed_book_units(&record_id, &book);
                 }
                 self.refresh_library();
                 if needs_ocr && let Some(runtime) = &mut self.runtime {
@@ -1877,6 +1885,67 @@ impl FoundationApp {
         }
     }
 
+    /// Embedding model path: vendor pin first, then user models directory.
+    /// Absent model means vector search is honestly unavailable — never a
+    /// silent lexical-only fallback presented as hybrid.
+    fn embedding_model_path() -> Option<PathBuf> {
+        let vendor = PathBuf::from("vendor/embed-models/nomic-embed-text-v1.5.Q4_K_M.gguf");
+        if vendor.is_file() {
+            return Some(vendor);
+        }
+        if let Ok(exe) = std::env::current_exe()
+            && let Some(root) = exe
+                .parent()
+                .and_then(|p| p.parent())
+                .and_then(|p| p.parent())
+        {
+            let candidate = root.join("vendor/embed-models/nomic-embed-text-v1.5.Q4_K_M.gguf");
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+        None
+    }
+
+    /// Embed and store unit vectors for one book. Best-effort and
+    /// synchronous — acceptable for current book sizes; large-corpus
+    /// indexing belongs in a durable job (documented gap).
+    fn embed_book_units(&mut self, record_id: &str, book: &BookRecord) {
+        let Some(model) = Self::embedding_model_path() else {
+            return;
+        };
+        let inputs: Vec<String> = book
+            .units
+            .iter()
+            .filter(|unit| !unit.text.trim().is_empty())
+            .map(|unit| unit.text.chars().take(2000).collect())
+            .collect();
+        let anchors: Vec<String> = book
+            .units
+            .iter()
+            .filter(|unit| !unit.text.trim().is_empty())
+            .map(|unit| unit.anchor.clone())
+            .collect();
+        if inputs.is_empty() {
+            return;
+        }
+        let Ok(vectors) = self.embedding_pool.embed(&model, &inputs) else {
+            return;
+        };
+        if let Some(runtime) = &self.runtime {
+            for (anchor, vector) in anchors.iter().zip(vectors.iter()) {
+                let _ = gzre_retrieval::upsert_embedding(
+                    runtime.scheduler.storage(),
+                    &format!("unit:{record_id}:{anchor}"),
+                    gzre_retrieval::KIND_UNIT,
+                    record_id,
+                    anchor,
+                    vector,
+                );
+            }
+        }
+    }
+
     fn run_search(&mut self) {
         let Some(runtime) = &self.runtime else {
             self.search_status = "Storage unavailable.".to_string();
@@ -1896,10 +1965,32 @@ impl FoundationApp {
             kinds: Vec::new(),
             limit: 25,
         };
-        match gzre_retrieval::search(runtime.scheduler.storage(), &query, &scope) {
-            Ok(hits) => {
-                self.search_status = format!("{} hit(s).", hits.len());
-                self.search_hits = hits;
+        let storage = runtime.scheduler.storage();
+        match gzre_retrieval::search(storage, &query, &scope) {
+            Ok(lexical_hits) => {
+                // Hybrid retrieval (decision 27): fuse lexical bm25 with
+                // vector cosine when the embedding model is present. Lexical
+                // alone remains authoritative when embeddings are missing —
+                // the status line reports exactly which channels ran.
+                let mut channels = "lexical".to_string();
+                let mut vector_hits = Vec::new();
+                if let Some(model) = Self::embedding_model_path() {
+                    let query_inputs = vec![query.clone()];
+                    if let Ok(vectors) = self.embedding_pool.embed(&model, &query_inputs)
+                        && let Some(vector) = vectors.into_iter().next()
+                        && let Ok(vhits) = gzre_retrieval::vector_search(storage, &vector, &scope)
+                    {
+                        vector_hits = vhits;
+                        channels = "lexical+vector".to_string();
+                    }
+                }
+                let fused = if vector_hits.is_empty() {
+                    lexical_hits
+                } else {
+                    gzre_retrieval::reciprocal_rank_fusion(&lexical_hits, &vector_hits, 25)
+                };
+                self.search_status = format!("{} hit(s) via {channels}.", fused.len());
+                self.search_hits = fused;
             }
             Err(error) => {
                 self.search_status = format!("Search failed: {error}");
@@ -2539,6 +2630,7 @@ mod tests {
             search_scope_book_only: false,
             search_focus_pending: false,
             search_status: String::new(),
+            embedding_pool: gzre_inference::EmbeddingPool::new(),
             removal_armed: None,
             removal_status: String::new(),
             last_applied_ocr_job: None,

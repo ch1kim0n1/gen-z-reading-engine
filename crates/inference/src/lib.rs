@@ -672,6 +672,47 @@ impl LocalBackendPool {
     }
 }
 
+/// Pool of embedding servers, separate from chat completion servers:
+/// llama.cpp requires `--embeddings` at startup and the embedding model is
+/// a dedicated model, not the reasoning model.
+#[derive(Default)]
+pub struct EmbeddingPool {
+    servers: HashMap<String, LlamaCppServer>,
+}
+
+impl EmbeddingPool {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn embed(
+        &mut self,
+        model_path: &Path,
+        inputs: &[String],
+    ) -> InferenceResult<Vec<Vec<f32>>> {
+        inspect_model_metadata_only(model_path)?;
+        let key = model_path.to_string_lossy().to_string();
+        if !self.servers.contains_key(&key) {
+            let server = LlamaCppServer::start_with_embeddings(model_path, true)?;
+            self.servers.insert(key.clone(), server);
+        }
+        let server = self.servers.get_mut(&key).ok_or_else(|| {
+            InferenceError::LocalBackend("embedding server missing after start".to_string())
+        })?;
+        match server.embed(inputs) {
+            Ok(vectors) => Ok(vectors),
+            Err(error) => {
+                self.servers.remove(&key);
+                Err(error)
+            }
+        }
+    }
+
+    pub fn shutdown(&mut self) {
+        self.servers.clear();
+    }
+}
+
 fn inspect_model_metadata_only(path: &Path) -> InferenceResult<()> {
     let metadata = fs::symlink_metadata(path)?;
     if metadata.file_type().is_symlink() || !metadata.is_file() {
@@ -723,9 +764,14 @@ struct LlamaCppServer {
 
 impl LlamaCppServer {
     fn start(model_path: &Path) -> InferenceResult<Self> {
+        Self::start_with_embeddings(model_path, false)
+    }
+
+    fn start_with_embeddings(model_path: &Path, embeddings: bool) -> InferenceResult<Self> {
         let binary = find_llama_server()?;
         let port = unused_port()?;
-        let child = Command::new(binary)
+        let mut command = Command::new(binary);
+        command
             .arg("--model")
             .arg(model_path)
             .arg("--host")
@@ -733,7 +779,11 @@ impl LlamaCppServer {
             .arg("--port")
             .arg(port.to_string())
             .arg("-c")
-            .arg("2048")
+            .arg("2048");
+        if embeddings {
+            command.arg("--embeddings");
+        }
+        let child = command
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()?;
@@ -802,6 +852,51 @@ impl LlamaCppServer {
             usage: parse_usage(&response),
             wall_ms: started.elapsed().as_secs_f64() * 1000.0,
         })
+    }
+
+    /// OpenAI-compatible embedding request against a server started with
+    /// `--embeddings`. Vectors are raw model output — semantic derivative
+    /// data, never evidence itself.
+    fn embed(&mut self, inputs: &[String]) -> InferenceResult<Vec<Vec<f32>>> {
+        if let Ok(Some(status)) = self.child.try_wait() {
+            return Err(InferenceError::LocalBackend(format!(
+                "llama-server is not running; status {status}"
+            )));
+        }
+        let url = format!("http://127.0.0.1:{}/v1/embeddings", self.port);
+        let body = json!({
+            "model": "local",
+            "input": inputs,
+        });
+        let response: serde_json::Value =
+            ureq::post(&url).send_json(&body)?.body_mut().read_json()?;
+        let mut vectors = Vec::with_capacity(inputs.len());
+        let Some(items) = response.get("data").and_then(|value| value.as_array()) else {
+            return Err(InferenceError::LocalBackend(
+                "llama-server embedding response missing data array".to_string(),
+            ));
+        };
+        for item in items {
+            let Some(vector) = item.get("embedding").and_then(|value| value.as_array()) else {
+                return Err(InferenceError::LocalBackend(
+                    "llama-server embedding item missing vector".to_string(),
+                ));
+            };
+            vectors.push(
+                vector
+                    .iter()
+                    .filter_map(|value| value.as_f64().map(|v| v as f32))
+                    .collect(),
+            );
+        }
+        if vectors.len() != inputs.len() {
+            return Err(InferenceError::LocalBackend(format!(
+                "embedding count mismatch: {} inputs, {} vectors",
+                inputs.len(),
+                vectors.len()
+            )));
+        }
+        Ok(vectors)
     }
 
     fn shutdown(&mut self) {

@@ -6,3 +6,4 @@ target/
 .env.*
 !.env.example
 vendor/pdfium/
+vendor/embed-models/
