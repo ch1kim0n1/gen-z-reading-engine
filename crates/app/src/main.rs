@@ -1610,7 +1610,37 @@ impl FoundationApp {
             if unit.text.is_empty() {
                 ui.label("(no extracted text on this unit)");
             } else {
-                ui.label(&unit.text);
+                // In-text highlight rendering (decisions 5/19): annotated
+                // ranges of the current unit render with a highlight
+                // background. Ranges come from stored annotations — verbatim
+                // offsets validated at creation, never recomputed loosely.
+                let mut ranges: Vec<(usize, usize)> = self
+                    .annotations
+                    .iter()
+                    .filter(|(_, annotation)| annotation.unit_anchor == unit.anchor)
+                    .map(|(_, annotation)| (annotation.char_start, annotation.char_end))
+                    .collect();
+                ranges.sort_unstable();
+                ranges.dedup();
+                let mut job = egui::text::LayoutJob::default();
+                let mut cursor = 0;
+                let text_len = unit.text.len();
+                for (start, end) in ranges {
+                    let start = start.min(text_len);
+                    let end = end.min(text_len);
+                    if start < cursor || start >= end {
+                        continue;
+                    }
+                    if start > cursor {
+                        job.append(&unit.text[cursor..start], 0.0, plain_format());
+                    }
+                    job.append(&unit.text[start..end], 0.0, highlight_format(theme));
+                    cursor = end;
+                }
+                if cursor < text_len {
+                    job.append(&unit.text[cursor..], 0.0, plain_format());
+                }
+                ui.label(job);
             }
         });
     }
@@ -2151,6 +2181,21 @@ fn truncate_chars(value: &str, max: usize) -> String {
 
 fn short_id(id: &str) -> String {
     id.chars().take(8).collect()
+}
+
+fn plain_format() -> egui::text::TextFormat {
+    egui::text::TextFormat::default()
+}
+
+/// Highlight format for annotated ranges: amber background behind verbatim
+/// original text. The text itself keeps the primary color — evidence is
+/// never recolored in a way that could be mistaken for edited content.
+fn highlight_format(theme: &ShellTheme) -> egui::text::TextFormat {
+    egui::text::TextFormat {
+        background: egui::Color32::from_rgb(214, 164, 58).gamma_multiply(0.45),
+        color: theme.text_primary,
+        ..Default::default()
+    }
 }
 
 fn redacted_display_path(path: &Path) -> String {
