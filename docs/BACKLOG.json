@@ -583,8 +583,13 @@
     "F05"
    ],
    "title": "Hybrid index and retrieval",
-   "status": "backlog",
-   "evidence": [],
+   "status": "in_progress",
+   "evidence": [
+    "PR #93 slice 1: FTS5 lexical retrieval, provenance, scope filters, recall@5=1.0 harness",
+    "PR #94 slice 2: local embeddings (pinned nomic-embed-text-v1.5), brute-force cosine, RRF hybrid fusion",
+    "docs/evidence/l04/ live GUI: lexical hit, cross-lingual semantic retrieval with verbatim snippets",
+    "issue #20 open: synchronous embedding gap for large books/OCR path, no graded semantic recall corpus, VD01 unmet"
+   ],
    "visual_direction": [
     "VD01"
    ]
