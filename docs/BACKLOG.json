@@ -540,8 +540,14 @@
         "L01"
       ],
       "title": "Collections, editions and metadata",
-      "status": "backlog",
-      "evidence": [],
+      "status": "in_progress",
+      "evidence": [
+        "PR #84 slice 1: overlapping tags/collections per book",
+        "PR #85 slice 2: edition grouping by bibliographic identity",
+        "PR #86 slice 3: duplicate-safe removal cascade/preserve",
+        "docs/evidence/l02/ live GUI evidence, 75/75 tests",
+        "issue #18 open: AI suggestions deferred, armed-click demo pending, VD01 unmet"
+      ],
       "visual_direction": [
         "VD01"
       ]

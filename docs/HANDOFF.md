@@ -2,6 +2,18 @@
 
 Date: 2026-12-14T22:30Z. Phase: milestone 0.1 owner-accepted/closed; milestone 0.2 intelligent library in progress (L01 slices 1–3 merged, issue #17 open with documented gaps).
 
+## 2026-12-14 — L02 slices 1–3 merged (agent)
+
+Milestone 0.2 / #18 in progress. Slices merged via PRs #84/#85/#86: overlapping
+tags/collections per book (user data in encrypted storage, normalization,
+schema-1 compat), edition grouping by bibliographic identity (decision 21,
+computed at read time), duplicate-safe removal with cascade/preserve policies
+(decision 29, refcount-protected bytes). Cmd+T/Cmd+L organization editing and
+Cmd+1–5 navigation shortcuts added — real egui focus-consumption accessibility
+bug fixed. 75/75 tests, CI green. Issue #18 stays OPEN: AI suggestions
+deferred, armed-click GUI demo pending owner click-through, provisional UX,
+VD01 unmet.
+
 ## 2026-12-14 — L01 slices 2+3 merged (agent)
 
 Slice 2 via PR #81 (merge `0c3742a`): EPUB NCX/nav hrefs resolve relative to the
@@ -31,10 +43,10 @@ owner click-through pending.
 - Demo-driven starfield smoothness fix: PR #77, merge `88f1bc41cf5536b267531b33e985cf7aa7628bbb` (issue #76)
 - Package issues #11–#16: closed as completed
 - Owner decisions #64–#68: still unresolved
-- Active package: L01 #17 — slices 1–3 merged (PRs #79/#81/#82); issue open with documented gaps; next package L02 not yet claimed
+- Active package: none claimed. L01 #17 and L02 #18 slices merged with documented gaps; next candidate L03 #19 (source anchors and annotations), deps L01+F03 satisfied
 
 ## Verified
-- 64 tests passing, clippy/fmt/build green on main; post-merge CI passed for every milestone 0.1 PR.
+- 75 tests passing, clippy/fmt/build green on main; post-merge CI passed for every milestone 0.1 PR.
 - 6/6 milestone 0.1 hands-on cases evidenced in `docs/evidence/ms01/`, including real local inference, one real DeepSeek BYOK completion (job `f2119c72`, cost 18 micro-USD), offline denial, pause/terminate/reopen/resume, asset dedup and budget blocking.
 - Live owner demo 2026-12-14: app launched from `target/debug/gzre`, negative asset-import path verified interactively.
 
