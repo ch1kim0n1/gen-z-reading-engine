@@ -67,9 +67,212 @@ pub fn ensure_index(storage: &Storage) -> RetrievalResult<()> {
             unit_anchor UNINDEXED,
             annotation_id UNINDEXED,
             text
+        );
+        CREATE TABLE IF NOT EXISTS retrieval_embeddings(
+            owner_key TEXT PRIMARY KEY,
+            kind TEXT NOT NULL,
+            book_record_id TEXT NOT NULL,
+            unit_anchor TEXT NOT NULL,
+            dimensions INTEGER NOT NULL,
+            vector BLOB NOT NULL
         );",
     )?;
     Ok(())
+}
+
+/// Store one embedding vector. Owner key format: `unit:{book}:{anchor}` or
+/// `annotation:{id}` — stable across reindexing so vectors are replaced, not
+/// duplicated. Vectors are raw little-endian f32 bytes, exact model output.
+pub fn upsert_embedding(
+    storage: &Storage,
+    owner_key: &str,
+    kind: &str,
+    book_record_id: &str,
+    unit_anchor: &str,
+    vector: &[f32],
+) -> RetrievalResult<()> {
+    ensure_index(storage)?;
+    let bytes: Vec<u8> = vector.iter().flat_map(|v| v.to_le_bytes()).collect();
+    storage.connection().execute(
+        "INSERT INTO retrieval_embeddings (owner_key, kind, book_record_id, unit_anchor, dimensions, vector)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+         ON CONFLICT(owner_key) DO UPDATE SET
+           kind=excluded.kind, book_record_id=excluded.book_record_id,
+           unit_anchor=excluded.unit_anchor, dimensions=excluded.dimensions, vector=excluded.vector",
+        rusqlite::params![owner_key, kind, book_record_id, unit_anchor, vector.len() as i64, bytes],
+    )?;
+    Ok(())
+}
+
+/// Drop all embeddings for one book (cascade removal) or one owner row.
+pub fn drop_embeddings_for_book(storage: &Storage, book_record_id: &str) -> RetrievalResult<()> {
+    ensure_index(storage)?;
+    storage.connection().execute(
+        "DELETE FROM retrieval_embeddings WHERE book_record_id = ?1",
+        rusqlite::params![book_record_id],
+    )?;
+    Ok(())
+}
+
+pub fn drop_embedding(storage: &Storage, owner_key: &str) -> RetrievalResult<()> {
+    ensure_index(storage)?;
+    storage.connection().execute(
+        "DELETE FROM retrieval_embeddings WHERE owner_key = ?1",
+        rusqlite::params![owner_key],
+    )?;
+    Ok(())
+}
+
+fn cosine(a: &[f32], b: &[f32]) -> f32 {
+    if a.len() != b.len() || a.is_empty() {
+        return 0.0;
+    }
+    let mut dot = 0.0f64;
+    let mut na = 0.0f64;
+    let mut nb = 0.0f64;
+    for (x, y) in a.iter().zip(b.iter()) {
+        dot += f64::from(*x) * f64::from(*y);
+        na += f64::from(*x) * f64::from(*x);
+        nb += f64::from(*y) * f64::from(*y);
+    }
+    if na == 0.0 || nb == 0.0 {
+        return 0.0;
+    }
+    (dot / (na.sqrt() * nb.sqrt())) as f32
+}
+
+/// Vector similarity search over stored embeddings. Brute-force cosine —
+/// correct-by-construction at personal-library scale (thousands of units).
+/// If corpus growth ever makes this hot, the honest upgrade is an ANN index,
+/// not approximate hacks.
+pub fn vector_search(
+    storage: &Storage,
+    query_vector: &[f32],
+    scope: &SearchScope,
+) -> RetrievalResult<Vec<SearchHit>> {
+    ensure_index(storage)?;
+    let mut sql = String::from(
+        "SELECT owner_key, kind, book_record_id, unit_anchor, vector FROM retrieval_embeddings WHERE dimensions = ?1",
+    );
+    let mut params_vec: Vec<Box<dyn rusqlite::types::ToSql>> =
+        vec![Box::new(query_vector.len() as i64)];
+    if let Some(book) = &scope.book_record_id {
+        sql.push_str(" AND book_record_id = ?");
+        params_vec.push(Box::new(book.clone()));
+    }
+    if !scope.kinds.is_empty() {
+        let placeholders = scope
+            .kinds
+            .iter()
+            .map(|_| "?")
+            .collect::<Vec<_>>()
+            .join(",");
+        sql.push_str(&format!(" AND kind IN ({placeholders})"));
+        for kind in &scope.kinds {
+            params_vec.push(Box::new(kind.clone()));
+        }
+    }
+    let conn = storage.connection();
+    let mut statement = conn.prepare(&sql)?;
+    let params_refs: Vec<&dyn rusqlite::types::ToSql> =
+        params_vec.iter().map(|p| p.as_ref()).collect();
+    let rows = statement.query_map(params_refs.as_slice(), |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, String>(2)?,
+            row.get::<_, String>(3)?,
+            row.get::<_, Vec<u8>>(4)?,
+        ))
+    })?;
+    let mut scored: Vec<(f32, String, String, String, String)> = Vec::new();
+    for row in rows {
+        let (owner_key, kind, book_id, anchor, bytes) = row?;
+        let vector: Vec<f32> = bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|chunk| f32::from_le_bytes(*chunk))
+            .collect();
+        let score = cosine(query_vector, &vector);
+        scored.push((score, owner_key, kind, book_id, anchor));
+    }
+    scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+    scored.truncate(scope.limit.max(1));
+    // Vector hits carry the owning unit's text as snippet evidence when the
+    // FTS row exists — semantic score never replaces verbatim evidence.
+    let mut hits = Vec::new();
+    for (score, owner_key, kind, book_id, anchor) in scored {
+        let annotation_id = owner_key
+            .strip_prefix("annotation:")
+            .unwrap_or("")
+            .to_string();
+        // Evidence requirement (decision 70): a semantic hit is meaningless
+        // without verbatim source text. Pull the opening excerpt of the
+        // matching indexed row — vector similarity determines ranking,
+        // never what the user sees as evidence.
+        let snippet: String = conn
+            .query_row(
+                "SELECT substr(text, 1, 240) FROM retrieval_index
+                 WHERE book_record_id = ?1 AND unit_anchor = ?2 AND kind = ?3
+                 LIMIT 1",
+                rusqlite::params![book_id, anchor, kind],
+                |row| row.get(0),
+            )
+            .unwrap_or_default();
+        hits.push(SearchHit {
+            kind,
+            book_record_id: book_id,
+            unit_anchor: anchor,
+            annotation_id,
+            snippet,
+            rank: f64::from(-score),
+        });
+    }
+    Ok(hits)
+}
+
+/// Reciprocal rank fusion of lexical and vector hit lists. Positions are
+/// 1-based ranks; fused score = sum of 1/(k+rank) with k=60 (standard RRF
+/// constant). Hits are keyed by (kind, book, anchor, annotation) so the same
+/// evidence found by both channels reinforces rather than duplicates.
+pub fn reciprocal_rank_fusion(
+    lexical: &[SearchHit],
+    vector: &[SearchHit],
+    limit: usize,
+) -> Vec<SearchHit> {
+    const RRF_K: f64 = 60.0;
+    let mut fused: std::collections::HashMap<(String, String, String, String), (SearchHit, f64)> =
+        std::collections::HashMap::new();
+    for (rank, hit) in lexical.iter().enumerate() {
+        let key = (
+            hit.kind.clone(),
+            hit.book_record_id.clone(),
+            hit.unit_anchor.clone(),
+            hit.annotation_id.clone(),
+        );
+        let entry = fused.entry(key).or_insert_with(|| (hit.clone(), 0.0));
+        entry.1 += 1.0 / (RRF_K + rank as f64 + 1.0);
+    }
+    for (rank, hit) in vector.iter().enumerate() {
+        let key = (
+            hit.kind.clone(),
+            hit.book_record_id.clone(),
+            hit.unit_anchor.clone(),
+            hit.annotation_id.clone(),
+        );
+        let entry = fused.entry(key).or_insert_with(|| (hit.clone(), 0.0));
+        entry.1 += 1.0 / (RRF_K + rank as f64 + 1.0);
+    }
+    let mut out: Vec<(SearchHit, f64)> = fused.into_values().collect();
+    out.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    out.truncate(limit);
+    out.into_iter()
+        .map(|(mut hit, score)| {
+            hit.rank = -score;
+            hit
+        })
+        .collect()
 }
 
 /// Remove every index row for one book. Used before reindex and on book
@@ -78,6 +281,10 @@ pub fn drop_book_from_index(storage: &Storage, book_record_id: &str) -> Retrieva
     ensure_index(storage)?;
     storage.connection().execute(
         "DELETE FROM retrieval_index WHERE book_record_id = ?1",
+        rusqlite::params![book_record_id],
+    )?;
+    storage.connection().execute(
+        "DELETE FROM retrieval_embeddings WHERE book_record_id = ?1",
         rusqlite::params![book_record_id],
     )?;
     Ok(())
@@ -150,6 +357,7 @@ pub fn drop_annotation_from_index(storage: &Storage, annotation_id: &str) -> Ret
         "DELETE FROM retrieval_index WHERE annotation_id = ?1",
         rusqlite::params![annotation_id],
     )?;
+    drop_embedding(storage, &format!("annotation:{annotation_id}"))?;
     Ok(())
 }
 
