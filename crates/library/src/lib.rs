@@ -554,6 +554,143 @@ pub fn remove_book(
     })
 }
 
+/// One durable anchored annotation (decisions 5/19/70). The quote is
+/// immutable original-language evidence: stored verbatim at creation time,
+/// never normalized, translated or rewritten. If the underlying unit text
+/// changes (e.g. OCR completes), the quote remains exactly what the user
+/// highlighted — annotations never silently rebind.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AnnotationRecord {
+    pub schema: u32,
+    pub book_record_id: String,
+    /// Unit anchor exactly as the source declares it (page index for PDF,
+    /// spine href for EPUB) — same anchor space as TOC navigation.
+    pub unit_anchor: String,
+    /// Character offsets into the unit's extracted text at creation time.
+    pub char_start: usize,
+    pub char_end: usize,
+    /// Verbatim highlighted passage — immutable evidence.
+    pub quote: String,
+    /// User's note. Mutable user content, unlike the quote.
+    pub note: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+pub const ANNOTATION_KIND: &str = "annotation";
+
+fn utc_now() -> String {
+    gzre_domain::utc_now_iso()
+}
+
+/// Create a durable annotation. Validates that the book exists, the anchor
+/// resolves to a real unit, and the quote matches the unit text at the given
+/// offsets exactly — anchoring a misquoted passage would corrupt evidence.
+pub fn create_annotation(
+    storage: &mut Storage,
+    book_record_id: &str,
+    unit_anchor: &str,
+    char_start: usize,
+    char_end: usize,
+    note: &str,
+) -> LibraryResult<(String, AnnotationRecord)> {
+    let book = load_book(storage, book_record_id)?.ok_or_else(|| {
+        LibraryError::Storage(gzre_storage::StorageError::InvalidInput(format!(
+            "book record {book_record_id} not found"
+        )))
+    })?;
+    let Some(unit_index) = resolve_unit_index(book.format, unit_anchor, &book.units) else {
+        return Err(LibraryError::Storage(
+            gzre_storage::StorageError::InvalidInput(format!(
+                "anchor {unit_anchor:?} does not resolve to a unit in this book"
+            )),
+        ));
+    };
+    let text = &book.units[unit_index].text;
+    if char_start >= char_end
+        || char_end > text.len()
+        || !text.is_char_boundary(char_start)
+        || !text.is_char_boundary(char_end)
+    {
+        return Err(LibraryError::Storage(
+            gzre_storage::StorageError::InvalidInput(format!(
+                "invalid char range {char_start}..{char_end} for unit of {} chars",
+                text.len()
+            )),
+        ));
+    }
+    let quote = text[char_start..char_end].to_string();
+    if quote.trim().is_empty() {
+        return Err(LibraryError::Storage(
+            gzre_storage::StorageError::InvalidInput(
+                "annotation quote is empty or whitespace".to_string(),
+            ),
+        ));
+    }
+    let now = utc_now();
+    let annotation = AnnotationRecord {
+        schema: 1,
+        book_record_id: book_record_id.to_string(),
+        unit_anchor: book.units[unit_index].anchor.clone(),
+        char_start,
+        char_end,
+        quote,
+        note: note.to_string(),
+        created_at: now.clone(),
+        updated_at: now,
+    };
+    let id = storage.put_record(ANNOTATION_KIND, &annotation)?;
+    Ok((id.as_str().to_string(), annotation))
+}
+
+/// List annotations for one book in creation order.
+pub fn list_annotations(
+    storage: &Storage,
+    book_record_id: &str,
+) -> LibraryResult<Vec<(String, AnnotationRecord)>> {
+    let mut out = Vec::new();
+    for record in storage.records_by_kind(ANNOTATION_KIND)? {
+        if let Ok(parsed) = serde_json::from_str::<AnnotationRecord>(&record.payload_json)
+            && parsed.book_record_id == book_record_id
+        {
+            out.push((record.id.as_str().to_string(), parsed));
+        }
+    }
+    Ok(out)
+}
+
+/// Update the note text. The quote, anchor and offsets are immutable —
+/// evidence never mutates.
+pub fn update_annotation_note(
+    storage: &mut Storage,
+    annotation_id: &str,
+    note: &str,
+) -> LibraryResult<AnnotationRecord> {
+    use gzre_domain::RecordId;
+    let id = RecordId::parse(annotation_id).map_err(|error| {
+        LibraryError::Storage(gzre_storage::StorageError::InvalidInput(error.to_string()))
+    })?;
+    let record = storage.record(&id)?.ok_or_else(|| {
+        LibraryError::Storage(gzre_storage::StorageError::InvalidInput(format!(
+            "annotation {annotation_id} not found"
+        )))
+    })?;
+    let mut annotation: AnnotationRecord = serde_json::from_str(&record.payload_json)?;
+    annotation.note = note.to_string();
+    annotation.updated_at = utc_now();
+    storage.update_record(&id, &annotation)?;
+    Ok(annotation)
+}
+
+/// Delete one annotation. User data only — no effect on book or assets.
+pub fn delete_annotation(storage: &mut Storage, annotation_id: &str) -> LibraryResult<bool> {
+    use gzre_domain::RecordId;
+    let id = RecordId::parse(annotation_id).map_err(|error| {
+        LibraryError::Storage(gzre_storage::StorageError::InvalidInput(error.to_string()))
+    })?;
+    Ok(storage.delete_record(&id)?)
+}
+
 pub fn load_book(storage: &Storage, record_id: &str) -> LibraryResult<Option<BookRecord>> {
     let id = gzre_domain::RecordId::parse(record_id).map_err(|error| {
         LibraryError::Storage(gzre_storage::StorageError::InvalidInput(error.to_string()))
