@@ -43,7 +43,7 @@ owner click-through pending.
 - Demo-driven starfield smoothness fix: PR #77, merge `88f1bc41cf5536b267531b33e985cf7aa7628bbb` (issue #76)
 - Package issues #11–#16: closed as completed
 - Owner decisions #64–#68: still unresolved
-- Active package: L03 #19 claimed, slice 1 merged (PR #88, merge on main `fc840b0`). Remaining L03 scope: in-text highlight rendering, source identity slice, jump click-through demo. Next after L03: L04 #20 (hybrid index/retrieval), deps L01+L03+F05
+- Active package: none claimed. L03 #19 slices 1–3 merged (PRs #88/#90/#91); issue stays open with documented gaps (owner click-through, drag-selection capture, scroll-to-highlight, VD01). Next candidate: L04 #20 (hybrid index/retrieval), deps L01+L03+F05 — core L03 capabilities delivered
 
 ## Verified
 - 77 tests passing, clippy/fmt/build green on main; post-merge CI passed for every milestone 0.1 PR.
