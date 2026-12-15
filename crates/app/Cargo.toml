@@ -13,6 +13,7 @@ gzre-assets = { path = "../assets" }
 gzre-inference = { path = "../inference" }
 gzre-jobs = { path = "../jobs" }
 gzre-library = { path = "../library" }
+gzre-retrieval = { path = "../retrieval" }
 gzre-ingestion = { path = "../ingestion" }
 eframe.workspace = true
 egui.workspace = true

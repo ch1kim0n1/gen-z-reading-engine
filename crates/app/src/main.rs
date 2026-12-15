@@ -53,6 +53,7 @@ enum Screen {
     Home,
     Library,
     Reader,
+    Search,
     Settings,
     Jobs,
     Assets,
@@ -108,6 +109,11 @@ struct FoundationApp {
     annotation_edit_id: Option<String>,
     annotation_edit_input: String,
     annotation_delete_armed: Option<String>,
+    search_query: String,
+    search_hits: Vec<gzre_retrieval::SearchHit>,
+    search_scope_book_only: bool,
+    search_focus_pending: bool,
+    search_status: String,
     removal_armed: Option<(String, std::time::Instant)>,
     removal_status: String,
     organization_tags_input: String,
@@ -203,6 +209,11 @@ impl FoundationApp {
                     annotation_edit_id: None,
                     annotation_edit_input: String::new(),
                     annotation_delete_armed: None,
+                    search_query: String::new(),
+                    search_hits: Vec::new(),
+                    search_scope_book_only: false,
+                    search_focus_pending: false,
+                    search_status: String::new(),
                     removal_armed: None,
                     removal_status: String::new(),
                     last_applied_ocr_job: None,
@@ -246,6 +257,11 @@ impl FoundationApp {
                 annotation_edit_id: None,
                 annotation_edit_input: String::new(),
                 annotation_delete_armed: None,
+                search_query: String::new(),
+                search_hits: Vec::new(),
+                search_scope_book_only: false,
+                search_focus_pending: false,
+                search_status: String::new(),
                 removal_armed: None,
                 removal_status: String::new(),
                 last_applied_ocr_job: None,
@@ -607,6 +623,15 @@ impl eframe::App for FoundationApp {
                     }
                     self.screen = Screen::Library;
                 }
+                if ui
+                    .selectable_label(self.screen == Screen::Search, "Search ⌘K")
+                    .clicked()
+                {
+                    if self.screen != Screen::Search {
+                        self.search_focus_pending = true;
+                    }
+                    self.screen = Screen::Search;
+                }
                 ui.selectable_value(&mut self.screen, Screen::Settings, "Settings ⌘3");
                 ui.selectable_value(&mut self.screen, Screen::Jobs, "Jobs ⌘4");
                 ui.selectable_value(&mut self.screen, Screen::Assets, "Assets ⌘5");
@@ -650,11 +675,15 @@ impl eframe::App for FoundationApp {
                 Some(egui::Key::Num3) => Some(Screen::Settings),
                 Some(egui::Key::Num4) => Some(Screen::Jobs),
                 Some(egui::Key::Num5) => Some(Screen::Assets),
+                Some(egui::Key::K) => Some(Screen::Search),
                 _ => None,
             };
             if let Some(target) = nav_target {
                 if target == Screen::Library && self.screen != Screen::Library {
                     self.library_focus_pending = true;
+                }
+                if target == Screen::Search && self.screen != Screen::Search {
+                    self.search_focus_pending = true;
                 }
                 self.screen = target;
             }
@@ -663,6 +692,7 @@ impl eframe::App for FoundationApp {
                 Screen::Home => self.home_ui(ui, &theme),
                 Screen::Library => self.library_ui(ui, &theme),
                 Screen::Reader => self.reader_ui(ui, &theme),
+                Screen::Search => self.search_ui(ui, &theme),
                 Screen::Settings => self.settings_ui(ui, &theme),
                 Screen::Jobs => self.jobs_ui(ui, &theme),
                 Screen::Assets => self.assets_ui(ui, &theme),
@@ -1008,6 +1038,17 @@ impl FoundationApp {
                 };
                 let record_id = outcome.entry.record_id.clone();
                 let needs_ocr = outcome.entry.requires_ocr;
+                // Retrieval index is derivative data maintained at the app
+                // orchestration layer — library code stays storage-only.
+                if let Some(runtime) = &self.runtime
+                    && let Ok(Some(book)) = load_book(runtime.scheduler.storage(), &record_id)
+                {
+                    let _ = gzre_retrieval::reindex_book(
+                        runtime.scheduler.storage(),
+                        &record_id,
+                        &book,
+                    );
+                }
                 self.refresh_library();
                 if needs_ocr && let Some(runtime) = &mut self.runtime {
                     // OCR is heavy recognition work: durable background job,
@@ -1150,9 +1191,14 @@ impl FoundationApp {
             end,
             &note,
         ) {
-            Ok((_id, _annotation)) => {
+            Ok((annotation_id, annotation)) => {
                 self.annotation_status = "Annotation saved.".to_string();
                 self.annotation_note_input = String::new();
+                let _ = gzre_retrieval::reindex_annotation(
+                    runtime.scheduler.storage(),
+                    &annotation_id,
+                    &annotation,
+                );
                 self.annotations =
                     gzre_library::list_annotations(runtime.scheduler.storage(), &record_id)
                         .unwrap_or_default();
@@ -1199,6 +1245,12 @@ impl FoundationApp {
             Ok(report) => {
                 match policy {
                     gzre_library::RemovalPolicy::Cascade => {
+                        // Cascade erases derivative text — index rows must
+                        // not outlive it. Preserve keeps the text searchable.
+                        let _ = gzre_retrieval::drop_book_from_index(
+                            runtime.scheduler.storage(),
+                            &record_id,
+                        );
                         self.open_book = None;
                         self.open_book_id = None;
                         self.screen = Screen::Library;
@@ -1532,25 +1584,42 @@ impl FoundationApp {
                 if let Some(annotation_id) = edit_save {
                     if let Some(runtime) = &mut self.runtime {
                         let note = self.annotation_edit_input.clone();
-                        if let Err(error) = gzre_library::update_annotation_note(
+                        match gzre_library::update_annotation_note(
                             runtime.scheduler.storage_mut(),
                             &annotation_id,
                             &note,
                         ) {
-                            self.annotation_status = format!("Note update failed: {error}");
+                            Ok(annotation) => {
+                                let _ = gzre_retrieval::reindex_annotation(
+                                    runtime.scheduler.storage(),
+                                    &annotation_id,
+                                    &annotation,
+                                );
+                            }
+                            Err(error) => {
+                                self.annotation_status = format!("Note update failed: {error}");
+                            }
                         }
                     }
                     self.annotation_edit_id = None;
                     self.reload_annotations();
                 }
                 if let Some(annotation_id) = delete_request {
-                    if let Some(runtime) = &mut self.runtime
-                        && let Err(error) = gzre_library::delete_annotation(
+                    if let Some(runtime) = &mut self.runtime {
+                        match gzre_library::delete_annotation(
                             runtime.scheduler.storage_mut(),
                             &annotation_id,
-                        )
-                    {
-                        self.annotation_status = format!("Delete failed: {error}");
+                        ) {
+                            Ok(_) => {
+                                let _ = gzre_retrieval::drop_annotation_from_index(
+                                    runtime.scheduler.storage(),
+                                    &annotation_id,
+                                );
+                            }
+                            Err(error) => {
+                                self.annotation_status = format!("Delete failed: {error}");
+                            }
+                        }
                     }
                     self.annotation_delete_armed = None;
                     self.reload_annotations();
@@ -1738,6 +1807,103 @@ impl FoundationApp {
         if let Some(index) = resolve_unit_index(book.format, anchor, &book.units) {
             self.open_unit = index;
             self.persist_reading_position();
+        }
+    }
+
+    /// Global search (decisions 14/27/30): lexical retrieval with full
+    /// provenance. Results open the exact source anchor — search never
+    /// surfaces text without its evidence identity.
+    fn search_ui(&mut self, ui: &mut egui::Ui, theme: &ShellTheme) {
+        ui.heading("Search");
+        ui.label("Lexical search over book text and annotations. Snippets are verbatim source text with match markers; highlights are never rewritten.");
+        ui.separator();
+        let query_id = egui::Id::unique("search-query-input");
+        if self.search_focus_pending {
+            ui.ctx().memory_mut(|memory| memory.request_focus(query_id));
+            self.search_focus_pending = false;
+        }
+        let response = ui.add(
+            egui::TextEdit::singleline(&mut self.search_query)
+                .id(query_id)
+                .hint_text("search books and notes — Enter to run"),
+        );
+        let enter_run =
+            response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+        ui.horizontal(|ui| {
+            if self.open_book_id.is_some() {
+                ui.checkbox(&mut self.search_scope_book_only, "current book only");
+            }
+            if ui.button("Search").clicked() || enter_run {
+                self.run_search();
+            }
+        });
+        if !self.search_status.is_empty() {
+            ui.colored_label(theme.accent, &self.search_status);
+        }
+        ui.separator();
+        let hits = self.search_hits.clone();
+        let mut open_target: Option<(String, String)> = None;
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            for hit in &hits {
+                let snippet = hit.snippet.replace('<', "[").replace('>', "]");
+                let kind_label = match hit.kind.as_str() {
+                    gzre_retrieval::KIND_UNIT => "text",
+                    gzre_retrieval::KIND_ANNOTATION_QUOTE => "highlighted quote",
+                    gzre_retrieval::KIND_ANNOTATION_NOTE => "annotation note",
+                    other => other,
+                };
+                if ui.selectable_label(false, &snippet).clicked() {
+                    open_target = Some((hit.book_record_id.clone(), hit.unit_anchor.clone()));
+                }
+                ui.label(
+                    egui::RichText::new(format!(
+                        "{kind_label} · book {} · anchor {}",
+                        short_id(&hit.book_record_id),
+                        hit.unit_anchor
+                    ))
+                    .small()
+                    .color(theme.text_secondary),
+                );
+                ui.separator();
+            }
+            if hits.is_empty() && self.search_status.is_empty() {
+                ui.label("No results yet — run a search.");
+            }
+        });
+        if let Some((book_id, anchor)) = open_target {
+            self.open_book_action(&book_id);
+            self.jump_to_anchor(&anchor);
+            self.screen = Screen::Reader;
+        }
+    }
+
+    fn run_search(&mut self) {
+        let Some(runtime) = &self.runtime else {
+            self.search_status = "Storage unavailable.".to_string();
+            return;
+        };
+        let query = self.search_query.trim().to_string();
+        if query.is_empty() {
+            self.search_status = "Enter a query first.".to_string();
+            return;
+        }
+        let scope = gzre_retrieval::SearchScope {
+            book_record_id: if self.search_scope_book_only {
+                self.open_book_id.clone()
+            } else {
+                None
+            },
+            kinds: Vec::new(),
+            limit: 25,
+        };
+        match gzre_retrieval::search(runtime.scheduler.storage(), &query, &scope) {
+            Ok(hits) => {
+                self.search_status = format!("{} hit(s).", hits.len());
+                self.search_hits = hits;
+            }
+            Err(error) => {
+                self.search_status = format!("Search failed: {error}");
+            }
         }
     }
 
@@ -1934,6 +2100,12 @@ fn dispatch_book_ocr(
     ) {
         Ok(report) => {
             eprintln!("[book-ocr] job {} finished: {report:?}", job.id);
+            // OCR-derived text is now part of derivative units — reindex so
+            // retrieval covers recognized pages. Best-effort: a failed
+            // reindex must not fail the OCR job itself.
+            if let Ok(Some(book)) = gzre_library::load_book(&storage, &payload.record_id) {
+                let _ = gzre_retrieval::reindex_book(&storage, &payload.record_id, &book);
+            }
             if incomplete_or_stopped(&report) {
                 match control_error {
                     Some(JobControlState::CancelRequested) => return JobOutcome::Cancelled,
@@ -2362,6 +2534,11 @@ mod tests {
             annotation_edit_id: None,
             annotation_edit_input: String::new(),
             annotation_delete_armed: None,
+            search_query: String::new(),
+            search_hits: Vec::new(),
+            search_scope_book_only: false,
+            search_focus_pending: false,
+            search_status: String::new(),
             removal_armed: None,
             removal_status: String::new(),
             last_applied_ocr_job: None,
