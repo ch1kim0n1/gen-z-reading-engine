@@ -105,6 +105,9 @@ struct FoundationApp {
     annotations: Vec<(String, gzre_library::AnnotationRecord)>,
     annotation_note_input: String,
     annotation_status: String,
+    annotation_edit_id: Option<String>,
+    annotation_edit_input: String,
+    annotation_delete_armed: Option<String>,
     removal_armed: Option<(String, std::time::Instant)>,
     removal_status: String,
     organization_tags_input: String,
@@ -197,6 +200,9 @@ impl FoundationApp {
                     annotations: Vec::new(),
                     annotation_note_input: String::new(),
                     annotation_status: String::new(),
+                    annotation_edit_id: None,
+                    annotation_edit_input: String::new(),
+                    annotation_delete_armed: None,
                     removal_armed: None,
                     removal_status: String::new(),
                     last_applied_ocr_job: None,
@@ -237,6 +243,9 @@ impl FoundationApp {
                 annotations: Vec::new(),
                 annotation_note_input: String::new(),
                 annotation_status: String::new(),
+                annotation_edit_id: None,
+                annotation_edit_input: String::new(),
+                annotation_delete_armed: None,
                 removal_armed: None,
                 removal_status: String::new(),
                 last_applied_ocr_job: None,
@@ -1475,15 +1484,76 @@ impl FoundationApp {
                 }
                 let annotations = self.annotations.clone();
                 let mut jump = None;
-                for (_id, annotation) in &annotations {
+                let mut edit_start = None;
+                let mut edit_save = None;
+                let mut delete_request = None;
+                for (annotation_id, annotation) in &annotations {
                     let preview: String = annotation.quote.chars().take(80).collect();
                     let label = format!("“{preview}” — {}", annotation.note);
-                    if ui.selectable_label(false, label).clicked() {
-                        jump = Some(annotation.unit_anchor.clone());
+                    ui.horizontal(|ui| {
+                        if ui.selectable_label(false, label).clicked() {
+                            jump = Some(annotation.unit_anchor.clone());
+                        }
+                        // Source identity: exact anchor the evidence binds to.
+                        ui.label(
+                            egui::RichText::new(&annotation.unit_anchor)
+                                .small()
+                                .color(theme.text_secondary),
+                        );
+                        if ui.small_button("edit").clicked() {
+                            edit_start = Some((annotation_id.clone(), annotation.note.clone()));
+                        }
+                        let armed = self.annotation_delete_armed.as_deref() == Some(annotation_id);
+                        let delete_label = if armed { "confirm delete" } else { "delete" };
+                        if ui.small_button(delete_label).clicked() {
+                            if armed {
+                                delete_request = Some(annotation_id.clone());
+                            } else {
+                                self.annotation_delete_armed = Some(annotation_id.clone());
+                            }
+                        }
+                    });
+                    if self.annotation_edit_id.as_deref() == Some(annotation_id) {
+                        ui.horizontal(|ui| {
+                            ui.text_edit_singleline(&mut self.annotation_edit_input);
+                            if ui.small_button("save note").clicked() {
+                                edit_save = Some(annotation_id.clone());
+                            }
+                        });
                     }
                 }
                 if let Some(anchor) = jump {
                     self.jump_to_anchor(&anchor);
+                }
+                if let Some((annotation_id, note)) = edit_start {
+                    self.annotation_edit_id = Some(annotation_id);
+                    self.annotation_edit_input = note;
+                }
+                if let Some(annotation_id) = edit_save {
+                    if let Some(runtime) = &mut self.runtime {
+                        let note = self.annotation_edit_input.clone();
+                        if let Err(error) = gzre_library::update_annotation_note(
+                            runtime.scheduler.storage_mut(),
+                            &annotation_id,
+                            &note,
+                        ) {
+                            self.annotation_status = format!("Note update failed: {error}");
+                        }
+                    }
+                    self.annotation_edit_id = None;
+                    self.reload_annotations();
+                }
+                if let Some(annotation_id) = delete_request {
+                    if let Some(runtime) = &mut self.runtime
+                        && let Err(error) = gzre_library::delete_annotation(
+                            runtime.scheduler.storage_mut(),
+                            &annotation_id,
+                        )
+                    {
+                        self.annotation_status = format!("Delete failed: {error}");
+                    }
+                    self.annotation_delete_armed = None;
+                    self.reload_annotations();
                 }
             });
 
@@ -1650,6 +1720,14 @@ impl FoundationApp {
         if let (Some(runtime), Some(book_id)) = (&mut self.runtime, self.open_book_id.clone()) {
             // Best-effort: position persistence must never break reading.
             let _ = save_reading_position(runtime.scheduler.storage_mut(), &book_id, unit_index);
+        }
+    }
+
+    fn reload_annotations(&mut self) {
+        if let (Some(runtime), Some(record_id)) = (&self.runtime, self.open_book_id.clone()) {
+            self.annotations =
+                gzre_library::list_annotations(runtime.scheduler.storage(), &record_id)
+                    .unwrap_or_default();
         }
     }
 
@@ -2281,6 +2359,9 @@ mod tests {
             annotations: Vec::new(),
             annotation_note_input: String::new(),
             annotation_status: String::new(),
+            annotation_edit_id: None,
+            annotation_edit_input: String::new(),
+            annotation_delete_armed: None,
             removal_armed: None,
             removal_status: String::new(),
             last_applied_ocr_job: None,
