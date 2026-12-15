@@ -43,10 +43,10 @@ owner click-through pending.
 - Demo-driven starfield smoothness fix: PR #77, merge `88f1bc41cf5536b267531b33e985cf7aa7628bbb` (issue #76)
 - Package issues #11–#16: closed as completed
 - Owner decisions #64–#68: still unresolved
-- Active package: none claimed. L03 #19 slices 1–3 merged (PRs #88/#90/#91); issue stays open with documented gaps (owner click-through, drag-selection capture, scroll-to-highlight, VD01). Next candidate: L04 #20 (hybrid index/retrieval), deps L01+L03+F05 — core L03 capabilities delivered
+- Active package: none claimed. L04 #20 slices 1–2 merged (PRs #93/#94); issue stays open (synchronous embedding gap, graded recall corpus, VD01). Next candidate: L05 #21 (knowledge extraction and canonical graph), deps L01+L04+F05 — all satisfied
 
 ## Verified
-- 77 tests passing, clippy/fmt/build green on main; post-merge CI passed for every milestone 0.1 PR.
+- 88 tests passing, clippy/fmt/build green on main; post-merge CI passed for every milestone 0.1 PR.
 - 6/6 milestone 0.1 hands-on cases evidenced in `docs/evidence/ms01/`, including real local inference, one real DeepSeek BYOK completion (job `f2119c72`, cost 18 micro-USD), offline denial, pause/terminate/reopen/resume, asset dedup and budget blocking.
 - Live owner demo 2026-12-14: app launched from `target/debug/gzre`, negative asset-import path verified interactively.
 
