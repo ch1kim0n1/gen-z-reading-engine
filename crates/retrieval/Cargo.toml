@@ -1,0 +1,17 @@
+[package]
+name = "gzre-retrieval"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+gzre-storage = { path = "../storage" }
+gzre-library = { path = "../library" }
+thiserror.workspace = true
+rusqlite.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+gzre-ingestion = { path = "../ingestion" }

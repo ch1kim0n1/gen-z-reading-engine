@@ -118,6 +118,13 @@ impl Storage {
         Ok(storage)
     }
 
+    /// Read access to the underlying connection for derivative index
+    /// maintenance (e.g. FTS5 retrieval). The connection is encrypted with
+    /// the same key — index rows never leave the encrypted store.
+    pub fn connection(&self) -> &Connection {
+        &self.conn
+    }
+
     pub fn schema_version(&self) -> StorageResult<i64> {
         self.conn
             .query_row("PRAGMA user_version", [], |row| row.get(0))
