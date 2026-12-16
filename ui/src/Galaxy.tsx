@@ -6,10 +6,13 @@ import { api, bookHue, type Galaxy as GalaxyData, type GalaxyBook, type Planet, 
 
 /*
  * The book galaxy. Every book is a spiral galaxy that exists from the moment
- * it is imported; each completed concept lights up one planet in it, on the
- * arm of its chapter (early chapters near the core, later ones further out).
- * Planets are linked by the AI's connections or shared key words, galaxies by
- * shared themes. Canvas 2D: one draw pass per frame, no per-star DOM.
+ * it is imported. Each mapped chapter is a star system (a sun), placed on a
+ * sunflower spiral from the core outward; each completed concept is a planet
+ * orbiting its chapter's sun. Zoom decides the detail: from afar you see suns
+ * (brighter the more of the chapter is done), closer in their planets fade in,
+ * so a 2000-concept book reads as about 30 lights, not 2000 dots. Links between
+ * chapters merge into one line between suns. Canvas 2D, one pass per frame;
+ * planets are drawn from a cached sprite per color.
  */
 
 const TAU = Math.PI * 2;
@@ -44,19 +47,23 @@ type Built = {
   // Stars: distance from the center (0..1), base angle, size, brightness, hue shift.
   stars: Float32Array;
   nebulae: { d: number; a: number; s: number; h: number }[];
-  planets: { p: Planet; d: number; a: number; size: number; hue: number; ring: boolean }[];
+  systems: Sys[];
+  planets: Pl[];
 };
+/** A chapter's star system. `d`/`a`: place in the galaxy (world units), `r`: its outer orbit. */
+type Sys = { chapter: number; title: string; concepts: number; lit: number; d: number; a: number; r: number; sun: number; orbits: number[] };
+/** A planet: orbit radius `or` and start angle `a` around its system's sun. */
+type Pl = { p: Planet; sys: Sys; or: number; a: number; size: number; hue: number; ring: boolean };
 
 const STRIDE = 5;
+/** Orbit length per planet, and the distance between orbits (world units). */
+const GAP = 13;
 
 function build(data: GalaxyData, tints: Map<string, number>): Built[] {
   // Golden-angle spiral: any number of books spreads evenly with no overlaps.
-  return data.books.map((book, i) => {
+  const built = data.books.map((book) => {
     const r = rng(book.id);
-    const radius = 240 + 34 * Math.sqrt(book.planets.length) + Math.min(60, book.pages / 8);
-    const spread = 820;
-    const wide = 1.6; // screens are wide: spread galaxies sideways
-    const center = i === 0 ? { x: 0, y: 0 } : { x: wide * spread * Math.sqrt(i) * Math.cos(i * 2.39996), y: spread * Math.sqrt(i) * Math.sin(i * 2.39996) };
+    const center = { x: 0, y: 0 }; // placed below, once every galaxy's size is known
     const arms = 2 + Math.floor(r() * 3);
     const twist = 2.6 + r() * 1.6;
     const hue = tints.get(book.id) ?? bookHue(book.title);
@@ -74,32 +81,108 @@ function build(data: GalaxyData, tints: Map<string, number>): Built[] {
       const arm = Math.floor(r() * arms);
       return { d, a: (arm / arms) * TAU + d * twist + gauss(r) * 0.15, s: 0.18 + r() * 0.22, h: (r() - 0.5) * 70 };
     });
-    const chapters = [...new Set(book.planets.map((p) => p.chapter))].sort((a, b) => a - b);
-    const perChapter = new Map<number, number>();
-    const planets = book.planets.map((p) => {
-      const rank = chapters.indexOf(p.chapter);
-      const nth = perChapter.get(p.chapter) ?? 0;
-      perChapter.set(p.chapter, nth + 1);
-      const d = 0.22 + (0.68 * (rank + 0.5)) / Math.max(1, chapters.length) + nth * 0.025;
-      const a = ((p.chapter % arms) / arms) * TAU + d * twist + (nth * 0.2) / d + (r() - 0.5) * 0.08;
-      return { p, d: Math.min(0.95, d), a, size: 7 + p.difficulty * 3.2, hue: (hue + p.chapter * 47) % 360, ring: p.difficulty >= 3 };
+    // One system per mapped chapter (and per chapter with planets, for older data).
+    const titles = new Map((book.systems ?? []).map((x) => [x.chapter, x]));
+    for (const p of book.planets)
+      if (!titles.has(p.chapter)) titles.set(p.chapter, { chapter: p.chapter, title: p.chapter_title, concepts: 0 });
+    const systems: Sys[] = [...titles.values()]
+      .sort((x, y) => x.chapter - y.chapter)
+      .map((x) => ({ ...x, lit: 0, d: 0, a: 0, r: 0, sun: 0, orbits: [] }));
+    const sysOf = new Map(systems.map((x) => [x.chapter, x]));
+    // Planets fill orbits from the sun outward, about one planet per GAP of orbit length.
+    const slots = new Map<Sys, number>();
+    const planets: Pl[] = [...book.planets]
+      .sort((x, y) => x.chapter - y.chapter || x.concept - y.concept)
+      .map((p) => {
+        const sys = sysOf.get(p.chapter)!;
+        sys.lit++;
+        let n = slots.get(sys) ?? 0;
+        slots.set(sys, n + 1);
+        let or = 16;
+        for (let cap = Math.floor((TAU * or) / GAP); n >= cap; cap = Math.floor((TAU * or) / GAP)) {
+          n -= cap;
+          or += GAP;
+        }
+        if (!sys.orbits.includes(or)) sys.orbits.push(or);
+        const cap = Math.floor((TAU * or) / GAP);
+        return { p, sys, or, a: (n / cap) * TAU + or * 0.7, size: 1.8 + p.difficulty * 0.55, hue: (hue + p.chapter * 47) % 360, ring: p.difficulty >= 3 };
+      });
+    for (const x of systems) {
+      x.concepts = Math.max(x.concepts, x.lit);
+      x.sun = 3 + Math.sqrt(x.concepts) * 1.1;
+      x.r = Math.max(x.sun * 2.5, ...x.orbits) + 8;
+    }
+    // Sunflower spiral: neighbours sit at least 1.55 steps apart, so a step of
+    // 1.5x the largest system keeps every system clear of the others.
+    // A small book spreads its few systems over the whole disk instead.
+    const base = 240 + Math.min(60, book.pages / 8);
+    const step = Math.max(1.5 * Math.max(14, ...systems.map((x) => x.r)), (0.78 * base) / Math.sqrt(systems.length + 0.6));
+    const turnBy = r() * TAU;
+    systems.forEach((x, i) => {
+      x.d = step * Math.sqrt(i + 0.6);
+      x.a = turnBy + i * 2.39996;
     });
-    return { book, center, radius, hue, arms, twist, spin: r() < 0.5 ? 1 : -1, stars, nebulae, planets };
+    const outer = Math.max(0, ...systems.map((x) => x.d + x.r));
+    const radius = Math.max(base, outer / 0.9);
+    return { book, center, radius, hue, arms, twist, spin: r() < 0.5 ? 1 : -1, stars, nebulae, systems, planets };
   });
+  // Galaxies on a golden-angle spiral, spaced for the biggest one; screens are wide, so sideways more.
+  const spread = Math.max(820, 1.4 * Math.max(0, ...built.map((g) => g.radius)));
+  built.forEach((g, i) => {
+    g.center = i === 0 ? { x: 0, y: 0 } : { x: 1.6 * spread * Math.sqrt(i) * Math.cos(i * 2.39996), y: spread * Math.sqrt(i) * Math.sin(i * 2.39996) };
+  });
+  return built;
 }
 
 /** Rotation at a given distance: the core turns faster than the rim. */
 const turn = (g: Built, d: number, t: number) => (REDUCED ? 0 : (g.spin * t * 0.018) / (0.35 + d));
 
-function planetPos(g: Built, pl: Built["planets"][number], t: number): Vec {
-  const a = pl.a + turn(g, pl.d, t);
-  return { x: g.center.x + Math.cos(a) * pl.d * g.radius, y: g.center.y + Math.sin(a) * pl.d * g.radius * 0.62 };
+/** A system's sun. Systems hold still (stars swirl around them), so the camera never drifts off one. */
+function sysPos(g: Built, s: Sys): Vec {
+  return { x: g.center.x + Math.cos(s.a) * s.d, y: g.center.y + Math.sin(s.a) * s.d * 0.62 };
+}
+
+/** Planets orbit their sun, slowly, the outer ones slower. */
+function planetPos(g: Built, pl: Pl, t: number): Vec {
+  const c = sysPos(g, pl.sys);
+  const a = pl.a + (REDUCED ? 0 : (g.spin * t * 0.05 * 16) / pl.or);
+  return { x: c.x + Math.cos(a) * pl.or, y: c.y + Math.sin(a) * pl.or * 0.62 };
+}
+
+/** How far a system's planets have faded in at zoom `k`: 0 below 70 px on screen, 1 above 130. */
+const reveal = (s: Sys, k: number) => Math.max(0, Math.min(1, (s.r * k - 70) / 60));
+
+/** A planet's sphere and atmosphere, drawn once per color and reused (radius 24 at the center of 160 px). */
+const sprites = new Map<number, HTMLCanvasElement>();
+function sprite(hue: number) {
+  const h = Math.round(hue) % 360;
+  let c = sprites.get(h);
+  if (c) return c;
+  c = document.createElement("canvas");
+  c.width = c.height = 160;
+  const x = c.getContext("2d")!;
+  const atm = x.createRadialGradient(80, 80, 14, 80, 80, 77);
+  atm.addColorStop(0, `hsla(${h},95%,65%,0.34)`);
+  atm.addColorStop(1, "hsla(0,0%,0%,0)");
+  x.fillStyle = atm;
+  x.fillRect(0, 0, 160, 160);
+  const body = x.createRadialGradient(70, 69, 2, 80, 80, 24);
+  body.addColorStop(0, `hsl(${h},90%,82%)`);
+  body.addColorStop(0.55, `hsl(${h},70%,50%)`);
+  body.addColorStop(1, `hsl(${(h + 20) % 360},70%,16%)`);
+  x.fillStyle = body;
+  x.beginPath();
+  x.arc(80, 80, 24, 0, TAU);
+  x.fill();
+  sprites.set(h, c);
+  return c;
 }
 
 const ease = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 
 type Pick =
   | { kind: "planet"; id: string; at: Vec }
+  | { kind: "system"; id: string; at: Vec }
   | { kind: "link"; link: PlanetLink; at: Vec }
   | { kind: "galaxy"; id: string; at: Vec };
 
@@ -122,7 +205,7 @@ export function Galaxy({
   const canvas = useRef<HTMLCanvasElement>(null);
   const cam = useRef<Cam>({ x: 0, y: 0, k: 0.08 });
   const flight = useRef<{ from: Cam; to: Cam; start: number; ms: number } | null>(null);
-  const hits = useRef<{ planets: { id: string; x: number; y: number; r: number }[]; galaxies: { id: string; x: number; y: number; r: number }[]; links: { link: PlanetLink; pts: Vec[] }[] }>({ planets: [], galaxies: [], links: [] });
+  const hits = useRef<{ planets: { id: string; x: number; y: number; r: number }[]; systems: { id: string; x: number; y: number; r: number }[]; galaxies: { id: string; x: number; y: number; r: number }[]; links: { link: PlanetLink; pts: Vec[] }[] }>({ planets: [], systems: [], galaxies: [], links: [] });
   const hoverRef = useRef<Pick | null>(null);
   const pickRef = useRef<Pick | null>(null);
   hoverRef.current = hover;
@@ -145,10 +228,42 @@ export function Galaxy({
   const galaxies = useMemo(() => (data ? build(data, tints) : []), [data, tints]);
   const byId = useMemo(() => new Map(galaxies.map((g) => [g.book.id, g])), [galaxies]);
   const planetById = useMemo(() => {
-    const m = new Map<string, { g: Built; pl: Built["planets"][number] }>();
+    const m = new Map<string, { g: Built; pl: Pl }>();
     for (const g of galaxies) for (const pl of g.planets) m.set(pl.p.id, { g, pl });
     return m;
   }, [galaxies]);
+  const systemById = useMemo(() => {
+    const m = new Map<string, { g: Built; s: Sys }>();
+    for (const g of galaxies) for (const x of g.systems) m.set(`${g.book.id}#${x.chapter}`, { g, s: x });
+    return m;
+  }, [galaxies]);
+  // Links between planets of different chapters in one book, merged per pair of
+  // chapters: drawn as one line between suns until both systems are close enough to show planets.
+  const chapterLinks = useMemo(() => {
+    const m = new Map<string, { g: Built; a: Sys; b: Sys; n: number; ai: boolean }>();
+    for (const l of data?.links ?? []) {
+      const a = planetById.get(l.from);
+      const b = planetById.get(l.to);
+      if (!a || !b || a.g !== b.g || a.pl.sys === b.pl.sys) continue;
+      const [x, y] = a.pl.sys.chapter < b.pl.sys.chapter ? [a.pl.sys, b.pl.sys] : [b.pl.sys, a.pl.sys];
+      const key = `${a.g.book.id}#${x.chapter}>${y.chapter}`;
+      const e = m.get(key) ?? { g: a.g, a: x, b: y, n: 0, ai: false };
+      e.n++;
+      e.ai ||= l.kind === "ai";
+      m.set(key, e);
+    }
+    // Each sun keeps its 2 strongest links; the rest show when you point at that sun.
+    const all = [...m.values()].sort((x, y) => y.n - x.n);
+    const kept = new Map<Sys, number>();
+    return all.map((e) => {
+      const top = (kept.get(e.a) ?? 0) < 2 || (kept.get(e.b) ?? 0) < 2;
+      if (top) {
+        kept.set(e.a, (kept.get(e.a) ?? 0) + 1);
+        kept.set(e.b, (kept.get(e.b) ?? 0) + 1);
+      }
+      return { ...e, top };
+    });
+  }, [data, planetById]);
 
   const view = () => {
     const c = canvas.current!;
@@ -165,6 +280,11 @@ export function Galaxy({
   const fitGalaxy = (g: Built): Cam => {
     const { w, h } = view();
     return { x: g.center.x, y: g.center.y, k: Math.min(w / (g.radius * 2.5), h / (g.radius * 1.75)) };
+  };
+  const fitSystem = (g: Built, x: Sys): Cam => {
+    const { w, h } = view();
+    const c = sysPos(g, x);
+    return { x: c.x, y: c.y, k: Math.min(6, (Math.min(w, h * 1.4) * 0.36) / Math.max(x.r, 24)) };
   };
   const fly = (to: Cam, ms = 1400) => {
     flight.current = { from: { ...cam.current }, to, start: performance.now(), ms: REDUCED ? 1 : ms };
@@ -199,8 +319,15 @@ export function Galaxy({
     if (!hit) return;
     setFocused(hit.g.book.id);
     const p = planetPos(hit.g, hit.pl, performance.now() / 1000);
-    fly({ x: p.x, y: p.y, k: Math.max(cam.current.k, fitGalaxy(hit.g).k * 1.8) }, 900);
+    fly({ x: p.x, y: p.y, k: Math.max(cam.current.k, fitSystem(hit.g, hit.pl.sys).k * 1.4) }, 900);
     setPick({ kind: "planet", id, at: { x: view().w / 2, y: view().h / 2 } });
+  };
+  const toSystem = (id: string) => {
+    const hit = systemById.get(id);
+    if (!hit) return;
+    setFocused(hit.g.book.id);
+    fly(fitSystem(hit.g, hit.s), 1000);
+    setPick({ kind: "system", id, at: { x: view().w / 2, y: view().h / 2 } });
   };
 
   // ------------------------------------------------------------- render loop
@@ -284,7 +411,9 @@ export function Galaxy({
       }
 
       const planets: typeof hits.current.planets = [];
+      const systems: typeof hits.current.systems = [];
       const gals: typeof hits.current.galaxies = [];
+      const font = (px: number, weight = 500) => `${weight} ${px}px -apple-system, 'Segoe UI', system-ui, sans-serif`;
       for (const g of galaxies) {
         const C = S(g.center);
         const R = g.radius * k;
@@ -310,6 +439,7 @@ export function Galaxy({
           const a = st[i + 1] + turn(g, d, t);
           const x = C.x + Math.cos(a) * d * R;
           const y = C.y + Math.sin(a) * d * R * 0.62;
+          if (x < -4 || x > w + 4 || y < -4 || y > h + 4) continue;
           const size = Math.max(R < 160 ? 1.1 : 0.8, st[i + 2] * Math.min(1.7, k * 1.5));
           const core = 1 - d;
           const tw = 0.75 + 0.25 * Math.sin(t * 2 + i);
@@ -332,43 +462,120 @@ export function Galaxy({
         if (!focused || focused !== g.book.id) {
           ctx.globalCompositeOperation = "source-over";
           ctx.textAlign = "center";
-          ctx.font = "600 13px -apple-system, 'Segoe UI', system-ui, sans-serif";
+          ctx.font = font(13, 600);
           const ghov = hov?.kind === "galaxy" && hov.id === g.book.id;
           ctx.fillStyle = `rgba(255,255,255,${ghov ? 0.95 : 0.7 * dim})`;
           ctx.fillText(g.book.title.length > 42 ? g.book.title.slice(0, 40) + "…" : g.book.title, C.x, C.y + R * 0.7 + 22);
-          ctx.font = "12px -apple-system, 'Segoe UI', system-ui, sans-serif";
+          ctx.font = font(12);
           ctx.fillStyle = `rgba(255,255,255,${0.45 * dim})`;
           const n = g.book.planets.length;
           ctx.fillText(n ? `${n} planet${n === 1 ? "" : "s"}` : "No planets yet", C.x, C.y + R * 0.7 + 40);
           ctx.globalCompositeOperation = "lighter";
         }
-        for (const pl of g.planets) {
-          const P = S(planetPos(g, pl, t));
-          planets.push({ id: pl.p.id, x: P.x, y: P.y, r: Math.max(6, pl.size * k * 1.4) });
+        // Star systems: a sun per chapter, brighter the more of it is done, with a progress ring.
+        const inside = focused === g.book.id;
+        for (const x of g.systems) {
+          const P = S(sysPos(g, x));
+          const sr = x.r * k;
+          if (P.x + sr < -20 || P.x - sr > w + 20 || P.y + sr < -20 || P.y - sr > h + 20) continue;
+          const done = x.concepts ? x.lit / x.concepts : 0;
+          const id = `${g.book.id}#${x.chapter}`;
+          const on = (hov?.kind === "system" && hov.id === id) || (sel?.kind === "system" && sel.id === id);
+          const sun = Math.max(1.5, x.sun * k);
+          const glow = ctx.createRadialGradient(P.x, P.y, 0, P.x, P.y, sun * 4);
+          glow.addColorStop(0, `hsla(${(g.hue + 40) % 360},70%,92%,${(0.35 + 0.65 * Math.min(1, done + (x.lit ? 0.3 : 0))) * dim})`);
+          glow.addColorStop(0.25, `hsla(${(g.hue + 30) % 360},90%,70%,${(0.12 + 0.4 * done) * dim})`);
+          glow.addColorStop(1, "hsla(0,0%,0%,0)");
+          ctx.fillStyle = glow;
+          ctx.fillRect(P.x - sun * 4, P.y - sun * 4, sun * 8, sun * 8);
+          if (!inside) continue;
+          systems.push({ id, x: P.x, y: P.y, r: Math.max(10, sun * 2.2) });
+          const show = reveal(x, k);
+          ctx.globalCompositeOperation = "source-over";
+          if (sr > 10) {
+            const ring = sun * 1.9 + 3;
+            ctx.lineWidth = on ? 2.2 : 1.4;
+            ctx.strokeStyle = `rgba(255,255,255,${on ? 0.28 : 0.12})`;
+            ctx.beginPath();
+            ctx.arc(P.x, P.y, ring, 0, TAU);
+            ctx.stroke();
+            if (done > 0) {
+              ctx.strokeStyle = `hsla(${(g.hue + 30) % 360},90%,72%,${on ? 1 : 0.85})`;
+              ctx.beginPath();
+              ctx.arc(P.x, P.y, ring, -Math.PI / 2, -Math.PI / 2 + done * TAU);
+              ctx.stroke();
+            }
+          }
+          // Orbits, as the planets fade in.
+          if (show > 0) {
+            ctx.lineWidth = 1;
+            ctx.strokeStyle = `rgba(255,255,255,${0.08 * show})`;
+            for (const o of x.orbits) {
+              ctx.beginPath();
+              ctx.ellipse(P.x, P.y, o * k, o * k * 0.62, 0, 0, TAU);
+              ctx.stroke();
+            }
+          }
+          // Chapter name once there is room for it.
+          if (sr > 16 || on) {
+            ctx.font = font(on ? 12.5 : 12, on ? 600 : 500);
+            ctx.textAlign = "center";
+            ctx.fillStyle = `rgba(255,255,255,${on ? 0.95 : 0.55})`;
+            const name = `${x.chapter + 1}. ${x.title || "Chapter"}`;
+            ctx.fillText(name.length > 38 ? name.slice(0, 36) + "…" : name, P.x, P.y + (show > 0 ? x.r * k * 0.62 + 18 : sun * 1.9 + 20));
+            if (sr > 26 || on) {
+              ctx.font = font(11);
+              ctx.fillStyle = "rgba(255,255,255,0.4)";
+              ctx.fillText(`${x.lit} of ${x.concepts} done`, P.x, P.y + (show > 0 ? x.r * k * 0.62 + 33 : sun * 1.9 + 35));
+            }
+          }
+          ctx.globalCompositeOperation = "lighter";
         }
       }
 
-      // Links between planets: curves bowed toward their galaxy's core, with a travelling pulse.
+      // Links. Between chapters of one book: one line per pair of suns (each sun
+      // keeps its 2 strongest). Inside a chapter: planet to planet, once visible.
       const linkHits: typeof hits.current.links = [];
+      const near = (x: Sys) => reveal(x, k) > 0.5;
+      ctx.lineCap = "round";
+      const pointed = [hov, sel].flatMap((p) => (p?.kind === "system" ? [systemById.get(p.id)?.s] : []));
+      for (const e of chapterLinks) {
+        const on = pointed.includes(e.a) || pointed.includes(e.b);
+        if (e.g.book.id !== focused || !(e.top || on)) continue;
+        const A = S(sysPos(e.g, e.a));
+        const B = S(sysPos(e.g, e.b));
+        // Fainter where planets are showing, so the lines don't cut across them.
+        const fade = 1 - 0.8 * Math.max(reveal(e.a, k), reveal(e.b, k));
+        ctx.strokeStyle = `hsla(${(e.g.hue + 30) % 360},80%,75%,${(on ? 0.7 : Math.min(0.4, 0.1 + e.n * 0.03)) * fade})`;
+        ctx.lineWidth = Math.min(6, 1 + Math.log2(1 + e.n));
+        ctx.setLineDash(e.ai ? [] : [4, 6]);
+        ctx.beginPath();
+        ctx.moveTo(A.x, A.y);
+        ctx.lineTo(B.x, B.y);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
       for (const l of data.links) {
         const a = planetById.get(l.from);
         const b = planetById.get(l.to);
         if (!a || !b) continue;
-        const A = S(planetPos(a.g, a.pl, t));
-        const B = S(planetPos(b.g, b.pl, t));
-        const mid = { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 };
-        const core = a.g === b.g ? S(a.g.center) : { x: mid.x, y: mid.y - 80 * k };
-        const ctl = { x: mid.x + (core.x - mid.x) * 0.35, y: mid.y + (core.y - mid.y) * 0.35 };
         const on =
           (hov?.kind === "link" && hov.link === l) ||
           (sel?.kind === "link" && sel.link === l) ||
           lit(l.from) ||
           lit(l.to);
-        const grad = ctx.createLinearGradient(A.x, A.y, B.x, B.y);
-        grad.addColorStop(0, `hsla(${a.pl.hue},90%,72%,${on ? 0.9 : 0.32})`);
-        grad.addColorStop(1, `hsla(${b.pl.hue},90%,72%,${on ? 0.9 : 0.32})`);
-        ctx.strokeStyle = grad;
-        ctx.lineWidth = on ? 2.4 : 1.2;
+        // Planet links show inside one visible system, or when one end is picked; between
+        // chapters the suns' line stands for them.
+        const visible = a.g.book.id === focused && a.pl.sys === b.pl.sys && near(a.pl.sys);
+        if (!on && !visible) continue;
+        const A = S(planetPos(a.g, a.pl, t));
+        const B = S(planetPos(b.g, b.pl, t));
+        if (Math.max(A.x, B.x) < 0 || Math.min(A.x, B.x) > w || Math.max(A.y, B.y) < 0 || Math.min(A.y, B.y) > h) continue;
+        const mid = { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 };
+        const pivot = a.pl.sys === b.pl.sys ? S(sysPos(a.g, a.pl.sys)) : a.g === b.g ? S(a.g.center) : { x: mid.x, y: mid.y - 80 * k };
+        const ctl = { x: mid.x + (pivot.x - mid.x) * 0.35, y: mid.y + (pivot.y - mid.y) * 0.35 };
+        ctx.strokeStyle = `hsla(${a.pl.hue},90%,72%,${on ? 0.9 : 0.3})`;
+        ctx.lineWidth = on ? 2.4 : 1.1;
         ctx.setLineDash(l.kind === "ai" ? [] : [4, 6]);
         ctx.beginPath();
         ctx.moveTo(A.x, A.y);
@@ -384,23 +591,26 @@ export function Galaxy({
           });
         }
         linkHits.push({ link: l, pts });
-        const u = (t * 0.22 + (l.from.length % 7) / 7) % 1;
-        const q = pts[Math.round(u * 16)];
-        const pulse = ctx.createRadialGradient(q.x, q.y, 0, q.x, q.y, on ? 9 : 6);
-        pulse.addColorStop(0, `hsla(${a.pl.hue},100%,90%,0.9)`);
-        pulse.addColorStop(1, "hsla(0,0%,0%,0)");
-        ctx.fillStyle = pulse;
-        ctx.fillRect(q.x - 10, q.y - 10, 20, 20);
+        if (on) {
+          const q = pts[Math.round(((t * 0.22 + (l.from.length % 7) / 7) % 1) * 16)];
+          ctx.fillStyle = `hsla(${a.pl.hue},100%,90%,0.9)`;
+          ctx.beginPath();
+          ctx.arc(q.x, q.y, 2.5, 0, TAU);
+          ctx.fill();
+        }
       }
 
-      // Planets: shaded spheres with an atmosphere; Advanced concepts get rings.
+      // Planets, only in systems close enough to show them (plus a picked one).
       for (const g of galaxies) {
+        if (g.book.id !== focused) continue;
         for (const pl of g.planets) {
+          const show = lit(pl.p.id) ? 1 : reveal(pl.sys, k);
+          if (show <= 0) continue;
           const P = S(planetPos(g, pl, t));
           if (P.x < -40 || P.x > w + 40 || P.y < -40 || P.y > h + 40) continue;
           let born = 1;
-          if (!seen.current.has(pl.p.id) && focused === g.book.id && !flight.current) {
-            if (!births.current.has(pl.p.id)) births.current.set(pl.p.id, now + births.current.size * 220);
+          if (!seen.current.has(pl.p.id) && !flight.current) {
+            if (!births.current.has(pl.p.id)) births.current.set(pl.p.id, now + Math.min(births.current.size, 40) * 120);
             born = Math.max(0.001, Math.min(1, (now - births.current.get(pl.p.id)!) / 1600));
             if (born >= 1) {
               seen.current.add(pl.p.id);
@@ -408,20 +618,16 @@ export function Galaxy({
             }
           } else if (!seen.current.has(pl.p.id)) born = 0.001;
           const grow = born < 1 ? 1 - Math.pow(1 - born, 3) : 1;
-          const r = Math.max(2.2, pl.size * k * 1.15) * (lit(pl.p.id) ? 1.25 : 1) * grow;
-          // Birth flash: an expanding ring.
+          const r = Math.max(1.6, pl.size * k) * (lit(pl.p.id) ? 1.3 : 1) * grow;
+          planets.push({ id: pl.p.id, x: P.x, y: P.y, r: Math.max(5, r * 1.3) });
+          ctx.globalAlpha = show;
           if (born < 1 && born > 0.001) {
             ctx.strokeStyle = `hsla(${pl.hue},100%,85%,${1 - born})`;
             ctx.lineWidth = 2;
             ctx.beginPath();
-            ctx.arc(P.x, P.y, r + born * 60, 0, TAU);
+            ctx.arc(P.x, P.y, r + born * 40, 0, TAU);
             ctx.stroke();
           }
-          const atm = ctx.createRadialGradient(P.x, P.y, r * 0.6, P.x, P.y, r * 3.2);
-          atm.addColorStop(0, `hsla(${pl.hue},95%,65%,${lit(pl.p.id) ? 0.55 : 0.32})`);
-          atm.addColorStop(1, "hsla(0,0%,0%,0)");
-          ctx.fillStyle = atm;
-          ctx.fillRect(P.x - r * 3.2, P.y - r * 3.2, r * 6.4, r * 6.4);
           ctx.globalCompositeOperation = "source-over";
           if (pl.ring) {
             ctx.strokeStyle = `hsla(${(pl.hue + 30) % 360},70%,80%,0.55)`;
@@ -430,39 +636,35 @@ export function Galaxy({
             ctx.ellipse(P.x, P.y, r * 1.9, r * 0.55, -0.35, Math.PI * 0.95, Math.PI * 2.05);
             ctx.stroke();
           }
-          const body = ctx.createRadialGradient(P.x - r * 0.4, P.y - r * 0.45, r * 0.1, P.x, P.y, r);
-          body.addColorStop(0, `hsl(${pl.hue},90%,82%)`);
-          body.addColorStop(0.55, `hsl(${pl.hue},70%,50%)`);
-          body.addColorStop(1, `hsl(${(pl.hue + 20) % 360},70%,16%)`);
-          ctx.fillStyle = body;
-          ctx.beginPath();
-          ctx.arc(P.x, P.y, r, 0, TAU);
-          ctx.fill();
+          const sz = (r / 24) * 160;
+          ctx.drawImage(sprite(pl.hue), P.x - sz / 2, P.y - sz / 2, sz, sz);
           if (pl.ring) {
             ctx.beginPath();
             ctx.ellipse(P.x, P.y, r * 1.9, r * 0.55, -0.35, Math.PI * 0.05, Math.PI * 0.95);
             ctx.stroke();
           }
-          if (focused === g.book.id && (k > 0.9 || lit(pl.p.id))) {
-            ctx.font = `${lit(pl.p.id) ? 600 : 500} 12px -apple-system, 'Segoe UI', system-ui, sans-serif`;
+          // Names only when neighbours are far enough apart for them, or for the planet you point at.
+          if ((GAP * k >= 80 && show >= 1) || lit(pl.p.id)) {
+            ctx.font = font(12, lit(pl.p.id) ? 600 : 500);
             ctx.textAlign = "center";
             ctx.fillStyle = `rgba(255,255,255,${lit(pl.p.id) ? 0.95 : 0.6})`;
-            ctx.fillText(pl.p.title.length > 34 ? pl.p.title.slice(0, 32) + "…" : pl.p.title, P.x, P.y + r + 16);
+            ctx.fillText(pl.p.title.length > 34 ? pl.p.title.slice(0, 32) + "…" : pl.p.title, P.x, P.y + r + 15);
           }
+          ctx.globalAlpha = 1;
           ctx.globalCompositeOperation = "lighter";
         }
       }
       ctx.globalCompositeOperation = "source-over";
-      hits.current = { planets, galaxies: gals, links: linkHits };
+      hits.current = { planets, systems, galaxies: gals, links: linkHits };
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
-  }, [data, galaxies, byId, planetById, focused]);
+  }, [data, galaxies, byId, planetById, systemById, chapterLinks, focused]);
 
   // ------------------------------------------------------------- input
   const hitTest = (x: number, y: number): Pick | null => {
-    const { planets, links, galaxies: gals } = hits.current;
+    const { planets, systems, links, galaxies: gals } = hits.current;
     // Planets and links are only clickable inside the galaxy you flew into.
     const inside = (id: string) => focused !== null && id.startsWith(`${focused}/`);
     for (let i = planets.length - 1; i >= 0; i--) {
@@ -477,6 +679,7 @@ export function Galaxy({
         const u = Math.max(0, Math.min(1, ((x - a.x) * (b.x - a.x) + (y - a.y) * (b.y - a.y)) / (len * len)));
         if (Math.hypot(a.x + (b.x - a.x) * u - x, a.y + (b.y - a.y) * u - y) < 5) return { kind: "link", link: l.link, at: { x, y } };
       }
+    for (const s of systems) if (Math.hypot(s.x - x, s.y - y) <= s.r) return { kind: "system", id: s.id, at: { x, y } };
     for (const g of gals) if (Math.hypot(g.x - x, (g.y - y) / 0.62) <= g.r * 0.9) return { kind: "galaxy", id: g.id, at: { x, y } };
     return null;
   };
@@ -514,6 +717,7 @@ export function Galaxy({
     if (!h) return setPick(null);
     if (h.kind === "galaxy" && h.id !== focused) return enter(h.id);
     if (h.kind === "galaxy") return setPick(h);
+    if (h.kind === "system") return toSystem(h.id);
     setPick(h);
   };
   const onWheel = (e: React.WheelEvent) => {
@@ -574,9 +778,9 @@ export function Galaxy({
           <p className="muted">
             {fg
               ? fg.planets.length
-                ? `${fg.planets.length} of ${fg.book.concepts || fg.book.mapped || "?"} concepts lit up. Complete more to grow this galaxy.`
+                ? `${fg.planets.length} of ${fg.book.concepts || fg.book.mapped || "?"} concepts lit up across ${fg.systems.length} chapter systems. Click a sun to see its planets.`
                 : "No planets yet. Complete a concept (read it and pass its quiz) and its planet appears here."
-              : "Each book is a galaxy. Click one to fly in."}
+              : "Each book is a galaxy and each chapter a star system. Click one to fly in."}
           </p>
         </div>
         <div className="galaxy-tools">
@@ -612,9 +816,20 @@ export function Galaxy({
           <li key={g.book.id}>
             <button onClick={() => enter(g.book.id)}>{g.book.title} galaxy</button>
             <ul>
-              {g.planets.map((pl) => (
-                <li key={pl.p.id}>
-                  <button onClick={() => toPlanet(pl.p.id)}>{pl.p.title}</button>
+              {g.systems.map((x) => (
+                <li key={x.chapter}>
+                  <button onClick={() => toSystem(`${g.book.id}#${x.chapter}`)}>
+                    Chapter {x.chapter + 1}: {x.title}, {x.lit} of {x.concepts} done
+                  </button>
+                  <ul>
+                    {g.planets
+                      .filter((pl) => pl.sys === x)
+                      .map((pl) => (
+                        <li key={pl.p.id}>
+                          <button onClick={() => toPlanet(pl.p.id)}>{pl.p.title}</button>
+                        </li>
+                      ))}
+                  </ul>
                 </li>
               ))}
             </ul>
@@ -648,6 +863,9 @@ export function Galaxy({
             )}
             {pick.kind === "link" && (
               <LinkCard link={pick.link} a={planetById.get(pick.link.from)} b={planetById.get(pick.link.to)} onPlanet={toPlanet} />
+            )}
+            {pick.kind === "system" && systemById.get(pick.id) && (
+              <SystemCard hit={systemById.get(pick.id)!} onPlanet={toPlanet} onLesson={onLesson} />
             )}
             {pick.kind === "galaxy" && byId.get(pick.id) && (
               <GalaxyCard g={byId.get(pick.id)!} bridges={data.bridges.filter((b) => b.a === pick.id || b.b === pick.id)} name={(id) => byId.get(id)?.book.title ?? id} />
@@ -748,6 +966,49 @@ function LinkCard({
         </button>
       </div>
       <p className="gc-why">{link.why}</p>
+    </>
+  );
+}
+
+function SystemCard({
+  hit: { g, s },
+  onPlanet,
+  onLesson,
+}: {
+  hit: { g: Built; s: Sys };
+  onPlanet: (id: string) => void;
+  onLesson: (bookId: string, chapter: number, concept: number) => void;
+}) {
+  const planets = g.planets.filter((pl) => pl.sys === s);
+  const quizzes = planets.reduce((n, pl) => n + pl.p.quizzes, 0);
+  const first = planets.reduce((n, pl) => n + pl.p.first_try, 0);
+  // The first concept not done yet, to carry on from.
+  const done = new Set(planets.map((pl) => pl.p.concept));
+  const next = Array.from({ length: s.concepts }, (_, i) => i).find((i) => !done.has(i));
+  return (
+    <>
+      <div className="eyebrow">Star system · chapter {s.chapter + 1}</div>
+      <h3>{s.title || `Chapter ${s.chapter + 1}`}</h3>
+      <div className="gc-stats">
+        <Stat label="Planets" value={String(s.lit)} sub={`of ${s.concepts} concepts`} />
+        <Stat label="Done" value={`${s.concepts ? Math.round((s.lit / s.concepts) * 100) : 0}%`} />
+        <Stat label="First-try quiz" value={quizzes ? `${Math.round((first / quizzes) * 100)}%` : "No quiz"} />
+      </div>
+      {planets.length > 0 && (
+        <div className="gc-links">
+          {planets.map((pl) => (
+            <button key={pl.p.id} className="gc-link" onClick={() => onPlanet(pl.p.id)}>
+              <span>{pl.p.title}</span>
+              <span className="muted">{DIFFICULTY[pl.p.difficulty] ?? ""}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {next !== undefined && (
+        <button className="btn primary" onClick={() => onLesson(g.book.id, s.chapter, next)}>
+          {planets.length ? "Continue this chapter" : "Start this chapter"} <ArrowRight size={14} />
+        </button>
+      )}
     </>
   );
 }
