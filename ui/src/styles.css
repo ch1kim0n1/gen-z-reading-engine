@@ -784,3 +784,12 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: -0.0
 }
 .modal.library-sheet { width: min(1040px, calc(100vw - 60px)); }
 .library-sheet .hero-row { margin-bottom: 18px; }
+
+/* Selection menus sit over text: near-solid and blurred so the words behind don't show through. */
+.sel-menu {
+  background: rgba(28, 28, 34, 0.94); color: #f5f5f7;
+  backdrop-filter: blur(24px) saturate(160%); -webkit-backdrop-filter: blur(24px) saturate(160%);
+  box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 12px 32px -8px rgba(0, 0, 0, 0.6);
+}
+.sel-menu button { color: #f5f5f7; }
+.sel-menu button:hover, .sel-menu button:focus-visible { background: rgba(255, 255, 255, 0.12); }
