@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { OnboardingCard, ProfileSettings } from "./Profile";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
@@ -30,6 +31,7 @@ import {
   AudioLines,
   Download,
   HardDrive,
+  UserRound,
   Trash2,
   Cpu,
   Cloud,
@@ -133,6 +135,7 @@ export default function App() {
   }, [note]);
   // null = closed; "" = opened by the user; text = opened because a request failed.
   const [settingsReason, setSettingsReason] = useState<string | null>(null);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("ai");
   const [hue, setHue] = useState(258);
   // Inside a book, the app takes its background from the cover's main color.
   const [tint, setTint] = useState<CoverColor | null>(null);
@@ -231,6 +234,7 @@ export default function App() {
                   setRoute({ view: "book", id: book.id, chapter: 0 });
                 }}
                 onHue={resetHue}
+                onProfile={() => (setSettingsTab("you"), setSettingsReason(""))}
                 notify={setNote}
                 fail={fail}
               />
@@ -329,7 +333,7 @@ export default function App() {
       </main>
 
       {settingsReason !== null && (
-        <SettingsModal reason={settingsReason} onClose={() => setSettingsReason(null)} fail={fail} />
+        <SettingsModal reason={settingsReason} start={settingsTab} onClose={() => (setSettingsReason(null), setSettingsTab("ai"))} fail={fail} />
       )}
       {searching && (
         <Search
@@ -482,9 +486,11 @@ function Library({
   onGalaxy,
   onAcross,
   onHue,
+  onProfile,
   notify,
   fail,
 }: {
+  onProfile: () => void;
   onOpen: (b: BookCard) => void;
   onReview: () => void;
   onGalaxy: () => void;
@@ -604,6 +610,7 @@ function Library({
         <div>
           <h1>Your library</h1>
           <p>Pick a book to explore its chapters, or add a new one.</p>
+          <OnboardingCard onSetUp={onProfile} />
         </div>
         <div className="hero-actions">
           <button className="btn" onClick={onGalaxy}>
@@ -1142,12 +1149,16 @@ const PRESETS: Preset[] = [
 ];
 const DEFAULT_BUDGET_USD = 5;
 
+type SettingsTab = "ai" | "you" | "voice" | "models";
+
 function SettingsModal({
   reason,
+  start = "ai",
   onClose,
   fail,
 }: {
   reason: string;
+  start?: SettingsTab;
   onClose: () => void;
   fail: (e: unknown) => void;
 }) {
@@ -1156,7 +1167,7 @@ function SettingsModal({
   const [key, setKey] = useState("");
   const [saving, setSaving] = useState(false);
   const [advanced, setAdvanced] = useState(false);
-  const [tab, setTab] = useState<"ai" | "voice" | "models">("ai");
+  const [tab, setTab] = useState<SettingsTab>(start);
   const [local, setLocal] = useState(false);
 
   useEffect(() => {
@@ -1240,6 +1251,9 @@ function SettingsModal({
               <button className={tab === "ai" ? "on" : ""} aria-current={tab === "ai"} onClick={() => setTab("ai")}>
                 <Cpu size={15} /> AI provider
               </button>
+              <button className={tab === "you" ? "on" : ""} aria-current={tab === "you"} onClick={() => setTab("you")}>
+                <UserRound size={15} /> You and learning
+              </button>
               <button className={tab === "voice" ? "on" : ""} aria-current={tab === "voice"} onClick={() => setTab("voice")}>
                 <AudioLines size={15} /> Voice and sound
               </button>
@@ -1248,7 +1262,9 @@ function SettingsModal({
               </button>
             </nav>
             <div className="settings-pane">
-            {tab === "voice" ? (
+            {tab === "you" ? (
+              <ProfileSettings />
+            ) : tab === "voice" ? (
               <VoiceSettings onModels={() => setTab("models")} />
             ) : tab === "models" ? (
               <ModelsSettings kinds={["embed", "stt", "tts"]} />

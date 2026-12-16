@@ -558,7 +558,21 @@ pub struct Lesson {
     pub concept: String,
     /// One-line hook that makes the learner curious.
     pub hook: String,
+    /// What the learner will be able to do, each backed by the chapter.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub objectives: Vec<Objective>,
+    /// Earlier concepts of the chapter this one builds on, by exact title.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub prerequisites: Vec<String>,
     pub blocks: Vec<Block>,
+}
+
+/// A learning objective, kept only with a verified passage behind it.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Objective {
+    pub text: String,
+    #[serde(default, alias = "sources")]
+    pub evidence: Vec<Evidence>,
 }
 
 /// A claim's support: a few exact words from the chapter. Kept only when the
@@ -711,13 +725,97 @@ pub struct ScenarioChoice {
 
 /// `after_reading`: the learner has just read these pages themselves, so the
 /// lesson skips the retelling and works on understanding.
+/// Who the lesson is for, resolved from the learner profile (subject
+/// overrides applied). Empty fields mean "no preference".
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct Learner {
+    pub goals: String,
+    /// "new", "some" or "expert": familiarity with the subject.
+    pub level: String,
+    /// "brief", "standard" or "deep".
+    pub depth: String,
+    /// Minutes the learner has for one lesson.
+    pub minutes: Option<u32>,
+    pub interests: Vec<String>,
+    /// Preferred formats: "diagrams", "examples", "stories", "practice".
+    pub formats: Vec<String>,
+    /// Teaching voice: "warm", "direct" or "socratic".
+    pub style: String,
+    /// What the app noticed, only when the learner opted in.
+    pub observed: Vec<String>,
+}
+
+/// The learner section of a prompt; empty when there are no preferences.
+/// Preferences change presentation only, never the author's claims.
+pub fn learner_section(l: &Learner) -> String {
+    let mut lines = Vec::new();
+    if !l.goals.trim().is_empty() {
+        lines.push(format!("- Their goal: {}", l.goals.trim()));
+    }
+    match l.level.as_str() {
+        "new" => lines.push("- New to this subject: define terms, build from the basics, no jargon without explanation.".into()),
+        "expert" => lines.push("- Knows the subject well: skip the basics, go to the author's distinctive argument and its edges.".into()),
+        "some" => lines.push("- Has some background in the subject.".into()),
+        _ => {}
+    }
+    match l.depth.as_str() {
+        "brief" => lines.push("- Wants it brief: keep explain blocks to 1-2 paragraphs and use the fewest blocks the order allows.".into()),
+        "deep" => lines.push("- Wants depth: use the full paragraph ranges and walk through every step of the argument.".into()),
+        _ => {}
+    }
+    if let Some(m) = l.minutes.filter(|m| *m > 0) {
+        lines.push(format!(
+            "- Has about {m} minutes for this lesson; size it to fit."
+        ));
+    }
+    if !l.formats.is_empty() {
+        lines.push(format!(
+            "- Learns best with: {}. Where the block order offers a choice, pick these.",
+            l.formats.join(", ")
+        ));
+    }
+    match l.style.as_str() {
+        "direct" => lines.push("- Prefers a direct, plain voice: no warm-up, no encouragement lines.".into()),
+        "socratic" => lines.push("- Prefers being led by questions: open explain blocks with a question the paragraph then answers.".into()),
+        "warm" => lines.push("- Prefers a warm, encouraging voice.".into()),
+        _ => {}
+    }
+    for o in &l.observed {
+        lines.push(format!("- Noticed: {o}"));
+    }
+    if !l.interests.is_empty() {
+        lines.push(format!(
+            "- Interests: {}. The scenario may use one of them, but say in its situation that it is an example made for the learner, not from the book.",
+            l.interests.join(", ")
+        ));
+    }
+    if lines.is_empty() {
+        return String::new();
+    }
+    format!(
+        "THE LEARNER (adapt how you teach, never what the author says; keep the author's own examples and evidence):\n{}\n\n",
+        lines.join("\n")
+    )
+}
+
 pub fn lesson_prompt(
     book_title: &str,
     chapter_title: &str,
     concept: &Concept,
     source: &str,
     after_reading: bool,
+    learner: &Learner,
+    earlier: &[String],
 ) -> String {
+    let earlier_list = if earlier.is_empty() {
+        "none".to_string()
+    } else {
+        earlier
+            .iter()
+            .map(|t| format!("\"{t}\""))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
     let purpose = if after_reading {
         "The learner has JUST READ these pages of the book themselves. Do not retell the chapter. Name the core idea once, then work on understanding: what is easy to miss on a first reading, how the parts of the argument connect, where the idea applies or breaks down, and checking that it landed."
     } else {
@@ -758,7 +856,8 @@ Chapter: {chapter_title}
 Concept: {concept_title}. {concept_why}
 
 Reply with JSON only, no prose, exactly this shape:
-{{"concept": "{concept_title}", "hook": "one curiosity-sparking sentence", "blocks": [ ...9 to 11 blocks... ]}}
+{{"concept": "{concept_title}", "hook": "one curiosity-sparking sentence", "objectives": [{{"text": "what the learner will be able to explain or do after this lesson", "sources": [{{"text": "exact words from the chapter this rests on", "page": 12}}]}}], "prerequisites": ["exact title of an earlier concept this one needs"], "blocks": [ ...9 to 11 blocks... ]}}
+Give 2 or 3 objectives, each backed by a passage copied word for word. For prerequisites, use only titles from this list of the chapter's earlier concepts, and only those the learner truly needs first: {earlier_list}. Use [] when none apply.
 
 Block types (use a varied mix; at least one diagram, one quiz and one quote):
 {{"type":"explain","title":"...","paragraphs":["...","..."],"sources":[{{"text":"3 to 15 words copied exactly from the chapter that support this block","page":12}}]}}
@@ -776,13 +875,14 @@ Block types (use a varied mix; at least one diagram, one quiz and one quote):
 
 Put all blocks inside the ONE "blocks" array. {order}
 Every explain and key_idea block lists 1 to 3 "sources": short passages copied word for word from the chapter that back its claims. If a block is your own interpretation with no passage behind it, give "sources": [] rather than inventing one.
-Paragraphs are 2-4 sentences each. A lesson without the quotes, the practice block and the quiz is incomplete. Quotes must be copied word for word from the chapter text below, with the page number from its [p. N] marker.
+{learner}Paragraphs are 2-4 sentences each. A lesson without the quotes, the practice block and the quiz is incomplete. Quotes must be copied word for word from the chapter text below, with the page number from its [p. N] marker.
 
 {writing}
 
 CHAPTER TEXT:
 {source}"#,
         writing = writing_section(),
+        learner = learner_section(learner),
         concept_title = concept.title,
         concept_why = concept.why,
         source = truncate_chars(source, MAX_SOURCE_CHARS)
@@ -824,6 +924,11 @@ pub fn parse_lesson(model_output: &str, source: &str) -> TeachingResult<Lesson> 
     lesson
         .blocks
         .retain_mut(|block| sanitize_block(block, &haystack));
+    lesson.objectives.truncate(3);
+    lesson.objectives.retain_mut(|o| {
+        verify_evidence(&mut o.evidence, &haystack);
+        !o.text.trim().is_empty() && !o.evidence.is_empty()
+    });
     // Fewer blocks is a truncated or derailed answer; the caller retries.
     if lesson.blocks.len() < MIN_BLOCKS {
         return Err(TeachingError::Invalid(format!(
@@ -832,6 +937,20 @@ pub fn parse_lesson(model_output: &str, source: &str) -> TeachingResult<Lesson> 
         )));
     }
     Ok(strip_lesson_dashes(lesson))
+}
+
+/// Keep only prerequisites that name one of the chapter's earlier concepts,
+/// spelled the way the plan spells them.
+pub fn keep_prerequisites(lesson: &mut Lesson, earlier: &[String]) {
+    let mut kept: Vec<String> = Vec::new();
+    for p in &lesson.prerequisites {
+        if let Some(t) = earlier.iter().find(|t| normalize(t) == normalize(p))
+            && !kept.contains(t)
+        {
+            kept.push(t.clone());
+        }
+    }
+    lesson.prerequisites = kept;
 }
 
 /// Local models sometimes split one array over repeated keys:
@@ -899,6 +1018,11 @@ fn salvage_lesson(json: &str) -> Option<Lesson> {
     (!blocks.is_empty()).then(|| Lesson {
         concept: field("concept").unwrap_or_default(),
         hook: field("hook").unwrap_or_default(),
+        objectives: serde_json::from_str::<serde_json::Value>(json)
+            .ok()
+            .and_then(|v| serde_json::from_value(v.get("objectives")?.clone()).ok())
+            .unwrap_or_default(),
+        prerequisites: Vec::new(),
         blocks,
     })
 }
@@ -1294,6 +1418,94 @@ CHAPTER TEXT:
     )
 }
 
+/// A learner picked a wrong quiz answer: find the likely misunderstanding and
+/// teach the point again another way.
+#[allow(clippy::too_many_arguments)]
+pub fn diagnose_prompt(
+    book_title: &str,
+    chapter_title: &str,
+    concept: &Concept,
+    question: &str,
+    picked: &str,
+    correct: &str,
+    explanation: &str,
+    source: &str,
+) -> String {
+    format!(
+        r#"A learner answered a quiz question about a book chapter wrongly. Work out the most likely misunderstanding behind their choice, then teach the point again in a different way from a plain explanation: an everyday comparison, small steps, or a concrete case from the chapter. Stay faithful to the chapter: no claims the author does not make.
+
+Book: {book_title}
+Chapter: {chapter_title}
+Concept: {title}. {why}
+
+Question: {question}
+They picked: {picked}
+Correct answer: {correct}
+Why it is correct: {explanation}
+
+Reply with JSON only: {{"misunderstanding": "one sentence naming what they likely believe, in the second person", "title": "a short heading", "paragraphs": ["2 or 3 short paragraphs that re-teach the point"], "sources": [{{"text": "exact words from the chapter that settle it", "page": 12}}]}}
+
+{writing}
+
+CHAPTER TEXT:
+{source}"#,
+        title = concept.title,
+        why = concept.why,
+        writing = writing_section(),
+        source = truncate_chars(source, MAX_SOURCE_CHARS)
+    )
+}
+
+/// The misunderstanding and an explain block that re-teaches the point,
+/// marked with the wrong answer it responds to.
+pub fn parse_diagnosis(
+    model_output: &str,
+    picked: &str,
+    source: &str,
+) -> TeachingResult<(String, Block)> {
+    #[derive(Deserialize)]
+    struct Reply {
+        #[serde(default)]
+        misunderstanding: String,
+        #[serde(default)]
+        title: String,
+        #[serde(default)]
+        paragraphs: Vec<String>,
+        #[serde(default)]
+        sources: Vec<Evidence>,
+    }
+    let reply: Reply = lenient(extract_json(model_output)?)?;
+    let misunderstanding = strip_em_dashes(reply.misunderstanding.trim());
+    if misunderstanding.is_empty() {
+        return Err(TeachingError::Invalid(
+            "the diagnosis came back empty".into(),
+        ));
+    }
+    let mut block = Block::Explain {
+        title: if reply.title.trim().is_empty() {
+            "Another way to see it".to_string()
+        } else {
+            strip_em_dashes(reply.title.trim())
+        },
+        paragraphs: reply
+            .paragraphs
+            .iter()
+            .flat_map(|p| split_paragraph(&strip_em_dashes(p), 4))
+            .take(4)
+            .collect(),
+        asked: Some(format!("Quiz answer: {picked}")),
+        question: None,
+        evidence: reply.sources,
+        corrected: false,
+    };
+    if !sanitize_block(&mut block, &normalize(source)) {
+        return Err(TeachingError::Invalid(
+            "the re-explanation came back empty".into(),
+        ));
+    }
+    Ok((misunderstanding, block))
+}
+
 /// Parse a phrase explanation into an explain block marked with the phrase.
 pub fn parse_expansion(model_output: &str, phrase: &str, source: &str) -> TeachingResult<Block> {
     #[derive(Deserialize)]
@@ -1427,6 +1639,8 @@ pub fn parse_rewrite(model_output: &str, original: &Block, source: &str) -> Teac
     let lesson = strip_lesson_dashes(Lesson {
         concept: String::new(),
         hook: String::new(),
+        objectives: Vec::new(),
+        prerequisites: Vec::new(),
         blocks: vec![block],
     });
     lesson
@@ -1876,6 +2090,120 @@ pub fn parse_comparison(model_output: &str, ids: &[String]) -> TeachingResult<Co
 #[cfg(test)]
 mod tests {
     #[test]
+    fn objectives_need_a_passage_and_prerequisites_must_be_earlier_concepts() {
+        let source = "[p. 2]\nThe five constant factors decide the outcome of a campaign.";
+        let out = r#"{"concept":"c","hook":"h",
+          "objectives":[{"text":"Name the factors","sources":[{"text":"The five constant factors decide the outcome"}]},
+                        {"text":"Invented","sources":[{"text":"words that are not in the chapter at all"}]},
+                        {"text":"No source"}],
+          "prerequisites":["moral law", "Not A Concept", "Moral Law"],
+          "blocks":[{"type":"analogy","text":"a"},{"type":"analogy","text":"b"},{"type":"analogy","text":"c"}]}"#;
+        let mut l = parse_lesson(out, source).unwrap();
+        assert_eq!(l.objectives.len(), 1);
+        assert_eq!(l.objectives[0].evidence[0].page, Some(2));
+        keep_prerequisites(&mut l, &["Moral Law".to_string(), "Terrain".to_string()]);
+        assert_eq!(l.prerequisites, vec!["Moral Law".to_string()]);
+
+        let c = Concept {
+            title: "C".into(),
+            why: "w".into(),
+            difficulty: 1,
+        };
+        let p = lesson_prompt(
+            "B",
+            "Ch",
+            &c,
+            "x",
+            false,
+            &Learner::default(),
+            &["Moral Law".into()],
+        );
+        assert!(p.contains("\"Moral Law\""));
+
+        let reply = r#"{"misunderstanding":"You think more factors always help.","title":"","paragraphs":["Look again.",""],"sources":[{"text":"five constant factors decide"}]}"#;
+        let (m, b) = parse_diagnosis(reply, "More is better", source).unwrap();
+        assert_eq!(m, "You think more factors always help.");
+        match b {
+            Block::Explain {
+                title,
+                asked,
+                evidence,
+                paragraphs,
+                ..
+            } => {
+                assert_eq!(title, "Another way to see it");
+                assert_eq!(asked.as_deref(), Some("Quiz answer: More is better"));
+                assert_eq!(evidence.len(), 1);
+                assert_eq!(paragraphs, vec!["Look again.".to_string()]);
+            }
+            other => panic!("{other:?}"),
+        }
+        assert!(
+            parse_diagnosis(r#"{"misunderstanding":"","paragraphs":["x"]}"#, "p", source).is_err()
+        );
+        assert!(
+            parse_diagnosis(r#"{"misunderstanding":"m","paragraphs":[]}"#, "p", source).is_err()
+        );
+    }
+
+    #[test]
+    fn the_learner_section_adapts_presentation_only_and_is_empty_by_default() {
+        assert_eq!(learner_section(&Learner::default()), "");
+        let c = Concept {
+            title: "C".into(),
+            why: "w".into(),
+            difficulty: 1,
+        };
+        let plain = lesson_prompt(
+            "B",
+            "Ch",
+            &c,
+            "[p. 1] text",
+            false,
+            &Learner::default(),
+            &[],
+        );
+        assert!(!plain.contains("THE LEARNER"));
+        let l = Learner {
+            goals: "use it at work".into(),
+            level: "new".into(),
+            depth: "brief".into(),
+            minutes: Some(10),
+            interests: vec!["football".into()],
+            formats: vec!["diagrams".into()],
+            style: "socratic".into(),
+            observed: vec!["Often asks for simpler explanations.".into()],
+        };
+        let s = learner_section(&l);
+        for want in [
+            "use it at work",
+            "define terms",
+            "brief",
+            "10 minutes",
+            "football",
+            "not from the book",
+            "diagrams",
+            "question",
+            "simpler",
+            "never what the author says",
+        ] {
+            assert!(s.contains(want), "missing {want}");
+        }
+        assert!(
+            lesson_prompt("B", "Ch", &c, "[p. 1] text", false, &l, &[]).contains("THE LEARNER")
+        );
+        // Unknown values add nothing rather than odd instructions.
+        let odd = Learner {
+            level: "wizard".into(),
+            depth: "x".into(),
+            style: "y".into(),
+            minutes: Some(0),
+            ..Default::default()
+        };
+        assert_eq!(learner_section(&odd), "");
+    }
+
+    #[test]
     fn a_correction_replaces_the_claim_and_flags_the_practice_that_tests_it() {
         let source = "[p. 1]\nCompetition destroys profits for everyone involved.";
         let out = r#"{"concept":"c","hook":"h","blocks":[
@@ -2209,7 +2537,9 @@ mod tests {
                     difficulty: 1
                 },
                 "x",
-                true
+                true,
+                &Learner::default(),
+                &[]
             )
             .contains("No em dashes")
         );
