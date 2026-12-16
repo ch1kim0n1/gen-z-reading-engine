@@ -2,6 +2,26 @@
 
 Date: 2026-12-14T22:30Z. Phase: milestone 0.1 owner-accepted/closed; milestone 0.2 intelligent library in progress (L01 slices 1–3 merged, issue #17 open with documented gaps).
 
+## 2026-12-15: Prefetch, Ask the book, progress, EPUB (agent, branch agent/mvp-next)
+
+- Prefetch: the next lesson is generated while the current one is read, and
+  the first lesson right after a chapter is mapped. An in-flight set in the
+  backend makes a click and a prefetch share one request.
+- Ask the book: question box under each lesson; answers use only the chapter
+  (focused pages), quotes verified, the model declines when the chapter
+  doesn't cover it. Q&A is stored per concept (record kind teaching-qa).
+- Progress: per-book setting `progress:{book}` with last position, finished
+  concepts and quiz picks. No streaks or scores. The UI hook queues changes
+  until saved progress loads, so an early write never replaces it.
+- EPUB: import accepts .epub; spine files are split into page-sized sections
+  (teaching::paginate_epub) so chapters, lessons, quotes and the source drawer
+  work unchanged. The UI says "section" instead of "page" for EPUBs.
+- Evidence: unit tests (12 in teaching); a generated public-domain EPUB
+  imported through gzre_library (4 chapters, 17 sections); Ask on Qwen3-14B
+  answered with 3 verified quotes and declined an off-topic question; UI flows
+  clicked through in a browser fixture with a slow stub backend. Not yet run
+  in the native window or against a hosted provider.
+
 ## 2026-12-15: Lesson depth (agent, branch agent/lesson-depth)
 
 Owner feedback after the MVP merge: content is correct but feels cut. Lessons

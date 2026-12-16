@@ -1,6 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
   api,
+  errorText,
+  pageWord,
+  useProgress,
+  type BookFormat,
+  type QaRecord,
   type Block,
   type ChapterPlan,
   type DiagramEdge,
@@ -10,8 +15,19 @@ import {
 } from "./api";
 import { Thinking } from "./App";
 
+/** "page" or "section" for the current book, for every page link. */
+const Unit = createContext("page");
+const Cap = (w: string) => w[0].toUpperCase() + w.slice(1);
+
+/** Saved quiz picks for this lesson, and a way to record a new pick. */
+const QuizMemory = createContext<{
+  picks: (question: string) => number[];
+  pick: (question: string, option: number) => void;
+}>({ picks: () => [], pick: () => {} });
+
 export function LessonView({
   bookId,
+  format,
   chapter,
   concept,
   onNext,
@@ -19,12 +35,16 @@ export function LessonView({
   fail,
 }: {
   bookId: string;
+  format?: BookFormat;
   chapter: number;
   concept: number;
   onNext: (concept: number) => void;
   onBack: () => void;
   fail: (e: unknown) => void;
 }) {
+  const [learnt, updateProgress] = useProgress(bookId);
+  const finish = useRef<HTMLElement>(null);
+  const doneKey = `${chapter}/${concept}`;
   const [lesson, setLesson] = useState<Lesson | null>(null);
   const [plan, setPlan] = useState<ChapterPlan | null>(null);
   const [failed, setFailed] = useState(false);
@@ -33,6 +53,8 @@ export function LessonView({
   const [focusPage, setFocusPage] = useState<number | null>(null);
   const [progress, setProgress] = useState(0);
   const scroller = useRef<HTMLDivElement>(null);
+  // The lesson is on screen once both it and the saved progress are loaded.
+  const shown = lesson !== null && learnt !== null ? lesson : null;
 
   const load = (regenerate: boolean) => {
     setLesson(null);
@@ -45,8 +67,44 @@ export function LessonView({
   useEffect(() => {
     load(false);
     api.chapterPlan(bookId, chapter).then(setPlan, () => {});
+    updateProgress((p) => ({ ...p, last: { chapter, concept } }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bookId, chapter, concept]);
+
+  // While this lesson is read, prepare the next one in the background. The
+  // backend shares the request if the learner clicks Next before it's done.
+  const nextConcept = plan && concept + 1 < plan.concepts.length ? concept + 1 : null;
+  useEffect(() => {
+    if (lesson && nextConcept !== null) api.lesson(bookId, chapter, nextConcept).catch(() => {});
+  }, [lesson, nextConcept, bookId, chapter]);
+
+  // Reaching the end of the lesson marks the concept done.
+  useEffect(() => {
+    const el = finish.current;
+    const root = scroller.current;
+    if (!el || !root || !shown) return;
+    const io = new IntersectionObserver(
+      ([e]) => {
+        if (e.isIntersecting)
+          updateProgress((p) => (p.done.includes(doneKey) ? p : { ...p, done: [...p.done, doneKey] }));
+      },
+      { root, threshold: 0.4 },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [shown, doneKey, updateProgress]);
+
+  const quizMemory = useMemo(
+    () => ({
+      picks: (q: string) => learnt?.quiz[`${doneKey}/${q}`] ?? [],
+      pick: (q: string, option: number) =>
+        updateProgress((p) => {
+          const key = `${doneKey}/${q}`;
+          return { ...p, quiz: { ...p.quiz, [key]: [...(p.quiz[key] ?? []), option] } };
+        }),
+    }),
+    [learnt, doneKey, updateProgress],
+  );
 
   const openSource = (page?: number | null) => {
     setShowSource(true);
@@ -57,7 +115,7 @@ export function LessonView({
   // Reveal blocks as they scroll into view.
   useEffect(() => {
     const root = scroller.current;
-    if (!root || !lesson) return;
+    if (!root || !shown) return;
     const io = new IntersectionObserver(
       (entries) =>
         entries.forEach((e) => e.isIntersecting && e.target.classList.add("seen")),
@@ -65,7 +123,7 @@ export function LessonView({
     );
     root.querySelectorAll(".block").forEach((el) => io.observe(el));
     return () => io.disconnect();
-  }, [lesson]);
+  }, [shown]);
 
   const onScroll = () => {
     const el = scroller.current;
@@ -76,7 +134,8 @@ export function LessonView({
   const next = concept + 1 < total ? concept + 1 : null;
   const title = plan?.concepts[concept]?.title;
 
-  if (!lesson) {
+  // Wait for progress too: quizzes restore earlier answers when they mount.
+  if (!lesson || !learnt) {
     return failed ? (
       <div className="thinking">
         <h3>That lesson didn't come together</h3>
@@ -100,6 +159,8 @@ export function LessonView({
   }
 
   return (
+    <Unit.Provider value={pageWord(format)}>
+    <QuizMemory.Provider value={quizMemory}>
     <div className={`lesson-layout ${showSource ? "with-source" : ""}`}>
       <div className="lesson-scroll" ref={scroller} onScroll={onScroll}>
         <div className="progress" aria-hidden>
@@ -127,7 +188,11 @@ export function LessonView({
             </section>
           ))}
 
-          <section className="block finish">
+          <section className="block">
+            <AskBox bookId={bookId} chapter={chapter} concept={concept} onSource={openSource} />
+          </section>
+
+          <section className="block finish" ref={finish}>
             <h2>{next !== null ? "Nice work. Keep going?" : "Chapter complete ✦"}</h2>
             <p>
               {next !== null
@@ -152,6 +217,102 @@ export function LessonView({
         <SourceDrawer pages={source} focus={focusPage} onClose={() => setShowSource(false)} />
       )}
     </div>
+    </QuizMemory.Provider>
+    </Unit.Provider>
+  );
+}
+
+/** Questions about this concept, answered only from the chapter. */
+function AskBox({
+  bookId,
+  chapter,
+  concept,
+  onSource,
+}: {
+  bookId: string;
+  chapter: number;
+  concept: number;
+  onSource: (page?: number | null) => void;
+}) {
+  const unit = useContext(Unit);
+  const [history, setHistory] = useState<QaRecord[]>([]);
+  const [question, setQuestion] = useState("");
+  const [asking, setAsking] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  useEffect(() => {
+    api.questions(bookId, chapter, concept).then(setHistory, () => {});
+  }, [bookId, chapter, concept]);
+
+  const ask = async () => {
+    const q = question.trim();
+    if (!q || asking) return;
+    setAsking(true);
+    setProblem(null);
+    try {
+      const qa = await api.ask(bookId, chapter, concept, q);
+      setHistory((h) => [...h, qa]);
+      // Keep anything typed while waiting.
+      setQuestion((current) => (current.trim() === q ? "" : current));
+    } catch (e) {
+      setProblem(errorText(e));
+    } finally {
+      setAsking(false);
+    }
+  };
+
+  return (
+    <div className="card ask">
+      <div className="kicker">Ask the book</div>
+      <h3>Something unclear? Ask about it.</h3>
+      <p className="ask-sub">Answers come only from this chapter, with the passages they rely on.</p>
+      {history.map((qa, i) => (
+        <div className="qa" key={i}>
+          <p className="qa-q">{qa.question}</p>
+          <div className={`qa-a ${qa.answer.answered ? "" : "abstain"}`}>
+            {qa.answer.paragraphs.map((p, j) => (
+              <p key={j}>{p}</p>
+            ))}
+            {qa.answer.quotes.map((q, j) => (
+              <figure className="qa-quote" key={j}>
+                <blockquote>{q.text}</blockquote>
+                <footer>
+                  {q.verified ? (
+                    <span className="badge good">✓ Found in the book</span>
+                  ) : (
+                    <span className="badge warn">⚠ Not found word-for-word</span>
+                  )}
+                  {q.page != null && (
+                    <button className="badge link" onClick={() => onSource(q.page)}>
+                      {Cap(unit)} {q.page} →
+                    </button>
+                  )}
+                </footer>
+              </figure>
+            ))}
+          </div>
+        </div>
+      ))}
+      <div className="ask-row">
+        <textarea
+          value={question}
+          rows={2}
+          maxLength={1000}
+          placeholder="e.g. Why does the author say this matters more than profit?"
+          onChange={(e) => setQuestion(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              ask();
+            }
+          }}
+        />
+        <button className="btn primary" disabled={asking || !question.trim()} onClick={ask}>
+          {asking ? "Reading…" : "Ask"}
+        </button>
+      </div>
+      {problem && <p className="problem">{problem}</p>}
+    </div>
   );
 }
 
@@ -165,6 +326,7 @@ function SourceDrawer({
   onClose: () => void;
 }) {
   const body = useRef<HTMLDivElement>(null);
+  const unit = useContext(Unit);
   useEffect(() => {
     if (focus === null || !pages) return;
     const el = body.current?.querySelector<HTMLElement>(`[data-page="${focus}"]`);
@@ -189,7 +351,9 @@ function SourceDrawer({
         ) : (
           pages.map((p) => (
             <div className="source-page" key={p.page} data-page={p.page}>
-              <div className="pno">PAGE {p.page}</div>
+              <div className="pno">
+                {unit.toUpperCase()} {p.page}
+              </div>
               <p>{p.text}</p>
             </div>
           ))
@@ -202,6 +366,7 @@ function SourceDrawer({
 // ---------------------------------------------------------------- blocks
 
 function BlockView({ block, onSource }: { block: Block; onSource: (page?: number | null) => void }) {
+  const unit = useContext(Unit);
   switch (block.type) {
     case "explain":
       return (
@@ -296,7 +461,7 @@ function BlockView({ block, onSource }: { block: Block; onSource: (page?: number
             )}
             {block.page != null && (
               <button className="badge link" onClick={() => onSource(block.page)}>
-                Page {block.page} →
+                {Cap(unit)} {block.page} →
               </button>
             )}
           </footer>
@@ -460,8 +625,11 @@ function Steps({ title, steps }: { title: string; steps: { title: string; detail
 }
 
 function Quiz({ question, options, answer, explanation }: { question: string; options: string[]; answer: number; explanation: string }) {
-  const [picked, setPicked] = useState<number | null>(null);
-  const [tries, setTries] = useState<number[]>([]);
+  // Earlier picks for this question come back when the lesson is reopened.
+  const memory = useContext(QuizMemory);
+  const saved = memory.picks(question);
+  const [picked, setPicked] = useState<number | null>(saved.length ? saved[saved.length - 1] : null);
+  const [tries, setTries] = useState<number[]>(saved.filter((o) => o !== answer));
   const solved = picked === answer;
   return (
     <div className="card quiz">
@@ -478,6 +646,7 @@ function Quiz({ question, options, answer, explanation }: { question: string; op
               onClick={() => {
                 setPicked(i);
                 if (i !== answer) setTries([...tries, i]);
+                memory.pick(question, i);
               }}
             >
               <span className="letter">{String.fromCharCode(65 + i)}</span>

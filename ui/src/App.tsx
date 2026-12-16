@@ -5,7 +5,10 @@ import {
   api,
   bookHue,
   errorText,
+  pageWord,
+  useProgress,
   type BookCard,
+  type BookFormat,
   type ChapterPlan,
   type Outline,
   type Settings as SettingsData,
@@ -19,7 +22,7 @@ const IS_WINDOWS = navigator.userAgent.includes("Windows");
 type Route =
   | { view: "library" }
   | { view: "book"; id: string; chapter: number }
-  | { view: "lesson"; id: string; chapter: number; concept: number };
+  | { view: "lesson"; id: string; chapter: number; concept: number; format?: BookFormat };
 
 export default function App() {
   const [route, setRoute] = useState<Route>({ view: "library" });
@@ -95,8 +98,8 @@ export default function App() {
             chapter={route.chapter}
             onHue={setHue}
             onChapter={(chapter) => setRoute({ ...route, chapter })}
-            onLesson={(concept) =>
-              setRoute({ view: "lesson", id: route.id, chapter: route.chapter, concept })
+            onLesson={(concept, format) =>
+              setRoute({ view: "lesson", id: route.id, chapter: route.chapter, concept, format })
             }
             fail={failOrSetup}
           />
@@ -105,6 +108,7 @@ export default function App() {
           <LessonView
             key={`${route.id}/${route.chapter}/${route.concept}`}
             bookId={route.id}
+            format={route.format}
             chapter={route.chapter}
             concept={route.concept}
             onNext={(concept) => setRoute({ ...route, concept })}
@@ -175,11 +179,14 @@ function Library({
   }, [onHue, fail]);
 
   const add = async () => {
-    const path = await open({ multiple: false, filters: [{ name: "PDF", extensions: ["pdf"] }] });
+    const path = await open({
+      multiple: false,
+      filters: [{ name: "Books (PDF, EPUB)", extensions: ["pdf", "epub"] }],
+    });
     if (typeof path !== "string") return;
     setImporting(true);
     try {
-      const book = await api.importPdf(path);
+      const book = await api.importBook(path);
       onOpen(book);
     } catch (e) {
       fail(e);
@@ -202,11 +209,12 @@ function Library({
           <div className="icon" aria-hidden>📚</div>
           <h2>Your library is a blank universe</h2>
           <p>
-            Add a nonfiction PDF. We'll find its chapters, break them into concepts, and teach each
-            one as an interactive lesson, every claim linked back to the page.
+            Add a nonfiction book as a PDF or EPUB. We'll find its chapters, break them into
+            concepts, and teach each one as an interactive lesson, every quote linked back to the
+            page.
           </p>
           <button className="btn primary" onClick={add}>
-            + Add a PDF
+            + Add a book
           </button>
         </div>
       </div>
@@ -221,7 +229,8 @@ function Library({
       <div className="shelf">
         <button className="add-book" onClick={add}>
           <span className="plus">+</span>
-          Add a PDF
+          Add a book
+          <span className="add-sub">PDF or EPUB</span>
         </button>
         {books.map((b) => (
           <button key={b.id} className="book" onClick={() => onOpen(b)}>
@@ -229,7 +238,7 @@ function Library({
             <div className="book-name">{b.title}</div>
             <div className="book-meta">
               {b.creators[0] ? `${b.creators[0]} · ` : ""}
-              {b.pages} pages
+              {b.format === "epub" ? "EPUB" : `${b.pages} pages`}
             </div>
           </button>
         ))}
@@ -269,25 +278,39 @@ function BookView({
   chapter: number;
   onHue: (h: number) => void;
   onChapter: (c: number) => void;
-  onLesson: (concept: number) => void;
+  onLesson: (concept: number, format: BookFormat) => void;
   fail: (e: unknown) => void;
 }) {
   const [outline, setOutline] = useState<Outline | null>(null);
   const [plan, setPlan] = useState<ChapterPlan | null>(null);
   const [mapping, setMapping] = useState(false);
+  const [progress, updateProgress] = useProgress(id);
   // Cancel just stops waiting: a finished map is still saved for next time.
   const attempt = useRef(0);
+  const opened = useRef(false);
 
   useEffect(() => {
     api.outline(id).then((o) => {
       setOutline(o);
       onHue(bookHue(o.title));
-      // Open on the first real chapter, not the title page or copyright.
-      const first = o.chapters.find((c) => c.teachable);
-      if (chapter === 0 && first && !o.chapters[0]?.teachable) onChapter(first.index);
     }, fail);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, onHue, fail]);
+
+  // On opening a book: go back to where the learner left off, else skip the
+  // title page and copyright to the first real chapter.
+  useEffect(() => {
+    if (!outline || !progress || opened.current) return;
+    opened.current = true;
+    if (chapter !== 0) return;
+    const last = progress.last?.chapter;
+    const first = outline.chapters.find((c) => c.teachable)?.index;
+    const target = last !== undefined && outline.chapters[last] ? last : first;
+    if (target !== undefined && target !== chapter) onChapter(target);
+  }, [outline, progress, chapter, onChapter]);
+
+  const isDone = (k: number) => progress?.done.includes(`${chapter}/${k}`) ?? false;
+  const doneIn = (c: number) => progress?.done.filter((d) => d.startsWith(`${c}/`)).length ?? 0;
+  const resume = progress?.last?.chapter === chapter ? progress.last.concept : null;
 
   const current = outline?.chapters[chapter];
 
@@ -304,12 +327,17 @@ function BookView({
       const result = await api.chapterPlan(id, chapter, regenerate);
       if (mine !== attempt.current) return;
       setPlan(result);
+      // Start preparing the first lesson while the learner reads the map.
+      if (result.concepts.length) api.lesson(id, chapter, 0).catch(() => {});
       setOutline((o) =>
         o && {
           ...o,
-          chapters: o.chapters.map((c) => (c.index === chapter ? { ...c, mapped: true } : c)),
+          chapters: o.chapters.map((c) =>
+            c.index === chapter ? { ...c, mapped: true, concepts: result.concepts.length } : c,
+          ),
         },
       );
+      if (regenerate) updateProgress((p) => ({ ...p, done: p.done.filter((d) => !d.startsWith(`${chapter}/`)) }));
     } catch (e) {
       if (mine === attempt.current) fail(e);
     } finally {
@@ -345,7 +373,13 @@ function BookView({
             >
               <span className="chapter-num">{c.index + 1}</span>
               <span>{c.title}</span>
-              {c.mapped && <span className="mapped-dot" title="Concepts mapped" />}
+              {c.mapped && c.concepts > 0 ? (
+                <span className="chapter-progress" title={`${doneIn(c.index)} of ${c.concepts} concepts done`}>
+                  {doneIn(c.index)}/{c.concepts}
+                </span>
+              ) : (
+                c.mapped && <span className="mapped-dot" title="Concepts mapped" />
+              )}
             </button>
           ))}
         </nav>
@@ -355,15 +389,29 @@ function BookView({
         {current && (
           <div className="chapter-head">
             <div className="eyebrow">
-              Chapter {chapter + 1} · pages {current.start_page + 1}–{current.end_page}
+              Chapter {chapter + 1} · {pageWord(outline.format, true)} {current.start_page + 1}–{current.end_page}
             </div>
             <h1>{current.title}</h1>
             {plan && <p className="summary">{plan.summary}</p>}
             {plan && (
               <div className="panel-actions">
-                <button className="btn primary" onClick={() => onLesson(0)}>
-                  Start learning
-                </button>
+                {(() => {
+                  const firstUndone = plan.concepts.findIndex((_, k) => !isDone(k));
+                  const target =
+                    resume !== null && resume < plan.concepts.length && !isDone(resume)
+                      ? resume
+                      : firstUndone;
+                  const fresh = resume === null && doneIn(chapter) === 0;
+                  return (
+                    <button className="btn primary" onClick={() => onLesson(Math.max(0, target), outline.format)}>
+                      {target === -1
+                        ? "Review from the start"
+                        : fresh
+                          ? "Start learning"
+                          : `Continue: concept ${target + 1}`}
+                    </button>
+                  );
+                })()}
                 <button className="btn ghost" disabled={mapping} onClick={() => map(true)}>
                   ↻ Re-map concepts
                 </button>
@@ -386,11 +434,13 @@ function BookView({
             {plan.concepts.map((c, i) => (
               <button
                 key={i}
-                className="concept"
+                className={`concept ${isDone(i) ? "done" : ""}`}
                 style={{ animationDelay: `${i * 70}ms` }}
-                onClick={() => onLesson(i)}
+                onClick={() => onLesson(i, outline.format)}
               >
-                <span className="concept-orb">{i + 1}</span>
+                <span className="concept-orb" aria-label={isDone(i) ? "Done" : undefined}>
+                  {isDone(i) ? "✓" : i + 1}
+                </span>
                 <span>
                   <h3>{c.title}</h3>
                   <p>{c.why}</p>
@@ -415,7 +465,7 @@ function BookView({
               )}
               <h3>Turn this chapter into lessons</h3>
               <p>
-                The AI reads pages {current.start_page + 1}–{current.end_page} and breaks them into
+                The AI reads {pageWord(outline.format, true)} {current.start_page + 1}–{current.end_page} and breaks them into
                 the core concepts, in the order to learn them. Each concept becomes an interactive
                 lesson.
               </p>

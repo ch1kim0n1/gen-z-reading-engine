@@ -393,3 +393,25 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: -0.0
   .sidebar { display: none; }
   .lesson-layout.with-source { grid-template-columns: 1fr; }
 }
+
+/* ---- progress */
+.chapter-progress { margin-left: auto; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.chapter-btn.active .chapter-progress { color: rgba(255, 255, 255, 0.85); }
+.concept.done .concept-orb { background: hsl(140 55% 45% / 0.85); color: #fff; }
+.concept.done h3 { color: var(--muted); }
+.add-sub { display: block; font-size: 11px; color: var(--faint); margin-top: 2px; }
+
+/* ---- ask the book */
+.ask h3 { margin: 4px 0 4px; }
+.ask-sub { margin: 0 0 18px; color: var(--muted); font-size: 13px; }
+.qa { margin: 0 0 22px; padding-top: 16px; border-top: 0.5px solid var(--hairline); }
+.qa-q { margin: 0 0 10px; font-weight: 600; }
+.qa-a p { margin: 0 0 10px; line-height: 1.6; }
+.qa-a.abstain p { color: var(--muted); font-style: italic; }
+.qa-quote { margin: 12px 0 0; padding: 12px 16px; border-left: 2px solid var(--accent); background: var(--glass-2); border-radius: 0 8px 8px 0; }
+.qa-quote blockquote { margin: 0 0 8px; font-family: var(--serif); font-style: italic; line-height: 1.5; }
+.qa-quote footer { display: flex; gap: 8px; flex-wrap: wrap; }
+.ask-row { display: flex; gap: 10px; align-items: flex-end; }
+.ask-row textarea { flex: 1; resize: vertical; min-height: 44px; padding: 10px 12px; border-radius: 9px; border: 0.5px solid var(--hairline-strong); background: rgba(0, 0, 0, 0.22); color: var(--text); font: inherit; font-size: 14px; line-height: 1.45; user-select: text; }
+.ask-row textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px hsl(var(--hue) 100% 64% / 0.35); }
+.ask .problem { margin-top: 12px; }
