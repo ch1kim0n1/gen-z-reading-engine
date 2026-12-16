@@ -235,6 +235,10 @@ export default function App() {
                 }}
                 onHue={resetHue}
                 onProfile={() => (setSettingsTab("you"), setSettingsReason(""))}
+                onResume={(c) => {
+                  setHue(bookHue(c.title));
+                  setRoute({ view: "lesson", id: c.book_id, chapter: c.chapter, concept: c.concept, format: c.format });
+                }}
                 notify={setNote}
                 fail={fail}
               />
@@ -487,10 +491,12 @@ function Library({
   onAcross,
   onHue,
   onProfile,
+  onResume,
   notify,
   fail,
 }: {
   onProfile: () => void;
+  onResume: (c: ContinueItem) => void;
   onOpen: (b: BookCard) => void;
   onReview: () => void;
   onGalaxy: () => void;
@@ -655,6 +661,7 @@ function Library({
           </span>
         </div>
       ))}
+      <ContinueLearning onResume={onResume} />
       {recent.length > 0 ? (
         <section className="shelf-group">
           <h2 className="shelf-name">Reading now</h2>
@@ -717,6 +724,36 @@ function Library({
 
 // The order books were last opened, newest first, so "Reading now" leads with them.
 // ponytail: kept in localStorage per device; move to storage when accounts arrive.
+type ContinueItem = Awaited<ReturnType<typeof api.continueLearning>>[number];
+
+/** Pick up where you left off: the lessons in progress, one click back in. */
+function ContinueLearning({ onResume }: { onResume: (c: ContinueItem) => void }) {
+  const [items, setItems] = useState<ContinueItem[]>([]);
+  useEffect(() => void api.continueLearning().then(setItems, () => {}), []);
+  if (!items.length) return null;
+  return (
+    <section className="shelf-group continue">
+      <h2 className="shelf-name">Pick up where you left off</h2>
+      <div className="continue-row">
+        {items.map((c) => (
+          <button key={c.book_id} className="continue-card glass" onClick={() => onResume(c)}>
+            <Cover bookId={c.book_id} title={c.title} style={{ width: 52 }} />
+            <span className="continue-text">
+              <span className="muted">{c.title}</span>
+              <strong>{c.concept_title}</strong>
+              <span className="muted">
+                {c.chapter_title ? `${c.chapter_title} · ` : ""}
+                {c.done} of {c.total} concepts read
+              </span>
+            </span>
+            <ChevronRight size={18} aria-hidden />
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 const RECENT = "recentBooks";
 const recentIds = (): string[] => JSON.parse(localStorage.getItem(RECENT) ?? "[]");
 const touchBook = (id: string) =>
