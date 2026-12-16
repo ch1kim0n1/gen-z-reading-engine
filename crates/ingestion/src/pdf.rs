@@ -60,11 +60,37 @@ impl PdfiumEngine {
     }
 }
 
+/// pdfium location: `GZRE_PDFIUM_PATH`, else the copy shipped inside an
+/// installed app bundle, else the developer checkout's `vendor/pdfium`.
 pub fn default_library_path() -> PathBuf {
     if let Ok(path) = std::env::var("GZRE_PDFIUM_PATH") {
         return PathBuf::from(path);
     }
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../vendor/pdfium/lib/libpdfium.dylib")
+    let file = if cfg!(windows) {
+        "pdfium.dll"
+    } else if cfg!(target_os = "macos") {
+        "libpdfium.dylib"
+    } else {
+        "libpdfium.so"
+    };
+    // Installed bundles: Windows/Linux put resources beside the executable,
+    // macOS in `Contents/Resources` (the executable lives in `Contents/MacOS`).
+    if let Some(dir) = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(PathBuf::from))
+    {
+        for candidate in [dir.join(file), dir.join("../Resources").join(file)] {
+            if candidate.is_file() {
+                return candidate;
+            }
+        }
+    }
+    let relative = if cfg!(windows) {
+        "../../vendor/pdfium/bin/pdfium.dll"
+    } else {
+        "../../vendor/pdfium/lib/libpdfium.dylib"
+    };
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(relative)
 }
 
 const MAX_OUTLINE_DEPTH: usize = 32;

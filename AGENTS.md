@@ -11,11 +11,14 @@ Applies to every AI coding agent and every directory unless a narrower AGENTS.md
 ## Execution loop (every task)
 - Claim issue with status/agent identifier, branch, current HEAD, planned scope and date. If another agent has active claim, coordinate or choose independent work; no unilateral takeover.
 - Use small feature branches e.g. agent/F01-workspace. Never force-push main or rewrite history. Integrate via PR; link issue and include reproducible verification. For direct changes only when owner explicitly authorizes them or existing workflow permits them; use atomic commits and verify HEAD.
-- Deliver one small vertical increment, preferably an actual user-facing capability. First-party application code Rust, cross-platform abstractions and macOS first. No production mock masquerading as functionality. Do not add future features merely because they are easy.
+- Deliver one small vertical increment, preferably an actual user-facing capability. First-party backend code Rust (the `ui/` presentation layer may be TypeScript/React per ADR 0006), cross-platform abstractions and macOS first. No production mock masquerading as functionality. Do not add future features merely because they are easy.
 - Run appropriate tests and checks. Record command, exit status, environment, commit SHA, artifacts, actual results and not-run reasons. Never claim a check passed without execution. Read failure logs and fix root causes.
 - Review own diff, then seek independent agent review where available; if unavailable state it. Do not self-approve security-critical changes, release, owner gates, scope or license. Keep unrelated files out of patch.
 - Update issue acceptance checklist, progress ledger, handoff and affected docs in the same work cycle. PR merge and evidence precede completion; close as completed only when acceptance passes. If deferred/duplicate mark accordingly, never count as done.
 - Report to owner: what they can do/see now, issue/PR links, tests, blockers, remaining work, next recommended issue. Avoid progress theater.
+
+## Writing
+Owner rule, permanent: everything an AI writes in or for this project follows [docs/writing-requirements.md](docs/writing-requirements.md). That covers docs, ADRs, handoff and progress notes, issues, PRs, commit messages, UI copy, and the in-app AI's output (its prompts include the guide; code strips em dashes outside verified quotes). Hard rules: no em dashes, no emojis, no buzzwords, no exaggeration, no generic openers or closers. Run the guide's final quality check before publishing any text.
 
 ## Decision escalation
 Proceed autonomously on reversible local implementation choices within approved requirements. Propose an ADR for significant schema, framework, model/provider, encryption, API, dependency, security, cost or architectural choices. Explicit owner approval required for license, initial public scope, permanent data deletion, new external data transmission/cost beyond permission, publishing/releasing, credential changes, unresolved requirements and milestone acceptance. Never turn an assumption into a confirmed decision. See issues #64–#68.

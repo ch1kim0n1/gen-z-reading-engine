@@ -1,0 +1,601 @@
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { open } from "@tauri-apps/plugin-dialog";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import {
+  api,
+  bookHue,
+  errorText,
+  type BookCard,
+  type ChapterPlan,
+  type Outline,
+  type Settings as SettingsData,
+} from "./api";
+import { LessonView } from "./Lesson";
+
+const IS_MAC = navigator.userAgent.includes("Mac");
+// Windows runs frameless (tauri.windows.conf.json); macOS keeps its traffic lights.
+const IS_WINDOWS = navigator.userAgent.includes("Windows");
+
+type Route =
+  | { view: "library" }
+  | { view: "book"; id: string; chapter: number }
+  | { view: "lesson"; id: string; chapter: number; concept: number };
+
+export default function App() {
+  const [route, setRoute] = useState<Route>({ view: "library" });
+  const [error, setError] = useState<string | null>(null);
+  // null = closed; "" = opened by the user; text = opened because a request failed.
+  const [settingsReason, setSettingsReason] = useState<string | null>(null);
+  const [hue, setHue] = useState(258);
+  const fail = useCallback((e: unknown) => setError(errorText(e)), []);
+  const resetHue = useCallback(() => setHue(258), []);
+
+  // Provider errors are most often "not configured": open settings directly.
+  const failOrSetup = useCallback((e: unknown) => {
+    const text = errorText(e);
+    if (/Settings|not authorized|BYOK secret|budget|API key|HTTP 40[13]/i.test(text)) {
+      setSettingsReason(text);
+    } else {
+      setError(text);
+    }
+  }, []);
+
+  return (
+    <div className={`app ${IS_MAC ? "mac" : ""}`} style={{ "--hue": hue } as CSSProperties}>
+      <div className="cosmos" aria-hidden>
+        <div className="stars" />
+        <div className="stars-2" />
+      </div>
+      <header className="topbar" data-tauri-drag-region>
+        {route.view !== "library" && (
+          <button
+            className="btn ghost icon-btn"
+            aria-label="Back"
+            onClick={() =>
+              setRoute(
+                route.view === "lesson"
+                  ? { view: "book", id: route.id, chapter: route.chapter }
+                  : { view: "library" },
+              )
+            }
+          >
+            ←
+          </button>
+        )}
+        <button className="brand btn ghost" onClick={() => setRoute({ view: "library" })}>
+          <span className="brand-mark" />
+          Reading Engine
+        </button>
+        <div className="spacer" data-tauri-drag-region />
+        <button className="btn ghost" onClick={() => setSettingsReason("")}>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+          </svg>
+          AI Settings
+        </button>
+        {IS_WINDOWS && <WindowControls />}
+      </header>
+
+      <main className="scroll" style={{ overflow: route.view === "library" ? "auto" : "hidden" }}>
+        {route.view === "library" && (
+          <Library
+            onOpen={(book) => {
+              setHue(bookHue(book.title));
+              setRoute({ view: "book", id: book.id, chapter: 0 });
+            }}
+            onHue={resetHue}
+            fail={fail}
+          />
+        )}
+        {route.view === "book" && (
+          <BookView
+            key={route.id}
+            id={route.id}
+            chapter={route.chapter}
+            onHue={setHue}
+            onChapter={(chapter) => setRoute({ ...route, chapter })}
+            onLesson={(concept) =>
+              setRoute({ view: "lesson", id: route.id, chapter: route.chapter, concept })
+            }
+            fail={failOrSetup}
+          />
+        )}
+        {route.view === "lesson" && (
+          <LessonView
+            key={`${route.id}/${route.chapter}/${route.concept}`}
+            bookId={route.id}
+            chapter={route.chapter}
+            concept={route.concept}
+            onNext={(concept) => setRoute({ ...route, concept })}
+            onBack={() => setRoute({ view: "book", id: route.id, chapter: route.chapter })}
+            fail={failOrSetup}
+          />
+        )}
+      </main>
+
+      {settingsReason !== null && (
+        <SettingsModal reason={settingsReason} onClose={() => setSettingsReason(null)} fail={fail} />
+      )}
+      {error && (
+        <div className="toast" role="alert">
+          <span>{error}</span>
+          <button aria-label="Dismiss" onClick={() => setError(null)}>
+            ×
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function WindowControls() {
+  const win = getCurrentWindow();
+  return (
+    <div className="window-controls">
+      <button aria-label="Minimize" onClick={() => win.minimize()}>
+        <svg width="10" height="10" viewBox="0 0 10 10"><path d="M1 5h8" stroke="currentColor" /></svg>
+      </button>
+      <button aria-label="Maximize" onClick={() => win.toggleMaximize()}>
+        <svg width="10" height="10" viewBox="0 0 10 10"><rect x="1.5" y="1.5" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" /></svg>
+      </button>
+      <button aria-label="Close" className="close" onClick={() => win.close()}>
+        <svg width="10" height="10" viewBox="0 0 10 10"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7" stroke="currentColor" /></svg>
+      </button>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- library
+
+function Cover({ title, author, style }: { title: string; author?: string; style?: CSSProperties }) {
+  return (
+    <div className="cover" style={{ "--h": bookHue(title), ...style } as CSSProperties}>
+      <div className="cover-title">{title}</div>
+      {author && <div className="cover-author">{author}</div>}
+    </div>
+  );
+}
+
+function Library({
+  onOpen,
+  onHue,
+  fail,
+}: {
+  onOpen: (b: BookCard) => void;
+  onHue: () => void;
+  fail: (e: unknown) => void;
+}) {
+  const [books, setBooks] = useState<BookCard[] | null>(null);
+  const [importing, setImporting] = useState(false);
+
+  useEffect(() => {
+    onHue();
+    api.books().then(setBooks, fail);
+  }, [onHue, fail]);
+
+  const add = async () => {
+    const path = await open({ multiple: false, filters: [{ name: "PDF", extensions: ["pdf"] }] });
+    if (typeof path !== "string") return;
+    setImporting(true);
+    try {
+      const book = await api.importPdf(path);
+      onOpen(book);
+    } catch (e) {
+      fail(e);
+      api.books().then(setBooks, fail);
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  if (books === null) return null;
+  if (importing) {
+    return (
+      <Thinking title="Opening your book…" tip="Reading the pages and finding the chapters." />
+    );
+  }
+  if (books.length === 0) {
+    return (
+      <div className="page">
+        <div className="empty glass">
+          <div className="icon" aria-hidden>📚</div>
+          <h2>Your library is a blank universe</h2>
+          <p>
+            Add a nonfiction PDF. We'll find its chapters, break them into concepts, and teach each
+            one as an interactive lesson, every claim linked back to the page.
+          </p>
+          <button className="btn primary" onClick={add}>
+            + Add a PDF
+          </button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="page">
+      <div className="hero">
+        <h1>Your library</h1>
+        <p>Pick a book to explore its chapters, or add a new one.</p>
+      </div>
+      <div className="shelf">
+        <button className="add-book" onClick={add}>
+          <span className="plus">+</span>
+          Add a PDF
+        </button>
+        {books.map((b) => (
+          <button key={b.id} className="book" onClick={() => onOpen(b)}>
+            <Cover title={b.title} author={b.creators[0]} />
+            <div className="book-name">{b.title}</div>
+            <div className="book-meta">
+              {b.creators[0] ? `${b.creators[0]} · ` : ""}
+              {b.pages} pages
+            </div>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- book
+
+export function Thinking({ title, tip, onCancel }: { title: string; tip: string; onCancel?: () => void }) {
+  return (
+    <div className="thinking" role="status" aria-live="polite">
+      <div className="orbit">
+        <span />
+      </div>
+      <h3>{title}</h3>
+      <p className="tip">{tip}</p>
+      {onCancel && (
+        <button className="btn" onClick={onCancel}>
+          Cancel
+        </button>
+      )}
+    </div>
+  );
+}
+
+function BookView({
+  id,
+  chapter,
+  onHue,
+  onChapter,
+  onLesson,
+  fail,
+}: {
+  id: string;
+  chapter: number;
+  onHue: (h: number) => void;
+  onChapter: (c: number) => void;
+  onLesson: (concept: number) => void;
+  fail: (e: unknown) => void;
+}) {
+  const [outline, setOutline] = useState<Outline | null>(null);
+  const [plan, setPlan] = useState<ChapterPlan | null>(null);
+  const [mapping, setMapping] = useState(false);
+  // Cancel just stops waiting: a finished map is still saved for next time.
+  const attempt = useRef(0);
+
+  useEffect(() => {
+    api.outline(id).then((o) => {
+      setOutline(o);
+      onHue(bookHue(o.title));
+      // Open on the first real chapter, not the title page or copyright.
+      const first = o.chapters.find((c) => c.teachable);
+      if (chapter === 0 && first && !o.chapters[0]?.teachable) onChapter(first.index);
+    }, fail);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, onHue, fail]);
+
+  const current = outline?.chapters[chapter];
+
+  // Show a cached map right away; never spend tokens without a click.
+  useEffect(() => {
+    setPlan(null);
+    if (current?.mapped) api.chapterPlan(id, chapter).then(setPlan, fail);
+  }, [id, chapter, current?.mapped, fail]);
+
+  const map = async (regenerate: boolean) => {
+    const mine = ++attempt.current;
+    setMapping(true);
+    try {
+      const result = await api.chapterPlan(id, chapter, regenerate);
+      if (mine !== attempt.current) return;
+      setPlan(result);
+      setOutline((o) =>
+        o && {
+          ...o,
+          chapters: o.chapters.map((c) => (c.index === chapter ? { ...c, mapped: true } : c)),
+        },
+      );
+    } catch (e) {
+      if (mine === attempt.current) fail(e);
+    } finally {
+      if (mine === attempt.current) setMapping(false);
+    }
+  };
+
+  // Switching chapters abandons an in-flight map for the old one.
+  useEffect(() => {
+    attempt.current++;
+    setMapping(false);
+  }, [chapter]);
+
+  if (!outline) return null;
+  return (
+    <div className="book-layout">
+      <aside className="sidebar">
+        <div className="sidebar-head">
+          <Cover title={outline.title} author={outline.creators[0]} />
+          <div>
+            <h2>{outline.title}</h2>
+            <div className="by">{outline.creators.join(", ") || "Unknown author"}</div>
+          </div>
+        </div>
+        <div className="label">Chapters</div>
+        <nav>
+          {outline.chapters.map((c) => (
+            <button
+              key={c.index}
+              className={`chapter-btn ${c.index === chapter ? "active" : ""} ${c.teachable ? "" : "matter"}`}
+              aria-current={c.index === chapter}
+              onClick={() => onChapter(c.index)}
+            >
+              <span className="chapter-num">{c.index + 1}</span>
+              <span>{c.title}</span>
+              {c.mapped && <span className="mapped-dot" title="Concepts mapped" />}
+            </button>
+          ))}
+        </nav>
+      </aside>
+
+      <section className="chapter-panel">
+        {current && (
+          <div className="chapter-head">
+            <div className="eyebrow">
+              Chapter {chapter + 1} · pages {current.start_page + 1}–{current.end_page}
+            </div>
+            <h1>{current.title}</h1>
+            {plan && <p className="summary">{plan.summary}</p>}
+            {plan && (
+              <div className="panel-actions">
+                <button className="btn primary" onClick={() => onLesson(0)}>
+                  Start learning
+                </button>
+                <button className="btn ghost" disabled={mapping} onClick={() => map(true)}>
+                  ↻ Re-map concepts
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {mapping ? (
+          <Thinking
+            title="Mapping the ideas in this chapter…"
+            tip="The AI is reading the chapter and pulling out the concepts worth learning, in order. Long chapters are read in parts, so this can take a minute or two."
+            onCancel={() => {
+              attempt.current++;
+              setMapping(false);
+            }}
+          />
+        ) : plan ? (
+          <div className="path">
+            {plan.concepts.map((c, i) => (
+              <button
+                key={i}
+                className="concept"
+                style={{ animationDelay: `${i * 70}ms` }}
+                onClick={() => onLesson(i)}
+              >
+                <span className="concept-orb">{i + 1}</span>
+                <span>
+                  <h3>{c.title}</h3>
+                  <p>{c.why}</p>
+                  <span className="difficulty" aria-label={`Difficulty ${c.difficulty} of 3`}>
+                    {[1, 2, 3].map((d) => (
+                      <i key={d} className={d <= c.difficulty ? "on" : ""} />
+                    ))}
+                    &nbsp;{["", "Foundational", "Intermediate", "Advanced"][c.difficulty]}
+                  </span>
+                </span>
+                <span className="go">→</span>
+              </button>
+            ))}
+          </div>
+        ) : (
+          current && (
+            <div className="map-cta">
+              {!current.teachable && (
+                <p className="hint" style={{ marginTop: 0 }}>
+                  This looks like front or back matter, so there's probably little to learn here.
+                </p>
+              )}
+              <h3>Turn this chapter into lessons</h3>
+              <p>
+                The AI reads pages {current.start_page + 1}–{current.end_page} and breaks them into
+                the core concepts, in the order to learn them. Each concept becomes an interactive
+                lesson.
+              </p>
+              <button className="btn primary" onClick={() => map(false)}>
+                Map the concepts
+              </button>
+            </div>
+          )
+        )}
+      </section>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- settings
+
+// Endpoint presets only; prices and models change, so the user types them.
+type Preset = { name: string; url: string; model: string; input: number; output: number; keyPrefix?: string };
+// ponytail: default models and $/1M prices are rounded-up estimates that only
+// feed the spending-limit guard; users can override them under Advanced.
+const PRESETS: Preset[] = [
+  { name: "OpenAI", url: "https://api.openai.com/v1", model: "gpt-5-mini", input: 0.25, output: 2 },
+  { name: "Anthropic", url: "https://api.anthropic.com/v1", model: "claude-haiku-5-5", input: 1, output: 5, keyPrefix: "sk-ant-" },
+  { name: "DeepSeek", url: "https://api.deepseek.com/v1", model: "deepseek-chat", input: 0.6, output: 1.7 },
+  { name: "OpenRouter", url: "https://openrouter.ai/api/v1", model: "deepseek/deepseek-chat", input: 0.6, output: 1.7, keyPrefix: "sk-or-" },
+  { name: "Groq", url: "https://api.groq.com/openai/v1", model: "llama-3.3-70b-versatile", input: 0.6, output: 0.8, keyPrefix: "gsk_" },
+];
+const DEFAULT_BUDGET_USD = 5;
+
+function SettingsModal({
+  reason,
+  onClose,
+  fail,
+}: {
+  reason: string;
+  onClose: () => void;
+  fail: (e: unknown) => void;
+}) {
+  const [problem, setProblem] = useState(reason);
+  const [s, setS] = useState<SettingsData | null>(null);
+  const [key, setKey] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [advanced, setAdvanced] = useState(false);
+
+  useEffect(() => {
+    api.getSettings().then((loaded) => {
+      // Fill whatever is missing from the provider's preset (first run, or settings
+      // saved by an older version that stored only the URL), so a key is enough.
+      const p = PRESETS.find((x) => x.url === loaded.base_url) ?? (loaded.base_url ? null : PRESETS[0]);
+      if (p) {
+        loaded = {
+          ...loaded,
+          base_url: p.url,
+          model: loaded.model || p.model,
+          input_price: loaded.input_price || p.input,
+          output_price: loaded.output_price || p.output,
+        };
+      }
+      if (!loaded.budget_usd) loaded = { ...loaded, budget_usd: DEFAULT_BUDGET_USD };
+      setS(loaded);
+    }, fail);
+  }, [fail]);
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [onClose]);
+
+  if (!s) return null;
+  const set = (patch: Partial<SettingsData>) => setS({ ...s, ...patch });
+  const num = (v: string) => (v === "" ? 0 : Number(v));
+  const preset = PRESETS.find((p) => p.url === s.base_url);
+  const choose = (p: Preset) =>
+    set({ base_url: p.url, model: p.model, input_price: p.input, output_price: p.output });
+  // Keys with a recognisable prefix pick their provider automatically.
+  const pasteKey = (value: string) => {
+    setKey(value);
+    const match = PRESETS.find((p) => p.keyPrefix && value.trim().startsWith(p.keyPrefix));
+    if (match && match !== preset) choose(match);
+  };
+  const save = async () => {
+    setSaving(true);
+    try {
+      await api.saveSettings({
+        base_url: s.base_url,
+        model: s.model,
+        input_price: s.input_price,
+        output_price: s.output_price,
+        budget_usd: s.budget_usd,
+        api_key: key,
+      });
+      onClose();
+    } catch (e) {
+      setProblem(errorText(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="overlay" onClick={onClose}>
+      <div
+        className="modal"
+        role="dialog"
+        aria-modal
+        aria-labelledby="settings-title"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <h2 id="settings-title">AI provider</h2>
+        <p className="sub">
+          Pick your provider and paste its API key. The key stays in your system keychain, and
+          nothing is sent until you start a lesson.
+        </p>
+        {problem && (
+          <p className="problem" role="alert">
+            {problem}
+          </p>
+        )}
+        <div className="presets">
+          {PRESETS.map((p) => (
+            <button key={p.name} className={`chip ${s.base_url === p.url ? "on" : ""}`} onClick={() => choose(p)}>
+              {p.name}
+            </button>
+          ))}
+          {!preset && <span className="chip on">Custom</span>}
+        </div>
+        <label className="field">
+          <span>API key {s.has_key && <b className="saved">✓ saved</b>}</span>
+          <input
+            type="password"
+            value={key}
+            autoFocus
+            placeholder={
+              s.has_key ? "Key saved. Paste a new one only to replace it" : `Paste your ${preset?.name ?? ""} API key`
+            }
+            onChange={(e) => pasteKey(e.target.value)}
+          />
+        </label>
+        <button className="link-btn" onClick={() => setAdvanced(!advanced)} aria-expanded={advanced}>
+          {advanced ? "Hide advanced" : "Advanced"}: model, endpoint, prices, spending limit
+        </button>
+        {advanced && (
+          <div className="advanced">
+            <label className="field">
+              <span>Model</span>
+              <input value={s.model} onChange={(e) => set({ model: e.target.value })} />
+            </label>
+            <label className="field">
+              <span>API base URL (any OpenAI-compatible API)</span>
+              <input value={s.base_url} onChange={(e) => set({ base_url: e.target.value })} />
+            </label>
+            <div className="grid-3">
+              <label className="field">
+                <span>Input $ / 1M tokens</span>
+                <input type="number" min="0" step="0.01" value={s.input_price || ""} onChange={(e) => set({ input_price: num(e.target.value) })} />
+              </label>
+              <label className="field">
+                <span>Output $ / 1M tokens</span>
+                <input type="number" min="0" step="0.01" value={s.output_price || ""} onChange={(e) => set({ output_price: num(e.target.value) })} />
+              </label>
+              <label className="field">
+                <span>Spending limit $</span>
+                <input type="number" min="0" step="1" value={s.budget_usd || ""} onChange={(e) => set({ budget_usd: num(e.target.value) })} />
+              </label>
+            </div>
+          </div>
+        )}
+        <p className="spend">
+          Spent so far: ${s.spent_usd.toFixed(2)} of your ${s.budget_usd} limit. Requests that would go
+          over it are blocked before anything is sent.
+        </p>
+        <div className="modal-actions">
+          <button className="btn ghost" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="btn primary" disabled={saving} onClick={save}>
+            {saving ? (key.trim() ? "Checking key…" : "Saving…") : "Save"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

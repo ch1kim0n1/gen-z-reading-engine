@@ -30,7 +30,9 @@ An independent, Rust-first, local-first, open-source personal knowledge and educ
 | [Open decisions and risks](docs/OPEN-DECISIONS.md) | Proposed additions, unresolved tradeoffs, research gates |
 
 ## Status
-Planning only. No implementation, release date, final framework, or exact license is claimed. Copyleft is the approved licensing philosophy; the specific license and LICENSE file remain pending. macOS first, Windows second. Private development milestones precede the complete public release. Future ecosystem scope requires explicit boundary approval.
+**MVP in progress (ADR 0006):** upload a PDF → chapters from its outline → AI concept map per chapter → interactive visual lesson per concept (diagrams, steppers, quizzes, flashcards, scenarios, source-verified quotes), in a Tauri + React desktop app with bring-your-own-key AI. See [BUILD](docs/BUILD.md) to run it. Educational effectiveness is not yet validated.
+
+Underneath: library import, encrypted storage, durable jobs, budgeted BYOK/local inference and hybrid retrieval exist from milestones 0.1–0.2. No public release, final license or release date is claimed. Copyleft is the approved licensing philosophy; the exact license remains pending.
 
 Education adapts to the individual, not the individual to education.
 

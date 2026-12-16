@@ -1,0 +1,1014 @@
+//! MVP teaching core: split a PDF book into chapters, ask a model to break a
+//! chapter into concepts, and turn one concept into a structured, validated
+//! interactive lesson. The model never emits HTML/JS: it emits typed JSON
+//! blocks that the UI renders with its own trusted components (rules.md).
+
+use gzre_ingestion::{TextUnit, TocEntry};
+use serde::{Deserialize, Serialize};
+
+/// Source text per model request, well under the inference layer's
+/// 100k-character prompt limit. Longer chapters are condensed (plans) or
+/// narrowed to the most relevant pages (lessons), never silently cut.
+pub const MAX_SOURCE_CHARS: usize = 60_000;
+const PAGES_PER_FALLBACK_PART: usize = 20;
+
+#[derive(Debug, thiserror::Error)]
+pub enum TeachingError {
+    #[error("the model did not return JSON")]
+    NoJson,
+    #[error("the model returned malformed JSON: {0}")]
+    BadJson(#[from] serde_json::Error),
+    #[error("the model returned an invalid lesson: {0}")]
+    Invalid(String),
+}
+
+pub type TeachingResult<T> = Result<T, TeachingError>;
+
+// ---------------------------------------------------------------- chapters
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Chapter {
+    pub index: usize,
+    pub title: String,
+    /// Zero-based first page, inclusive.
+    pub start_page: usize,
+    /// Zero-based last page, exclusive.
+    pub end_page: usize,
+}
+
+/// Chapters from the PDF outline (TOC stays authoritative). A single wrapper
+/// entry (e.g. the book title) is unwrapped to its children. Without a usable
+/// outline the book is split into fixed page ranges.
+pub fn chapters(toc: &[TocEntry], page_count: usize) -> Vec<Chapter> {
+    let mut level = toc;
+    while level.len() == 1 && !level[0].children.is_empty() {
+        level = &level[0].children;
+    }
+    let mut starts: Vec<(usize, String)> = level
+        .iter()
+        .filter_map(|entry| {
+            let page = entry.anchor.parse::<usize>().ok()?;
+            (page < page_count).then(|| (page, entry.title.trim().to_string()))
+        })
+        .collect();
+    starts.sort_by_key(|(page, _)| *page);
+    starts.dedup_by_key(|(page, _)| *page);
+
+    if starts.is_empty() {
+        return (0..page_count)
+            .step_by(PAGES_PER_FALLBACK_PART)
+            .enumerate()
+            .map(|(index, start)| {
+                let end = (start + PAGES_PER_FALLBACK_PART).min(page_count);
+                Chapter {
+                    index,
+                    title: format!("Pages {}–{}", start + 1, end),
+                    start_page: start,
+                    end_page: end,
+                }
+            })
+            .collect();
+    }
+    let ends: Vec<usize> = starts
+        .iter()
+        .skip(1)
+        .map(|(page, _)| *page)
+        .chain([page_count])
+        .collect();
+    starts
+        .into_iter()
+        .zip(ends)
+        .enumerate()
+        .map(|(index, ((start, title), end))| Chapter {
+            index,
+            title: if title.is_empty() {
+                format!("Section {}", index + 1)
+            } else {
+                title
+            },
+            start_page: start,
+            end_page: end,
+        })
+        .collect()
+}
+
+/// Display title without download-site residue that PDF metadata often
+/// carries ("Zero to One - PDFDrive.com", "Title (z-lib.org)").
+pub fn clean_title(raw: &str) -> String {
+    let is_site = |s: &str| {
+        let s = s.trim().to_lowercase();
+        !s.contains(' ')
+            && [".com", ".org", ".net", ".io", ".ru"]
+                .iter()
+                .any(|tld| s.ends_with(tld))
+    };
+    let mut title = raw.trim().to_string();
+    loop {
+        let before = title.clone();
+        if let Some((head, tail)) = title.rsplit_once(" - ")
+            && is_site(tail)
+        {
+            title = head.trim().to_string();
+        }
+        if title.ends_with(')')
+            && let Some(open) = title.rfind('(')
+            && is_site(&title[open + 1..title.len() - 1])
+        {
+            title = title[..open].trim().to_string();
+        }
+        if title == before {
+            return title;
+        }
+    }
+}
+
+/// False for front/back matter and near-empty sections, which the UI shows
+/// dimmed instead of offering lessons for them.
+pub fn is_teachable(title: &str, text_chars: usize) -> bool {
+    const MATTER: &[&str] = &[
+        "title page",
+        "copyright",
+        "contents",
+        "table of contents",
+        "index",
+        "acknowledg",
+        "illustration credits",
+        "credits",
+        "about the author",
+        "dedication",
+        "bibliography",
+        "also by",
+        "praise for",
+        "notes",
+    ];
+    let t = title.trim().to_lowercase();
+    text_chars >= 1_500 && !MATTER.iter().any(|m| t.starts_with(m))
+}
+
+/// Chapter text with `[p. N]` page markers (1-based) so the model can cite.
+pub fn chapter_text(units: &[TextUnit], chapter: &Chapter) -> String {
+    let mut out = String::new();
+    for unit in units {
+        let Ok(page) = unit.anchor.parse::<usize>() else {
+            continue;
+        };
+        if page >= chapter.start_page && page < chapter.end_page && !unit.text.trim().is_empty() {
+            out.push_str(&format!("[p. {}]\n{}\n\n", page + 1, unit.text.trim()));
+        }
+    }
+    out
+}
+
+/// Split marked chapter text into its `[p. N]` pages.
+fn pages(source: &str) -> Vec<&str> {
+    let mut starts: Vec<usize> = source.match_indices("[p. ").map(|(i, _)| i).collect();
+    if starts.first() != Some(&0) {
+        starts.insert(0, 0);
+    }
+    starts
+        .iter()
+        .zip(starts.iter().skip(1).chain([&source.len()]))
+        .map(|(&a, &b)| &source[a..b])
+        .filter(|p| !p.trim().is_empty())
+        .collect()
+}
+
+/// Group pages into pieces of at most `max` characters, in reading order.
+/// A single oversized page is truncated rather than split mid-thought.
+pub fn chunks(source: &str, max: usize) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut current = String::new();
+    for page in pages(source) {
+        let page = truncate_chars(page, max);
+        if !current.is_empty() && current.chars().count() + page.chars().count() > max {
+            out.push(std::mem::take(&mut current));
+        }
+        current.push_str(page);
+    }
+    if !current.is_empty() {
+        out.push(current);
+    }
+    out
+}
+
+/// The pages most relevant to `concept`, in reading order, within `max`
+/// characters. Short chapters are returned whole.
+// ponytail: lexical overlap on 6-char word prefixes; swap in the hybrid
+// retrieval crate (FTS5 + embeddings) if lessons miss relevant pages.
+pub fn focus_source(source: &str, concept: &Concept, max: usize) -> String {
+    if source.chars().count() <= max {
+        return source.to_string();
+    }
+    const STOP: &[&str] = &[
+        "that", "this", "with", "from", "they", "their", "which", "what", "when", "your", "have",
+        "more", "than", "into", "about", "matters", "because",
+    ];
+    let query = format!("{} {}", concept.title, concept.why).to_lowercase();
+    let terms: Vec<String> = query
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| w.chars().count() >= 4 && !STOP.contains(w))
+        .map(|w| w.chars().take(6).collect())
+        .collect();
+    let pages = pages(source);
+    let lower: Vec<String> = pages.iter().map(|p| p.to_lowercase()).collect();
+    let mut ranked: Vec<(usize, usize)> = lower
+        .iter()
+        .enumerate()
+        .map(|(i, p)| (terms.iter().map(|t| p.matches(t.as_str()).count()).sum(), i))
+        .collect();
+    ranked.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    let mut keep = Vec::new();
+    let mut used = 0;
+    for (_, i) in ranked {
+        let len = pages[i].chars().count();
+        if used + len <= max {
+            used += len;
+            keep.push(i);
+        }
+    }
+    keep.sort_unstable();
+    keep.into_iter().map(|i| pages[i]).collect()
+}
+
+fn truncate_chars(text: &str, max: usize) -> &str {
+    match text.char_indices().nth(max) {
+        Some((byte, _)) => &text[..byte],
+        None => text,
+    }
+}
+
+// ---------------------------------------------------------------- plan
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChapterPlan {
+    pub summary: String,
+    pub concepts: Vec<Concept>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Concept {
+    pub title: String,
+    /// One sentence on why this concept matters.
+    pub why: String,
+    /// 1 = foundational, 2 = intermediate, 3 = advanced.
+    #[serde(default = "default_difficulty")]
+    pub difficulty: u8,
+}
+
+fn default_difficulty() -> u8 {
+    1
+}
+
+/// First pass for chapters too long for one request: dense notes per piece.
+pub fn notes_prompt(
+    book_title: &str,
+    chapter_title: &str,
+    part: usize,
+    parts: usize,
+    source: &str,
+) -> String {
+    format!(
+        r#"You are taking study notes for a teacher. Below is part {part} of {parts} of a book chapter.
+Write dense plain-text notes (at most 700 words) covering every key idea, argument, definition and example in this part, in order. Keep the [p. N] page markers next to the ideas they belong to. Do not add anything that is not in the text.
+
+Book: {book_title}
+Chapter: {chapter_title}
+
+TEXT:
+{}"#,
+        truncate_chars(source, MAX_SOURCE_CHARS)
+    )
+}
+
+/// The owner's writing guide (docs/writing-requirements.md), a permanent rule
+/// for everything the app's AI writes.
+const WRITING_GUIDE: &str = include_str!("../../../docs/writing-requirements.md");
+
+/// The guide's general rules (Tone through Human-Like Signals), without the
+/// formats for discussion boards and applications that don't apply here.
+pub fn writing_rules() -> &'static str {
+    let start = WRITING_GUIDE.find("## Tone").unwrap_or(0);
+    let end = WRITING_GUIDE
+        .find("## Context-Specific Formats")
+        .unwrap_or(WRITING_GUIDE.len());
+    WRITING_GUIDE[start..end]
+        .trim()
+        .trim_end_matches("---")
+        .trim()
+}
+
+fn writing_section() -> String {
+    format!(
+        "WRITING RULES for every string you write (quotes copied from the book stay exact):\n{}",
+        writing_rules()
+    )
+}
+
+/// Enforce the guide's hardest rule in code: no em dashes. A dash between
+/// digits becomes a hyphen ("2001-2011"), anywhere else a comma.
+pub fn strip_em_dashes(text: &str) -> String {
+    if !text.contains('\u{2014}') {
+        return text.to_string();
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] != '\u{2014}' {
+            out.push(chars[i]);
+            i += 1;
+            continue;
+        }
+        while out.ends_with(' ') {
+            out.pop();
+        }
+        i += 1;
+        while i < chars.len() && chars[i] == ' ' {
+            i += 1;
+        }
+        let prev = out.chars().last();
+        let next = chars.get(i).copied();
+        match (prev, next) {
+            (Some(p), Some(n)) if p.is_ascii_digit() && n.is_ascii_digit() => out.push('-'),
+            (None, _) | (_, None) => {}
+            (_, Some(n)) if n.is_ascii_punctuation() => {}
+            (Some(p), _) if p.is_ascii_punctuation() => out.push(' '),
+            _ => out.push_str(", "),
+        }
+    }
+    out
+}
+
+/// Apply `strip_em_dashes` to every string in a lesson except quote text,
+/// which must stay verbatim to remain verified against the book.
+fn strip_lesson_dashes(lesson: Lesson) -> Lesson {
+    fn walk(value: &mut serde_json::Value) {
+        match value {
+            serde_json::Value::String(s) => *s = strip_em_dashes(s),
+            serde_json::Value::Array(items) => items.iter_mut().for_each(walk),
+            serde_json::Value::Object(map) => {
+                let is_quote = map.get("type").and_then(|t| t.as_str()) == Some("quote");
+                for (key, child) in map.iter_mut() {
+                    if !(is_quote && key == "text") {
+                        walk(child);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let Ok(mut value) = serde_json::to_value(&lesson) else {
+        return lesson;
+    };
+    walk(&mut value);
+    serde_json::from_value(value).unwrap_or(lesson)
+}
+
+pub fn plan_prompt(book_title: &str, chapter_title: &str, source: &str) -> String {
+    format!(
+        r#"You are an expert teacher. Break this book chapter into the 3 to 8 core concepts a learner must understand, in the order they should be learned. Use only ideas that are actually in the text.
+
+Book: {book_title}
+Chapter: {chapter_title}
+
+Reply with JSON only, no prose, exactly this shape:
+{{"summary": "2-3 sentence plain-language summary of the chapter",
+  "concepts": [{{"title": "short concept name", "why": "one sentence: why it matters", "difficulty": 1}}]}}
+difficulty is 1 (foundational), 2 (intermediate) or 3 (advanced).
+
+{}
+
+CHAPTER TEXT:
+{}"#,
+        writing_section(),
+        truncate_chars(source, MAX_SOURCE_CHARS)
+    )
+}
+
+pub fn parse_plan(model_output: &str) -> TeachingResult<ChapterPlan> {
+    let mut plan: ChapterPlan = serde_json::from_str(extract_json(model_output)?)?;
+    plan.concepts
+        .retain(|concept| !concept.title.trim().is_empty());
+    plan.concepts.truncate(12);
+    plan.summary = strip_em_dashes(&plan.summary);
+    for concept in &mut plan.concepts {
+        concept.difficulty = concept.difficulty.clamp(1, 3);
+        concept.title = strip_em_dashes(&concept.title);
+        concept.why = strip_em_dashes(&concept.why);
+    }
+    if plan.concepts.is_empty() {
+        return Err(TeachingError::Invalid("no concepts".to_string()));
+    }
+    Ok(plan)
+}
+
+// ---------------------------------------------------------------- lesson
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Lesson {
+    pub concept: String,
+    /// One-line hook that makes the learner curious.
+    pub hook: String,
+    pub blocks: Vec<Block>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Block {
+    Explain {
+        title: String,
+        paragraphs: Vec<String>,
+    },
+    KeyIdea {
+        text: String,
+    },
+    Analogy {
+        text: String,
+    },
+    Diagram {
+        title: String,
+        nodes: Vec<DiagramNode>,
+        edges: Vec<DiagramEdge>,
+    },
+    Steps {
+        title: String,
+        steps: Vec<Step>,
+    },
+    Compare {
+        title: String,
+        columns: Vec<String>,
+        rows: Vec<CompareRow>,
+    },
+    Timeline {
+        title: String,
+        events: Vec<TimelineEvent>,
+    },
+    Quote {
+        text: String,
+        #[serde(default)]
+        page: Option<u32>,
+        /// Set by validation, never trusted from the model: true only when the
+        /// text occurs in the chapter source.
+        #[serde(default)]
+        verified: bool,
+    },
+    Quiz {
+        question: String,
+        options: Vec<String>,
+        answer: usize,
+        explanation: String,
+    },
+    Flashcards {
+        cards: Vec<Flashcard>,
+    },
+    Scenario {
+        situation: String,
+        choices: Vec<ScenarioChoice>,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DiagramNode {
+    pub id: String,
+    pub label: String,
+    #[serde(default)]
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DiagramEdge {
+    pub from: String,
+    pub to: String,
+    #[serde(default)]
+    pub label: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Step {
+    pub title: String,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CompareRow {
+    pub label: String,
+    pub cells: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TimelineEvent {
+    pub when: String,
+    pub what: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Flashcard {
+    pub front: String,
+    pub back: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ScenarioChoice {
+    pub label: String,
+    pub outcome: String,
+    #[serde(default)]
+    pub best: bool,
+}
+
+pub fn lesson_prompt(
+    book_title: &str,
+    chapter_title: &str,
+    concept: &Concept,
+    source: &str,
+) -> String {
+    format!(
+        r#"You are a brilliant, warm teacher who makes ideas click. Teach ONE concept from this book chapter as an interactive, visual lesson for a curious adult learner. Be concrete, use vivid examples, keep sentences short. Stay faithful to the source: do not invent claims the author does not make; if you add your own example, it must be clearly an illustration.
+
+Book: {book_title}
+Chapter: {chapter_title}
+Concept: {concept_title}. {concept_why}
+
+Reply with JSON only, no prose, exactly this shape:
+{{"concept": "{concept_title}", "hook": "one curiosity-sparking sentence", "blocks": [ ...7 blocks... ]}}
+
+Block types (use a varied mix; at least one diagram, one quiz and one quote):
+{{"type":"explain","title":"...","paragraphs":["...","..."]}}
+{{"type":"key_idea","text":"the single most important takeaway"}}
+{{"type":"analogy","text":"everyday analogy"}}
+{{"type":"diagram","title":"...","nodes":[{{"id":"a","label":"short label","detail":"1 sentence"}}],"edges":[{{"from":"a","to":"b","label":"causes"}}]}}  (3-7 nodes)
+{{"type":"steps","title":"...","steps":[{{"title":"...","detail":"..."}}]}}
+{{"type":"compare","title":"...","columns":["A","B"],"rows":[{{"label":"aspect","cells":["...","..."]}}]}}
+{{"type":"timeline","title":"...","events":[{{"when":"...","what":"..."}}]}}  (only if the source has a sequence in time)
+{{"type":"quote","text":"EXACT words copied from the chapter text","page":12}}
+{{"type":"quiz","question":"...","options":["...","...","...","..."],"answer":0,"explanation":"why"}}  (answer = index of the correct option; test understanding, not trivia)
+{{"type":"flashcards","cards":[{{"front":"...","back":"..."}}]}}
+{{"type":"scenario","situation":"a realistic situation where the concept applies","choices":[{{"label":"...","outcome":"what happens","best":true}}]}}
+
+Put all blocks inside the ONE "blocks" array. Write exactly 7 blocks in this order:
+1. explain (the intuition)
+2. key_idea
+3. analogy, steps, compare or timeline (whichever fits the concept best)
+4. quote
+5. scenario or flashcards
+6. quiz
+7. diagram (always last)
+A lesson without the quote, the practice block and the quiz is incomplete. Quotes must be copied word for word from the chapter text below, with the page number from its [p. N] marker.
+
+{writing}
+
+CHAPTER TEXT:
+{source}"#,
+        writing = writing_section(),
+        concept_title = concept.title,
+        concept_why = concept.why,
+        source = truncate_chars(source, MAX_SOURCE_CHARS)
+    )
+}
+
+const MAX_BLOCKS: usize = 16;
+const MIN_BLOCKS: usize = 3;
+const MAX_ITEMS: usize = 12;
+
+/// A lesson worth showing without a second try: enough blocks and a quiz.
+/// Smaller local models often stop after the first diagram.
+pub fn is_complete(lesson: &Lesson) -> bool {
+    lesson.blocks.len() >= 5
+        && lesson
+            .blocks
+            .iter()
+            .any(|b| matches!(b, Block::Quiz { .. }))
+}
+
+/// Parse and validate a model lesson against the chapter source. Broken parts
+/// are dropped where safe (dangling diagram edges, empty blocks); a quiz with
+/// an impossible answer is dropped rather than shown with a wrong key.
+pub fn parse_lesson(model_output: &str, source: &str) -> TeachingResult<Lesson> {
+    let json = extract_json(model_output)?;
+    // Models sometimes split blocks over duplicate "blocks" keys or leave them
+    // outside the array; the salvage scan finds every block object anywhere.
+    let mut lesson: Lesson = match (lenient::<Lesson>(json), salvage_lesson(json)) {
+        (Ok(strict), Some(found)) if found.blocks.len() > strict.blocks.len() => Lesson {
+            blocks: found.blocks,
+            ..strict
+        },
+        (Ok(strict), _) => strict,
+        (Err(error), found) => found.ok_or(error)?,
+    };
+    let haystack = normalize(source);
+    lesson.blocks.truncate(MAX_BLOCKS);
+    lesson
+        .blocks
+        .retain_mut(|block| sanitize_block(block, &haystack));
+    // Fewer blocks is a truncated or derailed answer; the caller retries.
+    if lesson.blocks.len() < MIN_BLOCKS {
+        return Err(TeachingError::Invalid(format!(
+            "the lesson came back incomplete ({} usable blocks); try again",
+            lesson.blocks.len()
+        )));
+    }
+    Ok(strip_lesson_dashes(lesson))
+}
+
+/// Recover a lesson from almost-valid JSON (a stray quote or bracket in one
+/// block): keep every block that parses on its own, drop the damaged ones.
+fn salvage_lesson(json: &str) -> Option<Lesson> {
+    let field = |key: &str| -> Option<String> {
+        let at = json.find(&format!("\"{key}\""))? + key.len() + 2;
+        let open = at + json[at..].find('"')?;
+        serde_json::Deserializer::from_str(&json[open..])
+            .into_iter::<String>()
+            .next()?
+            .ok()
+    };
+    let mut blocks = Vec::new();
+    let mut from = 0;
+    while let Some(at) = json[from..].find("\"type\"").map(|i| from + i) {
+        from = at + 1;
+        // The block object opens right before its "type" key.
+        let Some(open) = json[..at].trim_end().strip_suffix('{').map(str::len) else {
+            continue;
+        };
+        let candidate = &json[open..];
+        let end = object_end(candidate).unwrap_or(candidate.len());
+        if let Ok(block) = lenient::<Block>(&candidate[..end]) {
+            blocks.push(block);
+        }
+    }
+    (!blocks.is_empty()).then(|| Lesson {
+        concept: field("concept").unwrap_or_default(),
+        hook: field("hook").unwrap_or_default(),
+        blocks,
+    })
+}
+
+/// Parse via `Value`, which keeps the last of duplicated keys instead of
+/// rejecting the object, a common slip in model-written JSON.
+fn lenient<T: serde::de::DeserializeOwned>(json: &str) -> serde_json::Result<T> {
+    serde_json::from_value(serde_json::from_str::<serde_json::Value>(json)?)
+}
+
+/// Byte length of the JSON object starting at `text[0] == '{'`, string-aware.
+fn object_end(text: &str) -> Option<usize> {
+    let (mut depth, mut in_string, mut escaped) = (0usize, false, false);
+    for (i, ch) in text.char_indices() {
+        if in_string {
+            match ch {
+                _ if escaped => escaped = false,
+                '\\' => escaped = true,
+                '"' => in_string = false,
+                _ => {}
+            }
+            continue;
+        }
+        match ch {
+            '"' => in_string = true,
+            '{' | '[' => depth += 1,
+            '}' | ']' => {
+                depth = depth.checked_sub(1)?;
+                if depth == 0 {
+                    return Some(i + 1);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Returns false when the block should be dropped.
+fn sanitize_block(block: &mut Block, normalized_source: &str) -> bool {
+    match block {
+        Block::Explain { paragraphs, .. } => {
+            paragraphs.retain(|p| !p.trim().is_empty());
+            paragraphs.truncate(MAX_ITEMS);
+            !paragraphs.is_empty()
+        }
+        Block::KeyIdea { text } | Block::Analogy { text } => !text.trim().is_empty(),
+        Block::Diagram { nodes, edges, .. } => {
+            nodes.truncate(MAX_ITEMS);
+            let ids: Vec<&str> = nodes.iter().map(|n| n.id.as_str()).collect();
+            edges.retain(|e| ids.contains(&e.from.as_str()) && ids.contains(&e.to.as_str()));
+            edges.truncate(MAX_ITEMS * 2);
+            nodes.len() >= 2
+        }
+        Block::Steps { steps, .. } => {
+            steps.truncate(MAX_ITEMS);
+            !steps.is_empty()
+        }
+        Block::Compare { columns, rows, .. } => {
+            columns.truncate(4);
+            rows.truncate(MAX_ITEMS);
+            let width = columns.len();
+            for row in rows.iter_mut() {
+                row.cells.resize(width, String::new());
+            }
+            width > 0 && !rows.is_empty()
+        }
+        Block::Timeline { events, .. } => {
+            events.truncate(MAX_ITEMS);
+            !events.is_empty()
+        }
+        Block::Quote { text, verified, .. } => {
+            let needle = normalize(text);
+            *verified = needle.len() >= 12 && normalized_source.contains(&needle);
+            !text.trim().is_empty()
+        }
+        Block::Quiz {
+            options, answer, ..
+        } => {
+            options.truncate(6);
+            options.len() >= 2 && *answer < options.len()
+        }
+        Block::Flashcards { cards } => {
+            cards.truncate(MAX_ITEMS);
+            !cards.is_empty()
+        }
+        Block::Scenario { choices, .. } => {
+            choices.truncate(5);
+            !choices.is_empty()
+        }
+    }
+}
+
+/// Lowercase, collapse whitespace, unify quote/dash punctuation, and drop
+/// hyphenated line breaks, so a faithful quote matches PDF-extracted text.
+fn normalize(text: &str) -> String {
+    let text = text.replace("-\n", "").replace("-\r\n", "");
+    let mut out = String::with_capacity(text.len());
+    let mut last_space = true;
+    for ch in text.chars() {
+        let ch = match ch {
+            '\u{2018}' | '\u{2019}' => '\'',
+            '\u{201C}' | '\u{201D}' => '"',
+            '\u{2013}' | '\u{2014}' => '-',
+            other => other,
+        };
+        if ch.is_whitespace() {
+            if !last_space {
+                out.push(' ');
+            }
+            last_space = true;
+        } else {
+            out.extend(ch.to_lowercase());
+            last_space = false;
+        }
+    }
+    out.trim()
+        .trim_matches(|c| c == '"' || c == '.')
+        .to_string()
+}
+
+/// Models wrap JSON in prose or ``` fences, and reasoning models (Qwen3,
+/// DeepSeek-R1) may emit a <think> block first; take the outermost object of
+/// the final answer.
+fn extract_json(text: &str) -> TeachingResult<&str> {
+    let text = match text.rfind("</think>") {
+        Some(end) => &text[end + "</think>".len()..],
+        None => text,
+    };
+    let start = text.find('{').ok_or(TeachingError::NoJson)?;
+    let end = text.rfind('}').ok_or(TeachingError::NoJson)?;
+    if end < start {
+        return Err(TeachingError::NoJson);
+    }
+    Ok(&text[start..=end])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(title: &str, page: &str, children: Vec<TocEntry>) -> TocEntry {
+        TocEntry {
+            title: title.to_string(),
+            anchor: page.to_string(),
+            children,
+        }
+    }
+
+    #[test]
+    fn chapters_follow_outline_and_unwrap_single_root() {
+        let toc = vec![entry(
+            "Book",
+            "0",
+            vec![entry("Two", "10", vec![]), entry("One", "2", vec![])],
+        )];
+        let got = chapters(&toc, 30);
+        assert_eq!(got.len(), 2);
+        assert_eq!(
+            (got[0].title.as_str(), got[0].start_page, got[0].end_page),
+            ("One", 2, 10)
+        );
+        assert_eq!((got[1].start_page, got[1].end_page), (10, 30));
+    }
+
+    #[test]
+    fn chapters_fall_back_to_page_ranges_without_outline() {
+        let got = chapters(&[entry("broken", "999", vec![])], 45);
+        assert_eq!(got.len(), 3);
+        assert_eq!(got[2].title, "Pages 41–45");
+    }
+
+    #[test]
+    fn chapter_text_marks_pages() {
+        let units = vec![
+            TextUnit {
+                anchor: "0".into(),
+                text: "skip".into(),
+                ocr_derived: false,
+            },
+            TextUnit {
+                anchor: "1".into(),
+                text: "hello".into(),
+                ocr_derived: false,
+            },
+        ];
+        let ch = Chapter {
+            index: 0,
+            title: "x".into(),
+            start_page: 1,
+            end_page: 2,
+        };
+        assert_eq!(chapter_text(&units, &ch), "[p. 2]\nhello\n\n");
+    }
+
+    #[test]
+    fn lesson_validation_drops_unsafe_parts_and_verifies_quotes() {
+        let source = "[p. 3]\nCompound interest is the eighth wonder of the world, he said.";
+        let output = r#"Sure! ```json
+        {"concept":"Compounding","hook":"Money that grows on itself.","blocks":[
+          {"type":"quote","text":"compound interest is the eighth  wonder of the world","page":3,"verified":false},
+          {"type":"quote","text":"Invented sentence that is not in the book.","verified":true},
+          {"type":"quiz","question":"?","options":["a","b"],"answer":5,"explanation":""},
+          {"type":"diagram","title":"d","nodes":[{"id":"a","label":"A"},{"id":"b","label":"B"}],
+           "edges":[{"from":"a","to":"b"},{"from":"a","to":"ghost"}]},
+          {"type":"compare","title":"c","columns":["x","y"],"rows":[{"label":"r","cells":["1"]}]}
+        ]}
+        ```"#;
+        let lesson = parse_lesson(output, source).unwrap();
+        assert_eq!(lesson.blocks.len(), 4, "bad quiz dropped");
+        assert!(matches!(
+            lesson.blocks[0],
+            Block::Quote { verified: true, .. }
+        ));
+        assert!(matches!(
+            lesson.blocks[1],
+            Block::Quote {
+                verified: false,
+                ..
+            }
+        ));
+        let Block::Diagram { edges, .. } = &lesson.blocks[2] else {
+            panic!()
+        };
+        assert_eq!(edges.len(), 1, "dangling edge dropped");
+        let Block::Compare { rows, .. } = &lesson.blocks[3] else {
+            panic!()
+        };
+        assert_eq!(rows[0].cells.len(), 2, "short row padded");
+    }
+
+    #[test]
+    fn long_chapters_are_chunked_at_pages_and_focused_by_relevance() {
+        let source = "[p. 1]\nfiller text about nothing\n\n[p. 2]\ndeception wins wars; deceive the enemy\n\n[p. 3]\nmore filler words here\n\n";
+        let parts = chunks(source, 60);
+        assert!(
+            parts
+                .iter()
+                .all(|p| p.starts_with("[p. ") && p.chars().count() <= 60)
+        );
+        assert_eq!(parts.concat(), source, "no text lost");
+        let concept = Concept {
+            title: "Deception".into(),
+            why: "Deceiving the enemy".into(),
+            difficulty: 1,
+        };
+        let focused = focus_source(source, &concept, 50);
+        assert!(focused.starts_with("[p. 2]"), "{focused}");
+        assert_eq!(focus_source("[p. 1]\nshort", &concept, 50), "[p. 1]\nshort");
+    }
+
+    #[test]
+    fn broken_json_keeps_intact_blocks() {
+        // Real failure from a 14B local model: stray `"{"` and `]}}` inside the array.
+        let out = r#"{"concept": "Cash flows", "hook": "Why?", "blocks": [{"type":"key_idea","text":"Future beats present."},"{"type":"quiz","question":"Q?","options":["a","b"],"answer":1,"explanation":"e"},{"type":"compare","title":"c","columns":["x"],"rows":[{"label":"r","cells":["1"}}]},"{"type":"analogy","text":"A tree."}]}"#;
+        let lesson = parse_lesson(out, "").unwrap();
+        assert_eq!(lesson.concept, "Cash flows");
+        assert_eq!(lesson.hook, "Why?");
+        let kinds: Vec<String> = lesson
+            .blocks
+            .iter()
+            .map(|b| {
+                serde_json::to_value(b).unwrap()["type"]
+                    .as_str()
+                    .unwrap()
+                    .to_string()
+            })
+            .collect();
+        assert_eq!(
+            kinds,
+            ["key_idea", "quiz", "analogy"],
+            "damaged compare dropped, rest kept"
+        );
+
+        let dup = r#"{"concept":"c","hook":"h","blocks":[{"type":"explain","title":"t","paragraphs":["a"],"paragraphs":["b"]},{"type":"key_idea","text":"k"},{"type":"analogy","text":"a"}]}"#;
+        assert!(parse_lesson(dup, "").is_ok(), "duplicate keys tolerated");
+
+        // Real failure: blocks split across duplicate "blocks" arrays.
+        let split = r#"{"concept":"c","hook":"h","blocks":[{ "type": "key_idea", "text": "k"}],"blocks":[{"type":"analogy","text":"a"},{"type":"key_idea","text":"k2"}]}"#;
+        assert_eq!(parse_lesson(split, "").unwrap().blocks.len(), 3);
+        let thin = r#"{"concept":"c","hook":"h","blocks":[{"type":"key_idea","text":"k"}]}"#;
+        assert!(!is_complete(&parse_lesson(split, "").unwrap()));
+        assert!(
+            parse_lesson(thin, "").is_err(),
+            "too-thin lesson rejected so the app retries"
+        );
+    }
+
+    #[test]
+    fn writing_guide_enforced() {
+        let rules = writing_rules();
+        assert!(rules.starts_with("## Tone") && rules.contains("No em dashes"));
+        assert!(
+            !rules.contains("Discussion Boards"),
+            "app-irrelevant formats left out"
+        );
+        assert!(
+            lesson_prompt(
+                "B",
+                "C",
+                &Concept {
+                    title: "t".into(),
+                    why: "w".into(),
+                    difficulty: 1
+                },
+                "x"
+            )
+            .contains("No em dashes")
+        );
+        assert!(plan_prompt("B", "C", "x").contains("No em dashes"));
+
+        assert_eq!(
+            strip_em_dashes("value \u{2014} not profit"),
+            "value, not profit"
+        );
+        assert_eq!(
+            strip_em_dashes("value\u{2014}not profit"),
+            "value, not profit"
+        );
+        assert_eq!(strip_em_dashes("1999\u{2014}2001"), "1999-2001");
+        assert_eq!(strip_em_dashes("ends here\u{2014}."), "ends here.");
+
+        let source = "[p. 3] Creating value is not enough\u{2014}you also need to capture it.";
+        // JSON escapes, as a model would send them.
+        let out = r#"{"concept":"c","hook":"Big idea \u2014 small market","blocks":[{"type":"key_idea","text":"Own it\u2014then grow"},{"type":"quote","text":"Creating value is not enough\u2014you also need to capture it.","page":3},{"type":"analogy","text":"a"}]}"#;
+        let lesson = parse_lesson(out, source).unwrap();
+        let json = serde_json::to_string(&lesson).unwrap();
+        assert_eq!(lesson.hook, "Big idea, small market");
+        assert_eq!(
+            json.matches('\u{2014}').count(),
+            1,
+            "only the verbatim quote keeps its dash"
+        );
+        assert!(matches!(
+            &lesson.blocks[1],
+            Block::Quote { verified: true, .. }
+        ));
+    }
+
+    #[test]
+    fn titles_and_front_matter() {
+        assert_eq!(
+            clean_title("Zero to One: Notes on Startups - PDFDrive.com"),
+            "Zero to One: Notes on Startups"
+        );
+        assert_eq!(clean_title("Deep Work (z-lib.org)"), "Deep Work");
+        assert_eq!(
+            clean_title("Thinking - Fast and Slow"),
+            "Thinking - Fast and Slow"
+        );
+        assert!(!is_teachable("Copyright", 5_000));
+        assert!(!is_teachable("Acknowledgments", 5_000));
+        assert!(!is_teachable("1. Tiny", 300));
+        assert!(is_teachable("5. Last Mover Advantage", 21_000));
+    }
+
+    #[test]
+    fn reasoning_blocks_are_ignored() {
+        let out = "<think>maybe {\"summary\": wrong}</think>\n{\"summary\":\"s\",\"concepts\":[{\"title\":\"T\",\"why\":\"w\"}]}";
+        assert_eq!(parse_plan(out).unwrap().concepts[0].title, "T");
+    }
+
+    #[test]
+    fn parse_rejects_non_json_and_empty_plans() {
+        assert!(matches!(
+            parse_plan("no json here"),
+            Err(TeachingError::NoJson)
+        ));
+        assert!(parse_plan(r#"{"summary":"s","concepts":[]}"#).is_err());
+        let plan =
+            parse_plan(r#"{"summary":"s","concepts":[{"title":"T","why":"w","difficulty":9}]}"#)
+                .unwrap();
+        assert_eq!(plan.concepts[0].difficulty, 3);
+    }
+}

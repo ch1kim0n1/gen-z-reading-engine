@@ -1,11 +1,14 @@
 # Mandatory engineering rules
 
 ## Product invariants
-- Independent open-source project; exact copyleft license pending approval. All first-party application code Rust; mature native dependencies allowed; cross-platform UI, macOS first. No unnecessary microservices or speculative rewrites.
+- Independent open-source project; exact copyleft license pending approval. All first-party backend, storage, inference, validation and file-access code Rust; the presentation layer in `ui/` may be TypeScript/React (owner amendment, ADR 0006); mature native dependencies allowed; cross-platform UI, macOS first. No unnecessary microservices or speculative rewrites.
 - Local-first, no mandatory account/internet/subscription, explicit provider/collection permissions and budget. Offline core must remain functional on supported hardware. No silent fallback or transmission.
 - Source truth stays immutable: edition/page/passage anchors, verified quotations, author claims vs AI interpretation vs fictional scenarios vs external evidence vs user notes. Abstain when evidence is absent. Preserve contradictions and uncertainty. Never use generated derivative as independent primary evidence.
 - Personalization adapts presentation, not truth. Optional assessment, evidence-based mastery separate from exploration, editable opt-in learner memory. No streaks/mandatory daily learning. Persist user work and unlimited follow-up branches, avoid forced regeneration.
 - Keep interface visually polished, accessible, adaptive and simple by default. Generated UI is validated structured content, never arbitrary executable HTML/JS; safe simulations only, sandbox explicit. Original source always inspectable.
+
+## Writing
+All AI-written text, by agents or by the app's own AI, follows [docs/writing-requirements.md](docs/writing-requirements.md) (owner rule, permanent). No em dashes anywhere except inside verbatim source quotations, which stay exact.
 
 ## Rust and architecture
 Use typed IDs/newtypes, Result and explicit error context; avoid unchecked unwrap/expect in runtime paths, panics on user input, unbounded allocation, blocking I/O on UI executor, unnecessary unsafe code. Document and audit any unsafe/FFI invariants. Keep domain, storage, providers, UI and platform adapters separated. Async cancellation, timeout, retry bounds and backpressure; durable idempotent jobs. All writes atomic where needed, schema changes versioned, migration tested including failure. No mutable global state for user/tenant context. Use native libraries only after license/capability review, pin dependencies via lockfile once workspace exists. Benchmark before optimizing; do not introduce infrastructure that current scope cannot justify.

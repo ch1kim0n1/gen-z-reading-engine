@@ -1,0 +1,55 @@
+name: Package desktop app
+
+# Builds installable apps (macOS .dmg, Windows .msi/.exe) with pdfium bundled.
+# Manual only (owner decision): run from the Actions tab.
+on:
+  workflow_dispatch:
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - name: Windows build prerequisites (SQLCipher builds a vendored OpenSSL)
+        if: runner.os == 'Windows'
+        run: |
+          choco install nasm --no-progress -y
+          echo "C:/Program Files/NASM" >> "$GITHUB_PATH"
+          echo "PERL=C:/Strawberry/perl/bin/perl.exe" >> "$GITHUB_ENV"
+      - name: Fetch pinned pdfium
+        run: ./scripts/fetch-pdfium.sh
+      - name: Install UI dependencies
+        run: npm --prefix ui ci
+      - name: Build installers
+        working-directory: crates/desktop
+        run: ../../ui/node_modules/.bin/tauri build
+      - name: Check pdfium is inside the bundle
+        run: |
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            ls target/release/bundle/macos/*.app/Contents/Resources/libpdfium.dylib 2>/dev/null \
+              || ls ../../target/release/bundle/macos/*.app/Contents/Resources/libpdfium.dylib
+          else
+            ls target/release/pdfium.dll
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gen-z-reading-engine-${{ runner.os }}
+          path: |
+            target/release/bundle/dmg/*.dmg
+            target/release/bundle/msi/*.msi
+            target/release/bundle/nsis/*.exe
+          if-no-files-found: error

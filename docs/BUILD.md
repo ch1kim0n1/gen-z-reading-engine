@@ -28,9 +28,68 @@ cargo run -p gzre-bench -- ui egui --seconds 3 --output docs/evidence/ui-egui.js
 cargo run -p gzre-bench -- ui iced --seconds 3 --output docs/evidence/ui-iced.json
 ```
 
+## MVP desktop app (Tauri + React, ADR 0006)
+
+A native window, not a browser tab: the window uses the OS's translucent material
+(macOS vibrancy, Windows 11 acrylic) with glass UI layered on top.
+
+Needs Node 20+ in addition to Rust.
+
+```sh
+npm --prefix ui install
+npm --prefix ui run build && cargo run -p gzre-desktop   # native app, UI embedded
+
+# hot reload while working on the UI: Vite in one terminal, the app in another
+npm --prefix ui run dev
+cargo run -p gzre-desktop --no-default-features
+```
+
+Then open **AI Settings**, choose a provider, and enter the model ID, API key,
+the provider's published $/1M-token prices and a spending limit.
+
+### Installers
+
+```sh
+./scripts/fetch-pdfium.sh            # macOS arm64 or Windows x64 (Git Bash)
+npm --prefix ui ci
+cd crates/desktop && ../../ui/node_modules/.bin/tauri build
+```
+
+Output: `target/release/bundle/` (`dmg/` on macOS, `msi/` and `nsis/` on
+Windows). pdfium ships inside the bundle; the app finds it next to the
+executable (Windows) or in `Contents/Resources` (macOS). The *Package desktop
+app* workflow builds both on GitHub runners and uploads them as artifacts.
+Builds are unsigned: macOS Gatekeeper and Windows SmartScreen will warn until
+signing is set up.
+
+### Local models (free, private)
+
+Any OpenAI-compatible local server works, e.g. Ollama: base URL
+`http://127.0.0.1:11434/v1`, any non-empty key, tiny positive prices. Ollama's
+default context window is too small for a whole chapter; create a variant:
+
+```sh
+printf 'FROM qwen3:14b\nPARAMETER num_ctx 24576\nSYSTEM /no_think\n' > Modelfile
+ollama create gzre-qwen3-14b -f Modelfile
+```
+
+Lessons from ~14B local models are usable but noticeably weaker than large
+hosted models.
+
+### Windows notes
+
+- pdfium: `./scripts/fetch-pdfium.sh` from Git Bash (pinned sha256), or set
+  `GZRE_PDFIUM_PATH`.
+- SQLCipher on Windows builds a vendored OpenSSL, which needs Strawberry Perl
+  (Git Bash's perl lacks required modules) and NASM:
+  `export PERL=C:/Strawberry/perl/bin/perl.exe` before `cargo build`.
+- API keys go to Windows Credential Manager (`keyring` `windows-native`).
+
 ## Workspace boundaries
 
 - `crates/domain`: typed IDs, schema constants and visual context contracts
+- `crates/teaching`: MVP chapter splitting, concept-map and lesson prompts, structured lesson schema and validation (quote verification)
+- `crates/desktop` + `ui/`: MVP Tauri shell and React UI (ADR 0006)
 - `crates/app`: provisional desktop shell only; final UI framework remains undecided pending owner decision #67 and later evidence
 - `crates/storage`: SQLCipher-backed transactional store, schema migrations, keychain secret boundary, visual-profile persistence and audit redaction
 - `crates/assets`: content-addressed immutable asset objects, digest verification, references, quotas, provenance/rights metadata and safe pruning
