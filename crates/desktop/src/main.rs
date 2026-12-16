@@ -398,10 +398,19 @@ async fn lesson(
     let prompt = gzre_teaching::lesson_prompt(&book_title, &ch.title, target, &focused);
     let shared = Arc::clone(state.inner());
     let lesson = tauri::async_runtime::spawn_blocking(move || {
-        retry_once(|| {
+        let attempt = || -> CmdResult<gzre_teaching::Lesson> {
             let output = generate(&shared, "lesson", prompt.clone(), LESSON_MAX_TOKENS)?;
             gzre_teaching::parse_lesson(&output, &source).map_err(err)
-        })
+        };
+        // Retry once when the lesson is unusable or incomplete; keep the better one.
+        match attempt() {
+            Ok(first) if gzre_teaching::is_complete(&first) => Ok(first),
+            Ok(first) => Ok(match attempt() {
+                Ok(second) if second.blocks.len() > first.blocks.len() => second,
+                _ => first,
+            }),
+            Err(_) => attempt(),
+        }
     })
     .await
     .map_err(err)??;

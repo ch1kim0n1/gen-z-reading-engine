@@ -439,7 +439,7 @@ Chapter: {chapter_title}
 Concept: {concept_title} — {concept_why}
 
 Reply with JSON only, no prose, exactly this shape:
-{{"concept": "{concept_title}", "hook": "one curiosity-sparking sentence", "blocks": [ ...7 to 9 blocks... ]}}
+{{"concept": "{concept_title}", "hook": "one curiosity-sparking sentence", "blocks": [ ...7 blocks... ]}}
 
 Block types (use a varied mix; at least one diagram, one quiz and one quote):
 {{"type":"explain","title":"...","paragraphs":["...","..."]}}
@@ -454,15 +454,14 @@ Block types (use a varied mix; at least one diagram, one quiz and one quote):
 {{"type":"flashcards","cards":[{{"front":"...","back":"..."}}]}}
 {{"type":"scenario","situation":"a realistic situation where the concept applies","choices":[{{"label":"...","outcome":"what happens","best":true}}]}}
 
-Put all blocks inside the ONE "blocks" array. Write 7 to 9 blocks in this order:
+Put all blocks inside the ONE "blocks" array. Write exactly 7 blocks in this order:
 1. explain (the intuition)
 2. key_idea
-3. diagram
-4. analogy, steps, compare or timeline (whichever fits the concept best)
-5. quote
-6. scenario or flashcards
-7. quiz
-8. (optional) a second quiz or another visual block
+3. analogy, steps, compare or timeline (whichever fits the concept best)
+4. quote
+5. scenario or flashcards
+6. quiz
+7. diagram (always last)
 A lesson without the quote, the practice block and the quiz is incomplete. Quotes must be copied word for word from the chapter text below, with the page number from its [p. N] marker.
 
 CHAPTER TEXT:
@@ -476,6 +475,16 @@ CHAPTER TEXT:
 const MAX_BLOCKS: usize = 16;
 const MIN_BLOCKS: usize = 3;
 const MAX_ITEMS: usize = 12;
+
+/// A lesson worth showing without a second try: enough blocks and a quiz.
+/// Smaller local models often stop after the first diagram.
+pub fn is_complete(lesson: &Lesson) -> bool {
+    lesson.blocks.len() >= 5
+        && lesson
+            .blocks
+            .iter()
+            .any(|b| matches!(b, Block::Quiz { .. }))
+}
 
 /// Parse and validate a model lesson against the chapter source. Broken parts
 /// are dropped where safe (dangling diagram edges, empty blocks); a quiz with
@@ -816,6 +825,7 @@ mod tests {
         let split = r#"{"concept":"c","hook":"h","blocks":[{ "type": "key_idea", "text": "k"}],"blocks":[{"type":"analogy","text":"a"},{"type":"key_idea","text":"k2"}]}"#;
         assert_eq!(parse_lesson(split, "").unwrap().blocks.len(), 3);
         let thin = r#"{"concept":"c","hook":"h","blocks":[{"type":"key_idea","text":"k"}]}"#;
+        assert!(!is_complete(&parse_lesson(split, "").unwrap()));
         assert!(
             parse_lesson(thin, "").is_err(),
             "too-thin lesson rejected so the app retries"

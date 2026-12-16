@@ -17,10 +17,15 @@ lesson per concept, in a native Tauri 2 + React glass app (`crates/desktop`,
 - Windows builds supported (vendored OpenSSL needs Strawberry Perl + NASM).
   pdfium is bundled in installers and found beside the exe / in Resources.
 - Real-model evidence: local Qwen3-14B (Ollama) on the owner's *Zero to One*
-  PDF: concept map good; 2/3 lessons valid on the first pass before salvage
-  and retry were added; quotes verified with correct pages. Book not committed.
+  PDF (book not committed): concept maps good; with retry-if-incomplete, 7/10
+  lessons complete (7 blocks incl. verified quote, quiz, diagram), the rest 5
+  blocks. Diagram is requested last because small models mis-close its nested
+  arrays and stop.
+- CI is manual-only (owner decision 2026-12-15): run ci.yml / package.yml from
+  the Actions tab. Last runs: CI green, macOS package green, Windows package
+  cancelled (Windows installers built and checked locally).
 - Not yet verified: a hosted-provider run (owner enters their own key), visual
-  check on macOS (CI build passes), signed installers.
+  check on a real Mac, signed installers (needs owner certificates).
 
 ## 2026-12-14 — L02 slices 1–3 merged (agent)
 
