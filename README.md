@@ -1,6 +1,20 @@
-# Gen Z Reading Engine
+<p align="center">
+  <img src="brand/png/app-icon-512.png" width="128" alt="Gen Z Reading Engine app icon: a book circled by an orbit">
+</p>
 
-**A private, personalized university powered by your own library.**
+<h1 align="center">Gen Z Reading Engine</h1>
+
+<p align="center"><strong>A private, personalized university powered by your own library.</strong></p>
+
+<p align="center">
+  <img src="docs/screenshots/library.jpg" width="880" alt="The library: four books with their original covers">
+</p>
+
+| A book, colored by its cover | Reading the original text |
+|---|---|
+| <img src="docs/screenshots/book.jpg" alt="Meditations: chapters on the left, a chapter ready to turn into lessons"> | <img src="docs/screenshots/reader.jpg" alt="The reader showing the first book of Meditations"> |
+
+<sub>Screenshots from the desktop app with public-domain books from Project Gutenberg. Logo, icons and sounds: [brand kit](brand/README.md).</sub>
 
 An independent, Rust-first, local-first, open-source personal knowledge and education operating system for nonfiction books, research papers and authorized multimedia. Books are the input; understanding is the output.
 
