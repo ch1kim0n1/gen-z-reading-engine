@@ -2,12 +2,19 @@
 
 Date: 2026-12-14T22:30Z. Phase: milestone 0.1 owner-accepted/closed; milestone 0.2 intelligent library in progress (L01 slices 1–3 merged, issue #17 open with documented gaps).
 
+## 2026-12-16: Local AI models and the voice engine (agent, branch agent/voice-engine)
+
+- **Settings > AI provider** has a "Cloud provider / On this computer" switch. The local side says plainly that a cloud provider (OpenAI, Anthropic, DeepSeek) usually builds better lessons faster, then lists 5 open GGUF models (Qwen3 4B, Qwen3 8B, Gemma 3 12B, Qwen3 14B, Qwen3 30B-A3B; Q4_K_M from Hugging Face) ranked for this computer's memory (`memory_gb`), with a "Best for this computer" pick and a fit line (fine, slow, too big). Download, "Use this", Save.
+- The first AI model download also fetches llama.cpp's `llama-server` (pinned release b13361, Vulkan build on Windows and Linux, Metal on macOS) into `models/llama-engine`. The inference crate prefers that binary (`use_llama_server`), then `GZRE_LLAMA_SERVER`, then PATH.
+- `generate` runs the local model when it is the active provider: one long-lived `llama-server` kept in `AppState.local` (16k context, all layers on the GPU when there is one, JSON mode for plans and lessons, Qwen3 thinking off). Cloud requests don't wait on it.
+- **Voice engine**: the official `sherpa-onnx` crate, pinned to 1.13.8 (the last line with espeak built in; 2.x needs a lexicon the published voice models lack). It is static; its build script downloads the prebuilt library from the sherpa-onnx GitHub release into `target/`. `speak` returns a WAV from an installed Kitten, Kokoro or Piper model; `transcribe` turns 16 kHz samples into text with Moonshine, SenseVoice, Whisper or Parakeet. Model files are found by name in the folder. The last model used stays loaded.
+- **Settings > Voice**: the voice list now has the downloaded voice models above the system voices; "Answer by voice" works once a speech model is installed and adds a microphone to the chat and the "in my own words" answer (`ui/src/voice.ts`: `say`, `record`).
+
 ## 2026-12-16: Local voice models (agent, branch agent/voice-models)
 
 - **Settings > Models** lists 5 speech-to-text and 5 text-to-speech open models from the sherpa-onnx releases (catalog in `crates/desktop/src/models.rs`), each with languages, a 1 to 5 quality and speed rating, and the download size.
 - Download goes into the app's own data folder (`models/{id}`), with live progress and Cancel. It unpacks with the system `tar` into `models/.staging` first, so a model only counts as installed once complete. Delete removes the folder. The installed check is live (folder exists, size on disk).
 - The app only downloads from its fixed catalog; the UI passes an id, never a URL.
-- Not done yet: running the models. Answer by voice and the neural read-aloud need the sherpa-onnx runtime (`sherpa-rs` crate), which is the next step.
 
 ## 2026-12-16: Book galaxy, cover theme, amendments, library progress, listen (agent, branch agent/round-2)
 

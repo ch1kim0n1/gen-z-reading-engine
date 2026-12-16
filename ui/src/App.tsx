@@ -27,6 +27,9 @@ import {
   HardDrive,
   Trash2,
   Cpu,
+  Cloud,
+  Info,
+  Laptop,
   Volume2,
   ChartNoAxesColumn,
   Sparkles,
@@ -46,7 +49,7 @@ import {
 import { AnimatePresence, motion } from "motion/react";
 import { Galaxy } from "./Galaxy";
 import { palette, type Palette } from "./palette";
-import { localVoices, saveVoicePrefs, utterance, voicePrefs, type VoicePrefs } from "./voice";
+import { localVoices, saveVoicePrefs, say, voicePrefs, type VoicePrefs } from "./voice";
 import { Reader } from "./Reader";
 import { Recap } from "./Recap";
 import { Review } from "./Review";
@@ -981,6 +984,7 @@ function SettingsModal({
   const [saving, setSaving] = useState(false);
   const [advanced, setAdvanced] = useState(false);
   const [tab, setTab] = useState<"ai" | "voice" | "models">("ai");
+  const [local, setLocal] = useState(false);
 
   useEffect(() => {
     api.getSettings().then((loaded) => {
@@ -998,6 +1002,7 @@ function SettingsModal({
       }
       if (!loaded.budget_usd) loaded = { ...loaded, budget_usd: DEFAULT_BUDGET_USD };
       setS(loaded);
+      setLocal(!!loaded.local_model);
     }, fail);
   }, [fail]);
   useEffect(() => {
@@ -1019,6 +1024,10 @@ function SettingsModal({
     if (match && match !== preset) choose(match);
   };
   const save = async () => {
+    if (local && !s.local_model) {
+      setProblem("Download a model below and pick it, or switch back to a cloud provider.");
+      return;
+    }
     setSaving(true);
     try {
       await api.saveSettings({
@@ -1027,7 +1036,8 @@ function SettingsModal({
         input_price: s.input_price,
         output_price: s.output_price,
         budget_usd: s.budget_usd,
-        api_key: key,
+        api_key: local ? "" : key,
+        local_model: local ? s.local_model : null,
       });
       onClose();
     } catch (e) {
@@ -1066,21 +1076,41 @@ function SettingsModal({
             </nav>
             <div className="settings-pane">
             {tab === "voice" ? (
-              <VoiceSettings />
+              <VoiceSettings onModels={() => setTab("models")} />
             ) : tab === "models" ? (
-              <ModelsSettings />
+              <ModelsSettings kinds={["stt", "tts"]} />
             ) : (
             <>
             <h3>AI provider</h3>
-            <p className="sub">
-              Pick your provider and paste its API key. The key stays in your system keychain, and
-              nothing is sent until you start a lesson.
-            </p>
+            <div className="segmented" role="radiogroup" aria-label="Where the AI runs">
+              <button role="radio" aria-checked={!local} className={!local ? "on" : ""} onClick={() => setLocal(false)}>
+                <Cloud size={14} /> Cloud provider
+              </button>
+              <button role="radio" aria-checked={local} className={local ? "on" : ""} onClick={() => setLocal(true)}>
+                <Laptop size={14} /> On this computer
+              </button>
+            </div>
             {problem && (
               <p className="problem" role="alert">
                 {problem}
               </p>
             )}
+            {local ? (
+              <>
+                <p className="note">
+                  <Info size={14} /> A cloud provider (OpenAI, Anthropic or DeepSeek) usually builds clearer
+                  lessons and better quizzes, much faster, for a few cents a chapter. A local model is free,
+                  private and works offline, but it is slower, needs a lot of memory, and its lessons are
+                  simpler. Both work; pick what matters more to you.
+                </p>
+                <ModelsSettings kinds={["llm"]} chosen={s.local_model} onChoose={(id) => set({ local_model: id })} />
+              </>
+            ) : (
+            <>
+            <p className="sub">
+              Pick your provider and paste its API key. The key stays in your system keychain, and
+              nothing is sent until you start a lesson.
+            </p>
             <div className="presets">
               {PRESETS.map((p) => (
                 <button key={p.name} className={`chip ${s.base_url === p.url ? "on" : ""}`} onClick={() => choose(p)}>
@@ -1135,6 +1165,8 @@ function SettingsModal({
             </p>
             </>
             )}
+            </>
+            )}
             {tab !== "ai" ? (
               <div className="modal-actions">
                 <Dialog.Close className="btn primary">Done</Dialog.Close>
@@ -1143,7 +1175,7 @@ function SettingsModal({
             <div className="modal-actions">
               <Dialog.Close className="btn ghost">Cancel</Dialog.Close>
               <button className="btn primary" disabled={saving} onClick={save}>
-                {saving ? (key.trim() ? "Checking key…" : "Saving…") : "Save"}
+                {saving ? (key.trim() && !local ? "Checking key…" : "Saving…") : "Save"}
               </button>
             </div>
             )}
@@ -1169,23 +1201,47 @@ function themeVars(p: Palette) {
   };
 }
 
-/** Read aloud (system voices, applies at once) and voice answers (needs a local model, not built yet). */
-function VoiceSettings() {
+/** Read aloud and answer by voice; applies at once. Models come from the Models tab. */
+function VoiceSettings({ onModels }: { onModels: () => void }) {
   const [p, setP] = useState<VoicePrefs>(voicePrefs);
   const [voices, setVoices] = useState(localVoices);
+  const [installed, setInstalled] = useState<VoiceModel[]>([]);
+  const [testing, setTesting] = useState<string | null>(null);
+  const halt = useRef<() => void>(() => {});
   useEffect(() => {
     const load = () => setVoices(localVoices());
     speechSynthesis.addEventListener("voiceschanged", load);
-    return () => speechSynthesis.removeEventListener("voiceschanged", load);
+    api.voiceModels().then((all) => {
+      const ok = all.filter((m) => m.installed);
+      setInstalled(ok);
+      // A model deleted since it was picked falls back to the default.
+      const now = voicePrefs();
+      const fix = {
+        engine: ok.some((m) => m.id === now.engine) ? now.engine : "",
+        stt: ok.some((m) => m.id === now.stt) ? now.stt : "",
+      };
+      if (fix.engine !== now.engine || fix.stt !== now.stt) {
+        saveVoicePrefs({ ...now, ...fix });
+        setP({ ...now, ...fix });
+      }
+    }, () => {});
+    return () => {
+      speechSynthesis.removeEventListener("voiceschanged", load);
+      halt.current();
+    };
   }, []);
+  const tts = installed.filter((m) => m.kind === "tts");
+  const stt = installed.filter((m) => m.kind === "stt");
   const set = (patch: Partial<VoicePrefs>) => {
     const next = { ...p, ...patch };
     setP(next);
     saveVoicePrefs(next);
   };
   const test = () => {
-    speechSynthesis.cancel();
-    speechSynthesis.speak(utterance("Here is how your lessons will sound.", p));
+    halt.current();
+    setTesting(null);
+    halt.current = say(["Here is how your lessons will sound."], () => setTesting(null), (e) => setTesting(e ? errorText(e) : null), p);
+    if (p.engine) setTesting("Loading the voice…");
   };
   return (
     <>
@@ -1195,7 +1251,10 @@ function VoiceSettings() {
         <label className="switch-row">
           <span>
             <strong>Read lessons aloud</strong>
-            <span className="muted">Adds a Listen button to every lesson. Uses the voices built into your system, so there is nothing to download.</span>
+            <span className="muted">
+              Adds a Listen button to every lesson. Uses your system's voices, or a more natural voice model
+              you download in Models.
+            </span>
           </span>
           <input type="checkbox" role="switch" className="switch" checked={p.listen} onChange={(e) => set({ listen: e.target.checked })} />
         </label>
@@ -1203,13 +1262,31 @@ function VoiceSettings() {
           <div className="grid-2">
             <label className="field">
               <span>Voice</span>
-              <select value={p.voice} onChange={(e) => set({ voice: e.target.value })}>
-                <option value="">System default</option>
-                {voices.map((v) => (
-                  <option key={v.voiceURI} value={v.voiceURI}>
-                    {v.name.replace(/^Microsoft /, "").replace(/ - .*$/, "")} ({v.lang})
-                  </option>
-                ))}
+              <select
+                value={p.engine ? `model:${p.engine}` : p.voice}
+                onChange={(e) =>
+                  e.target.value.startsWith("model:")
+                    ? set({ engine: e.target.value.slice(6) })
+                    : set({ engine: "", voice: e.target.value })
+                }
+              >
+                {tts.length > 0 && (
+                  <optgroup label="Downloaded voice models">
+                    {tts.map((m) => (
+                      <option key={m.id} value={`model:${m.id}`}>
+                        {m.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                <optgroup label="System voices">
+                  <option value="">System default</option>
+                  {voices.map((v) => (
+                    <option key={v.voiceURI} value={v.voiceURI}>
+                      {v.name.replace(/^Microsoft /, "").replace(/ - .*$/, "")} ({v.lang})
+                    </option>
+                  ))}
+                </optgroup>
               </select>
             </label>
             <label className="field">
@@ -1219,20 +1296,46 @@ function VoiceSettings() {
             <button className="btn" onClick={test}>
               <Volume2 size={13} /> Test voice
             </button>
+            {testing && <p className="muted small">{testing}</p>}
           </div>
         )}
       </section>
       <section className="setting">
-        <label className="switch-row disabled">
+        <label className={`switch-row ${stt.length ? "" : "disabled"}`}>
           <span>
             <strong>Answer by voice</strong>
             <span className="muted">
-              Speak instead of typing in the chat and quizzes, using a speech-to-text model from
-              Models. Coming soon.
+              Adds a microphone to the chat and to your explanations. Your voice is turned into text by
+              a speech-to-text model on this computer.
             </span>
           </span>
-          <input type="checkbox" role="switch" className="switch" checked={false} disabled readOnly />
+          <input
+            type="checkbox"
+            role="switch"
+            className="switch"
+            checked={!!p.stt}
+            disabled={!stt.length}
+            onChange={(e) => set({ stt: e.target.checked ? stt[0].id : "" })}
+          />
         </label>
+        {!stt.length ? (
+          <button className="link-btn" onClick={onModels}>
+            Download a speech-to-text model in Models first
+          </button>
+        ) : (
+          p.stt && (
+            <label className="field">
+              <span>Speech model</span>
+              <select value={p.stt} onChange={(e) => set({ stt: e.target.value })}>
+                {stt.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )
+        )}
       </section>
     </>
   );
@@ -1253,8 +1356,27 @@ function Rating({ label, value }: { label: string; value: number }) {
   );
 }
 
-/** Local voice models: compare, download into the app's folder, delete. */
-function ModelsSettings() {
+type Kind = VoiceModel["kind"];
+const GROUPS: Record<Kind, [string, string]> = {
+  llm: ["Local AI models", "Ranked for your computer. Download one, then pick it and press Save."],
+  stt: ["Speech to text", "Turns your voice into text, for answering by voice."],
+  tts: ["Text to speech", "Reads lessons aloud with a more natural voice than the system one."],
+};
+
+/** How well an AI model fits this much memory: runs well, runs slowly, or too big. */
+const fit = (need: number, have: number) => (have <= 0 || have >= need ? "good" : have >= need * 0.75 ? "tight" : "no");
+
+/** Local models: compare, download into the app's folder, delete; AI models can also be picked. */
+function ModelsSettings({
+  kinds,
+  chosen,
+  onChoose,
+}: {
+  kinds: Kind[];
+  chosen?: string | null;
+  onChoose?: (id: string | null) => void;
+}) {
+  const [memory, setMemory] = useState(0);
   const [models, setModels] = useState<VoiceModel[] | null>(null);
   const [progress, setProgress] = useState<Record<string, ModelProgress>>({});
   const [busy, setBusy] = useState<Record<string, boolean>>({});
@@ -1264,6 +1386,7 @@ function ModelsSettings() {
   useEffect(() => {
     refresh();
     api.modelsFolder().then(setFolder, () => {});
+    api.memoryGb().then(setMemory, () => {});
     const off = listen<ModelProgress>("model-progress", (e) => setProgress((p) => ({ ...p, [e.payload.id]: e.payload })));
     return () => {
       off.then((f) => f());
@@ -1284,14 +1407,24 @@ function ModelsSettings() {
     }
   };
   if (!models) return null;
-  const group = (kind: "stt" | "tts", title: string, sub: string) => (
-    <section className="setting">
-      <h4>{title}</h4>
-      <p className="muted small">{sub}</p>
+  const rank = { good: 0, tight: 1, no: 2 };
+  // The best model that runs well here: the highest quality, then the smallest.
+  const best = models
+    .filter((m) => m.kind === "llm" && fit(m.ram_gb, memory) === "good")
+    .sort((a, b) => b.quality - a.quality || a.download - b.download)[0]?.id;
+  const group = (kind: Kind) => (
+    <section className="setting" key={kind}>
+      <h4>{GROUPS[kind][0]}</h4>
+      <p className="muted small">
+        {GROUPS[kind][1]}
+        {kind === "llm" && memory > 0 && ` This computer has ${Math.round(memory)} GB of memory.`}
+      </p>
       <div className="model-list">
         {models
           .filter((m) => m.kind === kind)
+          .sort((a, b) => (kind === "llm" ? rank[fit(a.ram_gb, memory)] - rank[fit(b.ram_gb, memory)] : 0))
           .map((m) => {
+            const f = fit(m.ram_gb, memory);
             const p = progress[m.id];
             const share = p ? Math.min(1, p.done / (p.total || m.download)) : 0;
             return (
@@ -1301,17 +1434,35 @@ function ModelsSettings() {
                     <strong>{m.name}</strong>
                     <span className="muted"> · {m.by}</span>
                     {m.installed && <span className="badge good"><Check size={11} strokeWidth={3} /> Installed</span>}
+                    {m.id === best && <span className="badge accent">Best for this computer</span>}
                   </div>
                   <div className="muted small">{m.languages}. {m.blurb}</div>
                   <div className="model-meta">
                     <Rating label="Quality" value={m.quality} />
                     <Rating label="Speed" value={m.speed} />
                     <span className="model-size">{m.installed ? `${mb(m.on_disk)} on disk` : `${mb(m.download)} download`}</span>
+                    {kind === "llm" && (
+                      <span className={`model-fit ${f}`}>
+                        {f === "good"
+                          ? `Needs ${m.ram_gb} GB memory`
+                          : f === "tight"
+                            ? `Needs ${m.ram_gb} GB, will be slow here`
+                            : `Needs ${m.ram_gb} GB, too big for this computer`}
+                      </span>
+                    )}
                   </div>
                   {busy[m.id] && (
                     <div className="model-progress" role="progressbar" aria-valuenow={Math.round(share * 100)} aria-label={`Downloading ${m.name}`}>
                       <div style={{ width: `${p?.stage === "unpack" ? 100 : share * 100}%` }} />
-                      <span>{p?.stage === "unpack" ? "Unpacking…" : p ? `${mb(p.done)} of ${mb(p.total)}` : "Starting…"}</span>
+                      <span>
+                        {p?.stage === "unpack"
+                          ? "Unpacking…"
+                          : p?.stage === "engine"
+                            ? `Getting the llama.cpp engine first: ${mb(p.done)} of ${mb(p.total)}`
+                            : p
+                              ? `${mb(p.done)} of ${mb(p.total)}`
+                              : "Starting…"}
+                      </span>
                     </div>
                   )}
                   {problem[m.id] && <p className="problem small" role="alert">{problem[m.id]}</p>}
@@ -1322,9 +1473,26 @@ function ModelsSettings() {
                       Cancel
                     </button>
                   ) : m.installed ? (
-                    <button className="btn ghost danger" onClick={() => run(m.id, () => api.deleteModel(m.id))}>
-                      <Trash2 size={13} /> Delete
-                    </button>
+                    <>
+                      {onChoose && (
+                        <button
+                          className={`btn ${chosen === m.id ? "primary" : ""}`}
+                          aria-pressed={chosen === m.id}
+                          onClick={() => onChoose(m.id)}
+                        >
+                          {chosen === m.id ? <><Check size={13} /> In use</> : "Use this"}
+                        </button>
+                      )}
+                      <button
+                        className="btn ghost danger"
+                        onClick={() => run(m.id, async () => {
+                          await api.deleteModel(m.id);
+                          if (chosen === m.id) onChoose?.(null);
+                        })}
+                      >
+                        <Trash2 size={13} /> Delete
+                      </button>
+                    </>
                   ) : (
                     <button className="btn" onClick={() => run(m.id, () => api.downloadModel(m.id))}>
                       <Download size={13} /> Download
@@ -1339,13 +1507,16 @@ function ModelsSettings() {
   );
   return (
     <>
-      <h3>Models</h3>
-      <p className="sub">
-        Open models that run on your computer. Pick by size and quality; you can delete one any time to
-        free the space. Ratings are a rough guide from published results.
-      </p>
-      {group("stt", "Speech to text", "Turns your voice into text, for answering by voice.")}
-      {group("tts", "Text to speech", "Reads lessons aloud with a more natural voice than the system one.")}
+      {!onChoose && (
+        <>
+          <h3>Models</h3>
+          <p className="sub">
+            Open models that run on your computer. Pick by size and quality; you can delete one any time
+            to free the space. Ratings are a rough guide from published results.
+          </p>
+        </>
+      )}
+      {kinds.map(group)}
       {folder && <p className="muted small models-folder">Saved in the app's own folder: {folder}</p>}
     </>
   );

@@ -20,9 +20,11 @@ import {
   TriangleAlert,
   Volume2,
   Square,
+  Mic,
+  Loader2,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { utterance, voicePrefs } from "./voice";
+import { record, say, voicePrefs } from "./voice";
 import {
   createContext,
   type ReactNode,
@@ -502,7 +504,7 @@ export function LessonView({
                     Read the pages myself
                   </button>
                   <ComfortButton />
-                  <ListenButton round={round} />
+                  <ListenButton round={round} fail={fail} />
                   <button className="btn ghost" onClick={() => load(true)}>
                     <RefreshCw size={13} /> Regenerate
                   </button>
@@ -967,6 +969,7 @@ function ChatPanel({
             }
           }}
         />
+        <MicButton onText={(t) => setQuestion((q) => (q ? `${q} ${t}` : t))} onError={(e) => setProblem(errorText(e))} />
         <button
           className="btn primary"
           disabled={!!asking || !question.trim()}
@@ -1716,6 +1719,7 @@ function ExplainBack({
         }
         onChange={(e) => setText(e.target.value)}
       />
+      <MicButton onText={(t) => setText((x) => (x ? `${x} ${t}` : t))} onError={(e) => setProblem(errorText(e))} />
       {problem && <p className="problem">{problem}</p>}
       <div className="row">
         <button
@@ -1808,13 +1812,53 @@ function MyHighlights({
 
 // Read the lesson aloud with the voices built into the system: local, no download.
 // ponytail: system voices only; a downloadable neural voice can replace utterance() later.
-function ListenButton({ round }: { round: number }) {
+/** Speak instead of typing, with the speech model picked in Settings > Voice. Hidden without one. */
+function MicButton({ onText, onError }: { onText: (text: string) => void; onError: (e: unknown) => void }) {
+  const [state, setState] = useState<"idle" | "on" | "busy">("idle");
+  const rec = useRef<Awaited<ReturnType<typeof record>> | null>(null);
+  useEffect(() => () => rec.current?.cancel(), []);
+  if (!voicePrefs().stt) return null;
+  const toggle = async () => {
+    try {
+      if (state === "idle") {
+        rec.current = await record();
+        setState("on");
+      } else if (state === "on" && rec.current) {
+        setState("busy");
+        const text = await rec.current.stop();
+        rec.current = null;
+        if (text) onText(text);
+        setState("idle");
+      }
+    } catch (e) {
+      rec.current?.cancel();
+      rec.current = null;
+      setState("idle");
+      onError(e);
+    }
+  };
+  return (
+    <button
+      type="button"
+      className={`btn ghost icon-btn mic ${state === "on" ? "recording" : ""}`}
+      aria-label={state === "on" ? "Stop and write down what I said" : "Answer by voice"}
+      title={state === "on" ? "Stop" : "Answer by voice"}
+      disabled={state === "busy"}
+      aria-pressed={state === "on"}
+      onClick={toggle}
+    >
+      {state === "busy" ? <Loader2 size={15} className="spin" /> : state === "on" ? <Square size={13} /> : <Mic size={15} />}
+    </button>
+  );
+}
+
+function ListenButton({ round, fail }: { round: number; fail: (e: unknown) => void }) {
   const [on, setOn] = useState(false);
+  const halt = useRef<() => void>(() => {});
+  const clear = () => document.querySelectorAll(".speaking").forEach((el) => el.classList.remove("speaking"));
   const stop = () => {
-    speechSynthesis.cancel();
-    document
-      .querySelectorAll(".speaking")
-      .forEach((el) => el.classList.remove("speaking"));
+    halt.current();
+    clear();
     setOn(false);
   };
   useEffect(() => stop, [round]);
@@ -1822,8 +1866,8 @@ function ListenButton({ round }: { round: number }) {
   const start = () => {
     const parts: [HTMLElement | null, string][] = [
       [null, document.querySelector(".lesson-title")?.textContent ?? ""],
+      [null, document.querySelector(".hook")?.textContent ?? ""],
     ];
-    parts.push([null, document.querySelector(".hook")?.textContent ?? ""]);
     document.querySelectorAll<HTMLElement>("[data-block]").forEach((el) => {
       const text = [...el.children]
         .filter((c) => !c.classList.contains("block-tools"))
@@ -1831,22 +1875,23 @@ function ListenButton({ round }: { round: number }) {
         .join("\n");
       parts.push([el, text]);
     });
-    speechSynthesis.cancel();
     setOn(true);
-    parts.forEach(([el, text], i) => {
-      const u = utterance(text);
-      u.onstart = () => {
-        document
-          .querySelectorAll(".speaking")
-          .forEach((x) => x.classList.remove("speaking"));
+    halt.current = say(
+      parts.map(([, t]) => t),
+      (i) => {
+        clear();
+        const el = parts[i][0];
         if (el) {
           el.classList.add("speaking");
           el.scrollIntoView({ behavior: "smooth", block: "center" });
         }
-      };
-      if (i === parts.length - 1) u.onend = stop;
-      speechSynthesis.speak(u);
-    });
+      },
+      (error) => {
+        clear();
+        setOn(false);
+        if (error) fail(error);
+      },
+    );
   };
   return (
     <button className="btn ghost" onClick={on ? stop : start} aria-pressed={on}>

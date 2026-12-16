@@ -1,7 +1,8 @@
-//! Local voice models: a fixed catalog of open models from the sherpa-onnx
-//! releases, downloaded into the app's own data folder (`models/{id}`) and
-//! removable with one click. A model counts as installed when its folder
-//! exists; the folder only appears once download and unpacking both finished.
+//! Local models: a fixed catalog of open voice models (sherpa-onnx releases)
+//! and AI models (GGUF files on Hugging Face, run by llama.cpp), downloaded
+//! into the app's own data folder (`models/{id}`) and removable with one
+//! click. A model counts as installed when its folder exists; the folder only
+//! appears once download and unpacking both finished.
 
 use std::collections::HashSet;
 use std::io::{Read, Write};
@@ -14,14 +15,27 @@ use tauri::{AppHandle, Emitter, State};
 
 use crate::{CmdResult, Shared, err};
 
-const BASE: &str = "https://github.com/k2-fsa/sherpa-onnx/releases/download";
+macro_rules! sherpa {
+    ($path:literal) => {
+        concat!(
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/",
+            $path
+        )
+    };
+}
+macro_rules! hf {
+    ($repo:literal, $file:literal) => {
+        concat!("https://huggingface.co/", $repo, "/resolve/main/", $file)
+    };
+}
 
 /// One downloadable model. Ratings are 1 to 5: rough guides from published
 /// results and model size, not our own benchmark.
 #[derive(Serialize, Clone, Copy)]
 pub struct Model {
     id: &'static str,
-    /// "stt" (speech to text) or "tts" (text to speech).
+    /// "stt" (speech to text), "tts" (text to speech), "llm" (AI model) or
+    /// "engine" (llama.cpp, installed with the first AI model).
     kind: &'static str,
     name: &'static str,
     by: &'static str,
@@ -29,12 +43,12 @@ pub struct Model {
     blurb: &'static str,
     quality: u8,
     speed: u8,
-    /// Download size in bytes (the archive), from the release listing.
+    /// Download size in bytes, from the release listing.
     download: u64,
+    /// Memory (RAM) it needs to run comfortably, in GB; 0 for small voice models.
+    ram_gb: u8,
     #[serde(skip)]
-    release: &'static str,
-    #[serde(skip)]
-    archive: &'static str,
+    url: &'static str,
 }
 
 const MB: u64 = 1024 * 1024;
@@ -43,36 +57,78 @@ const MB: u64 = 1024 * 1024;
 pub const CATALOG: &[Model] = &[
     Model { id: "moonshine-tiny-en", kind: "stt", name: "Moonshine Tiny", by: "Useful Sensors", languages: "English",
         blurb: "Smallest and fastest. Good for short spoken answers.", quality: 3, speed: 5,
-        download: 103 * MB, release: "asr-models", archive: "sherpa-onnx-moonshine-tiny-en-int8.tar.bz2" },
+        download: 103 * MB, ram_gb: 0, url: sherpa!("asr-models/sherpa-onnx-moonshine-tiny-en-int8.tar.bz2") },
     Model { id: "sense-voice", kind: "stt", name: "SenseVoice Small", by: "Alibaba FunAudioLLM", languages: "English, Chinese, Japanese, Korean, Cantonese",
         blurb: "Very fast and multilingual, with punctuation.", quality: 4, speed: 5,
-        download: 158 * MB, release: "asr-models", archive: "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09.tar.bz2" },
+        download: 158 * MB, ram_gb: 0, url: sherpa!("asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09.tar.bz2") },
     Model { id: "whisper-base", kind: "stt", name: "Whisper Base", by: "OpenAI", languages: "About 100 languages",
         blurb: "The widest language coverage. Middle of the road on accuracy.", quality: 3, speed: 4,
-        download: 198 * MB, release: "asr-models", archive: "sherpa-onnx-whisper-base.tar.bz2" },
+        download: 198 * MB, ram_gb: 0, url: sherpa!("asr-models/sherpa-onnx-whisper-base.tar.bz2") },
     Model { id: "moonshine-base-en", kind: "stt", name: "Moonshine Base", by: "Useful Sensors", languages: "English",
         blurb: "Noticeably more accurate than Tiny, still quick.", quality: 4, speed: 4,
-        download: 239 * MB, release: "asr-models", archive: "sherpa-onnx-moonshine-base-en-int8.tar.bz2" },
+        download: 239 * MB, ram_gb: 0, url: sherpa!("asr-models/sherpa-onnx-moonshine-base-en-int8.tar.bz2") },
     Model { id: "parakeet-tdt-v2", kind: "stt", name: "Parakeet TDT 0.6B", by: "NVIDIA", languages: "English",
         blurb: "The most accurate here. Largest download, needs a decent computer.", quality: 5, speed: 3,
-        download: 460 * MB, release: "asr-models", archive: "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2" },
+        download: 460 * MB, ram_gb: 0, url: sherpa!("asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2") },
 
     Model { id: "kitten-nano", kind: "tts", name: "KittenTTS Nano", by: "KittenML", languages: "English, 8 voices",
         blurb: "Tiny and fast. A little robotic.", quality: 3, speed: 5,
-        download: 30 * MB, release: "tts-models", archive: "kitten-nano-en-v0_8-int8.tar.bz2" },
+        download: 30 * MB, ram_gb: 0, url: sherpa!("tts-models/kitten-nano-en-v0_8-int8.tar.bz2") },
     Model { id: "piper-amy", kind: "tts", name: "Piper Amy", by: "Piper (Open Home Foundation)", languages: "English (US), 1 voice",
         blurb: "Clear, steady voice. Very fast on any computer.", quality: 3, speed: 5,
-        download: 64 * MB, release: "tts-models", archive: "vits-piper-en_US-amy-medium.tar.bz2" },
+        download: 64 * MB, ram_gb: 0, url: sherpa!("tts-models/vits-piper-en_US-amy-medium.tar.bz2") },
     Model { id: "kokoro-en", kind: "tts", name: "Kokoro", by: "hexgrad", languages: "English, 11 voices",
         blurb: "Natural and expressive. The best English voices here.", quality: 5, speed: 3,
-        download: 99 * MB, release: "tts-models", archive: "kokoro-int8-en-v0_19.tar.bz2" },
+        download: 99 * MB, ram_gb: 0, url: sherpa!("tts-models/kokoro-int8-en-v0_19.tar.bz2") },
     Model { id: "piper-ryan-high", kind: "tts", name: "Piper Ryan (high)", by: "Piper (Open Home Foundation)", languages: "English (US), 1 voice",
         blurb: "Richer sound than the smaller Piper voices.", quality: 4, speed: 4,
-        download: 110 * MB, release: "tts-models", archive: "vits-piper-en_US-ryan-high.tar.bz2" },
+        download: 110 * MB, ram_gb: 0, url: sherpa!("tts-models/vits-piper-en_US-ryan-high.tar.bz2") },
     Model { id: "kokoro-multi", kind: "tts", name: "Kokoro Multilingual", by: "hexgrad", languages: "English, Chinese and more, 50+ voices",
         blurb: "Kokoro quality with many more voices and languages.", quality: 5, speed: 3,
-        download: 126 * MB, release: "tts-models", archive: "kokoro-int8-multi-lang-v1_0.tar.bz2" },
+        download: 126 * MB, ram_gb: 0, url: sherpa!("tts-models/kokoro-int8-multi-lang-v1_0.tar.bz2") },
+
+    // AI models for lessons, Q4_K_M quantized. Quality is for building lessons from a
+    // chapter; a cloud model scores 5 here.
+    Model { id: "qwen3-4b", kind: "llm", name: "Qwen3 4B Instruct", by: "Alibaba Qwen", languages: "Many languages",
+        blurb: "Runs on almost any computer. Simpler lessons, more retries.", quality: 2, speed: 5,
+        download: 2_386 * MB, ram_gb: 8, url: hf!("unsloth/Qwen3-4B-Instruct-2507-GGUF", "Qwen3-4B-Instruct-2507-Q4_K_M.gguf") },
+    Model { id: "qwen3-8b", kind: "llm", name: "Qwen3 8B", by: "Alibaba Qwen", languages: "Many languages",
+        blurb: "A good balance for a laptop with 16 GB.", quality: 3, speed: 4,
+        download: 4_792 * MB, ram_gb: 12, url: hf!("unsloth/Qwen3-8B-GGUF", "Qwen3-8B-Q4_K_M.gguf") },
+    Model { id: "gemma3-12b", kind: "llm", name: "Gemma 3 12B", by: "Google", languages: "Many languages",
+        blurb: "Clear, natural writing. Wants a GPU for good speed.", quality: 3, speed: 3,
+        download: 6_963 * MB, ram_gb: 16, url: hf!("unsloth/gemma-3-12b-it-GGUF", "gemma-3-12b-it-Q4_K_M.gguf") },
+    Model { id: "qwen3-14b", kind: "llm", name: "Qwen3 14B", by: "Alibaba Qwen", languages: "Many languages",
+        blurb: "Solid lessons and quizzes. Tested with this app.", quality: 4, speed: 3,
+        download: 8_581 * MB, ram_gb: 16, url: hf!("unsloth/Qwen3-14B-GGUF", "Qwen3-14B-Q4_K_M.gguf") },
+    Model { id: "qwen3-30b-a3b", kind: "llm", name: "Qwen3 30B-A3B Instruct", by: "Alibaba Qwen", languages: "Many languages",
+        blurb: "The best local option here, and fast for its size. Needs a lot of memory.", quality: 4, speed: 4,
+        download: 17_695 * MB, ram_gb: 32, url: hf!("unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF", "Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf") },
 ];
+
+/// llama.cpp's server, which runs the AI models. Pinned to one release.
+#[rustfmt::skip]
+pub const ENGINE: Model = Model { id: "llama-engine", kind: "engine", name: "llama.cpp", by: "ggml-org", languages: "",
+    blurb: "Runs the AI models on your computer.", quality: 0, speed: 0, ram_gb: 0,
+    #[cfg(windows)] download: 29 * MB,
+    #[cfg(windows)] url: "https://github.com/ggml-org/llama.cpp/releases/download/b13361/llama-b13361-bin-win-vulkan-x64.zip",
+    #[cfg(target_os = "macos")] download: 16 * MB,
+    #[cfg(target_os = "macos")] url: "https://github.com/ggml-org/llama.cpp/releases/download/b13361/llama-b13361-bin-macos-arm64.tar.gz",
+    #[cfg(all(unix, not(target_os = "macos")))] download: 27 * MB,
+    #[cfg(all(unix, not(target_os = "macos")))] url: "https://github.com/ggml-org/llama.cpp/releases/download/b13361/llama-b13361-bin-ubuntu-vulkan-x64.tar.gz",
+};
+
+/// Where the downloaded llama-server binary ends up.
+pub fn llama_server_path(models: &Path) -> PathBuf {
+    models
+        .join(ENGINE.id)
+        .join(format!("llama-server{}", std::env::consts::EXE_SUFFIX))
+}
+
+/// The GGUF file of an installed AI model.
+pub fn llm_path(models: &Path, id: &str) -> PathBuf {
+    models.join(id).join("model.gguf")
+}
 
 /// Downloads to stop, by model id (set by `cancel_model_download`).
 static CANCELLED: Mutex<Option<HashSet<String>>> = Mutex::new(None);
@@ -85,7 +141,23 @@ fn models_dir(state: &Shared) -> PathBuf {
         .join("models")
 }
 
-fn find(id: &str) -> CmdResult<&'static Model> {
+/// The kind ("stt", "tts" or "llm") of a catalog model id.
+pub fn kind_of(id: &str) -> Option<&'static str> {
+    CATALOG.iter().find(|m| m.id == id).map(|m| m.kind)
+}
+
+/// The folder of an installed catalog model.
+pub fn installed_dir(state: &Shared, id: &str) -> Option<PathBuf> {
+    kind_of(id)?;
+    Some(models_dir(state).join(id)).filter(|p| p.is_dir())
+}
+
+/// True for a catalog AI model id (never a path).
+pub fn is_llm(id: &str) -> bool {
+    CATALOG.iter().any(|m| m.id == id && m.kind == "llm")
+}
+
+pub(crate) fn find(id: &str) -> CmdResult<&'static Model> {
     CATALOG
         .iter()
         .find(|m| m.id == id)
@@ -134,15 +206,16 @@ pub fn voice_models(state: State<'_, Shared>) -> Vec<ModelStatus> {
 }
 
 #[derive(Serialize, Clone)]
-struct Progress<'a> {
+pub(crate) struct Progress<'a> {
     id: &'a str,
     done: u64,
     total: u64,
-    /// "download" or "unpack".
+    /// "engine" (fetching llama.cpp first), "download" or "unpack".
     stage: &'a str,
 }
 
 /// Download, unpack and install one model. Emits `model-progress` events.
+/// An AI model brings the llama.cpp engine along the first time.
 #[tauri::command]
 pub async fn download_model(app: AppHandle, state: State<'_, Shared>, id: String) -> CmdResult<()> {
     let model = find(&id)?;
@@ -151,14 +224,32 @@ pub async fn download_model(app: AppHandle, state: State<'_, Shared>, id: String
         c.get_or_insert_with(HashSet::new).remove(&id);
     }
     tauri::async_runtime::spawn_blocking(move || {
-        let staging = dir.join(".staging");
-        let result = install(&app, model, &dir, &staging);
-        let _ = std::fs::remove_file(staging.join(model.archive));
-        let _ = std::fs::remove_dir_all(staging.join(model.id));
-        result
+        let emit = |p: Progress| {
+            let _ = app.emit("model-progress", p);
+        };
+        if model.kind == "llm" && !dir.join(ENGINE.id).is_dir() {
+            install_clean(&emit, &ENGINE, model.id, &dir)?;
+        }
+        install_clean(&emit, model, model.id, &dir)
     })
     .await
     .map_err(err)?
+}
+
+/// `install`, then remove whatever it left in the staging folder.
+/// Downloads report progress through `emit`.
+type Emit<'a> = dyn Fn(Progress) + 'a;
+
+pub(crate) fn install_clean(emit: &Emit, model: &Model, report: &str, dir: &Path) -> CmdResult<()> {
+    let staging = dir.join(".staging");
+    let result = install(emit, model, report, dir, &staging);
+    let _ = std::fs::remove_file(staging.join(file_name(model)));
+    let _ = std::fs::remove_dir_all(staging.join(model.id));
+    result
+}
+
+fn file_name(model: &Model) -> &'static str {
+    model.url.rsplit('/').next().unwrap_or(model.id)
 }
 
 fn cancelled(id: &str) -> bool {
@@ -167,11 +258,43 @@ fn cancelled(id: &str) -> bool {
         .is_ok_and(|c| c.as_ref().is_some_and(|s| s.contains(id)))
 }
 
-fn install(app: &AppHandle, model: &Model, dir: &Path, staging: &Path) -> CmdResult<()> {
+/// The system's tar: on Windows the built-in bsdtar (reads zip, gz and bz2) by
+/// full path, since another `tar` earlier on PATH may not read zip.
+fn tar() -> std::process::Command {
+    #[cfg(windows)]
+    if let Some(root) = std::env::var_os("SystemRoot") {
+        let built_in = Path::new(&root).join("System32").join("tar.exe");
+        if built_in.is_file() {
+            return std::process::Command::new(built_in);
+        }
+    }
+    std::process::Command::new("tar")
+}
+
+/// First file named `name` under `dir`, depth first.
+fn find_file(dir: &Path, name: &str) -> Option<PathBuf> {
+    for entry in std::fs::read_dir(dir).ok()?.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            if let Some(hit) = find_file(&path, name) {
+                return Some(hit);
+            }
+        } else if path.file_name().is_some_and(|n| n == name) {
+            return Some(path);
+        }
+    }
+    None
+}
+
+fn install(emit: &Emit, model: &Model, report: &str, dir: &Path, staging: &Path) -> CmdResult<()> {
     std::fs::create_dir_all(staging).map_err(err)?;
-    let archive = staging.join(model.archive);
-    let url = format!("{BASE}/{}/{}", model.release, model.archive);
-    let mut response = ureq::get(&url)
+    let archive = staging.join(file_name(model));
+    let stage = if model.kind == "engine" {
+        "engine"
+    } else {
+        "download"
+    };
+    let mut response = ureq::get(model.url)
         .call()
         .map_err(|e| format!("Download failed: {e}"))?;
     let total = response
@@ -183,7 +306,7 @@ fn install(app: &AppHandle, model: &Model, dir: &Path, staging: &Path) -> CmdRes
     let mut file = std::fs::File::create(&archive).map_err(err)?;
     let (mut done, mut buf, mut last) = (0u64, vec![0u8; 256 * 1024], Instant::now());
     loop {
-        if cancelled(model.id) {
+        if cancelled(report) {
             return Err("Download cancelled.".into());
         }
         let n = reader
@@ -196,63 +319,76 @@ fn install(app: &AppHandle, model: &Model, dir: &Path, staging: &Path) -> CmdRes
         done += n as u64;
         if last.elapsed() > Duration::from_millis(150) {
             last = Instant::now();
-            let _ = app.emit(
-                "model-progress",
-                Progress {
-                    id: model.id,
-                    done,
-                    total,
-                    stage: "download",
-                },
-            );
+            emit(Progress {
+                id: report,
+                done,
+                total,
+                stage,
+            });
         }
     }
     drop(file);
     if done < total {
         return Err("The download stopped early. Try again.".into());
     }
-    let _ = app.emit(
-        "model-progress",
-        Progress {
-            id: model.id,
-            done,
-            total,
-            stage: "unpack",
-        },
-    );
+    emit(Progress {
+        id: report,
+        done,
+        total,
+        stage: "unpack",
+    });
 
-    // Unpack with the system's tar (built into Windows 10+, macOS and Linux), into
-    // staging first, so a half-unpacked model never looks installed.
-    // ponytail: system tar; a Rust tar+bzip2 crate if some system lacks it.
+    // Everything is assembled in staging first, so a half-finished model never looks installed.
     let unpack = staging.join(model.id);
     let _ = std::fs::remove_dir_all(&unpack);
     std::fs::create_dir_all(&unpack).map_err(err)?;
-    let status = std::process::Command::new("tar")
-        .arg("-xjf")
-        .arg(&archive)
-        .arg("-C")
-        .arg(&unpack)
-        .status()
-        .map_err(|e| format!("Couldn't unpack the model: {e}"))?;
-    if !status.success() {
-        return Err("Couldn't unpack the model.".into());
-    }
-    // The archive holds one folder; that folder becomes models/{id}.
-    let mut inner: Vec<PathBuf> = std::fs::read_dir(&unpack)
-        .map_err(err)?
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.is_dir())
-        .collect();
-    let source = if inner.len() == 1 {
-        inner.remove(0)
-    } else {
+    let source = if archive.extension().is_some_and(|e| e == "gguf") {
+        // An AI model is one file: it just moves into its folder.
+        std::fs::rename(&archive, llm_path(staging, model.id)).map_err(err)?;
         unpack.clone()
+    } else {
+        // ponytail: the system's tar; a Rust tar/zip crate if some system lacks it.
+        let status = tar()
+            .arg("-xf")
+            .arg(&archive)
+            .arg("-C")
+            .arg(&unpack)
+            .status()
+            .map_err(|e| format!("Couldn't unpack the model: {e}"))?;
+        if !status.success() {
+            return Err("Couldn't unpack the model.".into());
+        }
+        if model.kind == "engine" {
+            // The engine's folder is wherever llama-server sits in the archive.
+            let exe = format!("llama-server{}", std::env::consts::EXE_SUFFIX);
+            find_file(&unpack, &exe)
+                .and_then(|p| p.parent().map(Path::to_path_buf))
+                .ok_or("The llama.cpp download has no llama-server in it.")?
+        } else {
+            // A voice archive holds one folder; that folder becomes models/{id}.
+            let mut inner: Vec<PathBuf> = std::fs::read_dir(&unpack)
+                .map_err(err)?
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.is_dir())
+                .collect();
+            if inner.len() == 1 {
+                inner.remove(0)
+            } else {
+                unpack.clone()
+            }
+        }
     };
     let target = dir.join(model.id);
     let _ = std::fs::remove_dir_all(&target);
     std::fs::rename(&source, &target).map_err(err)?;
     Ok(())
+}
+
+/// Total memory, to say which AI models fit this computer.
+#[tauri::command]
+pub fn memory_gb() -> f64 {
+    gzre_inference::HardwareProfile::detect().total_memory_bytes as f64 / 1024f64.powi(3)
 }
 
 #[tauri::command]
@@ -281,6 +417,41 @@ pub fn models_folder(state: State<'_, Shared>) -> String {
 
 #[cfg(test)]
 mod tests {
+    /// Real run of the smallest local AI model: download it (and llama.cpp) into
+    /// GZRE_MODELS_DIR, ask for lesson-style JSON, delete both. Run with --ignored.
+    #[test]
+    #[ignore = "downloads 2.4 GB"]
+    fn local_ai_writes_json() {
+        let dir = PathBuf::from(std::env::var("GZRE_MODELS_DIR").expect("set GZRE_MODELS_DIR"));
+        let started = Instant::now();
+        let say = |p: Progress| {
+            if p.stage == "unpack" {
+                println!("{}: unpacking after {:?}", p.id, started.elapsed());
+            }
+        };
+        install_clean(&say, &ENGINE, "qwen3-4b", &dir).unwrap();
+        install_clean(&say, find("qwen3-4b").unwrap(), "qwen3-4b", &dir).unwrap();
+        gzre_inference::use_llama_server(llama_server_path(&dir));
+        let prompt = "Teach the idea 'a monopoly earns profits because it has no close substitute' \
+            to a curious teenager. Reply with JSON only: {\"title\": string, \"paragraphs\": [string, string], \
+            \"quiz\": {\"question\": string, \"choices\": [string, string, string], \"answer\": number}}";
+        let mut pool = gzre_inference::LocalBackendPool::new();
+        let asked = Instant::now();
+        let out = pool.execute_json(&llm_path(&dir, "qwen3-4b"), prompt, 800, true);
+        drop(pool);
+        let _ = std::fs::remove_dir_all(dir.join("qwen3-4b"));
+        let _ = std::fs::remove_dir_all(dir.join(ENGINE.id));
+        let out = out.unwrap();
+        println!("answered in {:?}:\n{}", asked.elapsed(), out.output_text);
+        let v: serde_json::Value = serde_json::from_str(&out.output_text).unwrap();
+        assert!(v["paragraphs"].as_array().is_some_and(|p| !p.is_empty()));
+        assert!(
+            v["quiz"]["choices"]
+                .as_array()
+                .is_some_and(|c| c.len() == 3)
+        );
+    }
+
     use super::*;
 
     #[test]
@@ -289,6 +460,13 @@ mod tests {
         assert_eq!(ids.len(), CATALOG.len());
         assert_eq!(CATALOG.iter().filter(|m| m.kind == "stt").count(), 5);
         assert_eq!(CATALOG.iter().filter(|m| m.kind == "tts").count(), 5);
+        assert_eq!(CATALOG.iter().filter(|m| m.kind == "llm").count(), 5);
+        assert!(
+            CATALOG
+                .iter()
+                .filter(|m| m.kind == "llm")
+                .all(|m| m.url.ends_with(".gguf") && m.ram_gb > 0)
+        );
         assert!(
             CATALOG
                 .iter()
@@ -297,7 +475,7 @@ mod tests {
         assert!(
             CATALOG
                 .iter()
-                .all(|m| m.archive.ends_with(".tar.bz2") && !m.id.contains(['/', '\\', '.']))
+                .all(|m| m.url.starts_with("https://") && !m.id.contains(['/', '\\', '.']))
         );
     }
 }
