@@ -1,6 +1,6 @@
 # Current agent handoff
 
-Date: 2026-12-16. Phase: milestone 0.2 intelligent library: all six work packages (L01 to L06) built into the desktop app (PRs #109 to #112); gate #2 waits for owner acceptance.
+Date: 2026-12-16. Phase: milestone 0.2 intelligent library signed off by the owner (gate #2 closed); open acceptance runs and VD01 carried to #116.
 
 
 ## 2026-12-16: milestone 0.2 completed in the desktop app (agent)
