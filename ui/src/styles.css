@@ -877,3 +877,7 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: -0.0
 .models-folder { margin-top: 14px; word-break: break-all; }
 @media (max-width: 760px) { .model { flex-direction: column; } }
 .modal:focus { outline: none; }
+/* Settings is fully opaque: nothing behind it shows through. */
+.modal.settings { background: #222228; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.modal.settings .settings-nav { background: #1b1b20; }
+.modal.settings .model { background: #2a2a31; }
