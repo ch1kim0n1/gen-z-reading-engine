@@ -51,6 +51,11 @@ import {
   quizStatus,
   REWRITABLE,
   type ExplainRecord,
+  type ConceptEvidence,
+  type Graded,
+  type Mastery,
+  type MasteryView,
+  type RubricQuestion,
   type Highlight,
   useProgress,
   type BookFormat,
@@ -736,6 +741,10 @@ export function LessonView({
                     concept={concept}
                     onSource={openSource}
                   />
+                </section>
+
+                <section className="block">
+                  <CheckUnderstanding bookId={bookId} chapter={chapter} concept={concept} onSource={openSource} />
                 </section>
 
                 <Coverage bookId={bookId} chapter={chapter} lesson={lesson} onSource={openSource} />
@@ -2264,5 +2273,153 @@ function ListenButton({ round, fail }: { round: number; fail: (e: unknown) => vo
       {on ? <Square size={12} /> : <Volume2 size={13} />}{" "}
       {on ? "Stop" : "Listen"}
     </button>
+  );
+}
+
+export const MASTERY_LABEL: Record<Mastery, string> = {
+  unseen: "Not started",
+  explored: "Explored, not checked",
+  developing: "Developing",
+  demonstrated: "Demonstrated",
+  review_suggested: "Worth a review",
+};
+
+/** What the mastery state rests on, in plain words. */
+export function masteryWhy(e: ConceptEvidence): string {
+  const parts: string[] = [];
+  if (e.read) parts.push("read to the end");
+  if (e.quizzes) parts.push(`${e.first_try} of ${e.quizzes} quizzes right first try`);
+  const a = e.assessments[e.assessments.length - 1];
+  if (a) parts.push(`last check ${a[0]} of ${a[1]} points`);
+  const t = e.teach_backs[e.teach_backs.length - 1];
+  if (t) parts.push(`teach-back ${t}`);
+  if (e.reviews.length) parts.push(`last review ${e.reviews[e.reviews.length - 1] ? "right" : "missed"}`);
+  return parts.length ? parts.join(", ") : "no evidence yet";
+}
+
+/** M01: an optional, rubric-graded check, separate from the lesson. */
+function CheckUnderstanding({
+  bookId,
+  chapter,
+  concept,
+  onSource,
+}: {
+  bookId: string;
+  chapter: number;
+  concept: number;
+  onSource: (page?: number | null, find?: string) => void;
+}) {
+  const [view, setView] = useState<MasteryView | null>(null);
+  const [questions, setQuestions] = useState<RubricQuestion[] | null>(null);
+  const [answers, setAnswers] = useState<string[]>([]);
+  const [graded, setGraded] = useState<Graded | null>(null);
+  const [busy, setBusy] = useState<"writing" | "grading" | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const load = () => api.conceptMastery(bookId, chapter, concept).then(setView, () => {});
+  useEffect(() => {
+    load();
+  }, [bookId, chapter, concept]);
+
+  const run = async (step: "writing" | "grading", f: () => Promise<void>) => {
+    setBusy(step);
+    setProblem(null);
+    try {
+      await f();
+    } catch (e) {
+      setProblem(errorText(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+  const start = () =>
+    run("writing", async () => {
+      const qs = await api.startAssessment(bookId, chapter, concept);
+      setQuestions(qs);
+      setAnswers(qs.map(() => ""));
+      setGraded(null);
+    });
+  const grade = () =>
+    run("grading", async () => {
+      setGraded(await api.gradeAssessment(bookId, chapter, concept, questions!, answers));
+      load();
+    });
+
+  const kind = { explain: "Explain", apply: "Apply it", scenario: "Scenario" };
+  return (
+    <div className="card check">
+      <div className="kicker">Check your understanding (optional)</div>
+      {view && (
+        <p className={`mastery-state ${view.state}`}>
+          <strong>{MASTERY_LABEL[view.state]}</strong>
+          <span className="muted"> · {masteryWhy(view.evidence)}</span>
+        </p>
+      )}
+      {!questions && (
+        <>
+          <p className="muted">
+            Three open questions graded point by point against the chapter. Reading counts as explored; only a
+            check like this (or quizzes plus a solid teach-back) counts as demonstrated.
+          </p>
+          <button className="btn" onClick={start} disabled={!!busy}>
+            {busy === "writing" ? "Writing questions…" : "Start a check"}
+          </button>
+        </>
+      )}
+      {questions?.map((q, i) => (
+        <div className="check-q" key={i}>
+          <div className="kicker">{kind[q.kind]}</div>
+          <p>{q.question}</p>
+          {graded ? (
+            <>
+              <blockquote className="eb-yours">{answers[i] || "No answer."}</blockquote>
+              <ul className="rubric">
+                {q.rubric.map((p, j) => {
+                  const g = graded.judgements[i]?.[j];
+                  return (
+                    <li key={j} className={g?.met ? "met" : "unmet"}>
+                      {g?.met ? <Check size={13} strokeWidth={3} /> : <CircleDashed size={13} />} {p.point}
+                      {g?.why && <span className="muted"> {g.why}</span>}
+                      {p.evidence.map((e, k) => (
+                        <button key={k} className="badge source" onClick={() => onSource(e.page, e.text)}>
+                          Page {e.page ?? "?"}
+                        </button>
+                      ))}
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          ) : (
+            <textarea
+              value={answers[i] ?? ""}
+              rows={3}
+              maxLength={3000}
+              onChange={(e) => setAnswers(answers.map((a, k) => (k === i ? e.target.value : a)))}
+              aria-label={q.question}
+            />
+          )}
+        </div>
+      ))}
+      {questions && !graded && (
+        <button className="btn" onClick={grade} disabled={!!busy || answers.every((a) => !a.trim())}>
+          {busy === "grading" ? "Grading…" : "Grade my answers"}
+        </button>
+      )}
+      {graded && (
+        <div role="status">
+          <p>
+            <strong>
+              {graded.met} of {graded.total} points
+            </strong>{" "}
+            · now {MASTERY_LABEL[graded.state].toLowerCase()}
+          </p>
+          <button className="btn ghost" onClick={start} disabled={!!busy}>
+            {busy === "writing" ? "Writing questions…" : "Retest with new questions"}
+          </button>
+        </div>
+      )}
+      {problem && <p className="error">{problem}</p>}
+    </div>
   );
 }
