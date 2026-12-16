@@ -1,3 +1,4 @@
+import { play } from "./sound";
 import {
   ArrowRight,
   Check,
@@ -334,6 +335,7 @@ export function LessonView({
   useEffect(() => {
     if (!learnt || status === null) return;
     const listed = learnt.passed.includes(doneKey);
+    if (complete && !listed) play("done");
     if (complete !== listed)
       updateProgress((p) => ({
         ...p,

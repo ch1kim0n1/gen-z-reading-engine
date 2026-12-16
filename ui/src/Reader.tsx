@@ -1,4 +1,5 @@
 import * as ToggleGroup from "@radix-ui/react-toggle-group";
+import { play } from "./sound";
 import {
   ChevronLeft,
   ChevronRight,
@@ -260,6 +261,7 @@ export function Reader({
     try {
       const h = await api.addHighlight(bookId, page, selection.text);
       setHighlights((all) => [...all, h]);
+      play("saved");
       window.getSelection()?.removeAllRanges();
       if (withNote) {
         setNote("");
