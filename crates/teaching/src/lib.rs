@@ -1562,8 +1562,192 @@ pub fn parse_labels(model_output: &str) -> TeachingResult<Labels> {
     Ok(l)
 }
 
+// ---------------------------------------------------------------- across books
+
+/// One concept of one book, for [`compare_prompt`]: `id` is "book:chapter.concept"
+/// with the book as its number in the prompt (1, 2, ...).
+pub struct BookConcept<'a> {
+    pub id: String,
+    pub chapter: &'a str,
+    pub concept: &'a Concept,
+}
+
+/// An idea several books share. `id` is set when the model reused a known one.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SharedIdea {
+    #[serde(default)]
+    pub id: String,
+    pub name: String,
+    pub members: Vec<SharedMember>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SharedMember {
+    pub id: String,
+    /// How this book frames the idea, in one sentence.
+    #[serde(default)]
+    pub view: String,
+}
+
+/// How two concepts from different books relate.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct CrossLink {
+    pub from: String,
+    pub to: String,
+    /// "agrees", "disagrees", "builds_on" or "example_of".
+    pub kind: String,
+    pub why: String,
+}
+
+pub const LINK_KINDS: [&str; 4] = ["agrees", "disagrees", "builds_on", "example_of"];
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Comparison {
+    #[serde(default)]
+    pub shared: Vec<SharedIdea>,
+    #[serde(default)]
+    pub links: Vec<CrossLink>,
+}
+
+/// Ask which ideas several books share and where they agree or disagree.
+/// `known` are shared ideas found before as (id, name), so their ids are reused.
+pub fn compare_prompt(books: &[(&str, Vec<BookConcept>)], known: &[(String, String)]) -> String {
+    let list = books
+        .iter()
+        .enumerate()
+        .map(|(i, (title, concepts))| {
+            let lines = concepts
+                .iter()
+                .map(|c| {
+                    format!(
+                        "{} | {} | {}: {}",
+                        c.id, c.chapter, c.concept.title, c.concept.why
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            format!("BOOK {} \"{title}\":\n{lines}", i + 1)
+        })
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    let known = if known.is_empty() {
+        "(none yet)".to_string()
+    } else {
+        known
+            .iter()
+            .map(|(id, name)| format!("{id}: {name}"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    format!(
+        r#"Below are the main concepts of several books, one per line as: id | chapter | concept: why it matters.
+
+1. Find SHARED IDEAS: the same idea discussed in two or more of the books. Only group concepts that are truly about the same idea, not merely the same topic word. For each book in a group, say in one sentence how THAT book frames the idea, in its own terms, keeping where the authors differ.
+2. Find LINKS between concepts of DIFFERENT books: "agrees" (same claim), "disagrees" (the books conflict), "builds_on" (one extends the other), "example_of" (one is a case of the other). Disagreements matter most; never invent one.
+
+Shared ideas found before (reuse the id when a group is one of these):
+{known}
+
+Reply with JSON only, exactly this shape:
+{{"shared": [{{"id": "known id or empty", "name": "2 to 5 words", "members": [{{"id": "1:3.2", "view": "how this book frames it"}}]}}],
+"links": [{{"from": "1:3.2", "to": "2:1.0", "kind": "disagrees", "why": "3 to 12 words"}}]}}
+Use only ids from the lists. Give at most {max} links.
+
+{writing}
+
+{list}"#,
+        max = books.iter().map(|(_, c)| c.len()).sum::<usize>().max(4),
+        writing = writing_section(),
+    )
+}
+
+/// The book part of a "book:chapter.concept" id.
+fn book_of(id: &str) -> &str {
+    id.split(':').next().unwrap_or(id)
+}
+
+/// Keeps only what the ids and books support: a shared idea spans 2+ books,
+/// a concept is in at most one shared idea, links join different books with
+/// a known kind, one per pair. Guards against false merges and made-up ids.
+pub fn parse_comparison(model_output: &str, ids: &[String]) -> TeachingResult<Comparison> {
+    let parsed: Comparison = lenient(extract_json(model_output)?)?;
+    let known = |id: &str| ids.iter().any(|k| k == id);
+    let mut used: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut out = Comparison::default();
+    for mut idea in parsed.shared {
+        idea.name = strip_em_dashes(idea.name.trim());
+        idea.id = idea.id.trim().to_string();
+        idea.members.retain_mut(|m| {
+            m.id = m.id.trim().to_string();
+            m.view = strip_em_dashes(m.view.trim());
+            known(&m.id) && used.insert(m.id.clone())
+        });
+        let books: std::collections::HashSet<&str> =
+            idea.members.iter().map(|m| book_of(&m.id)).collect();
+        if books.len() >= 2 && !idea.name.is_empty() {
+            out.shared.push(idea);
+        } else {
+            // Not shared after all: free its concepts for another group.
+            for m in &idea.members {
+                used.remove(&m.id);
+            }
+        }
+    }
+    for mut l in parsed.links {
+        l.from = l.from.trim().to_string();
+        l.to = l.to.trim().to_string();
+        l.kind = l.kind.trim().to_lowercase().replace([' ', '-'], "_");
+        l.why = strip_em_dashes(l.why.trim());
+        let seen = out
+            .links
+            .iter()
+            .any(|o| (o.from == l.from && o.to == l.to) || (o.from == l.to && o.to == l.from));
+        if known(&l.from)
+            && known(&l.to)
+            && book_of(&l.from) != book_of(&l.to)
+            && LINK_KINDS.contains(&l.kind.as_str())
+            && !seen
+        {
+            out.links.push(l);
+        }
+    }
+    if out.shared.is_empty() && out.links.is_empty() {
+        return Err(TeachingError::Invalid("nothing shared or linked".into()));
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn comparison_rejects_false_merges_and_made_up_links() {
+        let ids: Vec<String> = ["1:0.0", "1:0.1", "2:0.0", "2:1.0", "3:0.0"]
+            .map(String::from)
+            .into();
+        let out = r#"{"shared": [
+            {"id": "", "name": "Monopoly", "members": [{"id": "1:0.0", "view": "good"}, {"id": "2:0.0", "view": "bad"}]},
+            {"name": "One book only", "members": [{"id": "1:0.1"}, {"id": "1:0.0"}]},
+            {"name": "Twice", "members": [{"id": "2:0.0"}, {"id": "3:0.0"}]},
+            {"name": "Made up", "members": [{"id": "9:9.9"}, {"id": "2:1.0"}]}
+        ], "links": [
+            {"from": "1:0.0", "to": "2:0.0", "kind": "Disagrees", "why": "x"},
+            {"from": "2:0.0", "to": "1:0.0", "kind": "agrees", "why": "dup pair"},
+            {"from": "1:0.0", "to": "1:0.1", "kind": "agrees", "why": "same book"},
+            {"from": "1:0.0", "to": "3:0.0", "kind": "loves", "why": "bad kind"},
+            {"from": "2:1.0", "to": "3:0.0", "kind": "builds on", "why": "ok"}
+        ]}"#;
+        let c = parse_comparison(out, &ids).unwrap();
+        let names: Vec<&str> = c.shared.iter().map(|s| s.name.as_str()).collect();
+        // "Twice" loses 2:0.0 (already in Monopoly) and is left with one book.
+        assert_eq!(names, ["Monopoly"]);
+        assert_eq!(c.links.len(), 2);
+        assert_eq!(
+            (c.links[0].kind.as_str(), c.links[1].kind.as_str()),
+            ("disagrees", "builds_on")
+        );
+        assert!(parse_comparison(r#"{"shared": [], "links": []}"#, &ids).is_err());
+    }
+
     #[test]
     fn labels_are_short_distinct_and_capped() {
         let long = "x".repeat(50);
