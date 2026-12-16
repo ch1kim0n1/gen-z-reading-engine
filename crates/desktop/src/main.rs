@@ -4,6 +4,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod graph;
+mod mastery;
 mod models;
 mod profile;
 mod voice;
@@ -2450,6 +2451,17 @@ async fn diagnose(
         &mut storage,
         profile::Event::Confusion(misunderstanding.clone()),
     );
+    // Kept as evidence regardless of the profile's opt-in: it is about the
+    // concept, used for mastery and gaps, and stays on this device.
+    mastery::add(
+        &mut storage,
+        &book_id,
+        chapter,
+        concept,
+        mastery::Item::Misconception {
+            text: misunderstanding.clone(),
+        },
+    )?;
     save_lesson(
         &mut storage,
         &book_id,
@@ -2775,7 +2787,7 @@ fn chapter_coverage(
 }
 
 #[derive(Serialize, Deserialize)]
-struct ExplainRecord {
+pub(crate) struct ExplainRecord {
     book_id: String,
     chapter: usize,
     concept: usize,
@@ -2990,6 +3002,13 @@ fn review_answer(
     correct: bool,
 ) -> CmdResult<()> {
     let mut storage = state.storage()?;
+    mastery::add(
+        &mut storage,
+        &book_id,
+        chapter,
+        concept,
+        mastery::Item::Review { correct },
+    )?;
     let now = now_secs();
     let items: Vec<ReviewItem> = review_items(&storage, &book_id)?
         .into_iter()
@@ -3023,7 +3042,7 @@ struct Position {
 /// Per-book learning progress. Plain record of what the learner did; no
 /// streaks or scores (rules.md: no gamification).
 #[derive(Serialize, Deserialize, Default)]
-struct Progress {
+pub(crate) struct Progress {
     #[serde(default)]
     last: Option<Position>,
     /// Concepts read to the end, as `chapter/concept`.
@@ -3362,6 +3381,9 @@ fn main() {
             edit_lesson_block,
             diagnose,
             profile::get_profile,
+            mastery::concept_mastery,
+            mastery::start_assessment,
+            mastery::grade_assessment,
             profile::save_profile,
             profile::delete_profile,
             lesson_history,

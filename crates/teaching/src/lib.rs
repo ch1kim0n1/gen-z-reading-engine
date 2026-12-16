@@ -3,7 +3,9 @@
 //! interactive lesson. The model never emits HTML/JS: it emits typed JSON
 //! blocks that the UI renders with its own trusted components (rules.md).
 
+mod learning;
 use gzre_ingestion::{TextUnit, TocEntry};
+pub use learning::*;
 use serde::{Deserialize, Serialize};
 
 /// Source text per model request, well under the inference layer's

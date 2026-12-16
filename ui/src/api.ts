@@ -91,6 +91,12 @@ export type DiagramNode = { id: string; label: string; detail: string };
 export type DiagramEdge = { from: string; to: string; label: string };
 /** Exact words from the chapter that back a claim, and the page they are on (verified in Rust). */
 export type Evidence = { text: string; page?: number | null };
+export type Mastery = "unseen" | "explored" | "developing" | "demonstrated" | "review_suggested";
+export type RubricQuestion = { kind: "explain" | "apply" | "scenario"; question: string; rubric: { point: string; evidence: Evidence[] }[] };
+export type Judgement = { met: boolean; why: string };
+export type ConceptEvidence = { read: boolean; quizzes: number; first_try: number; assessments: [number, number][]; teach_backs: string[]; reviews: boolean[]; misconceptions: string[] };
+export type MasteryView = { state: Mastery; evidence: ConceptEvidence; assessments: { at: string; item: { kind: "assessment"; questions: RubricQuestion[]; answers: string[]; judgements: Judgement[][] } }[] };
+export type Graded = { judgements: Judgement[][]; met: number; total: number; state: Mastery };
 export type Block =
   | { type: "explain"; title: string; paragraphs: string[]; /** The phrase the learner went deeper on or didn't get. */ asked?: string | null; /** Set when this is an accepted chat answer. */ question?: string | null; evidence?: Evidence[]; corrected?: boolean }
   | { type: "key_idea"; text: string; evidence?: Evidence[]; corrected?: boolean }
@@ -350,6 +356,12 @@ export const api = {
     invoke<Highlight[]>("edit_highlight", { bookId, id, delete: true }),
   explanations: (bookId: string, chapter: number, concept: number) =>
     invoke<ExplainRecord[]>("explanations", { bookId, chapter, concept }),
+  conceptMastery: (bookId: string, chapter: number, concept: number) =>
+    invoke<MasteryView>("concept_mastery", { bookId, chapter, concept }),
+  startAssessment: (bookId: string, chapter: number, concept: number) =>
+    invoke<RubricQuestion[]>("start_assessment", { bookId, chapter, concept }),
+  gradeAssessment: (bookId: string, chapter: number, concept: number, questions: RubricQuestion[], answers: string[]) =>
+    invoke<Graded>("grade_assessment", { bookId, chapter, concept, questions, answers }),
   explainBack: (bookId: string, chapter: number, concept: number, explanation: string) =>
     invoke<ExplainRecord>("explain_back", { bookId, chapter, concept, explanation }),
   reviewMissed: (bookId: string, chapter: number, concept: number, question: string) =>
