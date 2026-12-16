@@ -19,6 +19,9 @@ import * as Dialog from "@radix-ui/react-dialog";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import {
   ArrowLeft,
+  AudioLines,
+  Cpu,
+  Volume2,
   ChartNoAxesColumn,
   Sparkles,
   BookOpen,
@@ -37,6 +40,7 @@ import {
 import { AnimatePresence, motion } from "motion/react";
 import { Galaxy } from "./Galaxy";
 import { palette, type Palette } from "./palette";
+import { localVoices, saveVoicePrefs, utterance, voicePrefs, type VoicePrefs } from "./voice";
 import { Reader } from "./Reader";
 import { Recap } from "./Recap";
 import { Review } from "./Review";
@@ -969,6 +973,7 @@ function SettingsModal({
   const [key, setKey] = useState("");
   const [saving, setSaving] = useState(false);
   const [advanced, setAdvanced] = useState(false);
+  const [tab, setTab] = useState<"ai" | "voice">("ai");
 
   useEffect(() => {
     api.getSettings().then((loaded) => {
@@ -1030,20 +1035,35 @@ function SettingsModal({
       <Dialog.Portal>
         <Dialog.Overlay className="overlay">
           <Dialog.Content
-            className="modal"
+            className="modal settings"
+            aria-describedby={undefined}
             // Start in the key field, not on the first provider chip.
             onOpenAutoFocus={(e) => {
               e.preventDefault();
               (e.currentTarget as HTMLElement).querySelector<HTMLInputElement>("input[type=password]")?.focus();
             }}
           >
-            <Dialog.Title asChild>
-              <h2>AI provider</h2>
-            </Dialog.Title>
-            <Dialog.Description className="sub">
+            <nav className="settings-nav" aria-label="Settings sections">
+              <Dialog.Title asChild>
+                <h2>Settings</h2>
+              </Dialog.Title>
+              <button className={tab === "ai" ? "on" : ""} aria-current={tab === "ai"} onClick={() => setTab("ai")}>
+                <Cpu size={15} /> AI provider
+              </button>
+              <button className={tab === "voice" ? "on" : ""} aria-current={tab === "voice"} onClick={() => setTab("voice")}>
+                <AudioLines size={15} /> Voice
+              </button>
+            </nav>
+            <div className="settings-pane">
+            {tab === "voice" ? (
+              <VoiceSettings />
+            ) : (
+            <>
+            <h3>AI provider</h3>
+            <p className="sub">
               Pick your provider and paste its API key. The key stays in your system keychain, and
               nothing is sent until you start a lesson.
-            </Dialog.Description>
+            </p>
             {problem && (
               <p className="problem" role="alert">
                 {problem}
@@ -1101,11 +1121,20 @@ function SettingsModal({
               Spent so far: ${s.spent_usd.toFixed(2)} of your ${s.budget_usd} limit. Requests that would go
               over it are blocked before anything is sent.
             </p>
+            </>
+            )}
+            {tab === "voice" ? (
+              <div className="modal-actions">
+                <Dialog.Close className="btn primary">Done</Dialog.Close>
+              </div>
+            ) : (
             <div className="modal-actions">
               <Dialog.Close className="btn ghost">Cancel</Dialog.Close>
               <button className="btn primary" disabled={saving} onClick={save}>
                 {saving ? (key.trim() ? "Checking key…" : "Saving…") : "Save"}
               </button>
+            </div>
+            )}
             </div>
           </Dialog.Content>
         </Dialog.Overlay>
@@ -1126,4 +1155,73 @@ function themeVars(p: Palette) {
     "--accent-soft": `color-mix(in srgb, ${p.accent} 15%, transparent)`,
     "--on-accent": `rgb(${p.bg.join(" ")})`,
   };
+}
+
+/** Read aloud (system voices, applies at once) and voice answers (needs a local model, not built yet). */
+function VoiceSettings() {
+  const [p, setP] = useState<VoicePrefs>(voicePrefs);
+  const [voices, setVoices] = useState(localVoices);
+  useEffect(() => {
+    const load = () => setVoices(localVoices());
+    speechSynthesis.addEventListener("voiceschanged", load);
+    return () => speechSynthesis.removeEventListener("voiceschanged", load);
+  }, []);
+  const set = (patch: Partial<VoicePrefs>) => {
+    const next = { ...p, ...patch };
+    setP(next);
+    saveVoicePrefs(next);
+  };
+  const test = () => {
+    speechSynthesis.cancel();
+    speechSynthesis.speak(utterance("Here is how your lessons will sound.", p));
+  };
+  return (
+    <>
+      <h3>Voice</h3>
+      <p className="sub">Everything here runs on your computer. Nothing you hear or say is sent anywhere.</p>
+      <section className="setting">
+        <label className="switch-row">
+          <span>
+            <strong>Read lessons aloud</strong>
+            <span className="muted">Adds a Listen button to every lesson. Uses the voices built into your system, so there is nothing to download.</span>
+          </span>
+          <input type="checkbox" role="switch" className="switch" checked={p.listen} onChange={(e) => set({ listen: e.target.checked })} />
+        </label>
+        {p.listen && (
+          <div className="grid-2">
+            <label className="field">
+              <span>Voice</span>
+              <select value={p.voice} onChange={(e) => set({ voice: e.target.value })}>
+                <option value="">System default</option>
+                {voices.map((v) => (
+                  <option key={v.voiceURI} value={v.voiceURI}>
+                    {v.name.replace(/^Microsoft /, "").replace(/ - .*$/, "")} ({v.lang})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>Speed {p.rate.toFixed(1)}x</span>
+              <input type="range" min="0.7" max="1.6" step="0.1" value={p.rate} onChange={(e) => set({ rate: Number(e.target.value) })} />
+            </label>
+            <button className="btn" onClick={test}>
+              <Volume2 size={13} /> Test voice
+            </button>
+          </div>
+        )}
+      </section>
+      <section className="setting">
+        <label className="switch-row disabled">
+          <span>
+            <strong>Answer by voice</strong>
+            <span className="muted">
+              Speak instead of typing in the chat and quizzes. Needs a small speech model that runs on
+              your computer (about 118 MB, downloaded once). Coming soon.
+            </span>
+          </span>
+          <input type="checkbox" role="switch" className="switch" checked={false} disabled readOnly />
+        </label>
+      </section>
+    </>
+  );
 }
