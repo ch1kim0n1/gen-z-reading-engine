@@ -1785,6 +1785,40 @@ struct LessonRecord {
     /// Written for a learner who has just read the pages ("read first").
     #[serde(default)]
     read_first: bool,
+    /// What made this version, shown in the lesson's history.
+    #[serde(default)]
+    change: String,
+    #[serde(default)]
+    at: String,
+}
+
+/// Save a new version of a lesson. Earlier versions stay as history; nothing
+/// is overwritten.
+#[allow(clippy::too_many_arguments)]
+fn save_lesson(
+    storage: &mut Storage,
+    book_id: &str,
+    chapter: usize,
+    concept: usize,
+    read_first: bool,
+    lesson: &Lesson,
+    change: &str,
+) -> CmdResult<()> {
+    storage
+        .put_record(
+            LESSON_KIND,
+            &LessonRecord {
+                book_id: book_id.to_string(),
+                chapter,
+                concept,
+                lesson: lesson.clone(),
+                read_first,
+                change: change.to_string(),
+                at: utc_now_iso(),
+            },
+        )
+        .map(drop)
+        .map_err(err)
 }
 
 /// All cached generations matching `keep`, oldest first. Regeneration appends a
@@ -2017,19 +2051,15 @@ fn lesson_blocking(
         },
         Err(_) => attempt()?,
     };
-    state
-        .storage()?
-        .put_record(
-            LESSON_KIND,
-            &LessonRecord {
-                book_id: book_id.to_string(),
-                chapter,
-                concept,
-                lesson: lesson.clone(),
-                read_first,
-            },
-        )
-        .map_err(err)?;
+    save_lesson(
+        &mut *state.storage()?,
+        book_id,
+        chapter,
+        concept,
+        read_first,
+        &lesson,
+        "Generated",
+    )?;
     Ok(lesson)
 }
 
@@ -2208,19 +2238,19 @@ async fn rewrite_block(
     .await
     .map_err(err)??;
     lesson.blocks[index] = block;
-    state
-        .storage()?
-        .put_record(
-            LESSON_KIND,
-            &LessonRecord {
-                book_id,
-                chapter,
-                concept,
-                lesson: lesson.clone(),
-                read_first,
-            },
-        )
-        .map_err(err)?;
+    save_lesson(
+        &mut *state.storage()?,
+        &book_id,
+        chapter,
+        concept,
+        read_first,
+        &lesson,
+        if deeper {
+            "Went deeper on a part"
+        } else {
+            "Made a part simpler"
+        },
+    )?;
     Ok(lesson)
 }
 
@@ -2273,19 +2303,15 @@ async fn expand_phrase(
     lesson
         .blocks
         .insert((after + 1).min(lesson.blocks.len()), block);
-    state
-        .storage()?
-        .put_record(
-            LESSON_KIND,
-            &LessonRecord {
-                book_id,
-                chapter,
-                concept,
-                lesson: lesson.clone(),
-                read_first,
-            },
-        )
-        .map_err(err)?;
+    save_lesson(
+        &mut *state.storage()?,
+        &book_id,
+        chapter,
+        concept,
+        read_first,
+        &lesson,
+        "Added a closer look at a phrase",
+    )?;
     Ok(lesson)
 }
 
@@ -2328,23 +2354,167 @@ fn amend_lesson(
         paragraphs: qa.answer.paragraphs,
         asked: phrase,
         question: Some(qa.question),
+        evidence: Vec::new(),
+        corrected: false,
     };
     lesson
         .blocks
         .insert((after + 1).min(lesson.blocks.len()), block);
-    storage
-        .put_record(
-            LESSON_KIND,
-            &LessonRecord {
-                book_id,
-                chapter,
-                concept,
-                lesson: lesson.clone(),
-                read_first,
-            },
-        )
-        .map_err(err)?;
+    save_lesson(
+        &mut storage,
+        &book_id,
+        chapter,
+        concept,
+        read_first,
+        &lesson,
+        "Added your question from the chat",
+    )?;
     Ok(lesson)
+}
+
+/// Correct a claim in the lesson. The earlier version stays in the history,
+/// and the practice that tested the old claim is flagged as stale.
+#[tauri::command]
+fn correct_claim(
+    state: State<'_, Shared>,
+    book_id: String,
+    chapter: usize,
+    concept: usize,
+    index: usize,
+    text: String,
+    read_first: Option<bool>,
+) -> CmdResult<Lesson> {
+    let read_first = read_first.unwrap_or(false);
+    let mut storage = state.storage()?;
+    let (_, _, _, lesson) = concept_context(&storage, &book_id, chapter, concept, read_first)?;
+    let mut lesson = lesson.ok_or("Open the lesson first.")?;
+    gzre_teaching::correct_claim(&mut lesson, index, &text).map_err(err)?;
+    save_lesson(
+        &mut storage,
+        &book_id,
+        chapter,
+        concept,
+        read_first,
+        &lesson,
+        "Corrected a claim",
+    )?;
+    Ok(lesson)
+}
+
+#[derive(Serialize)]
+struct LessonVersion {
+    change: String,
+    at: String,
+    blocks: usize,
+}
+
+/// Every saved version of a lesson, oldest first.
+#[tauri::command]
+fn lesson_history(
+    state: State<'_, Shared>,
+    book_id: String,
+    chapter: usize,
+    concept: usize,
+    read_first: Option<bool>,
+) -> CmdResult<Vec<LessonVersion>> {
+    let read_first = read_first.unwrap_or(false);
+    Ok(
+        lesson_versions(&*state.storage()?, &book_id, chapter, concept, read_first)?
+            .into_iter()
+            .map(|r| LessonVersion {
+                change: if r.change.is_empty() {
+                    "Generated".into()
+                } else {
+                    r.change
+                },
+                at: r.at,
+                blocks: r.lesson.blocks.len(),
+            })
+            .collect(),
+    )
+}
+
+fn lesson_versions(
+    storage: &Storage,
+    book_id: &str,
+    chapter: usize,
+    concept: usize,
+    read_first: bool,
+) -> CmdResult<Vec<LessonRecord>> {
+    cached::<LessonRecord>(storage, LESSON_KIND, |r| {
+        r.book_id == book_id
+            && r.chapter == chapter
+            && r.concept == concept
+            && r.read_first == read_first
+    })
+}
+
+/// Bring back an earlier version by saving a copy of it as the newest; the
+/// versions in between stay in the history.
+#[tauri::command]
+fn restore_lesson(
+    state: State<'_, Shared>,
+    book_id: String,
+    chapter: usize,
+    concept: usize,
+    version: usize,
+    read_first: Option<bool>,
+) -> CmdResult<Lesson> {
+    let read_first = read_first.unwrap_or(false);
+    let mut storage = state.storage()?;
+    let old = lesson_versions(&storage, &book_id, chapter, concept, read_first)?
+        .into_iter()
+        .nth(version)
+        .ok_or("That version wasn't found.")?;
+    let label = match old.at.get(..10) {
+        Some(day) => format!("Restored the version from {day}"),
+        None => "Restored an earlier version".to_string(),
+    };
+    save_lesson(
+        &mut storage,
+        &book_id,
+        chapter,
+        concept,
+        read_first,
+        &old.lesson,
+        &label,
+    )?;
+    Ok(old.lesson)
+}
+
+#[derive(Serialize)]
+struct Coverage {
+    /// Every page of the chapter.
+    pages: Vec<usize>,
+    /// Pages the chapter's lessons cite (verified quotes, evidence, claims).
+    cited: Vec<usize>,
+}
+
+/// Which pages of a chapter its newest lessons cite, to show what they skip.
+#[tauri::command]
+fn chapter_coverage(
+    state: State<'_, Shared>,
+    book_id: String,
+    chapter: usize,
+) -> CmdResult<Coverage> {
+    let storage = state.storage()?;
+    let record = load(&storage, &book_id)?;
+    let ch = chapter_of(&record, chapter)?;
+    let pages = gzre_teaching::page_numbers(&chapter_text(&record.units, &ch));
+    let mut newest = BTreeMap::new();
+    for r in cached::<LessonRecord>(&storage, LESSON_KIND, |r| {
+        r.book_id == book_id && r.chapter == chapter
+    })? {
+        newest.insert((r.concept, r.read_first), r.lesson);
+    }
+    let mut cited: Vec<usize> = newest
+        .values()
+        .flat_map(gzre_teaching::cited_pages)
+        .filter(|p| pages.contains(p))
+        .collect();
+    cited.sort_unstable();
+    cited.dedup();
+    Ok(Coverage { pages, cited })
 }
 
 #[derive(Serialize, Deserialize)]
@@ -2527,6 +2697,7 @@ fn review_due(state: State<'_, Shared>) -> CmdResult<ReviewQueue> {
                     options,
                     answer,
                     explanation,
+                    ..
                 } if question == item.question => Some((options, answer, explanation)),
                 _ => None,
             });
@@ -2822,6 +2993,10 @@ fn main() {
             rewrite_block,
             expand_phrase,
             amend_lesson,
+            correct_claim,
+            lesson_history,
+            restore_lesson,
+            chapter_coverage,
             page_passages,
             book_cover,
             galaxy,
@@ -2999,6 +3174,85 @@ mod tests {
     }
 
     /// Word search alone finds every query that uses the passage's words.
+    #[test]
+    fn lesson_versions_are_kept_and_never_overwritten() {
+        let dir = std::env::temp_dir().join(format!("gzre-versions-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut storage = Storage::open(dir.join("db"), &StorageKey::generate()).unwrap();
+        let lesson = |hook: &str| Lesson {
+            concept: "c".into(),
+            hook: hook.into(),
+            blocks: vec![],
+        };
+        save_lesson(
+            &mut storage,
+            "b",
+            0,
+            1,
+            false,
+            &lesson("first"),
+            "Generated",
+        )
+        .unwrap();
+        save_lesson(
+            &mut storage,
+            "b",
+            0,
+            1,
+            false,
+            &lesson("second"),
+            "Corrected a claim",
+        )
+        .unwrap();
+        save_lesson(
+            &mut storage,
+            "b",
+            0,
+            1,
+            true,
+            &lesson("other mode"),
+            "Generated",
+        )
+        .unwrap();
+        save_lesson(
+            &mut storage,
+            "b",
+            0,
+            2,
+            false,
+            &lesson("other concept"),
+            "Generated",
+        )
+        .unwrap();
+        let versions = lesson_versions(&storage, "b", 0, 1, false).unwrap();
+        let hooks: Vec<_> = versions
+            .iter()
+            .map(|v| (v.lesson.hook.as_str(), v.change.as_str()))
+            .collect();
+        assert_eq!(
+            hooks,
+            [("first", "Generated"), ("second", "Corrected a claim")]
+        );
+        assert!(versions.iter().all(|v| !v.at.is_empty()));
+        // A restore is one more version; the newest is what opens next time.
+        save_lesson(
+            &mut storage,
+            "b",
+            0,
+            1,
+            false,
+            &versions[0].lesson,
+            "Restored",
+        )
+        .unwrap();
+        let after = lesson_versions(&storage, "b", 0, 1, false).unwrap();
+        assert_eq!(after.len(), 3);
+        assert_eq!(after.last().unwrap().lesson.hook, "first");
+        drop(storage);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn word_search_recall() {
         let (dir, storage, _) = corpus("recall-words");

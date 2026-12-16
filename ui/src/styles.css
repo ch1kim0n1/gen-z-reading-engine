@@ -1005,3 +1005,17 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: -0.0
 .history summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .history ul { list-style: none; padding: 0; display: grid; gap: 6px; font-size: 13px; }
 @media (max-width: 720px) { .across-link { grid-template-columns: 1fr; } .across-link .take { grid-column: auto; } }
+
+/* Claims: where they come from (E05) */
+.sources { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.key-idea .sources { margin-top: 12px; }
+mark.cited { background: hsl(var(--hue) 100% 64% / 0.28); color: inherit; border-radius: 3px; padding: 0 2px; }
+.unreadable { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; }
+.stale-note { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; color: var(--warn); font-size: 13px; }
+.correct-form { display: grid; gap: 8px; margin-top: 10px; }
+.correct-form textarea { width: 100%; font: inherit; line-height: 1.55; padding: 10px 12px; border-radius: 12px; border: 0.5px solid var(--hairline); background: var(--glass-2); color: var(--text); resize: vertical; }
+.correct-form .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.lesson-history ol { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.lesson-history li { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 12px; font-size: 14px; }
+.coverage p { margin: 6px 0 10px; }
+.coverage .chips { display: flex; flex-wrap: wrap; gap: 6px; }

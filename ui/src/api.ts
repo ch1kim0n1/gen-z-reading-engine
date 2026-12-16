@@ -89,18 +89,20 @@ export type ChapterPlan = { summary: string; concepts: Concept[] };
 
 export type DiagramNode = { id: string; label: string; detail: string };
 export type DiagramEdge = { from: string; to: string; label: string };
+/** Exact words from the chapter that back a claim, and the page they are on (verified in Rust). */
+export type Evidence = { text: string; page?: number | null };
 export type Block =
-  | { type: "explain"; title: string; paragraphs: string[]; /** The phrase the learner went deeper on or didn't get. */ asked?: string | null; /** Set when this is an accepted chat answer. */ question?: string | null }
-  | { type: "key_idea"; text: string }
+  | { type: "explain"; title: string; paragraphs: string[]; /** The phrase the learner went deeper on or didn't get. */ asked?: string | null; /** Set when this is an accepted chat answer. */ question?: string | null; evidence?: Evidence[]; corrected?: boolean }
+  | { type: "key_idea"; text: string; evidence?: Evidence[]; corrected?: boolean }
   | { type: "analogy"; text: string }
   | { type: "diagram"; title: string; nodes: DiagramNode[]; edges: DiagramEdge[] }
   | { type: "steps"; title: string; steps: { title: string; detail: string }[] }
   | { type: "compare"; title: string; columns: string[]; rows: { label: string; cells: string[] }[] }
   | { type: "timeline"; title: string; events: { when: string; what: string }[] }
   | { type: "quote"; text: string; page: number | null; verified: boolean }
-  | { type: "quiz"; question: string; options: string[]; answer: number; explanation: string }
-  | { type: "flashcards"; cards: { front: string; back: string }[] }
-  | { type: "scenario"; situation: string; choices: { label: string; outcome: string; best: boolean }[] }
+  | { type: "quiz"; question: string; options: string[]; answer: number; explanation: string; stale?: boolean }
+  | { type: "flashcards"; cards: { front: string; back: string }[]; stale?: boolean }
+  | { type: "scenario"; situation: string; choices: { label: string; outcome: string; best: boolean }[]; stale?: boolean }
   | { type: "counterpoint"; claim: string; page: number | null; counter: string };
 
 /** Blocks the learner can ask to make simpler or go deeper. */
@@ -281,6 +283,14 @@ export const api = {
     invoke<Lesson>("rewrite_block", { bookId, chapter, concept, index, deeper, readFirst }),
   amendLesson: (bookId: string, chapter: number, concept: number, question: string, phrase: string | null, after: number, readFirst = false) =>
     invoke<Lesson>("amend_lesson", { bookId, chapter, concept, question, phrase, after, readFirst }),
+  correctClaim: (bookId: string, chapter: number, concept: number, index: number, text: string, readFirst = false) =>
+    invoke<Lesson>("correct_claim", { bookId, chapter, concept, index, text, readFirst }),
+  lessonHistory: (bookId: string, chapter: number, concept: number, readFirst = false) =>
+    invoke<{ change: string; at: string; blocks: number }[]>("lesson_history", { bookId, chapter, concept, readFirst }),
+  restoreLesson: (bookId: string, chapter: number, concept: number, version: number, readFirst = false) =>
+    invoke<Lesson>("restore_lesson", { bookId, chapter, concept, version, readFirst }),
+  chapterCoverage: (bookId: string, chapter: number) =>
+    invoke<{ pages: number[]; cited: number[] }>("chapter_coverage", { bookId, chapter }),
   expandPhrase: (bookId: string, chapter: number, concept: number, phrase: string, after: number, readFirst = false) =>
     invoke<Lesson>("expand_phrase", { bookId, chapter, concept, phrase, after, readFirst }),
   bookMap: (bookId: string, build: boolean) => invoke<BookMap>("book_map", { bookId, build }),
