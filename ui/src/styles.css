@@ -374,6 +374,7 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: -0.0
   background: rgba(60, 30, 34, 0.8); backdrop-filter: blur(30px); -webkit-backdrop-filter: blur(30px);
   border: 0.5px solid rgba(255, 69, 58, 0.45); box-shadow: 0 16px 40px -10px rgba(0, 0, 0, 0.6); animation: pop 0.3s var(--spring);
 }
+.toast.info { background: rgba(30, 34, 52, 0.85); border-color: var(--hairline-strong); }
 .toast button { background: none; border: none; color: var(--muted); padding: 0 2px; font-size: 17px; line-height: 1; }
 
 @keyframes fadein { from { opacity: 0; } }
@@ -587,7 +588,9 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: -0.0
 .hero-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; }
 .add-sub-inline { opacity: 0.7; font-weight: 400; margin-left: 4px; }
 .cover-progress { margin: 8px 0 -2px; height: 3px; border-radius: 3px; background: var(--glass-2); overflow: hidden; }
-.cover-progress div { height: 100%; border-radius: 4px; background: var(--good); }
+.cover-progress div, .cover-progress span { display: block; height: 100%; border-radius: 4px; background: var(--good); }
+.review-card.scanning { cursor: default; }
+.review-card.scanning .cover-progress { display: block; width: 100%; margin-top: 8px; }
 
 /* ---- reading comfort */
 .comfort { position: relative; display: inline-block; }
@@ -696,6 +699,7 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: -0.0
   color-scheme: light;
 }
 .app.on-light :is(.modal, .toast) { color: var(--text); }
+.app.on-light :is(.explain p, .step-body p, .event p, .situation, .source-page p, .reader-text) { color: var(--text); }
 .app.on-light ::-webkit-scrollbar-thumb { background: rgba(0, 0, 0, 0.2); background-clip: padding-box; }
 
 /* ---------- book galaxy ---------- */

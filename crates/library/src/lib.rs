@@ -156,7 +156,8 @@ pub fn ocr_book(
             .map_err(|error| error.to_string())
             .and_then(|image| gzre_ocr::recognize_text(&image).map_err(|error| error.to_string()));
         match outcome {
-            Ok(lines) if !lines.is_empty() => {
+            // A blank page is recognized too: it just has no text.
+            Ok(lines) => {
                 let text = lines
                     .iter()
                     .map(|line| line.text.as_str())
@@ -168,7 +169,7 @@ pub fn ocr_book(
                 book.units[index].ocr_derived = true;
                 succeeded += 1;
             }
-            _ => {
+            Err(_) => {
                 failed += 1;
             }
         }

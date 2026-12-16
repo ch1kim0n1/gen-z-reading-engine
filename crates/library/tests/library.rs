@@ -212,7 +212,7 @@ fn reading_position_roundtrip_and_isolation() {
         Some(1)
     );
 }
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 #[test]
 fn scanned_pdf_import_then_ocr_job_pass() {
     // Slice-3 design: import is fast and queues nothing itself at library level;
@@ -265,14 +265,14 @@ fn scanned_pdf_import_then_ocr_job_pass() {
     assert!(first.ocr_derived, "page 1 OCR-derived: {:?}", first.text);
     assert!(
         first.text.to_lowercase().contains("quick brown fox"),
-        "Vision must recover the pangram, got: {}",
+        "OCR must recover the pangram, got: {}",
         first.text
     );
     let second = &record.units[1];
     assert!(second.ocr_derived);
     assert!(
         second.text.to_lowercase().contains("liquor jugs"),
-        "Vision must recover page 2, got: {}",
+        "OCR must recover page 2, got: {}",
         second.text
     );
 

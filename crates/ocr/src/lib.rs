@@ -1,6 +1,7 @@
 //! OCR for scanned document pages.
 //!
 //! macOS backend: Apple Vision (Neural Engine, no network, no bundled binary).
+//! Windows backend: Windows.Media.Ocr (built into Windows 10+, on device).
 //! Other platforms: honest `Unsupported` error — never silent fake success.
 //! Input pixels are treated as untrusted data derived from hostile documents.
 
@@ -35,9 +36,78 @@ pub fn recognize_text(img: &image::RgbImage) -> OcrResult<Vec<OcrLine>> {
     macos::recognize(img)
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+pub fn recognize_text(img: &image::RgbImage) -> OcrResult<Vec<OcrLine>> {
+    win::recognize(img)
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
 pub fn recognize_text(_img: &image::RgbImage) -> OcrResult<Vec<OcrLine>> {
     Err(OcrError::Unsupported)
+}
+
+#[cfg(windows)]
+mod win {
+    use image::{RgbImage, imageops};
+    use windows::Graphics::Imaging::{BitmapPixelFormat, SoftwareBitmap};
+    use windows::Media::Ocr::OcrEngine;
+    use windows::Storage::Streams::DataWriter;
+
+    use super::{OcrError, OcrLine, OcrResult};
+
+    pub fn recognize(img: &RgbImage) -> OcrResult<Vec<OcrLine>> {
+        if img.width() == 0 || img.height() == 0 {
+            return Err(OcrError::EmptyImage);
+        }
+        let fail = |e: windows::core::Error| OcrError::Failed(e.message().to_string());
+        let engine = OcrEngine::TryCreateFromUserProfileLanguages()
+            .map_err(|e| OcrError::Unavailable(e.message().to_string()))?;
+        // The engine refuses images above MaxImageDimension (about 2600 px).
+        let max = OcrEngine::MaxImageDimension().map_err(fail)?;
+        let scaled;
+        let img = if img.width().max(img.height()) > max {
+            let k = max as f32 / img.width().max(img.height()) as f32;
+            let (w, h) = (
+                (img.width() as f32 * k) as u32,
+                (img.height() as f32 * k) as u32,
+            );
+            scaled = imageops::resize(img, w.max(1), h.max(1), imageops::FilterType::Triangle);
+            &scaled
+        } else {
+            img
+        };
+        let gray: Vec<u8> = img
+            .pixels()
+            .map(|p| ((p[0] as u32 * 299 + p[1] as u32 * 587 + p[2] as u32 * 114) / 1000) as u8)
+            .collect();
+        let writer = DataWriter::new().map_err(fail)?;
+        writer.WriteBytes(&gray).map_err(fail)?;
+        let buffer = writer.DetachBuffer().map_err(fail)?;
+        let bitmap = SoftwareBitmap::CreateCopyFromBuffer(
+            &buffer,
+            BitmapPixelFormat::Gray8,
+            img.width() as i32,
+            img.height() as i32,
+        )
+        .map_err(fail)?;
+        let result = engine
+            .RecognizeAsync(&bitmap)
+            .map_err(fail)?
+            .get()
+            .map_err(fail)?;
+        let mut lines = Vec::new();
+        for line in result.Lines().map_err(fail)? {
+            let text = line.Text().map_err(fail)?.to_string();
+            if !text.trim().is_empty() {
+                // Windows OCR reports no confidence.
+                lines.push(OcrLine {
+                    text,
+                    confidence: None,
+                });
+            }
+        }
+        Ok(lines)
+    }
 }
 
 #[cfg(target_os = "macos")]
