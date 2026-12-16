@@ -451,7 +451,7 @@ async function mainColor(url: string): Promise<CoverColor | null> {
 }
 
 /** The book's real cover when it has one, else a generated one with its title. */
-function Cover({ bookId, title, author, style }: { bookId?: string; title: string; author?: string; style?: CSSProperties }) {
+export function Cover({ bookId, title, author, style }: { bookId?: string; title: string; author?: string; style?: CSSProperties }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
