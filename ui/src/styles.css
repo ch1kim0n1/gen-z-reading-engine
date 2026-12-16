@@ -517,7 +517,11 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: -0.0
 .reader-text mark { cursor: pointer; }
 .reader-text mark.has-note { border-bottom: 2px dotted hsl(48 100% 60% / 0.8); }
 .reader-text mark:focus-visible { outline: 2px solid var(--accent); }
-.float-btn { position: fixed; z-index: 40; transform: translate(-50%, calc(-100% - 8px)); display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; border: 0.5px solid var(--hairline-strong); background: rgba(30, 30, 36, 0.96); color: var(--text); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; box-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.7); animation: fadein 0.15s; }
+.lesson mark { background: hsl(48 100% 60% / 0.28); color: inherit; border-radius: 3px; padding: 0 1px; cursor: pointer; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.lesson mark.has-note { border-bottom: 1.5px dotted hsl(48 100% 60% / 0.9); }
+.sel-menu { position: fixed; z-index: 40; transform: translate(-50%, calc(-100% - 8px)); display: flex; gap: 2px; padding: 4px; border-radius: 12px; border: 0.5px solid var(--hairline-strong); box-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.7); animation: fadein 0.15s; }
+.sel-menu button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.sel-menu button:hover, .sel-menu button:focus-visible { background: var(--glass-2); }
 .hl-pop { position: fixed; z-index: 40; transform: translate(-50%, 8px); width: 300px; padding: 12px; border-radius: 12px; border: 0.5px solid var(--hairline-strong); box-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.7); animation: fadein 0.15s; }
 .hl-pop textarea { width: 100%; resize: vertical; padding: 8px 10px; border-radius: 8px; border: 0.5px solid var(--hairline-strong); background: rgba(0, 0, 0, 0.3); color: var(--text); font: inherit; font-size: 13px; user-select: text; }
 .hl-pop .row { display: flex; justify-content: space-between; margin-top: 8px; }
@@ -645,3 +649,12 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: -0.0
 .paper :is(.lesson-scroll, .reader-page) .card { background: rgba(255, 255, 255, 0.55); box-shadow: 0 1px 2px rgba(60, 40, 20, 0.08); }
 .paper .compare tbody tr:nth-child(even), .paper .counterpoint .critic { background: rgba(90, 60, 30, 0.04); }
 .paper .reader-text mark, .paper .my-highlights mark { background: hsl(48 100% 50% / 0.38); }
+.explain.added { padding: 18px 20px; border-radius: 14px; border-left: 2px solid hsl(265 90% 70% / 0.7); background: hsl(265 90% 70% / 0.06); }
+.deepening { display: flex; align-items: center; gap: 8px; margin-top: 14px; padding: 12px 14px; border-radius: 12px; color: var(--muted); font-size: 13px; background: var(--glass-2); animation: pulse 1.6s ease-in-out infinite; }
+.page-links .chip .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: hsl(var(--hue) 80% 65%); }
+.page-links .chip.hot { border-color: hsl(var(--hue) 80% 65% / 0.8); }
+.reader-text .tint { background: hsl(var(--hue) 80% 60% / 0.08); border-bottom: 1.5px solid hsl(var(--hue) 80% 65% / 0.45); transition: background 0.15s, opacity 0.15s; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.reader-text .tint.hot { background: hsl(var(--hue) 80% 60% / 0.24); }
+.reader-text .tint.dim { opacity: 0.55; }
+.cover.real { padding: 0; background: #111; }
+.cover.real img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }

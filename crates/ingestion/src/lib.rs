@@ -8,7 +8,7 @@
 mod epub;
 mod pdf;
 
-pub use epub::parse_epub;
+pub use epub::{epub_cover, parse_epub};
 pub use pdf::{PdfiumEngine, parse_pdf, rasterize_pdf_page};
 
 use serde::{Deserialize, Serialize};

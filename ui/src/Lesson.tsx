@@ -4,6 +4,10 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleDashed,
+  Copy,
+  Highlighter,
+  StickyNote,
+  Trash2,
   Lightbulb,
   MessageCircle,
   PanelRightClose,
@@ -13,7 +17,7 @@ import {
   Sparkles,
   TriangleAlert,
 } from "lucide-react";
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, type ReactNode, type SyntheticEvent, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
   api,
   errorText,
@@ -33,12 +37,16 @@ import {
   type SourcePage,
 } from "./api";
 import { ComfortButton } from "./Comfort";
+import { marked } from "./Reader";
 import { Tip } from "./Tip";
 import { Thinking } from "./App";
 
 /** "page" or "section" for the current book, for every page link. */
 const Unit = createContext("page");
 const Cap = (w: string) => w[0].toUpperCase() + w.slice(1);
+
+/** Wraps lesson text so the learner's annotations show as marks. */
+const Marks = createContext<(text: string) => ReactNode>((t) => t);
 
 /** Saved quiz picks for this lesson, and a way to record a new pick. */
 export const QuizMemory = createContext<{
@@ -97,6 +105,75 @@ export function LessonView({
     setChatSeed({ text: `What does the author mean here: "${passage}"?` });
     setShowChat(true);
   };
+  // The learner's annotations on this lesson's text.
+  const [notes, setNotes] = useState<Highlight[]>([]);
+  // The selected text, and the lesson block it sits in.
+  const [selection, setSelection] = useState<{ text: string; x: number; y: number; block: number } | null>(null);
+  // A phrase being explained deeper, and the block it goes after.
+  const [deepening, setDeepening] = useState<{ phrase: string; after: number } | null>(null);
+  const goDeeper = () => {
+    if (!selection) return;
+    const job = { phrase: selection.text, after: selection.block };
+    setDeepening(job);
+    window.getSelection()?.removeAllRanges();
+    setSelection(null);
+    api
+      .expandPhrase(bookId, chapter, concept, job.phrase, job.after, readFirst)
+      .then(setLesson, fail)
+      .finally(() => setDeepening(null));
+  };
+  // An annotation (or a new one from the selection) whose note is open.
+  const [open, setOpen] = useState<{ h: Highlight | null; text: string; x: number; y: number } | null>(null);
+  const [noteText, setNoteText] = useState("");
+  useEffect(() => {
+    api
+      .highlights(bookId)
+      .then((all) => setNotes(all.filter((h) => h.lesson?.[0] === chapter && h.lesson?.[1] === concept)), () => {});
+  }, [bookId, chapter, concept]);
+  const select = (e: SyntheticEvent) => {
+    if ((e.target as HTMLElement).closest("textarea, input, button")) return;
+    const sel = window.getSelection();
+    const text = sel?.toString().trim() ?? "";
+    if (!sel || sel.rangeCount === 0 || text.length < 3) return setSelection(null);
+    const r = sel.getRangeAt(0).getBoundingClientRect();
+    const at = sel.anchorNode?.parentElement?.closest<HTMLElement>("[data-block]");
+    setSelection({ text, x: r.left + r.width / 2, y: r.top, block: Number(at?.dataset.block ?? 0) });
+  };
+  const annotate = async (text: string, note = "") => {
+    try {
+      const h = await api.annotateLesson(bookId, chapter, concept, text, note);
+      setNotes((all) => [...all, h]);
+    } catch (e) {
+      fail(e);
+    }
+    window.getSelection()?.removeAllRanges();
+    setSelection(null);
+  };
+  const startNote = () => {
+    if (!selection) return;
+    setNoteText("");
+    setOpen({ h: null, text: selection.text, x: selection.x, y: selection.y + 24 });
+    setSelection(null);
+  };
+  const pickNote = (h: Highlight, el: HTMLElement) => {
+    const r = el.getBoundingClientRect();
+    setNoteText(h.note);
+    setOpen({ h, text: h.text, x: r.left + r.width / 2, y: r.bottom });
+  };
+  const saveNote = async () => {
+    if (!open) return;
+    if (!open.h) await annotate(open.text, noteText);
+    else if (noteText.trim() !== open.h.note)
+      setNotes(lessonOnly(await api.setHighlightNote(bookId, open.h.id, noteText).catch((e) => (fail(e), notes))));
+    setOpen(null);
+  };
+  const removeNote = async () => {
+    if (open?.h) setNotes(lessonOnly(await api.deleteHighlight(bookId, open.h.id).catch((e) => (fail(e), notes))));
+    setOpen(null);
+  };
+  const lessonOnly = (all: Highlight[]) =>
+    all.filter((h) => h.lesson?.[0] === chapter && h.lesson?.[1] === concept);
+  const mark = (text: string) => marked(text, notes, pickNote);
   const setShowChat = (open: boolean) => {
     localStorage.setItem("askOpen", open ? "1" : "0");
     setShowChatState(open);
@@ -246,6 +323,7 @@ export function LessonView({
   return (
     <Unit.Provider value={pageWord(format)}>
     <QuizMemory.Provider value={quizMemory}>
+    <Marks.Provider value={mark}>
     <div
       className={`lesson-layout ${showSource ? "with-source" : ""} ${showChat ? "with-chat" : ""}`}
       style={{
@@ -254,11 +332,11 @@ export function LessonView({
           .join(" "),
       }}
     >
-      <div className="lesson-scroll" ref={scroller} onScroll={onScroll}>
+      <div className="lesson-scroll" ref={scroller} onScroll={() => (onScroll(), setSelection(null))}>
         <div className="progress" aria-hidden>
           <div style={{ width: `${progress * 100}%` }} />
         </div>
-        <article className="lesson">
+        <article className="lesson" onMouseUp={select} onKeyUp={select}>
           <div className="eyebrow">
             Concept {concept + 1}
             {total ? ` of ${total}` : ""}
@@ -273,7 +351,7 @@ export function LessonView({
             )}
           </div>
           <h1 className="lesson-title">{title ?? lesson.concept}</h1>
-          <p className="hook">{lesson.hook}</p>
+          <p className="hook">{mark(lesson.hook)}</p>
           <div className="panel-actions" style={{ margin: "-24px 0 40px" }}>
             <button className="btn" onClick={() => (showSource ? setShowSource(false) : openSource())}>
               {showSource ? "Hide" : "Show"} original text
@@ -291,6 +369,7 @@ export function LessonView({
             <section
               className={`block ${rewriting === i ? "rewriting" : ""}`}
               key={`${round}-${i}`}
+              data-block={i}
               aria-busy={rewriting === i}
             >
               <BlockView block={block} onSource={openSource} />
@@ -310,10 +389,22 @@ export function LessonView({
                   )}
                 </div>
               )}
+              {deepening?.after === i && (
+                <div className="deepening" role="status">
+                  <Sparkles size={13} /> Going deeper on “{deepening.phrase.length > 60 ? `${deepening.phrase.slice(0, 60)}…` : deepening.phrase}”…
+                </div>
+              )}
             </section>
           ))}
 
-          <MyHighlights bookId={bookId} chapter={chapter} concept={concept} onSource={openSource} onAsk={askAbout} />
+          <MyHighlights
+            bookId={bookId}
+            chapter={chapter}
+            concept={concept}
+            notes={notes}
+            onSource={openSource}
+            onAsk={askAbout}
+          />
 
           <section className="block">
             <ExplainBack bookId={bookId} chapter={chapter} concept={concept} onSource={openSource} />
@@ -373,6 +464,60 @@ export function LessonView({
         </article>
       </div>
 
+      {selection && (
+        <div
+          className="sel-menu glass"
+          style={{ left: selection.x, top: selection.y }}
+          onMouseDown={(e) => e.preventDefault()}
+          role="menu"
+        >
+          <button role="menuitem" disabled={deepening !== null} onClick={goDeeper}>
+            <Sparkles size={13} /> Go deeper
+          </button>
+          <button role="menuitem" onClick={() => annotate(selection.text)}>
+            <Highlighter size={13} /> Highlight
+          </button>
+          <button role="menuitem" onClick={startNote}>
+            <StickyNote size={13} /> Add note
+          </button>
+          <button role="menuitem" onClick={() => (askAbout(selection.text), setSelection(null))}>
+            <MessageCircle size={13} /> Ask about this
+          </button>
+          <button
+            role="menuitem"
+            onClick={() => (navigator.clipboard.writeText(selection.text).catch(() => {}), setSelection(null))}
+          >
+            <Copy size={13} /> Copy
+          </button>
+        </div>
+      )}
+      {open && (
+        <div className="hl-pop glass" style={{ left: open.x, top: open.y }} role="dialog" aria-label="Note">
+          <textarea
+            autoFocus
+            value={noteText}
+            rows={3}
+            maxLength={5000}
+            placeholder="Add a note…"
+            onChange={(e) => setNoteText(e.target.value)}
+            onKeyDown={(e) => e.key === "Escape" && setOpen(null)}
+          />
+          <div className="row">
+            {open.h ? (
+              <button className="btn ghost" onClick={removeNote}>
+                <Trash2 size={13} /> Delete
+              </button>
+            ) : (
+              <button className="btn ghost" onClick={() => setOpen(null)}>
+                Cancel
+              </button>
+            )}
+            <button className="btn primary" onClick={saveNote}>
+              Save
+            </button>
+          </div>
+        </div>
+      )}
       {showSource && (
         <SourceDrawer pages={source} focus={focusPage} onClose={() => setShowSource(false)} />
       )}
@@ -397,6 +542,7 @@ export function LessonView({
         </button>
       )}
     </div>
+    </Marks.Provider>
     </QuizMemory.Provider>
     </Unit.Provider>
   );
@@ -585,13 +731,22 @@ function SourceDrawer({
 
 function BlockView({ block, onSource }: { block: Block; onSource: (page?: number | null) => void }) {
   const unit = useContext(Unit);
+  const m = useContext(Marks);
   switch (block.type) {
     case "explain":
       return (
-        <div className="explain">
+        <div className={`explain ${block.asked ? "added" : ""}`}>
+          {block.asked && (
+            <div className="kicker">
+              You asked to go deeper on “{block.asked.length > 80 ? `${block.asked.slice(0, 80)}…` : block.asked}”{" "}
+              <span className="badge ai">
+                <Sparkles size={11} /> Added for you
+              </span>
+            </div>
+          )}
           <h2 className="block-title">{block.title}</h2>
           {block.paragraphs.map((p, i) => (
-            <p key={i}>{p}</p>
+            <p key={i}>{m(p)}</p>
           ))}
         </div>
       );
@@ -599,7 +754,7 @@ function BlockView({ block, onSource }: { block: Block; onSource: (page?: number
       return (
         <div className="key-idea">
           <div className="kicker">Key idea</div>
-          <p>{block.text}</p>
+          <p>{m(block.text)}</p>
         </div>
       );
     case "analogy":
@@ -610,7 +765,7 @@ function BlockView({ block, onSource }: { block: Block; onSource: (page?: number
           </div>
           <div>
             <div className="kicker">Think of it like this</div>
-            <p>{block.text}</p>
+            <p>{m(block.text)}</p>
           </div>
         </div>
       );
@@ -654,7 +809,7 @@ function BlockView({ block, onSource }: { block: Block; onSource: (page?: number
             {block.events.map((e, i) => (
               <div className="event" key={i}>
                 <div className="when">{e.when}</div>
-                <p>{e.what}</p>
+                <p>{m(e.what)}</p>
               </div>
             ))}
           </div>
@@ -666,7 +821,7 @@ function BlockView({ block, onSource }: { block: Block; onSource: (page?: number
           <span className="mark" aria-hidden>
             “
           </span>
-          <blockquote>{block.text}</blockquote>
+          <blockquote>{m(block.text)}</blockquote>
           <footer>
             {block.verified ? (
               <span className="badge good"><Check size={12} strokeWidth={3} /> Found in the book</span>
@@ -696,7 +851,7 @@ function BlockView({ block, onSource }: { block: Block; onSource: (page?: number
         <div className="card counterpoint">
           <div className="side author">
             <div className="kicker">The author argues</div>
-            <p>{block.claim}</p>
+            <p>{m(block.claim)}</p>
             {block.page != null && (
               <button className="badge link" onClick={() => onSource(block.page)}>
                 {Cap(unit)} {block.page} <ArrowRight size={12} />
@@ -712,7 +867,7 @@ function BlockView({ block, onSource }: { block: Block; onSource: (page?: number
                 </span>
               </Tip>
             </div>
-            <p>{block.counter}</p>
+            <p>{m(block.counter)}</p>
           </div>
         </div>
       );
@@ -836,6 +991,7 @@ function Diagram({ title, nodes, edges }: { title: string; nodes: DiagramNode[];
 
 function Steps({ title, steps }: { title: string; steps: { title: string; detail: string }[] }) {
   const [i, setI] = useState(0);
+  const m = useContext(Marks);
   const step = steps[i];
   return (
     <div className="card">
@@ -850,7 +1006,7 @@ function Steps({ title, steps }: { title: string; steps: { title: string; detail
         <h4>
           {i + 1}. {step.title}
         </h4>
-        <p>{step.detail}</p>
+        <p>{m(step.detail)}</p>
       </div>
       <div className="step-nav">
         <button className="btn ghost" disabled={i === 0} onClick={() => setI(i - 1)}>
@@ -1093,12 +1249,15 @@ function MyHighlights({
   bookId,
   chapter,
   concept,
+  notes,
   onSource,
   onAsk,
 }: {
   bookId: string;
   chapter: number;
   concept: number;
+  /** Annotations on this lesson's own text. */
+  notes: Highlight[];
   onSource: (page?: number | null) => void;
   onAsk: (passage: string) => void;
 }) {
@@ -1106,25 +1265,29 @@ function MyHighlights({
   const [mine, setMine] = useState<Highlight[]>([]);
   useEffect(() => {
     Promise.all([api.highlights(bookId), api.conceptPages(bookId, chapter, concept)]).then(
-      ([all, span]) => setMine(all.filter((h) => h.page >= span.start && h.page <= span.end)),
+      ([all, span]) => setMine(all.filter((h) => !h.lesson && h.page >= span.start && h.page <= span.end)),
       () => {},
     );
   }, [bookId, chapter, concept]);
-  if (mine.length === 0) return null;
+  if (mine.length === 0 && notes.length === 0) return null;
   return (
     <section className="block seen">
       <div className="card my-highlights">
-        <div className="kicker">Your highlights</div>
-        {mine.map((h) => (
+        <div className="kicker">Your notes</div>
+        {[...notes, ...mine].map((h) => (
           <figure key={h.id} className="hl-item">
             <blockquote>
               <mark>{h.text}</mark>
             </blockquote>
             {h.note && <p className="hl-note">{h.note}</p>}
             <footer>
-              <button className="badge link" onClick={() => onSource(h.page)}>
-                {Cap(unit)} {h.page} <ArrowRight size={12} />
-              </button>
+              {h.lesson ? (
+                <span className="badge">In this lesson</span>
+              ) : (
+                <button className="badge link" onClick={() => onSource(h.page)}>
+                  {Cap(unit)} {h.page} <ArrowRight size={12} />
+                </button>
+              )}
               <button className="badge link" onClick={() => onAsk(h.text)}>
                 <MessageCircle size={12} /> Ask about this
               </button>

@@ -1,7 +1,7 @@
 use std::io::Write;
 
 use gzre_ingestion::{
-    IngestionError, IngestionLimits, PdfiumEngine, detect_format, parse_epub, parse_pdf,
+    IngestionError, IngestionLimits, PdfiumEngine, detect_format, epub_cover, parse_epub, parse_pdf,
 };
 
 fn build_epub_fixture() -> Vec<u8> {
@@ -28,11 +28,13 @@ fn build_epub_fixture() -> Vec<u8> {
     <dc:creator>Ada Author</dc:creator>
     <dc:language>en</dc:language>
     <dc:identifier>fixture-1</dc:identifier>
+    <meta name="cover" content="cov"/>
   </metadata>
   <manifest>
     <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
     <item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/>
     <item id="ch2" href="ch2.xhtml" media-type="application/xhtml+xml"/>
+    <item id="cov" href="img/cover.jpg" media-type="image/jpeg"/>
   </manifest>
   <spine toc="ncx">
     <itemref idref="ch1"/>
@@ -41,6 +43,8 @@ fn build_epub_fixture() -> Vec<u8> {
 </package>"#,
         )
         .unwrap();
+        zip.start_file("OEBPS/img/cover.jpg", options).unwrap();
+        zip.write_all(b"JPEGBYTES").unwrap();
         zip.start_file("OEBPS/toc.ncx", options).unwrap();
         zip.write_all(
             br#"<?xml version="1.0"?>
@@ -316,4 +320,13 @@ fn scanned_fixture_requires_ocr_and_rasterizes() {
 
     let image = gzre_ingestion::rasterize_pdf_page(&engine, bytes, 0, 1_800).expect("rasterize");
     assert!(image.width() > 500 && image.height() > 700);
+}
+
+#[test]
+fn epub_cover_comes_from_the_cover_meta() {
+    let bytes = build_epub_fixture();
+    assert_eq!(
+        epub_cover(&bytes).unwrap().as_deref(),
+        Some(&b"JPEGBYTES"[..])
+    );
 }

@@ -449,6 +449,84 @@ fn page_concepts(state: State<'_, Shared>, book_id: String) -> CmdResult<Vec<Con
     Ok(links)
 }
 
+#[derive(Serialize)]
+struct Passage {
+    chapter: usize,
+    concept: usize,
+    title: String,
+    /// Exact text from the page.
+    text: String,
+    /// A quote the lesson cites word for word (else a keyword match).
+    quoted: bool,
+}
+
+/// Text on one page that belongs to a concept: the lesson's verified quotes
+/// from that page, then sentences matching the concept's key words.
+#[tauri::command]
+fn page_passages(
+    state: State<'_, Shared>,
+    book_id: String,
+    page: usize,
+) -> CmdResult<Vec<Passage>> {
+    let storage = state.storage()?;
+    let record = load(&storage, &book_id)?;
+    let Some(text) = record
+        .units
+        .iter()
+        .find(|u| u.anchor.parse::<usize>().ok() == Some(page.wrapping_sub(1)))
+        .map(|u| u.text.clone())
+    else {
+        return Ok(Vec::new());
+    };
+    let Some(ch) = chapters(&record.toc, record.page_or_chapter_count)
+        .into_iter()
+        .find(|c| page > c.start_page && page <= c.end_page)
+    else {
+        return Ok(Vec::new());
+    };
+    let Some(plan) = cached::<PlanRecord>(&storage, PLAN_KIND, |r| {
+        r.book_id == book_id && r.chapter == ch.index
+    })?
+    .pop()
+    .map(|r| r.plan) else {
+        return Ok(Vec::new());
+    };
+    let mut out = Vec::new();
+    for lesson in cached::<LessonRecord>(&storage, LESSON_KIND, |r| {
+        r.book_id == book_id && r.chapter == ch.index
+    })? {
+        for block in &lesson.lesson.blocks {
+            if let gzre_teaching::Block::Quote {
+                text: quote,
+                verified: true,
+                ..
+            } = block
+                && gzre_teaching::contains_text(&text, quote)
+                && let Some(c) = plan.concepts.get(lesson.concept)
+            {
+                out.push(Passage {
+                    chapter: ch.index,
+                    concept: lesson.concept,
+                    title: c.title.clone(),
+                    text: quote.clone(),
+                    quoted: true,
+                });
+            }
+        }
+    }
+    let concepts: Vec<&gzre_teaching::Concept> = plan.concepts.iter().collect();
+    for (k, sentence) in gzre_teaching::concept_passages(&text, &concepts) {
+        out.push(Passage {
+            chapter: ch.index,
+            concept: k,
+            title: plan.concepts[k].title.clone(),
+            text: sentence,
+            quoted: false,
+        });
+    }
+    Ok(out)
+}
+
 // ---------------------------------------------------------------- book map
 
 const MAP_KIND: &str = "teaching-book-map";
@@ -619,6 +697,9 @@ struct Highlight {
     text: String,
     #[serde(default)]
     note: String,
+    /// `[chapter, concept]` when this marks a lesson, not a book page (page 0).
+    #[serde(default)]
+    lesson: Option<[usize; 2]>,
     created_at: String,
 }
 
@@ -645,6 +726,8 @@ fn add_highlight(
     book_id: String,
     page: usize,
     text: String,
+    lesson: Option<[usize; 2]>,
+    note: Option<String>,
 ) -> CmdResult<Highlight> {
     let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
     if text.chars().count() < 3 {
@@ -653,12 +736,20 @@ fn add_highlight(
     if text.chars().count() > MAX_HIGHLIGHT_CHARS {
         return Err("Highlights can be up to 2,000 characters.".to_string());
     }
+    if note
+        .as_ref()
+        .is_some_and(|n| n.chars().count() > MAX_NOTE_CHARS)
+    {
+        return Err("Notes can be up to 5,000 characters.".to_string());
+    }
     let mut storage = state.storage()?;
     let record = load(&storage, &book_id)?;
-    let on_page = record.units.iter().any(|u| {
-        u.anchor.parse::<usize>().ok() == Some(page.wrapping_sub(1))
-            && gzre_teaching::contains_text(&u.text, &text)
-    });
+    // Lesson text is AI-written, so only book pages are checked.
+    let on_page = lesson.is_some()
+        || record.units.iter().any(|u| {
+            u.anchor.parse::<usize>().ok() == Some(page.wrapping_sub(1))
+                && gzre_teaching::contains_text(&u.text, &text)
+        });
     if !on_page {
         return Err("Highlight text from a single page.".to_string());
     }
@@ -669,9 +760,10 @@ fn add_highlight(
     let created_at = utc_now_iso();
     let highlight = Highlight {
         id: format!("{:x}{}", now_secs(), all.len()),
-        page,
+        page: if lesson.is_some() { 0 } else { page },
         text,
-        note: String::new(),
+        note: note.unwrap_or_default().trim().to_string(),
+        lesson,
         created_at,
     };
     all.push(highlight.clone());
@@ -745,6 +837,54 @@ async fn page_image(
             .write_to(&mut png, image::ImageFormat::Png)
             .map_err(err)?;
         Ok(tauri::ipc::Response::new(png.into_inner()))
+    })
+    .await
+    .map_err(err)?
+}
+
+/// The book's cover: an EPUB's own cover image, or a PDF's first page,
+/// rendered once and kept next to the stored book.
+#[tauri::command]
+async fn book_cover(state: State<'_, Shared>, book_id: String) -> CmdResult<tauri::ipc::Response> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let record = load(&*state.storage()?, &book_id)?;
+        if record.source_unavailable {
+            return Err("No cover: the original file was removed.".to_string());
+        }
+        let digest =
+            gzre_domain::AssetDigest::from_sha256_hex(record.asset_digest.clone()).map_err(err)?;
+        let cached = state
+            .assets
+            .root()
+            .join("covers")
+            .join(format!("{}.img", record.asset_digest));
+        if let Ok(bytes) = std::fs::read(&cached) {
+            return Ok(tauri::ipc::Response::new(bytes));
+        }
+        let book = std::fs::read(state.assets.object_path(&digest)).map_err(err)?;
+        let cover = match record.format {
+            BookFormat::Epub => gzre_ingestion::epub_cover(&book)
+                .map_err(err)?
+                .ok_or("This book has no cover image.")?,
+            BookFormat::Pdf => {
+                let engine = state
+                    .pdfium
+                    .clone()
+                    .ok_or("The PDF engine (pdfium) is not installed.")?;
+                let image =
+                    gzre_ingestion::rasterize_pdf_page(&engine, &book, 0, 720).map_err(err)?;
+                let mut png = std::io::Cursor::new(Vec::new());
+                image
+                    .write_to(&mut png, image::ImageFormat::Png)
+                    .map_err(err)?;
+                png.into_inner()
+            }
+        };
+        // ponytail: best-effort cache; a failed write just renders again next time.
+        let _ = std::fs::create_dir_all(cached.parent().unwrap_or(&cached))
+            .and_then(|_| std::fs::write(&cached, &cover));
+        Ok(tauri::ipc::Response::new(cover))
     })
     .await
     .map_err(err)?
@@ -1181,6 +1321,71 @@ async fn rewrite_block(
     Ok(lesson)
 }
 
+/// Explain a phrase the learner selected more deeply, and add that
+/// explanation to the lesson right after the block it was selected in.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn expand_phrase(
+    state: State<'_, Shared>,
+    book_id: String,
+    chapter: usize,
+    concept: usize,
+    phrase: String,
+    after: usize,
+    read_first: Option<bool>,
+) -> CmdResult<Lesson> {
+    let read_first = read_first.unwrap_or(false);
+    let phrase = phrase.split_whitespace().collect::<Vec<_>>().join(" ");
+    if phrase.chars().count() < 3 || phrase.chars().count() > MAX_HIGHLIGHT_CHARS {
+        return Err("Select a phrase of a few words to go deeper on.".to_string());
+    }
+    let (record, ch, target, lesson) =
+        concept_context(&*state.storage()?, &book_id, chapter, concept, read_first)?;
+    let mut lesson = lesson.ok_or("Open the lesson first.")?;
+    let after = after.min(lesson.blocks.len().saturating_sub(1));
+    let context = lesson
+        .blocks
+        .get(after)
+        .and_then(|b| serde_json::to_string(b).ok())
+        .unwrap_or_else(|| lesson.hook.clone());
+    let source = chapter_text(&record.units, &ch);
+    let focused = gzre_teaching::focus_source(&source, &target, MAX_SOURCE_CHARS);
+    let prompt = gzre_teaching::expand_prompt(
+        &gzre_teaching::clean_title(&record.title),
+        &ch.title,
+        &target,
+        &phrase,
+        &context,
+        &focused,
+    );
+    let shared = Arc::clone(state.inner());
+    let block = tauri::async_runtime::spawn_blocking(move || {
+        retry_once(|| {
+            let output = generate(&shared, "expand", prompt.clone(), REWRITE_MAX_TOKENS)?;
+            gzre_teaching::parse_expansion(&output, &phrase, &source).map_err(err)
+        })
+    })
+    .await
+    .map_err(err)??;
+    lesson
+        .blocks
+        .insert((after + 1).min(lesson.blocks.len()), block);
+    state
+        .storage()?
+        .put_record(
+            LESSON_KIND,
+            &LessonRecord {
+                book_id,
+                chapter,
+                concept,
+                lesson: lesson.clone(),
+                read_first,
+            },
+        )
+        .map_err(err)?;
+    Ok(lesson)
+}
+
 #[derive(Serialize, Deserialize)]
 struct ExplainRecord {
     book_id: String,
@@ -1600,6 +1805,9 @@ fn main() {
             add_highlight,
             edit_highlight,
             rewrite_block,
+            expand_phrase,
+            page_passages,
+            book_cover,
             explanations,
             explain_back,
             review_missed,

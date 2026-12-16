@@ -253,11 +253,40 @@ function WindowControls() {
 
 // ---------------------------------------------------------------- library
 
-function Cover({ title, author, style }: { title: string; author?: string; style?: CSSProperties }) {
+// One request per book per session; null when the book has no cover.
+const covers = new Map<string, Promise<string | null>>();
+const coverUrl = (bookId: string) => {
+  let hit = covers.get(bookId);
+  if (!hit) {
+    hit = api.bookCover(bookId).then(
+      (bytes) => URL.createObjectURL(new Blob([bytes])),
+      () => null,
+    );
+    covers.set(bookId, hit);
+  }
+  return hit;
+};
+
+/** The book's real cover when it has one, else a generated one with its title. */
+function Cover({ bookId, title, author, style }: { bookId?: string; title: string; author?: string; style?: CSSProperties }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    if (bookId) coverUrl(bookId).then((u) => live && setUrl(u));
+    return () => {
+      live = false;
+    };
+  }, [bookId]);
   return (
-    <div className="cover" style={{ "--h": bookHue(title), ...style } as CSSProperties}>
-      <div className="cover-title">{title}</div>
-      {author && <div className="cover-author">{author}</div>}
+    <div className={`cover ${url ? "real" : ""}`} style={{ "--h": bookHue(title), ...style } as CSSProperties}>
+      {url ? (
+        <img src={url} alt={`Cover of ${title}`} draggable={false} />
+      ) : (
+        <>
+          <div className="cover-title">{title}</div>
+          {author && <div className="cover-author">{author}</div>}
+        </>
+      )}
     </div>
   );
 }
@@ -367,7 +396,7 @@ function Library({
         {list.map((b) => (
           <button key={b.id} className="book" onClick={() => onOpen(b)}>
             <div className="cover-wrap">
-              <Cover title={b.title} author={b.creators[0]} />
+              <Cover bookId={b.id} title={b.title} author={b.creators[0]} />
               {b.progress > 0 && (
                 <div
                   className="cover-progress"
@@ -538,7 +567,7 @@ function BookView({
     <div className="book-layout">
       <aside className="sidebar">
         <div className="sidebar-head">
-          <Cover title={outline.title} author={outline.creators[0]} />
+          <Cover bookId={outline.id} title={outline.title} author={outline.creators[0]} />
           <div>
             <h2>{outline.title}</h2>
             <div className="by">{outline.creators.join(", ") || "Unknown author"}</div>

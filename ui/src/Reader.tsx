@@ -1,35 +1,65 @@
 import * as ToggleGroup from "@radix-ui/react-toggle-group";
-import { ChevronLeft, ChevronRight, GraduationCap, Highlighter, Trash2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Copy, GraduationCap, Highlighter, StickyNote, Trash2, X } from "lucide-react";
 import { motion } from "motion/react";
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ComfortButton } from "./Comfort";
-import { api, errorText, pageWord, type ConceptLink, type Highlight, type Outline } from "./api";
+import { api, errorText, pageWord, type ConceptLink, type Highlight, type Outline, type Passage } from "./api";
 
-/** Page text with the learner's highlights marked; whitespace-tolerant matching. */
-function marked(text: string, highlights: Highlight[], onPick: (h: Highlight, el: HTMLElement) => void): ReactNode {
-  const spans: { start: number; end: number; h: Highlight }[] = [];
-  for (const h of highlights) {
-    const pattern = h.text
+/** Extra text to wrap, under the learner's own highlights (e.g. concept tints). */
+export type Tint = { key: string; text: string; wrap: (inner: string) => ReactNode };
+
+/** One hue per concept of a chapter, for its chip and its passages. */
+const HUES = [205, 150, 280, 30, 330, 95, 250, 0];
+const hue = (concept: number) => HUES[concept % HUES.length];
+
+/**
+ * Page text with the learner's highlights marked; whitespace-tolerant matching.
+ * ponytail: a tint that overlaps a highlight is skipped rather than split.
+ */
+
+export function marked(
+  text: string,
+  highlights: Highlight[],
+  onPick: (h: Highlight, el: HTMLElement) => void,
+  tints: Tint[] = [],
+): ReactNode {
+  const spans: { start: number; end: number; h?: Highlight; t?: Tint }[] = [];
+  const find = (needle: string) => {
+    const pattern = needle
       .split(/\s+/)
       .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
       .join("\\s+");
     const m = new RegExp(pattern, "i").exec(text);
-    if (m && !spans.some((s) => m.index < s.end && m.index + m[0].length > s.start)) {
-      spans.push({ start: m.index, end: m.index + m[0].length, h });
-    }
+    return m && !spans.some((s) => m.index < s.end && m.index + m[0].length > s.start)
+      ? { start: m.index, end: m.index + m[0].length }
+      : null;
+  };
+  for (const h of highlights) {
+    const at = find(h.text);
+    if (at) spans.push({ ...at, h });
+  }
+  for (const t of tints) {
+    const at = find(t.text);
+    if (at) spans.push({ ...at, t });
   }
   spans.sort((a, b) => a.start - b.start);
   const out: ReactNode[] = [];
   let at = 0;
   for (const s of spans) {
     out.push(<Fragment key={`t${at}`}>{text.slice(at, s.start)}</Fragment>);
+    if (s.t) {
+      out.push(<Fragment key={s.t.key}>{s.t.wrap(text.slice(s.start, s.end))}</Fragment>);
+      at = s.end;
+      continue;
+    }
+    const h = s.h!;
     out.push(
       <mark
-        key={s.h.id}
-        className={s.h.note ? "has-note" : ""}
+        key={h.id}
+        className={h.note ? "has-note" : ""}
         tabIndex={0}
-        onClick={(e) => onPick(s.h, e.currentTarget)}
-        onKeyDown={(e) => e.key === "Enter" && onPick(s.h, e.currentTarget)}
+        onClick={(e) => onPick(h, e.currentTarget)}
+        onKeyDown={(e) => e.key === "Enter" && onPick(h, e.currentTarget)}
       >
         {text.slice(s.start, s.end)}
       </mark>,
@@ -75,10 +105,13 @@ export function Reader({
   // The highlight whose note is open.
   const [open, setOpen] = useState<{ h: Highlight; x: number; y: number } | null>(null);
   const [note, setNote] = useState("");
+  // Text on this page that belongs to each concept, and the concept in focus.
+  const [passages, setPassages] = useState<Passage[]>([]);
+  const [hot, setHot] = useState<string | null>(null);
 
   useEffect(() => {
     api.pageConcepts(bookId).then(setLinks, () => {});
-    api.highlights(bookId).then(setHighlights, () => {});
+    api.highlights(bookId).then((all) => setHighlights(all.filter((h) => !h.lesson)), () => {});
   }, [bookId]);
   const [outline, setOutline] = useState<Outline | null>(null);
   const [title, setTitle] = useState<string | null>(null);
@@ -170,17 +203,29 @@ export function Reader({
     const r = sel.getRangeAt(0).getBoundingClientRect();
     setSelection({ text, x: r.left + r.width / 2, y: r.top });
   };
-  const highlight = async () => {
+  const highlight = async (withNote = false) => {
     if (!selection) return;
     try {
       const h = await api.addHighlight(bookId, page, selection.text);
       setHighlights((all) => [...all, h]);
       window.getSelection()?.removeAllRanges();
+      if (withNote) {
+        setNote("");
+        setOpen({ h, x: selection.x, y: selection.y + 24 });
+      }
     } catch (e) {
       fail(e);
     }
     setSelection(null);
   };
+  useEffect(() => {
+    let live = true;
+    setPassages([]);
+    api.pagePassages(bookId, page).then((p) => live && setPassages(p), () => {});
+    return () => {
+      live = false;
+    };
+  }, [bookId, page]);
   const pick = (h: Highlight, el: HTMLElement) => {
     const r = el.getBoundingClientRect();
     setNote(h.note);
@@ -214,6 +259,24 @@ export function Reader({
   const text = texts.get(page);
   const here = links.filter((l) => page >= l.start && page <= l.end);
   const onPage = highlights.filter((h) => h.page === page);
+  const tints: Tint[] = passages.map((p, i) => {
+    const key = `${p.chapter}/${p.concept}`;
+    return {
+      key: `p${i}`,
+      text: p.text,
+      wrap: (inner) => (
+        <span
+          className={`tint ${hot === key ? "hot" : ""} ${hot && hot !== key ? "dim" : ""}`}
+          style={{ "--hue": hue(p.concept) } as CSSProperties}
+          title={`${p.title}${p.quoted ? " · quoted in the lesson" : ""}`}
+          onMouseEnter={() => setHot(key)}
+          onMouseLeave={() => setHot(null)}
+        >
+          {inner}
+        </span>
+      ),
+    };
+  });
 
   return (
     <div className="reader">
@@ -264,8 +327,17 @@ export function Reader({
         <div className="page-links" aria-label={`Concepts taught from this ${word}`}>
           <span className="muted">This {word} teaches</span>
           {here.map((l) => (
-            <button key={`${l.chapter}/${l.concept}`} className="chip" onClick={() => onLesson(l.chapter, l.concept)}>
-              {l.title} <ChevronRight size={12} />
+            <button
+              key={`${l.chapter}/${l.concept}`}
+              className={`chip ${hot === `${l.chapter}/${l.concept}` ? "hot" : ""}`}
+              style={{ "--hue": hue(l.concept) } as CSSProperties}
+              onClick={() => onLesson(l.chapter, l.concept)}
+              onMouseEnter={() => setHot(`${l.chapter}/${l.concept}`)}
+              onMouseLeave={() => setHot(null)}
+              onFocus={() => setHot(`${l.chapter}/${l.concept}`)}
+              onBlur={() => setHot(null)}
+            >
+              <span className="dot" aria-hidden /> {l.title} <ChevronRight size={12} />
             </button>
           ))}
         </div>
@@ -290,7 +362,7 @@ export function Reader({
           )
         ) : (
           <article className="reader-text" onMouseUp={select} onKeyUp={select}>
-            {text?.trim() ? marked(text, onPage, pick) : <p className="muted">No text on this {word}.</p>}
+            {text?.trim() ? marked(text, onPage, pick, tints) : <p className="muted">No text on this {word}.</p>}
           </article>
         )}
         </motion.div>
@@ -330,14 +402,25 @@ export function Reader({
       </div>
 
       {selection && (
-        <button
-          className="float-btn"
+        <div
+          className="sel-menu glass"
           style={{ left: selection.x, top: selection.y }}
           onMouseDown={(e) => e.preventDefault()}
-          onClick={highlight}
+          role="menu"
         >
-          <Highlighter size={13} /> Highlight
-        </button>
+          <button role="menuitem" onClick={() => highlight()}>
+            <Highlighter size={13} /> Highlight
+          </button>
+          <button role="menuitem" onClick={() => highlight(true)}>
+            <StickyNote size={13} /> Add note
+          </button>
+          <button
+            role="menuitem"
+            onClick={() => (navigator.clipboard.writeText(selection.text).catch(() => {}), setSelection(null))}
+          >
+            <Copy size={13} /> Copy
+          </button>
+        </div>
       )}
       {open && (
         <div className="hl-pop glass" style={{ left: open.x, top: open.y }} role="dialog" aria-label="Highlight note">

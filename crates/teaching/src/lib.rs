@@ -290,20 +290,63 @@ pub fn chunks(source: &str, max: usize) -> Vec<String> {
 /// characters. Short chapters are returned whole.
 // ponytail: lexical overlap on 6-char word prefixes; swap in the hybrid
 // retrieval crate (FTS5 + embeddings) if lessons miss relevant pages.
-pub fn focus_source(source: &str, concept: &Concept, max: usize) -> String {
-    if source.chars().count() <= max {
-        return source.to_string();
-    }
+/// Search stems for a concept: words of 4+ letters from its title and "why",
+/// cut to 6 letters so "monopoly" also finds "monopolies".
+fn concept_terms(concept: &Concept) -> Vec<String> {
     const STOP: &[&str] = &[
         "that", "this", "with", "from", "they", "their", "which", "what", "when", "your", "have",
         "more", "than", "into", "about", "matters", "because",
     ];
     let query = format!("{} {}", concept.title, concept.why).to_lowercase();
-    let terms: Vec<String> = query
+    let mut terms: Vec<String> = query
         .split(|c: char| !c.is_alphanumeric())
         .filter(|w| w.chars().count() >= 4 && !STOP.contains(w))
         .map(|w| w.chars().take(6).collect())
         .collect();
+    terms.sort();
+    terms.dedup();
+    terms
+}
+
+/// Sentences of one page that belong to a concept: each sentence goes to the
+/// concept sharing the most search stems with it, when that is at least two
+/// and no other concept ties. Returns (index into `concepts`, sentence).
+// ponytail: keyword overlap, not meaning; embeddings if passages feel off.
+pub fn concept_passages(page: &str, concepts: &[&Concept]) -> Vec<(usize, String)> {
+    let terms: Vec<Vec<String>> = concepts.iter().map(|c| concept_terms(c)).collect();
+    let mut out = Vec::new();
+    let mut start = 0;
+    let chars: Vec<(usize, char)> = page.char_indices().collect();
+    for (k, &(i, c)) in chars.iter().enumerate() {
+        let end_of_sentence = matches!(c, '.' | '?' | '!')
+            && chars.get(k + 1).is_none_or(|&(_, n)| n.is_whitespace());
+        if !end_of_sentence && k + 1 < chars.len() {
+            continue;
+        }
+        let sentence = page[start..i + c.len_utf8()].trim();
+        start = i + c.len_utf8();
+        if sentence.split_whitespace().count() < 5 {
+            continue;
+        }
+        let lower = sentence.to_lowercase();
+        let scores: Vec<usize> = terms
+            .iter()
+            .map(|t| t.iter().filter(|w| lower.contains(w.as_str())).count())
+            .collect();
+        let best = scores.iter().copied().max().unwrap_or(0);
+        if best >= 2 && scores.iter().filter(|&&s| s == best).count() == 1 {
+            let idx = scores.iter().position(|&s| s == best).unwrap_or(0);
+            out.push((idx, sentence.to_string()));
+        }
+    }
+    out
+}
+
+pub fn focus_source(source: &str, concept: &Concept, max: usize) -> String {
+    if source.chars().count() <= max {
+        return source.to_string();
+    }
+    let terms = concept_terms(concept);
     let pages = pages(source);
     let lower: Vec<String> = pages.iter().map(|p| p.to_lowercase()).collect();
     let mut ranked: Vec<(usize, usize)> = lower
@@ -513,6 +556,9 @@ pub enum Block {
     Explain {
         title: String,
         paragraphs: Vec<String>,
+        /// The phrase the learner asked about, when they added this block.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        asked: Option<String>,
     },
     KeyIdea {
         text: String,
@@ -1044,6 +1090,75 @@ pub fn parse_answer(model_output: &str, source: &str) -> TeachingResult<Answer> 
 
 // ---------------------------------------------------------------- rewrite one block
 
+// ---------------------------------------------------------------- go deeper on a phrase
+
+/// Ask for a deeper explanation of one phrase the learner selected in a lesson.
+pub fn expand_prompt(
+    book_title: &str,
+    chapter_title: &str,
+    concept: &Concept,
+    phrase: &str,
+    context: &str,
+    source: &str,
+) -> String {
+    format!(
+        r#"A learner reading a lesson about a book chapter selected a phrase and asked for a deeper explanation of it.
+Explain what the phrase means here, why it matters to the concept, and how the author supports it.
+Stay faithful to the chapter: no claims the author does not make. If the chapter says little about it, say so briefly.
+
+Book: {book_title}
+Chapter: {chapter_title}
+Concept: {title}. {why}
+
+The phrase: "{phrase}"
+Where it appears in the lesson: {context}
+
+Write 2-3 paragraphs of 2-4 sentences each.
+Reply with JSON only: {{"title": "a short heading", "paragraphs": ["...", "..."]}}
+
+{writing}
+
+CHAPTER TEXT:
+{source}"#,
+        title = concept.title,
+        why = concept.why,
+        writing = writing_section(),
+        source = truncate_chars(source, MAX_SOURCE_CHARS)
+    )
+}
+
+/// Parse a phrase explanation into an explain block marked with the phrase.
+pub fn parse_expansion(model_output: &str, phrase: &str, source: &str) -> TeachingResult<Block> {
+    #[derive(Deserialize)]
+    struct Reply {
+        #[serde(default)]
+        title: String,
+        #[serde(default)]
+        paragraphs: Vec<String>,
+    }
+    let reply: Reply = lenient(extract_json(model_output)?)?;
+    let mut block = Block::Explain {
+        title: if reply.title.trim().is_empty() {
+            "A closer look".to_string()
+        } else {
+            strip_em_dashes(reply.title.trim())
+        },
+        paragraphs: reply
+            .paragraphs
+            .iter()
+            .flat_map(|p| split_paragraph(&strip_em_dashes(p), 4))
+            .take(4)
+            .collect(),
+        asked: Some(phrase.to_string()),
+    };
+    if !sanitize_block(&mut block, &normalize(source)) {
+        return Err(TeachingError::Invalid(
+            "the explanation came back empty".into(),
+        ));
+    }
+    Ok(block)
+}
+
 /// Block types the learner can ask to make simpler or go deeper.
 pub const REWRITABLE: &[&str] = &["explain", "key_idea", "analogy", "steps", "compare"];
 
@@ -1385,6 +1500,47 @@ mod tests {
     }
 
     #[test]
+    fn passages_go_to_the_concept_they_share_words_with() {
+        let mono = Concept {
+            title: "Creative monopoly".into(),
+            why: "Monopolies earn profits competitors cannot.".into(),
+            difficulty: 1,
+        };
+        let comp = Concept {
+            title: "Perfect competition".into(),
+            why: "Competition drives profits to zero.".into(),
+            difficulty: 1,
+        };
+        let page = "Every creative monopoly keeps its profits for years. \
+            Under perfect competition every firm sells the same thing. Short one. \
+            The weather was nice that day in the valley.";
+        let found = concept_passages(page, &[&mono, &comp]);
+        assert_eq!(found.len(), 2, "{found:?}");
+        assert_eq!(found[0].0, 0);
+        assert!(found[0].1.starts_with("Every creative"));
+        assert_eq!(found[1].0, 1);
+    }
+
+    #[test]
+    fn expansion_parses_and_keeps_the_phrase() {
+        let out =
+            "Sure: {\"title\": \"Why monopoly\", \"paragraphs\": [\"One\u{2014}two.\", \"\"]}";
+        match parse_expansion(out, "creative monopoly", "chapter").unwrap() {
+            Block::Explain {
+                title,
+                paragraphs,
+                asked,
+            } => {
+                assert_eq!(title, "Why monopoly");
+                assert_eq!(paragraphs, vec!["One, two.".to_string()]);
+                assert_eq!(asked.as_deref(), Some("creative monopoly"));
+            }
+            _ => panic!("expected explain"),
+        }
+        assert!(parse_expansion(r#"{"paragraphs": []}"#, "x", "s").is_err());
+    }
+
+    #[test]
     fn chapters_follow_outline_and_unwrap_single_root() {
         let toc = vec![entry(
             "Book",
@@ -1612,11 +1768,13 @@ mod tests {
         let explain = Block::Explain {
             title: "Kept".into(),
             paragraphs: vec!["An original paragraph, long enough for both parts.".into()],
+            asked: None,
         };
         let long = r#"{"paragraphs":["One. Two. Three. Four. Five! Six? Seven, e.g. eight."]}"#;
         let short = Block::Explain {
             title: "T".into(),
             paragraphs: vec!["Tiny.".into()],
+            asked: None,
         };
         match parse_rewrite(long, &short, source).unwrap() {
             Block::Explain { paragraphs, .. } => {
@@ -1629,7 +1787,9 @@ mod tests {
             other => panic!("{other:?}"),
         }
         match parse_rewrite(long, &explain, source).unwrap() {
-            Block::Explain { title, paragraphs } => {
+            Block::Explain {
+                title, paragraphs, ..
+            } => {
                 assert_eq!(title, "Kept");
                 assert_eq!(
                     paragraphs,

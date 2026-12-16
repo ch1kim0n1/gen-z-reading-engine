@@ -37,7 +37,7 @@ export type ChapterPlan = { summary: string; concepts: Concept[] };
 export type DiagramNode = { id: string; label: string; detail: string };
 export type DiagramEdge = { from: string; to: string; label: string };
 export type Block =
-  | { type: "explain"; title: string; paragraphs: string[] }
+  | { type: "explain"; title: string; paragraphs: string[]; /** Added when the learner asked to go deeper on this phrase. */ asked?: string | null }
   | { type: "key_idea"; text: string }
   | { type: "analogy"; text: string }
   | { type: "diagram"; title: string; nodes: DiagramNode[]; edges: DiagramEdge[] }
@@ -79,8 +79,18 @@ export type BookMap = {
   links: { from: string; to: string; why: string }[];
   stale: boolean;
 };
+/** Page text that belongs to a concept; `quoted` when the lesson cites it word for word. */
+export type Passage = { chapter: number; concept: number; title: string; text: string; quoted: boolean };
 export type ConceptLink = { chapter: number; concept: number; title: string; start: number; end: number };
-export type Highlight = { id: string; page: number; text: string; note: string; created_at: string };
+/** A book-page highlight, or with `lesson` ([chapter, concept]) a lesson annotation (page 0). */
+export type Highlight = {
+  id: string;
+  page: number;
+  text: string;
+  note: string;
+  lesson?: [number, number] | null;
+  created_at: string;
+};
 export type ReviewQueue = { cards: ReviewCard[]; due: number; upcoming: number };
 export type Lesson = { concept: string; hook: string; blocks: Block[] };
 
@@ -140,13 +150,19 @@ export const api = {
   pageImage: (bookId: string, page: number) => invoke<ArrayBuffer>("page_image", { bookId, page }),
   rewriteBlock: (bookId: string, chapter: number, concept: number, index: number, deeper: boolean, readFirst = false) =>
     invoke<Lesson>("rewrite_block", { bookId, chapter, concept, index, deeper, readFirst }),
+  expandPhrase: (bookId: string, chapter: number, concept: number, phrase: string, after: number, readFirst = false) =>
+    invoke<Lesson>("expand_phrase", { bookId, chapter, concept, phrase, after, readFirst }),
   bookMap: (bookId: string, build: boolean) => invoke<BookMap>("book_map", { bookId, build }),
   chapterLessons: (bookId: string, chapter: number) =>
     invoke<(Lesson | null)[]>("chapter_lessons", { bookId, chapter }),
   pageConcepts: (bookId: string) => invoke<ConceptLink[]>("page_concepts", { bookId }),
+  bookCover: (bookId: string) => invoke<ArrayBuffer>("book_cover", { bookId }),
+  pagePassages: (bookId: string, page: number) => invoke<Passage[]>("page_passages", { bookId, page }),
   highlights: (bookId: string) => invoke<Highlight[]>("highlights", { bookId }),
   addHighlight: (bookId: string, page: number, text: string) =>
     invoke<Highlight>("add_highlight", { bookId, page, text }),
+  annotateLesson: (bookId: string, chapter: number, concept: number, text: string, note = "") =>
+    invoke<Highlight>("add_highlight", { bookId, page: 0, text, lesson: [chapter, concept], note }),
   setHighlightNote: (bookId: string, id: string, note: string) =>
     invoke<Highlight[]>("edit_highlight", { bookId, id, note }),
   deleteHighlight: (bookId: string, id: string) =>

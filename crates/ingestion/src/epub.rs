@@ -45,6 +45,8 @@ struct Opf {
     spine: Vec<String>,
     nav_href: Option<String>,
     ncx_href: Option<String>,
+    /// The cover image, from EPUB 3 `cover-image` or the EPUB 2 `<meta name="cover">`.
+    cover_href: Option<String>,
 }
 
 fn attr_value(tag: &[u8], attr: &str) -> Option<String> {
@@ -68,6 +70,8 @@ fn parse_opf(xml: &str, opf_path: &str) -> IngestionResult<Opf> {
     let mut manifest = HashMap::new();
     let mut nav_href = None;
     let mut ncx_href = None;
+    let mut cover_href = None;
+    let mut cover_id = None;
     let mut current_meta: Option<String> = None;
 
     let opf_dir = match opf_path.rfind('/') {
@@ -86,6 +90,9 @@ fn parse_opf(xml: &str, opf_path: &str) -> IngestionResult<Opf> {
                         current_meta = Some(String::from_utf8_lossy(&name).to_string());
                     }
                     b"identifier" => current_meta = Some("identifier".to_string()),
+                    b"meta" if attr_value(raw.as_bytes(), "name=").as_deref() == Some("cover") => {
+                        cover_id = attr_value(raw.as_bytes(), "content=");
+                    }
                     b"item" => {
                         let id = attr_value(raw.as_bytes(), "id=");
                         let href = attr_value(raw.as_bytes(), "href=");
@@ -94,6 +101,9 @@ fn parse_opf(xml: &str, opf_path: &str) -> IngestionResult<Opf> {
                         if let (Some(id), Some(href)) = (id, href) {
                             if props.split_whitespace().any(|p| p == "nav") {
                                 nav_href = Some(join_path(&opf_dir, &href));
+                            }
+                            if props.split_whitespace().any(|p| p == "cover-image") {
+                                cover_href = Some(join_path(&opf_dir, &href));
                             }
                             if media.contains("ncx") {
                                 ncx_href = Some(join_path(&opf_dir, &href));
@@ -162,11 +172,18 @@ fn parse_opf(xml: &str, opf_path: &str) -> IngestionResult<Opf> {
     let spine = ordered_spine;
 
     let _ = opf_dir;
+    let cover_href = cover_href.or_else(|| {
+        cover_id
+            .and_then(|id| manifest.get(&id))
+            .filter(|(_, media, _)| media.starts_with("image/"))
+            .map(|(href, _, _)| href.clone())
+    });
     Ok(Opf {
         metadata,
         spine,
         nav_href,
         ncx_href,
+        cover_href,
     })
 }
 
@@ -380,6 +397,21 @@ fn parse_nav(xhtml: &str, base_dir: &str) -> IngestionResult<Vec<TocEntry>> {
         buf.clear();
     }
     Ok(entries)
+}
+
+/// The EPUB's own cover image bytes (JPEG/PNG as stored), if it declares one.
+pub fn epub_cover(bytes: &[u8]) -> IngestionResult<Option<Vec<u8>>> {
+    let mut archive = zip::ZipArchive::new(Cursor::new(bytes))
+        .map_err(|error| malformed(format!("not a readable epub zip: {error}")))?;
+    let container =
+        String::from_utf8_lossy(&read_entry(&mut archive, "META-INF/container.xml")?).to_string();
+    let rootfile = attr_value(container.as_bytes(), "full-path=")
+        .ok_or_else(|| malformed("container.xml missing rootfile full-path"))?;
+    let opf_xml = String::from_utf8_lossy(&read_entry(&mut archive, &rootfile)?).to_string();
+    match parse_opf(&opf_xml, &rootfile)?.cover_href {
+        Some(href) => read_entry(&mut archive, &href).map(Some),
+        None => Ok(None),
+    }
 }
 
 pub fn parse_epub(bytes: &[u8], limits: &IngestionLimits) -> IngestionResult<ImportedDocument> {
