@@ -28,14 +28,14 @@ import {
   History,
   Library as LibraryIcon,
   Minus,
-  Network,
+  Orbit,
   RefreshCw,
   Settings,
   Square,
   X,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { BookMap } from "./BookMap";
+import { Galaxy } from "./Galaxy";
 import { Reader } from "./Reader";
 import { Recap } from "./Recap";
 import { Review } from "./Review";
@@ -193,10 +193,10 @@ export default function App() {
                 fail={failOrSetup}
               />
             )}
-            {route.view === "map" && (
-              <BookMap
-                bookId={route.id}
-                onLesson={(chapter, concept) => setRoute({ view: "lesson", id: route.id, chapter, concept })}
+            {(route.view === "map" || route.view === "galaxy") && (
+              <Galaxy
+                focus={route.view === "map" ? route.id : route.focus}
+                onLesson={(id, chapter, concept) => setRoute({ view: "lesson", id, chapter, concept })}
                 fail={failOrSetup}
               />
             )}
@@ -312,6 +312,8 @@ const coverUrl = (bookId: string) => {
  */
 type CoverColor = { rgb: [number, number, number]; light: boolean; hue: number };
 const colors = new Map<string, Promise<CoverColor | null>>();
+/** The hue of a book's cover, for its galaxy; null without a cover. */
+export const coverHue = (bookId: string) => coverColor(bookId).then((c) => c?.hue ?? null);
 const coverColor = (bookId: string) => {
   let hit = colors.get(bookId);
   if (!hit) {
@@ -677,7 +679,7 @@ function BookView({
           <BookOpen size={14} /> Read the book
         </button>
         <button className="btn read-book" onClick={onMap}>
-          <Network size={14} /> Book map
+          <Orbit size={14} /> Book galaxy
         </button>
         <div className="label">Chapters</div>
         <nav>

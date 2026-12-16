@@ -83,6 +83,34 @@ export type BookMap = {
   links: { from: string; to: string; why: string }[];
   stale: boolean;
 };
+/** One completed concept, drawn as a planet in its book's galaxy. */
+export type Planet = {
+  id: string;
+  chapter: number;
+  concept: number;
+  chapter_title: string;
+  title: string;
+  why: string;
+  difficulty: number;
+  quizzes: number;
+  first_try: number;
+  notes: number;
+  questions: number;
+  additions: number;
+};
+export type GalaxyBook = {
+  id: string;
+  title: string;
+  creators: string[];
+  pages: number;
+  concepts: number;
+  mapped: number;
+  planets: Planet[];
+  themes: string[];
+};
+export type PlanetLink = { from: string; to: string; why: string; kind: "ai" | "theme" };
+export type Galaxy = { books: GalaxyBook[]; links: PlanetLink[]; bridges: { a: string; b: string; words: string[] }[] };
+
 /** Page text that belongs to a concept; `quoted` when the lesson cites it word for word. */
 export type Passage = { chapter: number; concept: number; title: string; text: string; quoted: boolean };
 export type ConceptLink = { chapter: number; concept: number; title: string; start: number; end: number };
@@ -162,6 +190,7 @@ export const api = {
   chapterLessons: (bookId: string, chapter: number) =>
     invoke<(Lesson | null)[]>("chapter_lessons", { bookId, chapter }),
   pageConcepts: (bookId: string) => invoke<ConceptLink[]>("page_concepts", { bookId }),
+  galaxy: () => invoke<Galaxy>("galaxy"),
   bookCover: (bookId: string) => invoke<ArrayBuffer>("book_cover", { bookId }),
   pagePassages: (bookId: string, page: number) => invoke<Passage[]>("page_passages", { bookId, page }),
   highlights: (bookId: string) => invoke<Highlight[]>("highlights", { bookId }),

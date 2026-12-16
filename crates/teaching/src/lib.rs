@@ -293,19 +293,29 @@ pub fn chunks(source: &str, max: usize) -> Vec<String> {
 /// Search stems for a concept: words of 4+ letters from its title and "why",
 /// cut to 6 letters so "monopoly" also finds "monopolies".
 fn concept_terms(concept: &Concept) -> Vec<String> {
+    concept_words(concept)
+        .into_iter()
+        .map(|(stem, _)| stem)
+        .collect()
+}
+
+/// `concept_terms` with the first full word each stem came from, for display.
+pub fn concept_words(concept: &Concept) -> Vec<(String, String)> {
     const STOP: &[&str] = &[
         "that", "this", "with", "from", "they", "their", "which", "what", "when", "your", "have",
-        "more", "than", "into", "about", "matters", "because",
+        "more", "than", "into", "about", "matters", "because", "will", "only", "were", "been",
+        "make", "makes", "most", "some", "them", "then", "there", "these", "those", "very", "just",
+        "like", "does", "doesn", "rather", "other", "every", "over", "even", "each",
     ];
     let query = format!("{} {}", concept.title, concept.why).to_lowercase();
-    let mut terms: Vec<String> = query
+    let mut words: Vec<(String, String)> = query
         .split(|c: char| !c.is_alphanumeric())
         .filter(|w| w.chars().count() >= 4 && !STOP.contains(w))
-        .map(|w| w.chars().take(6).collect())
+        .map(|w| (w.chars().take(6).collect(), w.to_string()))
         .collect();
-    terms.sort();
-    terms.dedup();
-    terms
+    words.sort_by(|a, b| a.0.cmp(&b.0));
+    words.dedup_by(|a, b| a.0 == b.0);
+    words
 }
 
 /// Sentences of one page that belong to a concept: each sentence goes to the
