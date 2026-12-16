@@ -1,15 +1,9 @@
 name: Package desktop app
 
 # Builds installable apps (macOS .dmg, Windows .msi/.exe) with pdfium bundled.
-# Runs when the desktop app or its UI changes, and on demand.
+# Manual only (owner decision): run from the Actions tab.
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - "crates/**"
-      - "ui/**"
-      - "scripts/fetch-pdfium.sh"
-      - ".github/workflows/package.yml"
 
 jobs:
   package:

@@ -1,9 +1,8 @@
 name: CI
 
+# Manual only (owner decision): run from the Actions tab.
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
 
 jobs:
   rust:
