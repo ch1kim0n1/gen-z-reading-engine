@@ -2,6 +2,24 @@
 
 Date: 2026-12-14T22:30Z. Phase: milestone 0.1 owner-accepted/closed; milestone 0.2 intelligent library in progress (L01 slices 1–3 merged, issue #17 open with documented gaps).
 
+## 2026-12-15: Polish: motion, reading comfort, shelves (agent, branch agent/polish)
+
+- Motion 15.0.3 (MIT, pinned exact) for: route transitions (App routeKey;
+  a chapter switch inside a book is not a new view), the reader's page turn
+  (slides in from the side you turned to), and concept orbs that changed
+  since you last saw the chapter (sessionStorage `seen:{book}/{chapter}`)
+  animating from yellow to green. MotionConfig reducedMotion="user" respects
+  the OS setting. Side panels keep their existing CSS slide-in.
+- Reading comfort (Comfort.tsx): text size, line spacing and a warm Paper
+  theme, saved in localStorage and applied as CSS variables on the root
+  (--read-scale through CSS zoom, --read-leading) plus a `paper` class that
+  restyles only the lesson column and the reader page. "Text" button in the
+  lesson and in the reader's Text view.
+- Library shelves: Reading now, Not started, Finished, with a progress bar
+  under each cover. The books command adds started/finished/progress
+  (book_progress); unmapped chapters are estimated at the average mapped
+  chapter's concept count. "Add a book" moved to the library header.
+
 ## 2026-12-15: Book map and chapter recap (agent, branch agent/book-features)
 
 - Book map (BookMap.tsx, command book_map): every mapped concept in one

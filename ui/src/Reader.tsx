@@ -1,6 +1,8 @@
 import * as ToggleGroup from "@radix-ui/react-toggle-group";
 import { ChevronLeft, ChevronRight, GraduationCap, Highlighter, Trash2, X } from "lucide-react";
+import { motion } from "motion/react";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { ComfortButton } from "./Comfort";
 import { api, errorText, pageWord, type ConceptLink, type Highlight, type Outline } from "./api";
 
 /** Page text with the learner's highlights marked; whitespace-tolerant matching. */
@@ -148,10 +150,17 @@ export function Reader({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, printed, span]);
 
+  // Which way the last page turn went, for the slide direction.
+  const turn = useRef(1);
   const go = (step: (p: number) => number) => {
     setSelection(null);
     setOpen(null);
-    if (span) setPage((p) => Math.min(span.end, Math.max(span.start, step(p))));
+    if (span)
+      setPage((p) => {
+        const next = Math.min(span.end, Math.max(span.start, step(p)));
+        turn.current = next >= p ? 1 : -1;
+        return next;
+      });
   };
 
   const select = () => {
@@ -218,6 +227,7 @@ export function Reader({
           <h2>{concept !== null ? (title ?? "This concept") : outline.title}</h2>
         </div>
         <div className="reader-tools">
+          {!printed && <ComfortButton />}
           {outline.format === "pdf" && (
             <ToggleGroup.Root
               className="seg"
@@ -263,6 +273,13 @@ export function Reader({
 
       <div className={`reader-body ${showList ? "with-list" : ""}`}>
       <div className="reader-page" onScroll={() => (setSelection(null), setOpen(null))}>
+        <motion.div
+          key={`${page}/${printed}`}
+          className="page-turn"
+          initial={{ opacity: 0, x: turn.current * 28 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+        >
         {printed ? (
           imageProblem ? (
             <p className="problem">{imageProblem}</p>
@@ -276,6 +293,7 @@ export function Reader({
             {text?.trim() ? marked(text, onPage, pick) : <p className="muted">No text on this {word}.</p>}
           </article>
         )}
+        </motion.div>
         {printed && <p className="reader-hint muted">Switch to Text to highlight passages.</p>}
       </div>
       {showList && (

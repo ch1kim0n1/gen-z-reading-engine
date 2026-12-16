@@ -32,6 +32,7 @@ import {
   type Lesson,
   type SourcePage,
 } from "./api";
+import { ComfortButton } from "./Comfort";
 import { Tip } from "./Tip";
 import { Thinking } from "./App";
 
@@ -280,6 +281,7 @@ export function LessonView({
             <button className="btn" onClick={onRead}>
               Read the pages myself
             </button>
+            <ComfortButton />
             <button className="btn ghost" onClick={() => load(true)}>
               <RefreshCw size={13} /> Regenerate
             </button>

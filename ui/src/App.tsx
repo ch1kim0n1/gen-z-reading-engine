@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
@@ -32,6 +32,7 @@ import {
   Square,
   X,
 } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { BookMap } from "./BookMap";
 import { Reader } from "./Reader";
 import { Recap } from "./Recap";
@@ -51,6 +52,22 @@ type Route =
   | { view: "recap"; id: string; chapter: number }
   | { view: "lesson"; id: string; chapter: number; concept: number; format?: BookFormat; readFirst?: boolean }
   | { view: "reader"; id: string; chapter: number; concept: number | null; page?: number; back: Route };
+
+/** Views that should animate in when the route changes. A chapter switch
+ * inside a book is not a new view. */
+function routeKey(r: Route): string {
+  switch (r.view) {
+    case "lesson":
+      return `lesson/${r.id}/${r.chapter}/${r.concept}/${r.readFirst ?? false}`;
+    case "reader":
+      return `reader/${r.id}/${r.concept}`;
+    case "library":
+    case "review":
+      return r.view;
+    default:
+      return `${r.view}/${r.id}`;
+  }
+}
 
 export default function App() {
   const [route, setRoute] = useState<Route>({ view: "library" });
@@ -109,85 +126,96 @@ export default function App() {
       </header>
 
       <main className="scroll" style={{ overflow: route.view === "library" ? "auto" : "hidden" }}>
-        {route.view === "library" && (
-          <Library
-            onReview={() => setRoute({ view: "review" })}
-            onOpen={(book) => {
-              setHue(bookHue(book.title));
-              setRoute({ view: "book", id: book.id, chapter: 0 });
-            }}
-            onHue={resetHue}
-            fail={fail}
-          />
-        )}
-        {route.view === "book" && (
-          <BookView
-            key={route.id}
-            id={route.id}
-            chapter={route.chapter}
-            onHue={setHue}
-            onChapter={(chapter) => setRoute({ ...route, chapter })}
-            onLesson={(concept, format) =>
-              setRoute({ view: "lesson", id: route.id, chapter: route.chapter, concept, format })
-            }
-            onRead={(concept) =>
-              setRoute({ view: "reader", id: route.id, chapter: route.chapter, concept, back: route })
-            }
-            onMap={() => setRoute({ ...route, view: "map" })}
-            onRecap={() => setRoute({ ...route, view: "recap" })}
-            fail={failOrSetup}
-          />
-        )}
-        {route.view === "map" && (
-          <BookMap
-            bookId={route.id}
-            onLesson={(chapter, concept) => setRoute({ view: "lesson", id: route.id, chapter, concept })}
-            fail={failOrSetup}
-          />
-        )}
-        {route.view === "recap" && <Recap bookId={route.id} chapter={route.chapter} fail={failOrSetup} />}
-        {route.view === "lesson" && (
-          <LessonView
-            key={`${route.id}/${route.chapter}/${route.concept}`}
-            bookId={route.id}
-            format={route.format}
-            chapter={route.chapter}
-            concept={route.concept}
-            onNext={(concept) => setRoute({ ...route, concept })}
-            onBack={() => setRoute({ view: "book", id: route.id, chapter: route.chapter })}
-            readFirst={route.readFirst}
-            onFullLesson={() => setRoute({ ...route, readFirst: false })}
-            onRead={() => setRoute({ ...route, view: "reader", back: route })}
-            fail={failOrSetup}
-          />
-        )}
-        {route.view === "review" && <Review onDone={() => setRoute({ view: "library" })} fail={fail} />}
-        {route.view === "reader" && (
-          <Reader
-            key={`${route.id}/${route.chapter}/${route.concept}`}
-            bookId={route.id}
-            chapter={route.chapter}
-            concept={route.concept}
-            at={route.page}
-            onFullBook={(chapter, page) => setRoute({ ...route, chapter, concept: null, page })}
-            onLesson={(chapter, concept) => setRoute({ view: "lesson", id: route.id, chapter, concept })}
-            onStartLesson={
-              // Read first: from the chapter map, finishing the pages starts the
-              // after-reading lesson. From a lesson, Back returns to it.
-              route.concept !== null && route.back.view === "book"
-                ? () =>
-                    setRoute({
-                      view: "lesson",
-                      id: route.id,
-                      chapter: route.chapter,
-                      concept: route.concept!,
-                      readFirst: true,
-                    })
-                : undefined
-            }
-            fail={fail}
-          />
-        )}
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={routeKey(route)}
+            className="route"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+          >
+            {route.view === "library" && (
+              <Library
+                onReview={() => setRoute({ view: "review" })}
+                onOpen={(book) => {
+                  setHue(bookHue(book.title));
+                  setRoute({ view: "book", id: book.id, chapter: 0 });
+                }}
+                onHue={resetHue}
+                fail={fail}
+              />
+            )}
+            {route.view === "book" && (
+              <BookView
+                key={route.id}
+                id={route.id}
+                chapter={route.chapter}
+                onHue={setHue}
+                onChapter={(chapter) => setRoute({ ...route, chapter })}
+                onLesson={(concept, format) =>
+                  setRoute({ view: "lesson", id: route.id, chapter: route.chapter, concept, format })
+                }
+                onRead={(concept) =>
+                  setRoute({ view: "reader", id: route.id, chapter: route.chapter, concept, back: route })
+                }
+                onMap={() => setRoute({ ...route, view: "map" })}
+                onRecap={() => setRoute({ ...route, view: "recap" })}
+                fail={failOrSetup}
+              />
+            )}
+            {route.view === "map" && (
+              <BookMap
+                bookId={route.id}
+                onLesson={(chapter, concept) => setRoute({ view: "lesson", id: route.id, chapter, concept })}
+                fail={failOrSetup}
+              />
+            )}
+            {route.view === "recap" && <Recap bookId={route.id} chapter={route.chapter} fail={failOrSetup} />}
+            {route.view === "lesson" && (
+              <LessonView
+                key={`${route.id}/${route.chapter}/${route.concept}`}
+                bookId={route.id}
+                format={route.format}
+                chapter={route.chapter}
+                concept={route.concept}
+                onNext={(concept) => setRoute({ ...route, concept })}
+                onBack={() => setRoute({ view: "book", id: route.id, chapter: route.chapter })}
+                readFirst={route.readFirst}
+                onFullLesson={() => setRoute({ ...route, readFirst: false })}
+                onRead={() => setRoute({ ...route, view: "reader", back: route })}
+                fail={failOrSetup}
+              />
+            )}
+            {route.view === "review" && <Review onDone={() => setRoute({ view: "library" })} fail={fail} />}
+            {route.view === "reader" && (
+              <Reader
+                key={`${route.id}/${route.chapter}/${route.concept}`}
+                bookId={route.id}
+                chapter={route.chapter}
+                concept={route.concept}
+                at={route.page}
+                onFullBook={(chapter, page) => setRoute({ ...route, chapter, concept: null, page })}
+                onLesson={(chapter, concept) => setRoute({ view: "lesson", id: route.id, chapter, concept })}
+                onStartLesson={
+                  // Read first: from the chapter map, finishing the pages starts the
+                  // after-reading lesson. From a lesson, Back returns to it.
+                  route.concept !== null && route.back.view === "book"
+                    ? () =>
+                        setRoute({
+                          view: "lesson",
+                          id: route.id,
+                          chapter: route.chapter,
+                          concept: route.concept!,
+                          readFirst: true,
+                        })
+                    : undefined
+                }
+                fail={fail}
+              />
+            )}
+          </motion.div>
+        </AnimatePresence>
       </main>
 
       {settingsReason !== null && (
@@ -301,9 +329,14 @@ function Library({
   }
   return (
     <div className="page">
-      <div className="hero">
-        <h1>Your library</h1>
-        <p>Pick a book to explore its chapters, or add a new one.</p>
+      <div className="hero hero-row">
+        <div>
+          <h1>Your library</h1>
+          <p>Pick a book to explore its chapters, or add a new one.</p>
+        </div>
+        <button className="btn primary" onClick={add}>
+          + Add a book <span className="add-sub-inline">PDF or EPUB</span>
+        </button>
       </div>
       {review && review.due > 0 && (
         <button className="review-card glass" onClick={onReview}>
@@ -319,15 +352,33 @@ function Library({
           <ChevronRight size={18} />
         </button>
       )}
-      <div className="shelf">
-        <button className="add-book" onClick={add}>
-          <span className="plus">+</span>
-          Add a book
-          <span className="add-sub">PDF or EPUB</span>
-        </button>
-        {books.map((b) => (
+      {(
+        [
+          ["Reading now", books.filter((b) => b.started && !b.finished)],
+          ["Not started", books.filter((b) => !b.started && !b.finished)],
+          ["Finished", books.filter((b) => b.finished)],
+        ] as const
+      )
+        .filter(([, list]) => list.length > 0)
+        .map(([name, list]) => (
+          <section key={name} className="shelf-group">
+            <h2 className="shelf-name">{name}</h2>
+            <div className="shelf">
+        {list.map((b) => (
           <button key={b.id} className="book" onClick={() => onOpen(b)}>
-            <Cover title={b.title} author={b.creators[0]} />
+            <div className="cover-wrap">
+              <Cover title={b.title} author={b.creators[0]} />
+              {b.progress > 0 && (
+                <div
+                  className="cover-progress"
+                  role="progressbar"
+                  aria-label={`${Math.round(b.progress * 100)}% complete`}
+                  aria-valuenow={Math.round(b.progress * 100)}
+                >
+                  <div style={{ width: `${b.progress * 100}%` }} />
+                </div>
+              )}
+            </div>
             <div className="book-name">{b.title}</div>
             <div className="book-meta">
               {b.creators[0] ? `${b.creators[0]} · ` : ""}
@@ -335,7 +386,9 @@ function Library({
             </div>
           </button>
         ))}
-      </div>
+            </div>
+          </section>
+        ))}
     </div>
   );
 }
@@ -358,6 +411,13 @@ export function Thinking({ title, tip, onCancel }: { title: string; tip: string;
     </div>
   );
 }
+
+/** Concept orb colours, matching .concept.done / .pending in styles.css. */
+const ORB: Record<string, string> = {
+  done: "hsla(140, 55%, 45%, 0.85)",
+  pending: "hsla(42, 95%, 52%, 0.9)",
+  "": "hsla(0, 0%, 100%, 0.09)",
+};
 
 function BookView({
   id,
@@ -414,6 +474,20 @@ function BookView({
   const doneIn = (c: number) => progress?.passed.filter((d) => d.startsWith(`${c}/`)).length ?? 0;
   const readIn = (c: number) => progress?.done.filter((d) => d.startsWith(`${c}/`)).length ?? 0;
   const resume = progress?.last?.chapter === chapter ? progress.last.concept : null;
+  const stateOf = (k: number) => (isDone(k) ? "done" : isRead(k) ? "pending" : "");
+  // What each concept looked like the last time this chapter was shown, so one
+  // that changed since (yellow to green) animates into its new state.
+  const seen = useMemo<Record<string, string>>(
+    () => JSON.parse(sessionStorage.getItem(`seen:${id}/${chapter}`) ?? "{}"),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [id, chapter, plan],
+  );
+  useEffect(() => {
+    if (!plan || !progress) return;
+    const now = Object.fromEntries(plan.concepts.map((_, k) => [k, stateOf(k)]));
+    sessionStorage.setItem(`seen:${id}/${chapter}`, JSON.stringify(now));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, chapter, plan, progress]);
 
   const current = outline?.chapters[chapter];
 
@@ -571,12 +645,22 @@ function BookView({
                   onClick={() => onLesson(i, outline.format)}
                 >
                   <Tip text={isRead(i) && !isDone(i) ? "Read, but the quiz isn't passed yet" : undefined}>
-                  <span
+                  <motion.span
                     className="concept-orb"
                     aria-label={isDone(i) ? "Complete" : isRead(i) ? "Read, quiz not passed yet" : undefined}
+                    initial={
+                      progress && seen[i] !== undefined && seen[i] !== stateOf(i) && stateOf(i)
+                        ? { scale: 0.6, backgroundColor: ORB[seen[i]] ?? ORB[""] }
+                        : false
+                    }
+                    animate={stateOf(i) ? { scale: 1, backgroundColor: ORB[stateOf(i)] } : { scale: 1 }}
+                    transition={{
+                      scale: { type: "spring", stiffness: 380, damping: 11, delay: 0.3 + i * 0.07 },
+                      backgroundColor: { duration: 0.6, delay: 0.3 + i * 0.07 },
+                    }}
                   >
                     {isDone(i) ? <Check size={15} strokeWidth={3} /> : isRead(i) ? "!" : i + 1}
-                  </span>
+                  </motion.span>
                   </Tip>
                   <span>
                     <h3>{c.title}</h3>
