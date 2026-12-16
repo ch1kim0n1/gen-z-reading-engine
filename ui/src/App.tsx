@@ -427,21 +427,34 @@ function BookView({
 // ---------------------------------------------------------------- settings
 
 // Endpoint presets only; prices and models change, so the user types them.
-const PRESETS: [string, string][] = [
-  ["OpenAI", "https://api.openai.com/v1"],
-  ["Anthropic", "https://api.anthropic.com/v1"],
-  ["DeepSeek", "https://api.deepseek.com/v1"],
-  ["OpenRouter", "https://openrouter.ai/api/v1"],
-  ["Groq", "https://api.groq.com/openai/v1"],
+type Preset = { name: string; url: string; model: string; input: number; output: number; keyPrefix?: string };
+// ponytail: default models and $/1M prices are rounded-up estimates that only
+// feed the spending-limit guard; users can override them under Advanced.
+const PRESETS: Preset[] = [
+  { name: "OpenAI", url: "https://api.openai.com/v1", model: "gpt-5-mini", input: 0.25, output: 2 },
+  { name: "Anthropic", url: "https://api.anthropic.com/v1", model: "claude-haiku-5-5", input: 1, output: 5, keyPrefix: "sk-ant-" },
+  { name: "DeepSeek", url: "https://api.deepseek.com/v1", model: "deepseek-chat", input: 0.6, output: 1.7 },
+  { name: "OpenRouter", url: "https://openrouter.ai/api/v1", model: "deepseek/deepseek-chat", input: 0.6, output: 1.7, keyPrefix: "sk-or-" },
+  { name: "Groq", url: "https://api.groq.com/openai/v1", model: "llama-3.3-70b-versatile", input: 0.6, output: 0.8, keyPrefix: "gsk_" },
 ];
+const DEFAULT_BUDGET_USD = 5;
 
 function SettingsModal({ onClose, fail }: { onClose: () => void; fail: (e: unknown) => void }) {
   const [s, setS] = useState<SettingsData | null>(null);
   const [key, setKey] = useState("");
   const [saving, setSaving] = useState(false);
+  const [advanced, setAdvanced] = useState(false);
 
   useEffect(() => {
-    api.getSettings().then(setS, fail);
+    api.getSettings().then((loaded) => {
+      // First run: start on a preset with a safe default limit, so a key is all that's needed.
+      if (!loaded.base_url) {
+        const p = PRESETS[0];
+        loaded = { ...loaded, base_url: p.url, model: p.model, input_price: p.input, output_price: p.output };
+      }
+      if (!loaded.budget_usd) loaded = { ...loaded, budget_usd: DEFAULT_BUDGET_USD };
+      setS(loaded);
+    }, fail);
   }, [fail]);
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -452,6 +465,15 @@ function SettingsModal({ onClose, fail }: { onClose: () => void; fail: (e: unkno
   if (!s) return null;
   const set = (patch: Partial<SettingsData>) => setS({ ...s, ...patch });
   const num = (v: string) => (v === "" ? 0 : Number(v));
+  const preset = PRESETS.find((p) => p.url === s.base_url);
+  const choose = (p: Preset) =>
+    set({ base_url: p.url, model: p.model, input_price: p.input, output_price: p.output });
+  // Keys with a recognisable prefix pick their provider automatically.
+  const pasteKey = (value: string) => {
+    setKey(value);
+    const match = PRESETS.find((p) => p.keyPrefix && value.trim().startsWith(p.keyPrefix));
+    if (match && match !== preset) choose(match);
+  };
   const save = async () => {
     setSaving(true);
     try {
@@ -482,76 +504,59 @@ function SettingsModal({ onClose, fail }: { onClose: () => void; fail: (e: unkno
       >
         <h2 id="settings-title">AI provider</h2>
         <p className="sub">
-          Bring your own key for any OpenAI-compatible API. Your key is stored in the system
-          keychain, and nothing is sent until you start a lesson.
+          Pick your provider and paste its API key. The key stays in your system keychain, and
+          nothing is sent until you start a lesson.
         </p>
         <div className="presets">
-          {PRESETS.map(([name, url]) => (
-            <button
-              key={name}
-              className={`chip ${s.base_url === url ? "on" : ""}`}
-              onClick={() => set({ base_url: url })}
-            >
-              {name}
+          {PRESETS.map((p) => (
+            <button key={p.name} className={`chip ${s.base_url === p.url ? "on" : ""}`} onClick={() => choose(p)}>
+              {p.name}
             </button>
           ))}
+          {!preset && <span className="chip on">Custom</span>}
         </div>
         <label className="field">
-          <span>API base URL</span>
-          <input value={s.base_url} onChange={(e) => set({ base_url: e.target.value })} />
-        </label>
-        <label className="field">
-          <span>Model</span>
-          <input
-            value={s.model}
-            placeholder="e.g. the model ID from your provider's docs"
-            onChange={(e) => set({ model: e.target.value })}
-          />
-        </label>
-        <label className="field">
-          <span>API key {s.has_key && "(saved — leave empty to keep it)"}</span>
+          <span>API key {s.has_key && "(saved, leave empty to keep it)"}</span>
           <input
             type="password"
             value={key}
-            placeholder={s.has_key ? "••••••••••••" : "paste your key"}
-            onChange={(e) => setKey(e.target.value)}
+            autoFocus
+            placeholder={s.has_key ? "••••••••••••" : `paste your ${preset?.name ?? ""} key`}
+            onChange={(e) => pasteKey(e.target.value)}
           />
         </label>
-        <div className="grid-3">
-          <label className="field">
-            <span>Input $ / 1M tokens</span>
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              value={s.input_price || ""}
-              onChange={(e) => set({ input_price: num(e.target.value) })}
-            />
-          </label>
-          <label className="field">
-            <span>Output $ / 1M tokens</span>
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              value={s.output_price || ""}
-              onChange={(e) => set({ output_price: num(e.target.value) })}
-            />
-          </label>
-          <label className="field">
-            <span>Spending limit $</span>
-            <input
-              type="number"
-              min="0"
-              step="1"
-              value={s.budget_usd || ""}
-              onChange={(e) => set({ budget_usd: num(e.target.value) })}
-            />
-          </label>
-        </div>
+        <button className="link-btn" onClick={() => setAdvanced(!advanced)} aria-expanded={advanced}>
+          {advanced ? "Hide advanced" : "Advanced"}: model, endpoint, prices, spending limit
+        </button>
+        {advanced && (
+          <div className="advanced">
+            <label className="field">
+              <span>Model</span>
+              <input value={s.model} onChange={(e) => set({ model: e.target.value })} />
+            </label>
+            <label className="field">
+              <span>API base URL (any OpenAI-compatible API)</span>
+              <input value={s.base_url} onChange={(e) => set({ base_url: e.target.value })} />
+            </label>
+            <div className="grid-3">
+              <label className="field">
+                <span>Input $ / 1M tokens</span>
+                <input type="number" min="0" step="0.01" value={s.input_price || ""} onChange={(e) => set({ input_price: num(e.target.value) })} />
+              </label>
+              <label className="field">
+                <span>Output $ / 1M tokens</span>
+                <input type="number" min="0" step="0.01" value={s.output_price || ""} onChange={(e) => set({ output_price: num(e.target.value) })} />
+              </label>
+              <label className="field">
+                <span>Spending limit $</span>
+                <input type="number" min="0" step="1" value={s.budget_usd || ""} onChange={(e) => set({ budget_usd: num(e.target.value) })} />
+              </label>
+            </div>
+          </div>
+        )}
         <p className="spend">
-          Spent so far: ${s.spent_usd.toFixed(4)}. Requests that would exceed the limit are blocked
-          before anything is sent.
+          Spent so far: ${s.spent_usd.toFixed(2)} of your ${s.budget_usd} limit. Requests that would go
+          over it are blocked before anything is sent.
         </p>
         <div className="modal-actions">
           <button className="btn ghost" onClick={onClose}>
