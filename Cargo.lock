@@ -3126,6 +3126,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "objc2-vision",
  "thiserror 2.0.21",
+ "windows 0.61.3",
 ]
 
 [[package]]

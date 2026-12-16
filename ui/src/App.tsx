@@ -43,6 +43,7 @@ import {
   Orbit,
   RefreshCw,
   Settings,
+  ScanText,
   Square,
   X,
 } from "lucide-react";
@@ -93,6 +94,12 @@ function routeKey(r: Route): string {
 export default function App() {
   const [route, setRoute] = useState<Route>({ view: "library" });
   const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  useEffect(() => {
+    if (!note) return;
+    const t = setTimeout(() => setNote(null), 5000);
+    return () => clearTimeout(t);
+  }, [note]);
   // null = closed; "" = opened by the user; text = opened because a request failed.
   const [settingsReason, setSettingsReason] = useState<string | null>(null);
   const [hue, setHue] = useState(258);
@@ -188,6 +195,7 @@ export default function App() {
                   setRoute({ view: "book", id: book.id, chapter: 0 });
                 }}
                 onHue={resetHue}
+                notify={setNote}
                 fail={fail}
               />
             )}
@@ -275,6 +283,14 @@ export default function App() {
 
       {settingsReason !== null && (
         <SettingsModal reason={settingsReason} onClose={() => setSettingsReason(null)} fail={fail} />
+      )}
+      {note && !error && (
+        <div className="toast info" role="status">
+          <span>{note}</span>
+          <button aria-label="Dismiss" onClick={() => setNote(null)}>
+            ×
+          </button>
+        </div>
       )}
       {error && (
         <div className="toast" role="alert">
@@ -406,12 +422,14 @@ function Library({
   onReview,
   onGalaxy,
   onHue,
+  notify,
   fail,
 }: {
   onOpen: (b: BookCard) => void;
   onReview: () => void;
   onGalaxy: () => void;
   onHue: () => void;
+  notify: (text: string) => void;
   fail: (e: unknown) => void;
 }) {
   const [books, setBooks] = useState<BookCard[] | null>(null);
@@ -425,6 +443,14 @@ function Library({
     api.reviewDue().then(setReview, () => {});
   }, [onHue, fail]);
 
+  // Scanned books read their pages in the background: refresh until they finish.
+  const scanning = books?.filter((b) => b.scanning) ?? [];
+  useEffect(() => {
+    if (!scanning.length) return;
+    const t = setTimeout(() => api.books().then(setBooks, () => {}), 2000);
+    return () => clearTimeout(t);
+  }, [books]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const add = async () => {
     const path = await open({
       multiple: false,
@@ -435,7 +461,9 @@ function Library({
     try {
       const book = await api.importBook(path);
       touchBook(book.id);
-      onOpen(book);
+      if (book.duplicate) notify(`${book.title} is already in your library, so it wasn't added twice.`);
+      if (book.scanning) api.books().then(setBooks, fail);
+      else onOpen(book);
     } catch (e) {
       fail(e);
       api.books().then(setBooks, fail);
@@ -446,6 +474,7 @@ function Library({
 
   if (books === null) return null;
   const openBook = (b: BookCard) => {
+    if (b.scanning) return;
     touchBook(b.id);
     onOpen(b);
   };
@@ -512,6 +541,23 @@ function Library({
           <ChevronRight size={18} />
         </button>
       )}
+      {scanning.map((b) => (
+        <div key={b.id} className="review-card glass scanning" role="status">
+          <span className="review-icon" aria-hidden>
+            <ScanText size={20} />
+          </span>
+          <span>
+            <strong>Reading the scanned pages of {b.title}</strong>
+            <span className="muted">
+              Page {b.scanning![0]} of {b.scanning![1]}. Text recognition runs on this computer, and
+              the book opens when it's done.
+            </span>
+            <span className="cover-progress" aria-hidden>
+              <span style={{ width: `${(b.scanning![0] / b.scanning![1]) * 100}%` }} />
+            </span>
+          </span>
+        </div>
+      ))}
       {recent.length > 0 ? (
         <section className="shelf-group">
           <h2 className="shelf-name">Reading now</h2>

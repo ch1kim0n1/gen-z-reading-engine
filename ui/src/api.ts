@@ -17,6 +17,10 @@ export type BookCard = {
   passed: number;
   concepts: number;
   estimated: boolean;
+  /** A scanned book whose pages OCR is still reading: [done, total]. */
+  scanning?: [number, number] | null;
+  /** Set on import when the same file was already in the library. */
+  duplicate?: boolean;
 };
 export type ChapterView = {
   index: number;

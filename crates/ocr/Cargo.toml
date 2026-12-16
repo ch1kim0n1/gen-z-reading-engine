@@ -1,6 +1,6 @@
 [package]
 name = "gzre-ocr"
-description = "OCR for scanned document pages: macOS Vision backend, honest degradation elsewhere"
+description = "OCR for scanned document pages: macOS Vision and Windows.Media.Ocr backends, honest degradation elsewhere"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -17,3 +17,6 @@ objc2-foundation = "=0.3.2"
 objc2-core-foundation = "=0.3.2"
 objc2-core-graphics = "=0.3.2"
 objc2-vision = "=0.3.2"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "=0.61.3", features = ["Graphics_Imaging", "Media_Ocr", "Storage_Streams", "Foundation_Collections"] }

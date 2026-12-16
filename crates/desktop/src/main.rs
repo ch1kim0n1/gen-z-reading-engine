@@ -63,6 +63,9 @@ struct AppState {
     /// The local AI model's llama-server, kept running between requests (loading
     /// a model takes seconds to minutes).
     local: Mutex<LocalBackendPool>,
+    /// Scanned books being read by OCR this session: id -> (pages done, total).
+    /// Kept after the pass ends, so a book whose pages failed isn't retried in a loop.
+    ocr: Mutex<HashMap<String, (usize, usize)>>,
 }
 
 /// Holds a lesson key in `in_flight` until dropped (also on error or panic).
@@ -112,7 +115,58 @@ impl AppState {
             pdfium: PdfiumEngine::shared().ok(),
             in_flight: Mutex::new(HashSet::new()),
             local: Mutex::new(LocalBackendPool::new()),
+            ocr: Mutex::new(HashMap::new()),
         })
+    }
+
+    /// Reads a scanned book's pages with on-device OCR in the background, once
+    /// per session. Returns its progress (pages done, total).
+    fn scan(self: &Arc<Self>, book_id: &str, pages: usize) -> Option<(usize, usize)> {
+        let mut ocr = self.ocr.lock().ok()?;
+        if let Some(&p) = ocr.get(book_id) {
+            return Some(p);
+        }
+        let engine = self.pdfium.clone()?;
+        ocr.insert(book_id.to_string(), (0, pages));
+        let (state, id) = (self.clone(), book_id.to_string());
+        std::thread::spawn(move || {
+            let run = || -> CmdResult<()> {
+                let mut storage = Storage::open(&state.db_path, &state.key).map_err(err)?;
+                let record = load_book(&storage, &id)
+                    .map_err(err)?
+                    .ok_or("Book not found.")?;
+                let digest =
+                    gzre_domain::AssetDigest::from_sha256_hex(record.asset_digest).map_err(err)?;
+                let bytes = std::fs::read(state.assets.object_path(&digest)).map_err(err)?;
+                let report = gzre_library::ocr_book(
+                    &id,
+                    &engine,
+                    &bytes,
+                    &mut storage,
+                    &mut |done, total| {
+                        if let Ok(mut ocr) = state.ocr.lock() {
+                            ocr.insert(id.clone(), (done, total));
+                        }
+                        true
+                    },
+                )
+                .map_err(err)?;
+                if report.pages_ocr_failed > 0 {
+                    eprintln!(
+                        "ocr: {} of {} pages failed in {id}",
+                        report.pages_ocr_failed, report.pages_total
+                    );
+                }
+                Ok(())
+            };
+            if let Err(e) = run() {
+                eprintln!("ocr: {e}");
+            }
+            if let Ok(mut ocr) = state.ocr.lock() {
+                ocr.insert(id.clone(), (pages, pages));
+            }
+        });
+        Some((0, pages))
     }
 
     fn storage(&self) -> CmdResult<std::sync::MutexGuard<'_, Storage>> {
@@ -145,6 +199,11 @@ struct BookCard {
     /// estimate (see `estimated`); 0 when no chapter is mapped yet.
     concepts: usize,
     estimated: bool,
+    /// A scanned book whose pages OCR is still reading: [done, total].
+    scanning: Option<[usize; 2]>,
+    /// Set on import when the same file (same bytes) was already in the library.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    duplicate: bool,
 }
 
 fn format_name(format: BookFormat) -> &'static str {
@@ -159,10 +218,19 @@ fn books(state: State<'_, Shared>) -> CmdResult<Vec<BookCard>> {
     let storage = state.storage()?;
     let mut cards = Vec::new();
     for entry in list_books(&storage).map_err(err)? {
-        if entry.requires_ocr {
-            continue;
-        }
+        let scanning = if entry.requires_ocr {
+            match state.scan(&entry.record_id, entry.page_or_chapter_count) {
+                Some((done, total)) if done < total => Some([done, total]),
+                Some(_) => None,
+                // No OCR on this computer (no PDF engine): nothing to show yet.
+                None => continue,
+            }
+        } else {
+            None
+        };
         let mut card = BookCard {
+            scanning,
+            duplicate: false,
             id: entry.record_id,
             title: gzre_teaching::clean_title(&entry.title),
             creators: entry.creators,
@@ -257,15 +325,20 @@ async fn import_book_file(state: State<'_, Shared>, path: String) -> CmdResult<B
     let mut storage = state.storage()?;
     let outcome =
         import_book(&path, state.pdfium.as_deref(), &state.assets, &mut storage).map_err(err)?;
-    if outcome.entry.requires_ocr && outcome.kind == ImportOutcomeKind::Imported {
-        // Kept in the library (the egui shell can OCR it on macOS), but the
-        // MVP cannot teach from a PDF without a text layer.
-        return Err(
-            "This PDF is scanned images without a text layer. Scanned books aren't supported in this version yet."
-                .to_string(),
-        );
-    }
+    // A scan has no text layer: OCR reads its pages in the background.
+    let scanning = if outcome.entry.requires_ocr {
+        drop(storage);
+        let pages = outcome.entry.page_or_chapter_count;
+        let p = state.scan(&outcome.entry.record_id, pages).ok_or(
+            "This PDF is scanned pages without text, and this computer has no OCR to read them.",
+        )?;
+        Some([p.0, p.1])
+    } else {
+        None
+    };
     Ok(BookCard {
+        scanning,
+        duplicate: outcome.kind == ImportOutcomeKind::Duplicate,
         id: outcome.entry.record_id,
         title: gzre_teaching::clean_title(&outcome.entry.title),
         creators: outcome.entry.creators,
@@ -656,9 +729,6 @@ fn galaxy(state: State<'_, Shared>) -> CmdResult<Galaxy> {
     // Per planet: its stems, for theme links.
     let mut planet_terms: Vec<(String, Vec<(String, String)>)> = Vec::new();
     for entry in list_books(&storage).map_err(err)? {
-        if entry.requires_ocr {
-            continue;
-        }
         let id = entry.record_id.clone();
         let Ok(record) = load(&storage, &id) else {
             continue;
