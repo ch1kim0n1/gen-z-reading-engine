@@ -22,6 +22,7 @@ import {
   Square,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
+import { utterance, voicePrefs } from "./voice";
 import {
   createContext,
   type ReactNode,
@@ -558,6 +559,8 @@ export function LessonView({
                   notes={notes}
                   onSource={openSource}
                   onAsk={askAbout}
+                  onNotes={(all) => setNotes(lessonOnly(all))}
+                  fail={fail}
                 />
 
                 <section className="block">
@@ -1735,6 +1738,8 @@ function MyHighlights({
   notes,
   onSource,
   onAsk,
+  onNotes,
+  fail,
 }: {
   bookId: string;
   chapter: number;
@@ -1743,9 +1748,17 @@ function MyHighlights({
   notes: Highlight[];
   onSource: (page?: number | null) => void;
   onAsk: (passage: string) => void;
+  /** Every highlight in the book after a change, so the lesson can refresh its marks. */
+  onNotes: (all: Highlight[]) => void;
+  fail: (e: unknown) => void;
 }) {
   const unit = useContext(Unit);
   const [mine, setMine] = useState<Highlight[]>([]);
+  const remove = (h: Highlight) =>
+    api.deleteHighlight(bookId, h.id).then((all) => {
+      setMine((m) => m.filter((x) => x.id !== h.id));
+      onNotes(all);
+    }, fail);
   useEffect(() => {
     Promise.all([
       api.highlights(bookId),
@@ -1782,6 +1795,9 @@ function MyHighlights({
               <button className="badge link" onClick={() => onAsk(h.text)}>
                 <MessageCircle size={12} /> Ask about this
               </button>
+              <button className="badge link danger" onClick={() => remove(h)} aria-label={`Remove note: ${h.text.slice(0, 60)}`}>
+                <Trash2 size={12} /> Remove
+              </button>
             </footer>
           </figure>
         ))}
@@ -1791,7 +1807,7 @@ function MyHighlights({
 }
 
 // Read the lesson aloud with the voices built into the system: local, no download.
-// ponytail: system voices only; a downloadable neural voice can replace speak() later.
+// ponytail: system voices only; a downloadable neural voice can replace utterance() later.
 function ListenButton({ round }: { round: number }) {
   const [on, setOn] = useState(false);
   const stop = () => {
@@ -1802,7 +1818,7 @@ function ListenButton({ round }: { round: number }) {
     setOn(false);
   };
   useEffect(() => stop, [round]);
-  if (!("speechSynthesis" in window)) return null;
+  if (!("speechSynthesis" in window) || !voicePrefs().listen) return null;
   const start = () => {
     const parts: [HTMLElement | null, string][] = [
       [null, document.querySelector(".lesson-title")?.textContent ?? ""],
@@ -1818,8 +1834,7 @@ function ListenButton({ round }: { round: number }) {
     speechSynthesis.cancel();
     setOn(true);
     parts.forEach(([el, text], i) => {
-      const u = new SpeechSynthesisUtterance(text);
-      u.rate = 1.02;
+      const u = utterance(text);
       u.onstart = () => {
         document
           .querySelectorAll(".speaking")
