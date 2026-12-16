@@ -534,3 +534,67 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: -0.0
 .reader-body { flex: 1; }
 .reader-page { justify-content: flex-start; }
 .reader-page > img, .reader-page > .reader-text { margin: 0 auto; }
+
+/* ---- book map */
+.map-view { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.map-bar { display: flex; align-items: center; gap: 24px; padding: 16px 28px; border-bottom: 0.5px solid var(--hairline); }
+.map-bar h2 { margin: 2px 0 0; font-size: 18px; }
+.map-bar .reader-tools { margin-left: auto; }
+.map-legend { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.map-legend .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--glass-2); border: 0.5px solid var(--hairline-strong); margin-left: 8px; }
+.map-legend .dot.done { background: var(--good); }
+.map-legend .dot.pending { background: var(--warn); }
+.map-canvas { flex: 1; width: 100%; min-height: 0; cursor: grab; touch-action: none; user-select: none; }
+.map-canvas:active { cursor: grabbing; }
+.map-empty { padding: 40px 28px; }
+.map-chapter { fill: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.map-link { fill: none; stroke: rgba(255, 255, 255, 0.22); stroke-width: 1.5; transition: opacity 0.2s, stroke 0.2s; }
+.map-link.lit { stroke: var(--accent); stroke-width: 2.2; }
+.map-link.faded { opacity: 0.12; }
+.map-arrow { fill: rgba(255, 255, 255, 0.4); }
+.map-node { cursor: pointer; transition: opacity 0.2s; opacity: 0.55; }
+.map-node rect { fill: rgba(255, 255, 255, 0.06); stroke: var(--hairline-strong); stroke-width: 1; }
+.map-node.done, .map-node.pending { opacity: 1; }
+.map-node.done rect { fill: color-mix(in srgb, var(--good) 22%, transparent); stroke: var(--good); }
+.map-node.pending rect { fill: color-mix(in srgb, var(--warn) 18%, transparent); stroke: var(--warn); }
+.map-node:hover, .map-node:focus-visible { opacity: 1; outline: none; }
+.map-node:hover rect, .map-node:focus-visible rect { stroke: var(--accent); stroke-width: 2; }
+.map-node.faded { opacity: 0.2; }
+.map-label { height: 100%; display: flex; align-items: center; font-size: 13px; line-height: 1.25; font-weight: 600; color: var(--text); overflow: hidden; }
+.map-info { position: absolute; left: 28px; bottom: 24px; max-width: 420px; padding: 12px 14px; border-radius: 12px; border: 0.5px solid var(--hairline-strong); font-size: 13px; pointer-events: none; animation: fadein 0.15s; }
+.map-info-row { margin-top: 6px; }
+
+/* ---- chapter recap */
+.recap-page { overflow-y: auto; height: 100%; padding: 28px; }
+.recap-actions { max-width: 760px; margin: 0 auto 14px; display: flex; justify-content: flex-end; }
+.recap { max-width: 760px; margin: 0 auto; padding: 36px 40px; border-radius: 20px; border: 0.5px solid var(--hairline); }
+.recap h1 { margin: 6px 0 10px; font-size: 28px; }
+.recap h3 { margin: 28px 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.recap-stats { display: flex; gap: 28px; margin-top: 18px; }
+.recap-stats div { display: flex; flex-direction: column; }
+.recap-stats strong { font-size: 26px; }
+.recap-stats span { font-size: 12px; color: var(--muted); }
+.recap-concepts { list-style: none; margin: 0; padding: 0; }
+.recap-concepts li { display: grid; grid-template-columns: 18px 1fr auto; gap: 12px; align-items: start; padding: 10px 0; border-bottom: 0.5px solid var(--hairline); color: var(--muted); }
+.recap-concepts li svg { margin-top: 2px; }
+.recap-concepts li.done svg { color: var(--good); }
+.recap-concepts li.pending svg { color: var(--warn); }
+.recap-concepts strong { color: var(--text); }
+.recap-concepts p { margin: 2px 0 0; font-size: 13px; }
+.recap-score { font-size: 12px; white-space: nowrap; }
+.recap-quote { margin: 0 0 12px; padding-left: 14px; border-left: 2px solid var(--accent); font-family: var(--serif); font-size: 15.5px; line-height: 1.6; }
+.recap-quote cite { font-style: normal; font-size: 12px; color: var(--muted); font-family: var(--sans, inherit); }
+
+@media print {
+  @page { margin: 16mm; }
+  html, body, #root, .app { background: #fff !important; color: #111 !important; height: auto !important; overflow: visible !important; }
+  .cosmos, .topbar, .no-print, .toast, .chat-fab { display: none !important; }
+  .recap-page { overflow: visible; height: auto; padding: 0; }
+  .recap { border: 0; padding: 0; background: none !important; box-shadow: none !important; backdrop-filter: none !important; max-width: none; }
+  .recap, .recap * { color: #111 !important; }
+  .recap .muted, .recap-concepts p, .recap-score, .recap-stats span, .recap h3, .recap .eyebrow, .recap-quote cite { color: #555 !important; }
+  .recap-concepts li { border-color: #ddd; break-inside: avoid; }
+  .recap-concepts li.done svg { color: #1a8f4a !important; }
+  .recap-concepts li.pending svg { color: #b7791f !important; }
+  .recap-quote { border-color: #999; break-inside: avoid; }
+}

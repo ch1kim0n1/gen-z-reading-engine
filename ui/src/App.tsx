@@ -22,15 +22,19 @@ import {
   BookOpen,
   Check,
   ChevronRight,
+  FileText,
   History,
   Library as LibraryIcon,
   Minus,
+  Network,
   RefreshCw,
   Settings,
   Square,
   X,
 } from "lucide-react";
+import { BookMap } from "./BookMap";
 import { Reader } from "./Reader";
+import { Recap } from "./Recap";
 import { Review } from "./Review";
 import { Tip } from "./Tip";
 import { LessonView } from "./Lesson";
@@ -43,6 +47,8 @@ type Route =
   | { view: "library" }
   | { view: "review" }
   | { view: "book"; id: string; chapter: number }
+  | { view: "map"; id: string; chapter: number }
+  | { view: "recap"; id: string; chapter: number }
   | { view: "lesson"; id: string; chapter: number; concept: number; format?: BookFormat; readFirst?: boolean }
   | { view: "reader"; id: string; chapter: number; concept: number | null; page?: number; back: Route };
 
@@ -81,7 +87,7 @@ export default function App() {
               setRoute(
                 route.view === "reader"
                   ? route.back
-                  : route.view === "lesson"
+                  : route.view === "lesson" || route.view === "map" || route.view === "recap"
                     ? { view: "book", id: route.id, chapter: route.chapter }
                     : { view: "library" },
               )
@@ -127,9 +133,19 @@ export default function App() {
             onRead={(concept) =>
               setRoute({ view: "reader", id: route.id, chapter: route.chapter, concept, back: route })
             }
+            onMap={() => setRoute({ ...route, view: "map" })}
+            onRecap={() => setRoute({ ...route, view: "recap" })}
             fail={failOrSetup}
           />
         )}
+        {route.view === "map" && (
+          <BookMap
+            bookId={route.id}
+            onLesson={(chapter, concept) => setRoute({ view: "lesson", id: route.id, chapter, concept })}
+            fail={failOrSetup}
+          />
+        )}
+        {route.view === "recap" && <Recap bookId={route.id} chapter={route.chapter} fail={failOrSetup} />}
         {route.view === "lesson" && (
           <LessonView
             key={`${route.id}/${route.chapter}/${route.concept}`}
@@ -350,10 +366,14 @@ function BookView({
   onChapter,
   onLesson,
   onRead,
+  onMap,
+  onRecap,
   fail,
 }: {
   id: string;
   chapter: number;
+  onMap: () => void;
+  onRecap: () => void;
   onHue: (h: number) => void;
   onChapter: (c: number) => void;
   onLesson: (concept: number, format: BookFormat) => void;
@@ -453,6 +473,9 @@ function BookView({
         <button className="btn read-book" onClick={() => onRead(null)}>
           <BookOpen size={14} /> Read the book
         </button>
+        <button className="btn read-book" onClick={onMap}>
+          <Network size={14} /> Book map
+        </button>
         <div className="label">Chapters</div>
         <nav>
           {outline.chapters.map((c) => (
@@ -518,6 +541,9 @@ function BookView({
                     </button>
                   );
                 })()}
+                <button className="btn ghost" onClick={onRecap}>
+                  <FileText size={13} /> Chapter recap
+                </button>
                 <button className="btn ghost" disabled={mapping} onClick={() => map(true)}>
                   <RefreshCw size={13} /> Re-map concepts
                 </button>
