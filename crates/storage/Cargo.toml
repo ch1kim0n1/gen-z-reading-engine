@@ -20,3 +20,9 @@ directories.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+
+# Windows: no system OpenSSL/CommonCrypto for SQLCipher, and keyring needs the
+# Credential Manager backend (without it keyring 3 falls back to a mock store).
+[target.'cfg(windows)'.dependencies]
+rusqlite = { version = "=0.43.0", features = ["bundled-sqlcipher-vendored-openssl"] }
+keyring = { version = "=3.6.3", features = ["windows-native"] }

@@ -28,9 +28,40 @@ cargo run -p gzre-bench -- ui egui --seconds 3 --output docs/evidence/ui-egui.js
 cargo run -p gzre-bench -- ui iced --seconds 3 --output docs/evidence/ui-iced.json
 ```
 
+## MVP desktop app (Tauri + React, ADR 0006)
+
+A native window, not a browser tab: the window uses the OS's translucent material
+(macOS vibrancy, Windows 11 acrylic) with glass UI layered on top.
+
+Needs Node 20+ in addition to Rust.
+
+```sh
+npm --prefix ui install
+npm --prefix ui run build && cargo run -p gzre-desktop   # native app, UI embedded
+
+# hot reload while working on the UI: Vite in one terminal, the app in another
+npm --prefix ui run dev
+cargo run -p gzre-desktop --no-default-features
+```
+
+Then open **AI settings**, choose a provider, and enter the model ID, API key,
+the provider's published $/1M-token prices and a spending limit.
+
+### Windows notes
+
+- pdfium: download `pdfium-win-x64.tgz` from the same pinned bblanchon release
+  (`chromium/8206`) and extract it into `vendor/pdfium/` (the DLL ends up at
+  `vendor/pdfium/bin/pdfium.dll`). Or set `GZRE_PDFIUM_PATH`.
+- SQLCipher on Windows builds a vendored OpenSSL, which needs Strawberry Perl
+  (Git Bash's perl lacks required modules) and NASM:
+  `export PERL=C:/Strawberry/perl/bin/perl.exe` before `cargo build`.
+- API keys go to Windows Credential Manager (`keyring` `windows-native`).
+
 ## Workspace boundaries
 
 - `crates/domain`: typed IDs, schema constants and visual context contracts
+- `crates/teaching`: MVP chapter splitting, concept-map and lesson prompts, structured lesson schema and validation (quote verification)
+- `crates/desktop` + `ui/`: MVP Tauri shell and React UI (ADR 0006)
 - `crates/app`: provisional desktop shell only; final UI framework remains undecided pending owner decision #67 and later evidence
 - `crates/storage`: SQLCipher-backed transactional store, schema migrations, keychain secret boundary, visual-profile persistence and audit redaction
 - `crates/assets`: content-addressed immutable asset objects, digest verification, references, quotas, provenance/rights metadata and safe pruning

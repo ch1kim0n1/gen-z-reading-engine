@@ -1,0 +1,559 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  api,
+  type Block,
+  type ChapterPlan,
+  type DiagramEdge,
+  type DiagramNode,
+  type Lesson,
+  type SourcePage,
+} from "./api";
+import { Thinking } from "./App";
+
+export function LessonView({
+  bookId,
+  chapter,
+  concept,
+  onNext,
+  onBack,
+  fail,
+}: {
+  bookId: string;
+  chapter: number;
+  concept: number;
+  onNext: (concept: number) => void;
+  onBack: () => void;
+  fail: (e: unknown) => void;
+}) {
+  const [lesson, setLesson] = useState<Lesson | null>(null);
+  const [plan, setPlan] = useState<ChapterPlan | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [source, setSource] = useState<SourcePage[] | null>(null);
+  const [showSource, setShowSource] = useState(false);
+  const [focusPage, setFocusPage] = useState<number | null>(null);
+  const [progress, setProgress] = useState(0);
+  const scroller = useRef<HTMLDivElement>(null);
+
+  const load = (regenerate: boolean) => {
+    setLesson(null);
+    setFailed(false);
+    api.lesson(bookId, chapter, concept, regenerate).then(setLesson, (e) => {
+      setFailed(true);
+      fail(e);
+    });
+  };
+  useEffect(() => {
+    load(false);
+    api.chapterPlan(bookId, chapter).then(setPlan, () => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bookId, chapter, concept]);
+
+  const openSource = (page?: number | null) => {
+    setShowSource(true);
+    setFocusPage(page ?? null);
+    if (!source) api.chapterSource(bookId, chapter).then(setSource, fail);
+  };
+
+  // Reveal blocks as they scroll into view.
+  useEffect(() => {
+    const root = scroller.current;
+    if (!root || !lesson) return;
+    const io = new IntersectionObserver(
+      (entries) =>
+        entries.forEach((e) => e.isIntersecting && e.target.classList.add("seen")),
+      { root, threshold: 0.12 },
+    );
+    root.querySelectorAll(".block").forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, [lesson]);
+
+  const onScroll = () => {
+    const el = scroller.current;
+    if (el) setProgress(el.scrollTop / Math.max(1, el.scrollHeight - el.clientHeight));
+  };
+
+  const total = plan?.concepts.length ?? 0;
+  const next = concept + 1 < total ? concept + 1 : null;
+  const title = plan?.concepts[concept]?.title;
+
+  if (!lesson) {
+    return failed ? (
+      <div className="thinking">
+        <h3>That lesson didn't come together</h3>
+        <p className="tip">The AI's answer couldn't be used. Trying again usually works.</p>
+        <div className="row" style={{ display: "flex", gap: 10 }}>
+          <button className="btn primary" onClick={() => load(true)}>
+            ↻ Try again
+          </button>
+          <button className="btn ghost" onClick={onBack}>
+            Back to chapter
+          </button>
+        </div>
+      </div>
+    ) : (
+      <Thinking
+        title={title ? `Building your lesson on “${title}”…` : "Building your lesson…"}
+        tip="Designing diagrams, examples and questions from the chapter. This can take up to a minute the first time; after that it opens instantly."
+      />
+    );
+  }
+
+  return (
+    <div className={`lesson-layout ${showSource ? "with-source" : ""}`}>
+      <div className="lesson-scroll" ref={scroller} onScroll={onScroll}>
+        <div className="progress" aria-hidden>
+          <div style={{ width: `${progress * 100}%` }} />
+        </div>
+        <article className="lesson">
+          <div className="eyebrow">
+            Concept {concept + 1}
+            {total ? ` of ${total}` : ""}
+          </div>
+          <h1 className="lesson-title">{lesson.concept}</h1>
+          <p className="hook">{lesson.hook}</p>
+          <div className="panel-actions" style={{ margin: "-24px 0 40px" }}>
+            <button className="btn" onClick={() => (showSource ? setShowSource(false) : openSource())}>
+              {showSource ? "Hide" : "Show"} original text
+            </button>
+            <button className="btn ghost" onClick={() => load(true)}>
+              ↻ Regenerate
+            </button>
+          </div>
+
+          {lesson.blocks.map((block, i) => (
+            <section className="block" key={i}>
+              <BlockView block={block} onSource={openSource} />
+            </section>
+          ))}
+
+          <section className="block finish">
+            <h2>{next !== null ? "Nice work. Keep going?" : "Chapter complete ✦"}</h2>
+            <p>
+              {next !== null
+                ? `Next up: ${plan?.concepts[next].title}`
+                : "You've been through every concept in this chapter."}
+            </p>
+            <div className="row">
+              {next !== null && (
+                <button className="btn primary" onClick={() => onNext(next)}>
+                  Next concept →
+                </button>
+              )}
+              <button className="btn" onClick={onBack}>
+                Back to chapter map
+              </button>
+            </div>
+          </section>
+        </article>
+      </div>
+
+      {showSource && (
+        <SourceDrawer pages={source} focus={focusPage} onClose={() => setShowSource(false)} />
+      )}
+    </div>
+  );
+}
+
+function SourceDrawer({
+  pages,
+  focus,
+  onClose,
+}: {
+  pages: SourcePage[] | null;
+  focus: number | null;
+  onClose: () => void;
+}) {
+  const body = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (focus === null || !pages) return;
+    const el = body.current?.querySelector<HTMLElement>(`[data-page="${focus}"]`);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+      el.classList.remove("flash");
+      void el.offsetWidth;
+      el.classList.add("flash");
+    }
+  }, [focus, pages]);
+  return (
+    <aside className="source" aria-label="Original text">
+      <div className="source-head">
+        <h3>Original text</h3>
+        <button className="btn ghost icon-btn" aria-label="Close original text" onClick={onClose}>
+          ×
+        </button>
+      </div>
+      <div className="source-body" ref={body}>
+        {!pages ? (
+          <p className="hint">Loading…</p>
+        ) : (
+          pages.map((p) => (
+            <div className="source-page" key={p.page} data-page={p.page}>
+              <div className="pno">PAGE {p.page}</div>
+              <p>{p.text}</p>
+            </div>
+          ))
+        )}
+      </div>
+    </aside>
+  );
+}
+
+// ---------------------------------------------------------------- blocks
+
+function BlockView({ block, onSource }: { block: Block; onSource: (page?: number | null) => void }) {
+  switch (block.type) {
+    case "explain":
+      return (
+        <div className="explain">
+          <h2 className="block-title">{block.title}</h2>
+          {block.paragraphs.map((p, i) => (
+            <p key={i}>{p}</p>
+          ))}
+        </div>
+      );
+    case "key_idea":
+      return (
+        <div className="key-idea">
+          <div className="kicker">Key idea</div>
+          <p>{block.text}</p>
+        </div>
+      );
+    case "analogy":
+      return (
+        <div className="card analogy">
+          <div className="bulb" aria-hidden>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z" />
+            </svg>
+          </div>
+          <div>
+            <div className="kicker">Think of it like this</div>
+            <p>{block.text}</p>
+          </div>
+        </div>
+      );
+    case "diagram":
+      return <Diagram title={block.title} nodes={block.nodes} edges={block.edges} />;
+    case "steps":
+      return <Steps title={block.title} steps={block.steps} />;
+    case "compare":
+      return (
+        <div className="card compare">
+          <h2 className="block-title">{block.title}</h2>
+          <div style={{ overflowX: "auto" }}>
+            <table>
+              <thead>
+                <tr>
+                  <th />
+                  {block.columns.map((c, i) => (
+                    <th key={i}>{c}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {block.rows.map((r, i) => (
+                  <tr key={i}>
+                    <td>{r.label}</td>
+                    {r.cells.map((c, j) => (
+                      <td key={j}>{c}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      );
+    case "timeline":
+      return (
+        <div className="card">
+          <h2 className="block-title">{block.title}</h2>
+          <div className="timeline">
+            {block.events.map((e, i) => (
+              <div className="event" key={i}>
+                <div className="when">{e.when}</div>
+                <p>{e.what}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      );
+    case "quote":
+      return (
+        <figure className="card quote" style={{ margin: 0 }}>
+          <span className="mark" aria-hidden>
+            “
+          </span>
+          <blockquote>{block.text}</blockquote>
+          <footer>
+            {block.verified ? (
+              <span className="badge good">✓ Found in the book</span>
+            ) : (
+              <span className="badge warn" title="The exact wording wasn't found in the chapter text. Treat as a paraphrase.">
+                ⚠ Not found word-for-word
+              </span>
+            )}
+            {block.page != null && (
+              <button className="badge link" onClick={() => onSource(block.page)}>
+                Page {block.page} →
+              </button>
+            )}
+          </footer>
+        </figure>
+      );
+    case "quiz":
+      return <Quiz {...block} />;
+    case "flashcards":
+      return <Flashcards cards={block.cards} />;
+    case "scenario":
+      return <Scenario situation={block.situation} choices={block.choices} />;
+  }
+}
+
+/** Layered left-to-right layout: column = longest path from a root. */
+function layout(nodes: DiagramNode[], edges: DiagramEdge[]) {
+  const level = new Map(nodes.map((n) => [n.id, 0]));
+  for (let pass = 0; pass < nodes.length; pass++) {
+    for (const e of edges) {
+      const next = (level.get(e.from) ?? 0) + 1;
+      if (next > (level.get(e.to) ?? 0) && next < nodes.length) level.set(e.to, next);
+    }
+  }
+  const columns: DiagramNode[][] = [];
+  for (const n of nodes) (columns[level.get(n.id) ?? 0] ??= []).push(n);
+  const packed = columns.filter(Boolean);
+  const W = 172, H = 58, GX = 74, GY = 26;
+  const tallest = Math.max(...packed.map((c) => c.length));
+  const pos = new Map<string, { x: number; y: number }>();
+  packed.forEach((col, ci) =>
+    col.forEach((n, ri) =>
+      pos.set(n.id, {
+        x: ci * (W + GX),
+        y: ri * (H + GY) + ((tallest - col.length) * (H + GY)) / 2,
+      }),
+    ),
+  );
+  return {
+    pos,
+    W,
+    H,
+    width: packed.length * (W + GX) - GX,
+    height: tallest * (H + GY) - GY,
+  };
+}
+
+function wrap(label: string, max = 20): string[] {
+  const words = label.split(/\s+/);
+  const lines: string[] = [""];
+  for (const w of words) {
+    const cur = lines[lines.length - 1];
+    if ((cur + " " + w).trim().length > max && cur) lines.push(w);
+    else lines[lines.length - 1] = (cur + " " + w).trim();
+  }
+  if (lines.length > 2) return [lines[0], lines.slice(1).join(" ").slice(0, max - 1) + "…"];
+  return lines;
+}
+
+function Diagram({ title, nodes, edges }: { title: string; nodes: DiagramNode[]; edges: DiagramEdge[] }) {
+  const [active, setActive] = useState<string | null>(null);
+  const { pos, W, H, width, height } = useMemo(() => layout(nodes, edges), [nodes, edges]);
+  const pad = 30;
+  const activeNode = nodes.find((n) => n.id === active);
+  return (
+    <div className="card diagram">
+      <h2 className="block-title">{title}</h2>
+      <svg viewBox={`${-pad} ${-pad} ${width + pad * 2} ${height + pad * 2}`} role="img" aria-label={title}>
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0 0L10 5L0 10z" fill="currentColor" style={{ color: "var(--accent)" }} />
+          </marker>
+        </defs>
+        {edges.map((e, i) => {
+          const a = pos.get(e.from)!, b = pos.get(e.to)!;
+          const forward = b.x > a.x;
+          const [x1, y1] = forward ? [a.x + W, a.y + H / 2] : [a.x + W / 2, a.y + H];
+          const [x2, y2] = forward ? [b.x, b.y + H / 2] : [b.x + W / 2, b.y + H];
+          const d = forward
+            ? `M${x1} ${y1} C${x1 + 40} ${y1} ${x2 - 40} ${y2} ${x2} ${y2}`
+            : `M${x1} ${y1} C${x1} ${y1 + 50} ${x2} ${y2 + 50} ${x2} ${y2}`;
+          return (
+            <g key={i}>
+              <path className="edge" d={d} markerEnd="url(#arrow)" style={{ animationDelay: `${i * 120}ms` }} />
+              {e.label && (
+                <text className="edge-label" x={(x1 + x2) / 2} y={(y1 + y2) / 2 - 6 + (forward ? 0 : 36)} textAnchor="middle">
+                  {e.label}
+                </text>
+              )}
+            </g>
+          );
+        })}
+        {nodes.map((n) => {
+          const p = pos.get(n.id)!;
+          const lines = wrap(n.label);
+          return (
+            <g
+              key={n.id}
+              className={`node ${active === n.id ? "active" : ""}`}
+              transform={`translate(${p.x} ${p.y})`}
+              tabIndex={0}
+              role="button"
+              aria-label={n.label}
+              onClick={() => setActive(n.id)}
+              onFocus={() => setActive(n.id)}
+              onMouseEnter={() => setActive(n.id)}
+            >
+              <rect width={W} height={H} rx={14} />
+              {lines.map((l, i) => (
+                <text key={i} x={W / 2} y={H / 2 + (i - (lines.length - 1) / 2) * 17 + 5} textAnchor="middle">
+                  {l}
+                </text>
+              ))}
+            </g>
+          );
+        })}
+      </svg>
+      <div className="node-detail" aria-live="polite">
+        {activeNode ? (
+          <>
+            <strong>{activeNode.label}.</strong> {activeNode.detail}
+          </>
+        ) : (
+          <span className="hint">Hover or tap a box to see what it means.</span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Steps({ title, steps }: { title: string; steps: { title: string; detail: string }[] }) {
+  const [i, setI] = useState(0);
+  const step = steps[i];
+  return (
+    <div className="card">
+      <div className="kicker">Step by step</div>
+      <h2 className="block-title">{title}</h2>
+      <div className="steps-track">
+        {steps.map((s, j) => (
+          <button key={j} aria-label={`Step ${j + 1}: ${s.title}`} className={j <= i ? "done" : ""} onClick={() => setI(j)} />
+        ))}
+      </div>
+      <div className="step-body" key={i}>
+        <h4>
+          {i + 1}. {step.title}
+        </h4>
+        <p>{step.detail}</p>
+      </div>
+      <div className="step-nav">
+        <button className="btn ghost" disabled={i === 0} onClick={() => setI(i - 1)}>
+          ← Back
+        </button>
+        <span>
+          {i + 1} / {steps.length}
+        </span>
+        <button className="btn" disabled={i === steps.length - 1} onClick={() => setI(i + 1)}>
+          Next →
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Quiz({ question, options, answer, explanation }: { question: string; options: string[]; answer: number; explanation: string }) {
+  const [picked, setPicked] = useState<number | null>(null);
+  const [tries, setTries] = useState<number[]>([]);
+  const solved = picked === answer;
+  return (
+    <div className="card quiz">
+      <div className="kicker">Check yourself</div>
+      <h3>{question}</h3>
+      <div className="options">
+        {options.map((o, i) => {
+          const state = i === answer && solved ? "right" : tries.includes(i) ? "wrong" : "";
+          return (
+            <button
+              key={i}
+              className={`option ${state}`}
+              disabled={solved || tries.includes(i)}
+              onClick={() => {
+                setPicked(i);
+                if (i !== answer) setTries([...tries, i]);
+              }}
+            >
+              <span className="letter">{String.fromCharCode(65 + i)}</span>
+              {o}
+            </button>
+          );
+        })}
+      </div>
+      {picked !== null && (
+        <div className={`feedback ${solved ? "right" : "wrong"}`} role="status">
+          <strong>{solved ? (tries.length ? "Got it." : "Exactly right!") : "Not quite. Try another."}</strong>
+          {solved && explanation}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Flashcards({ cards }: { cards: { front: string; back: string }[] }) {
+  const [i, setI] = useState(0);
+  const [flipped, setFlipped] = useState(false);
+  const go = (n: number) => {
+    setFlipped(false);
+    setI((n + cards.length) % cards.length);
+  };
+  return (
+    <div className="card">
+      <div className="kicker">Flashcards</div>
+      <div className="deck">
+        <button className={`flashcard ${flipped ? "flipped" : ""}`} onClick={() => setFlipped(!flipped)} aria-label={flipped ? cards[i].back : cards[i].front}>
+          <div className="face front">
+            <small>Question</small>
+            {cards[i].front}
+          </div>
+          <div className="face back">
+            <small>Answer</small>
+            {cards[i].back}
+          </div>
+        </button>
+      </div>
+      <div className="deck-nav">
+        <button className="btn ghost" onClick={() => go(i - 1)}>
+          ←
+        </button>
+        <span>
+          Card {i + 1} of {cards.length} · click to flip
+        </span>
+        <button className="btn ghost" onClick={() => go(i + 1)}>
+          →
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Scenario({ situation, choices }: { situation: string; choices: { label: string; outcome: string; best: boolean }[] }) {
+  const [picked, setPicked] = useState<number[]>([]);
+  return (
+    <div className="card scenario">
+      <div className="kicker">What would you do?</div>
+      <p className="situation">{situation}</p>
+      <div className="options">
+        {choices.map((c, i) => {
+          const shown = picked.includes(i);
+          return (
+            <button
+              key={i}
+              className={`option ${shown ? (c.best ? "right" : "wrong") : ""}`}
+              style={{ flexDirection: "column", alignItems: "flex-start", animation: "none" }}
+              onClick={() => !shown && setPicked([...picked, i])}
+            >
+              <span>{c.label}</span>
+              {shown && <span className="outcome">{c.outcome}</span>}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

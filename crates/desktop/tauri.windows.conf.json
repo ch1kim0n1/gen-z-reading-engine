@@ -1,0 +1,26 @@
+{
+  "app": {
+    "windows": [
+      {
+        "title": "Gen Z Reading Engine",
+        "width": 1280,
+        "height": 820,
+        "minWidth": 900,
+        "minHeight": 600,
+        "label": "main",
+        "transparent": true,
+        "theme": "Dark",
+        "windowEffects": {
+          "effects": [
+            "underWindowBackground",
+            "acrylic"
+          ],
+          "state": "followsWindowActiveState",
+          "radius": 12
+        },
+        "decorations": false,
+        "shadow": true
+      }
+    ]
+  }
+}

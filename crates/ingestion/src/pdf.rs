@@ -64,7 +64,12 @@ pub fn default_library_path() -> PathBuf {
     if let Ok(path) = std::env::var("GZRE_PDFIUM_PATH") {
         return PathBuf::from(path);
     }
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../vendor/pdfium/lib/libpdfium.dylib")
+    let relative = if cfg!(windows) {
+        "../../vendor/pdfium/bin/pdfium.dll"
+    } else {
+        "../../vendor/pdfium/lib/libpdfium.dylib"
+    };
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(relative)
 }
 
 const MAX_OUTLINE_DEPTH: usize = 32;

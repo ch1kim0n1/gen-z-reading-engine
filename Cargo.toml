@@ -11,6 +11,8 @@ members = [
     "crates/library",
     "crates/ocr",
     "crates/retrieval",
+    "crates/teaching",
+    "crates/desktop",
 ]
 resolver = "3"
 

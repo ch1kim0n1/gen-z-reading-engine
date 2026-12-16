@@ -19,6 +19,7 @@ pub const VERIFICATION_PROMPT: &str =
     "Reply with exactly these two words and nothing else: foundation ready";
 pub const VERIFICATION_EXPECTED: &str = "foundation ready";
 const CHAT_ENVELOPE_TOKEN_MARGIN: i64 = 64;
+pub const MAX_OUTPUT_TOKENS: u32 = 8192;
 
 pub type InferenceResult<T> = Result<T, InferenceError>;
 
@@ -489,10 +490,11 @@ fn validate_request(request: &InferenceRequest) -> InferenceResult<()> {
             "prompt exceeds 100k character foundation limit".to_string(),
         ));
     }
-    if !(1..=1024).contains(&request.max_tokens) {
-        return Err(InferenceError::InvalidRequest(
-            "max_tokens must be between 1 and 1024".to_string(),
-        ));
+    // Lesson generation needs several thousand output tokens.
+    if !(1..=MAX_OUTPUT_TOKENS).contains(&request.max_tokens) {
+        return Err(InferenceError::InvalidRequest(format!(
+            "max_tokens must be between 1 and {MAX_OUTPUT_TOKENS}"
+        )));
     }
     if request.model.trim().is_empty() || request.task_kind.trim().is_empty() {
         return Err(InferenceError::InvalidRequest(

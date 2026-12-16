@@ -17,6 +17,14 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Fetch pinned pdfium
         run: ./scripts/fetch-pdfium.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      # gzre-desktop embeds ui/dist at compile time (ADR 0006).
+      - name: Build UI
+        run: npm --prefix ui ci && npm --prefix ui run build
       - name: Format
         run: cargo fmt --all -- --check
       - name: Clippy
