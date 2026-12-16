@@ -160,7 +160,31 @@ export type Settings = {
 };
 export type SettingsInput = Omit<Settings, "spent_usd" | "has_key"> & { api_key: string };
 
+/** A downloadable local voice model (catalog in crates/desktop/src/models.rs). */
+export type VoiceModel = {
+  id: string;
+  kind: "stt" | "tts";
+  name: string;
+  by: string;
+  languages: string;
+  blurb: string;
+  /** 1 to 5. */
+  quality: number;
+  speed: number;
+  /** Bytes to download. */
+  download: number;
+  installed: boolean;
+  /** Bytes used once installed. */
+  on_disk: number;
+};
+export type ModelProgress = { id: string; done: number; total: number; stage: "download" | "unpack" };
+
 export const api = {
+  voiceModels: () => invoke<VoiceModel[]>("voice_models"),
+  downloadModel: (id: string) => invoke<void>("download_model", { id }),
+  cancelModelDownload: (id: string) => invoke<void>("cancel_model_download", { id }),
+  deleteModel: (id: string) => invoke<void>("delete_model", { id }),
+  modelsFolder: () => invoke<string>("models_folder"),
   books: () => invoke<BookCard[]>("books"),
   importBook: (path: string) => invoke<BookCard>("import_book_file", { path }),
   outline: (bookId: string) => invoke<Outline>("outline", { bookId }),

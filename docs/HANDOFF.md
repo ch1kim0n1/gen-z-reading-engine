@@ -2,6 +2,13 @@
 
 Date: 2026-12-14T22:30Z. Phase: milestone 0.1 owner-accepted/closed; milestone 0.2 intelligent library in progress (L01 slices 1–3 merged, issue #17 open with documented gaps).
 
+## 2026-12-16: Local voice models (agent, branch agent/voice-models)
+
+- **Settings > Models** lists 5 speech-to-text and 5 text-to-speech open models from the sherpa-onnx releases (catalog in `crates/desktop/src/models.rs`), each with languages, a 1 to 5 quality and speed rating, and the download size.
+- Download goes into the app's own data folder (`models/{id}`), with live progress and Cancel. It unpacks with the system `tar` into `models/.staging` first, so a model only counts as installed once complete. Delete removes the folder. The installed check is live (folder exists, size on disk).
+- The app only downloads from its fixed catalog; the UI passes an id, never a URL.
+- Not done yet: running the models. Answer by voice and the neural read-aloud need the sherpa-onnx runtime (`sherpa-rs` crate), which is the next step.
+
 ## 2026-12-16: Book galaxy, cover theme, amendments, library progress, listen (agent, branch agent/round-2)
 
 - **Book galaxy** replaces the book map (`ui/src/Galaxy.tsx`, `galaxy` command). Every book is a spiral galaxy with stars and arms sized by its pages. Only completed concepts (passed quiz) become planets; Advanced ones get rings. AI links are solid, shared key words are dashed, and books that share recurring words are joined by a bridge. Click a galaxy to fly in, a planet or link for a stat card. Reached from the library ("Book galaxy") and the book sidebar.

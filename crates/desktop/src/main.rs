@@ -3,6 +3,8 @@
 //! call and validation lives here.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod models;
+
 use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -2131,6 +2133,11 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .manage(Arc::new(state))
         .invoke_handler(tauri::generate_handler![
+            models::voice_models,
+            models::download_model,
+            models::cancel_model_download,
+            models::delete_model,
+            models::models_folder,
             books,
             import_book_file,
             read_pages,
