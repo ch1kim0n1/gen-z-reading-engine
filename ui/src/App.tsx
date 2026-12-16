@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
@@ -234,7 +234,7 @@ function Library({
 
 // ---------------------------------------------------------------- book
 
-export function Thinking({ title, tip }: { title: string; tip: string }) {
+export function Thinking({ title, tip, onCancel }: { title: string; tip: string; onCancel?: () => void }) {
   return (
     <div className="thinking" role="status" aria-live="polite">
       <div className="orbit">
@@ -242,6 +242,11 @@ export function Thinking({ title, tip }: { title: string; tip: string }) {
       </div>
       <h3>{title}</h3>
       <p className="tip">{tip}</p>
+      {onCancel && (
+        <button className="btn" onClick={onCancel}>
+          Cancel
+        </button>
+      )}
     </div>
   );
 }
@@ -264,12 +269,18 @@ function BookView({
   const [outline, setOutline] = useState<Outline | null>(null);
   const [plan, setPlan] = useState<ChapterPlan | null>(null);
   const [mapping, setMapping] = useState(false);
+  // Cancel just stops waiting: a finished map is still saved for next time.
+  const attempt = useRef(0);
 
   useEffect(() => {
     api.outline(id).then((o) => {
       setOutline(o);
       onHue(bookHue(o.title));
+      // Open on the first real chapter, not the title page or copyright.
+      const first = o.chapters.find((c) => c.teachable);
+      if (chapter === 0 && first && !o.chapters[0]?.teachable) onChapter(first.index);
     }, fail);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, onHue, fail]);
 
   const current = outline?.chapters[chapter];
@@ -281,9 +292,12 @@ function BookView({
   }, [id, chapter, current?.mapped, fail]);
 
   const map = async (regenerate: boolean) => {
+    const mine = ++attempt.current;
     setMapping(true);
     try {
-      setPlan(await api.chapterPlan(id, chapter, regenerate));
+      const result = await api.chapterPlan(id, chapter, regenerate);
+      if (mine !== attempt.current) return;
+      setPlan(result);
       setOutline((o) =>
         o && {
           ...o,
@@ -291,11 +305,17 @@ function BookView({
         },
       );
     } catch (e) {
-      fail(e);
+      if (mine === attempt.current) fail(e);
     } finally {
-      setMapping(false);
+      if (mine === attempt.current) setMapping(false);
     }
   };
+
+  // Switching chapters abandons an in-flight map for the old one.
+  useEffect(() => {
+    attempt.current++;
+    setMapping(false);
+  }, [chapter]);
 
   if (!outline) return null;
   return (
@@ -313,7 +333,7 @@ function BookView({
           {outline.chapters.map((c) => (
             <button
               key={c.index}
-              className={`chapter-btn ${c.index === chapter ? "active" : ""}`}
+              className={`chapter-btn ${c.index === chapter ? "active" : ""} ${c.teachable ? "" : "matter"}`}
               aria-current={c.index === chapter}
               onClick={() => onChapter(c.index)}
             >
@@ -349,7 +369,11 @@ function BookView({
         {mapping ? (
           <Thinking
             title="Mapping the ideas in this chapter…"
-            tip="The AI is reading the chapter and pulling out the concepts worth learning, in order. Usually 10–30 seconds."
+            tip="The AI is reading the chapter and pulling out the concepts worth learning, in order. Long chapters are read in parts, so this can take a minute or two."
+            onCancel={() => {
+              attempt.current++;
+              setMapping(false);
+            }}
           />
         ) : plan ? (
           <div className="path">
@@ -378,6 +402,11 @@ function BookView({
         ) : (
           current && (
             <div className="map-cta">
+              {!current.teachable && (
+                <p className="hint" style={{ marginTop: 0 }}>
+                  This looks like front or back matter, so there's probably little to learn here.
+                </p>
+              )}
               <h3>Turn this chapter into lessons</h3>
               <p>
                 The AI reads pages {current.start_page + 1}–{current.end_page} and breaks them into

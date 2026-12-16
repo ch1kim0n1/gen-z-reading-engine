@@ -2337,6 +2337,8 @@ fn dispatch_inference(
         task_kind: job.kind.clone(),
         prompt: payload.prompt,
         max_tokens: payload.max_tokens,
+        temperature: 0.0,
+        json_mode: false,
     };
     let response = {
         let mut service = InferenceService::new(&mut storage, &secrets, pool);

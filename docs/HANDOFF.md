@@ -2,6 +2,26 @@
 
 Date: 2026-12-14T22:30Z. Phase: milestone 0.1 owner-accepted/closed; milestone 0.2 intelligent library in progress (L01 slices 1–3 merged, issue #17 open with documented gaps).
 
+## 2026-12-15 — MVP teaching slice (agent, PR #96, ADR 0006)
+
+Owner re-scoped to an MVP: PDF → chapters → AI concept map → interactive
+lesson per concept, in a native Tauri 2 + React glass app (`crates/desktop`,
+`ui/`, `crates/teaching`). Any BYOK OpenAI-compatible provider.
+
+- Lessons are typed JSON blocks rendered by our own components; quotes are
+  verified against the chapter text server-side.
+- Long chapters: notes-per-piece before the concept map; lessons get the most
+  relevant pages (lexical). JSON mode with fallback, salvage of broken JSON,
+  one automatic retry, 10-minute request timeout, cancel in the UI.
+- Front/back matter dimmed; download-site residue stripped from titles.
+- Windows builds supported (vendored OpenSSL needs Strawberry Perl + NASM).
+  pdfium is bundled in installers and found beside the exe / in Resources.
+- Real-model evidence: local Qwen3-14B (Ollama) on the owner's *Zero to One*
+  PDF: concept map good; 2/3 lessons valid on the first pass before salvage
+  and retry were added; quotes verified with correct pages. Book not committed.
+- Not yet verified: a hosted-provider run (owner enters their own key), visual
+  check on macOS (CI build passes), signed installers.
+
 ## 2026-12-14 — L02 slices 1–3 merged (agent)
 
 Milestone 0.2 / #18 in progress. Slices merged via PRs #84/#85/#86: overlapping

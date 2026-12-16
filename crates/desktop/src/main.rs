@@ -17,7 +17,7 @@ use gzre_library::{BookRecord, ImportOutcomeKind, import_book, list_books, load_
 use gzre_storage::{
     KeyringSecretStore, ProviderPolicy, SecretStore, Storage, StorageKey, default_data_dir,
 };
-use gzre_teaching::{Chapter, ChapterPlan, Lesson, chapter_text, chapters};
+use gzre_teaching::{Chapter, ChapterPlan, Lesson, MAX_SOURCE_CHARS, chapter_text, chapters};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
@@ -28,6 +28,7 @@ const ASSET_QUOTA_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const PLAN_KIND: &str = "teaching-plan";
 const LESSON_KIND: &str = "teaching-lesson";
 const PLAN_MAX_TOKENS: u32 = 2048;
+const NOTES_MAX_TOKENS: u32 = 1536;
 const LESSON_MAX_TOKENS: u32 = 8192;
 
 type CmdResult<T> = Result<T, String>;
@@ -96,7 +97,7 @@ fn books(state: State<'_, Shared>) -> CmdResult<Vec<BookCard>> {
         .filter(|entry| entry.format == BookFormat::Pdf)
         .map(|entry| BookCard {
             id: entry.record_id,
-            title: entry.title,
+            title: gzre_teaching::clean_title(&entry.title),
             creators: entry.creators,
             pages: entry.page_or_chapter_count,
         })
@@ -128,7 +129,7 @@ async fn import_pdf(state: State<'_, Shared>, path: String) -> CmdResult<BookCar
     }
     Ok(BookCard {
         id: outcome.entry.record_id,
-        title: outcome.entry.title,
+        title: gzre_teaching::clean_title(&outcome.entry.title),
         creators: outcome.entry.creators,
         pages: outcome.entry.page_or_chapter_count,
     })
@@ -154,6 +155,8 @@ struct ChapterView {
     start_page: usize,
     end_page: usize,
     mapped: bool,
+    /// False for front/back matter; the UI dims these.
+    teachable: bool,
 }
 
 #[derive(Serialize)]
@@ -174,12 +177,16 @@ fn outline(state: State<'_, Shared>, book_id: String) -> CmdResult<Outline> {
         .collect();
     Ok(Outline {
         id: book_id,
-        title: record.title.clone(),
+        title: gzre_teaching::clean_title(&record.title),
         creators: record.creators.clone(),
         chapters: chapters(&record.toc, record.page_or_chapter_count)
             .into_iter()
             .map(|c| ChapterView {
                 mapped: mapped.contains(&c.index),
+                teachable: gzre_teaching::is_teachable(
+                    &c.title,
+                    chapter_text(&record.units, &c).chars().count(),
+                ),
                 index: c.index,
                 title: c.title,
                 start_page: c.start_page,
@@ -267,12 +274,22 @@ fn generate(state: &AppState, task: &str, prompt: String, max_tokens: u32) -> Cm
         task_kind: task.to_string(),
         prompt,
         max_tokens,
+        temperature: 0.7,
+        // Notes are plain text; plans and lessons are JSON.
+        json_mode: task != "chapter-notes",
     };
     let mut pool = LocalBackendPool::new();
     let response = InferenceService::new(&mut storage, &state.secrets, &mut pool)
         .execute(&request, &settings)
         .map_err(err)?;
     Ok(response.output_text)
+}
+
+/// Models occasionally return unusable JSON; one fresh attempt usually fixes
+/// it. Provider errors (budget, auth, network) are the same on retry, but they
+/// fail fast and before any cost, so retrying them is harmless.
+fn retry_once<T>(mut attempt: impl FnMut() -> CmdResult<T>) -> CmdResult<T> {
+    attempt().or_else(|_| attempt())
 }
 
 #[tauri::command]
@@ -297,17 +314,39 @@ async fn chapter_plan(
         (record, ch)
     };
     let source = chapter_text(&record.units, &ch);
+    let book_title = gzre_teaching::clean_title(&record.title);
     if source.trim().len() < 200 {
         return Err("This section has almost no text to learn from.".to_string());
     }
-    let prompt = gzre_teaching::plan_prompt(&record.title, &ch.title, &source);
     let shared = Arc::clone(state.inner());
-    let output = tauri::async_runtime::spawn_blocking(move || {
-        generate(&shared, "chapter-plan", prompt, PLAN_MAX_TOKENS)
+    let plan = tauri::async_runtime::spawn_blocking(move || {
+        // Long chapters: notes per piece first, so the map covers the whole
+        // chapter instead of only its first 60k characters.
+        let parts = gzre_teaching::chunks(&source, MAX_SOURCE_CHARS);
+        let input = if parts.len() <= 1 {
+            source
+        } else {
+            let mut notes = Vec::with_capacity(parts.len());
+            for (i, part) in parts.iter().enumerate() {
+                let prompt =
+                    gzre_teaching::notes_prompt(&book_title, &ch.title, i + 1, parts.len(), part);
+                notes.push(generate(
+                    &shared,
+                    "chapter-notes",
+                    prompt,
+                    NOTES_MAX_TOKENS,
+                )?);
+            }
+            notes.join("\n\n")
+        };
+        let prompt = gzre_teaching::plan_prompt(&book_title, &ch.title, &input);
+        retry_once(|| {
+            let output = generate(&shared, "chapter-plan", prompt.clone(), PLAN_MAX_TOKENS)?;
+            gzre_teaching::parse_plan(&output).map_err(err)
+        })
     })
     .await
     .map_err(err)??;
-    let plan = gzre_teaching::parse_plan(&output).map_err(err)?;
     state
         .storage()?
         .put_record(
@@ -352,14 +391,20 @@ async fn lesson(
     };
     let target = plan.concepts.get(concept).ok_or("Concept not found.")?;
     let source = chapter_text(&record.units, &ch);
-    let prompt = gzre_teaching::lesson_prompt(&record.title, &ch.title, target, &source);
+    let book_title = gzre_teaching::clean_title(&record.title);
+    // The prompt gets the pages most relevant to this concept; quotes are still
+    // verified against the whole chapter.
+    let focused = gzre_teaching::focus_source(&source, target, MAX_SOURCE_CHARS);
+    let prompt = gzre_teaching::lesson_prompt(&book_title, &ch.title, target, &focused);
     let shared = Arc::clone(state.inner());
-    let output = tauri::async_runtime::spawn_blocking(move || {
-        generate(&shared, "lesson", prompt, LESSON_MAX_TOKENS)
+    let lesson = tauri::async_runtime::spawn_blocking(move || {
+        retry_once(|| {
+            let output = generate(&shared, "lesson", prompt.clone(), LESSON_MAX_TOKENS)?;
+            gzre_teaching::parse_lesson(&output, &source).map_err(err)
+        })
     })
     .await
     .map_err(err)??;
-    let lesson = gzre_teaching::parse_lesson(&output, &source).map_err(err)?;
     state
         .storage()?
         .put_record(

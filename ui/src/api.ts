@@ -8,6 +8,7 @@ export type ChapterView = {
   start_page: number;
   end_page: number;
   mapped: boolean;
+  teachable: boolean;
 };
 export type Outline = { id: string; title: string; creators: string[]; chapters: ChapterView[] };
 export type SourcePage = { page: number; text: string };

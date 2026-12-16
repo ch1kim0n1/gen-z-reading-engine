@@ -6,10 +6,9 @@
 use gzre_ingestion::{TextUnit, TocEntry};
 use serde::{Deserialize, Serialize};
 
-/// Source text sent to the model is capped so one request stays well under the
-/// inference layer's 100k-character prompt limit.
-// ponytail: hard truncation; long chapters lose their tail. Upgrade path is
-// retrieval over the chapter (crates/retrieval) instead of whole-chapter text.
+/// Source text per model request, well under the inference layer's
+/// 100k-character prompt limit. Longer chapters are condensed (plans) or
+/// narrowed to the most relevant pages (lessons), never silently cut.
 pub const MAX_SOURCE_CHARS: usize = 60_000;
 const PAGES_PER_FALLBACK_PART: usize = 20;
 
@@ -93,6 +92,59 @@ pub fn chapters(toc: &[TocEntry], page_count: usize) -> Vec<Chapter> {
         .collect()
 }
 
+/// Display title without download-site residue that PDF metadata often
+/// carries ("Zero to One - PDFDrive.com", "Title (z-lib.org)").
+pub fn clean_title(raw: &str) -> String {
+    let is_site = |s: &str| {
+        let s = s.trim().to_lowercase();
+        !s.contains(' ')
+            && [".com", ".org", ".net", ".io", ".ru"]
+                .iter()
+                .any(|tld| s.ends_with(tld))
+    };
+    let mut title = raw.trim().to_string();
+    loop {
+        let before = title.clone();
+        if let Some((head, tail)) = title.rsplit_once(" - ")
+            && is_site(tail)
+        {
+            title = head.trim().to_string();
+        }
+        if title.ends_with(')')
+            && let Some(open) = title.rfind('(')
+            && is_site(&title[open + 1..title.len() - 1])
+        {
+            title = title[..open].trim().to_string();
+        }
+        if title == before {
+            return title;
+        }
+    }
+}
+
+/// False for front/back matter and near-empty sections, which the UI shows
+/// dimmed instead of offering lessons for them.
+pub fn is_teachable(title: &str, text_chars: usize) -> bool {
+    const MATTER: &[&str] = &[
+        "title page",
+        "copyright",
+        "contents",
+        "table of contents",
+        "index",
+        "acknowledg",
+        "illustration credits",
+        "credits",
+        "about the author",
+        "dedication",
+        "bibliography",
+        "also by",
+        "praise for",
+        "notes",
+    ];
+    let t = title.trim().to_lowercase();
+    text_chars >= 1_500 && !MATTER.iter().any(|m| t.starts_with(m))
+}
+
 /// Chapter text with `[p. N]` page markers (1-based) so the model can cite.
 pub fn chapter_text(units: &[TextUnit], chapter: &Chapter) -> String {
     let mut out = String::new();
@@ -105,6 +157,77 @@ pub fn chapter_text(units: &[TextUnit], chapter: &Chapter) -> String {
         }
     }
     out
+}
+
+/// Split marked chapter text into its `[p. N]` pages.
+fn pages(source: &str) -> Vec<&str> {
+    let mut starts: Vec<usize> = source.match_indices("[p. ").map(|(i, _)| i).collect();
+    if starts.first() != Some(&0) {
+        starts.insert(0, 0);
+    }
+    starts
+        .iter()
+        .zip(starts.iter().skip(1).chain([&source.len()]))
+        .map(|(&a, &b)| &source[a..b])
+        .filter(|p| !p.trim().is_empty())
+        .collect()
+}
+
+/// Group pages into pieces of at most `max` characters, in reading order.
+/// A single oversized page is truncated rather than split mid-thought.
+pub fn chunks(source: &str, max: usize) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut current = String::new();
+    for page in pages(source) {
+        let page = truncate_chars(page, max);
+        if !current.is_empty() && current.chars().count() + page.chars().count() > max {
+            out.push(std::mem::take(&mut current));
+        }
+        current.push_str(page);
+    }
+    if !current.is_empty() {
+        out.push(current);
+    }
+    out
+}
+
+/// The pages most relevant to `concept`, in reading order, within `max`
+/// characters. Short chapters are returned whole.
+// ponytail: lexical overlap on 6-char word prefixes; swap in the hybrid
+// retrieval crate (FTS5 + embeddings) if lessons miss relevant pages.
+pub fn focus_source(source: &str, concept: &Concept, max: usize) -> String {
+    if source.chars().count() <= max {
+        return source.to_string();
+    }
+    const STOP: &[&str] = &[
+        "that", "this", "with", "from", "they", "their", "which", "what", "when", "your", "have",
+        "more", "than", "into", "about", "matters", "because",
+    ];
+    let query = format!("{} {}", concept.title, concept.why).to_lowercase();
+    let terms: Vec<String> = query
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| w.chars().count() >= 4 && !STOP.contains(w))
+        .map(|w| w.chars().take(6).collect())
+        .collect();
+    let pages = pages(source);
+    let lower: Vec<String> = pages.iter().map(|p| p.to_lowercase()).collect();
+    let mut ranked: Vec<(usize, usize)> = lower
+        .iter()
+        .enumerate()
+        .map(|(i, p)| (terms.iter().map(|t| p.matches(t.as_str()).count()).sum(), i))
+        .collect();
+    ranked.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    let mut keep = Vec::new();
+    let mut used = 0;
+    for (_, i) in ranked {
+        let len = pages[i].chars().count();
+        if used + len <= max {
+            used += len;
+            keep.push(i);
+        }
+    }
+    keep.sort_unstable();
+    keep.into_iter().map(|i| pages[i]).collect()
 }
 
 fn truncate_chars(text: &str, max: usize) -> &str {
@@ -134,6 +257,27 @@ pub struct Concept {
 
 fn default_difficulty() -> u8 {
     1
+}
+
+/// First pass for chapters too long for one request: dense notes per piece.
+pub fn notes_prompt(
+    book_title: &str,
+    chapter_title: &str,
+    part: usize,
+    parts: usize,
+    source: &str,
+) -> String {
+    format!(
+        r#"You are taking study notes for a teacher. Below is part {part} of {parts} of a book chapter.
+Write dense plain-text notes (at most 700 words) covering every key idea, argument, definition and example in this part, in order. Keep the [p. N] page markers next to the ideas they belong to. Do not add anything that is not in the text.
+
+Book: {book_title}
+Chapter: {chapter_title}
+
+TEXT:
+{}"#,
+        truncate_chars(source, MAX_SOURCE_CHARS)
+    )
 }
 
 pub fn plan_prompt(book_title: &str, chapter_title: &str, source: &str) -> String {
@@ -295,7 +439,7 @@ Chapter: {chapter_title}
 Concept: {concept_title} — {concept_why}
 
 Reply with JSON only, no prose, exactly this shape:
-{{"concept": "...", "hook": "one curiosity-sparking sentence", "blocks": [ ...6 to 10 blocks... ]}}
+{{"concept": "{concept_title}", "hook": "one curiosity-sparking sentence", "blocks": [ ...7 to 9 blocks... ]}}
 
 Block types (use a varied mix; at least one diagram, one quiz and one quote):
 {{"type":"explain","title":"...","paragraphs":["...","..."]}}
@@ -310,7 +454,16 @@ Block types (use a varied mix; at least one diagram, one quiz and one quote):
 {{"type":"flashcards","cards":[{{"front":"...","back":"..."}}]}}
 {{"type":"scenario","situation":"a realistic situation where the concept applies","choices":[{{"label":"...","outcome":"what happens","best":true}}]}}
 
-Order the blocks like a great lesson: hook, intuition, visual, details, apply, check. Quotes must be copied word for word from the chapter text below, with the page number from its [p. N] marker.
+Put all blocks inside the ONE "blocks" array. Write 7 to 9 blocks in this order:
+1. explain (the intuition)
+2. key_idea
+3. diagram
+4. analogy, steps, compare or timeline (whichever fits the concept best)
+5. quote
+6. scenario or flashcards
+7. quiz
+8. (optional) a second quiz or another visual block
+A lesson without the quote, the practice block and the quiz is incomplete. Quotes must be copied word for word from the chapter text below, with the page number from its [p. N] marker.
 
 CHAPTER TEXT:
 {source}"#,
@@ -321,22 +474,103 @@ CHAPTER TEXT:
 }
 
 const MAX_BLOCKS: usize = 16;
+const MIN_BLOCKS: usize = 3;
 const MAX_ITEMS: usize = 12;
 
 /// Parse and validate a model lesson against the chapter source. Broken parts
 /// are dropped where safe (dangling diagram edges, empty blocks); a quiz with
 /// an impossible answer is dropped rather than shown with a wrong key.
 pub fn parse_lesson(model_output: &str, source: &str) -> TeachingResult<Lesson> {
-    let mut lesson: Lesson = serde_json::from_str(extract_json(model_output)?)?;
+    let json = extract_json(model_output)?;
+    // Models sometimes split blocks over duplicate "blocks" keys or leave them
+    // outside the array; the salvage scan finds every block object anywhere.
+    let mut lesson: Lesson = match (lenient::<Lesson>(json), salvage_lesson(json)) {
+        (Ok(strict), Some(found)) if found.blocks.len() > strict.blocks.len() => Lesson {
+            blocks: found.blocks,
+            ..strict
+        },
+        (Ok(strict), _) => strict,
+        (Err(error), found) => found.ok_or(error)?,
+    };
     let haystack = normalize(source);
     lesson.blocks.truncate(MAX_BLOCKS);
     lesson
         .blocks
         .retain_mut(|block| sanitize_block(block, &haystack));
-    if lesson.blocks.is_empty() {
-        return Err(TeachingError::Invalid("no usable blocks".to_string()));
+    // Fewer blocks is a truncated or derailed answer; the caller retries.
+    if lesson.blocks.len() < MIN_BLOCKS {
+        return Err(TeachingError::Invalid(format!(
+            "the lesson came back incomplete ({} usable blocks); try again",
+            lesson.blocks.len()
+        )));
     }
     Ok(lesson)
+}
+
+/// Recover a lesson from almost-valid JSON (a stray quote or bracket in one
+/// block): keep every block that parses on its own, drop the damaged ones.
+fn salvage_lesson(json: &str) -> Option<Lesson> {
+    let field = |key: &str| -> Option<String> {
+        let at = json.find(&format!("\"{key}\""))? + key.len() + 2;
+        let open = at + json[at..].find('"')?;
+        serde_json::Deserializer::from_str(&json[open..])
+            .into_iter::<String>()
+            .next()?
+            .ok()
+    };
+    let mut blocks = Vec::new();
+    let mut from = 0;
+    while let Some(at) = json[from..].find("\"type\"").map(|i| from + i) {
+        from = at + 1;
+        // The block object opens right before its "type" key.
+        let Some(open) = json[..at].trim_end().strip_suffix('{').map(str::len) else {
+            continue;
+        };
+        let candidate = &json[open..];
+        let end = object_end(candidate).unwrap_or(candidate.len());
+        if let Ok(block) = lenient::<Block>(&candidate[..end]) {
+            blocks.push(block);
+        }
+    }
+    (!blocks.is_empty()).then(|| Lesson {
+        concept: field("concept").unwrap_or_default(),
+        hook: field("hook").unwrap_or_default(),
+        blocks,
+    })
+}
+
+/// Parse via `Value`, which keeps the last of duplicated keys instead of
+/// rejecting the object, a common slip in model-written JSON.
+fn lenient<T: serde::de::DeserializeOwned>(json: &str) -> serde_json::Result<T> {
+    serde_json::from_value(serde_json::from_str::<serde_json::Value>(json)?)
+}
+
+/// Byte length of the JSON object starting at `text[0] == '{'`, string-aware.
+fn object_end(text: &str) -> Option<usize> {
+    let (mut depth, mut in_string, mut escaped) = (0usize, false, false);
+    for (i, ch) in text.char_indices() {
+        if in_string {
+            match ch {
+                _ if escaped => escaped = false,
+                '\\' => escaped = true,
+                '"' => in_string = false,
+                _ => {}
+            }
+            continue;
+        }
+        match ch {
+            '"' => in_string = true,
+            '{' | '[' => depth += 1,
+            '}' | ']' => {
+                depth = depth.checked_sub(1)?;
+                if depth == 0 {
+                    return Some(i + 1);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 /// Returns false when the block should be dropped.
@@ -422,8 +656,14 @@ fn normalize(text: &str) -> String {
         .to_string()
 }
 
-/// Models wrap JSON in prose or ``` fences; take the outermost object.
+/// Models wrap JSON in prose or ``` fences, and reasoning models (Qwen3,
+/// DeepSeek-R1) may emit a <think> block first; take the outermost object of
+/// the final answer.
 fn extract_json(text: &str) -> TeachingResult<&str> {
+    let text = match text.rfind("</think>") {
+        Some(end) => &text[end + "</think>".len()..],
+        None => text,
+    };
     let start = text.find('{').ok_or(TeachingError::NoJson)?;
     let end = text.rfind('}').ok_or(TeachingError::NoJson)?;
     if end < start {
@@ -524,6 +764,85 @@ mod tests {
             panic!()
         };
         assert_eq!(rows[0].cells.len(), 2, "short row padded");
+    }
+
+    #[test]
+    fn long_chapters_are_chunked_at_pages_and_focused_by_relevance() {
+        let source = "[p. 1]\nfiller text about nothing\n\n[p. 2]\ndeception wins wars; deceive the enemy\n\n[p. 3]\nmore filler words here\n\n";
+        let parts = chunks(source, 60);
+        assert!(
+            parts
+                .iter()
+                .all(|p| p.starts_with("[p. ") && p.chars().count() <= 60)
+        );
+        assert_eq!(parts.concat(), source, "no text lost");
+        let concept = Concept {
+            title: "Deception".into(),
+            why: "Deceiving the enemy".into(),
+            difficulty: 1,
+        };
+        let focused = focus_source(source, &concept, 50);
+        assert!(focused.starts_with("[p. 2]"), "{focused}");
+        assert_eq!(focus_source("[p. 1]\nshort", &concept, 50), "[p. 1]\nshort");
+    }
+
+    #[test]
+    fn broken_json_keeps_intact_blocks() {
+        // Real failure from a 14B local model: stray `"{"` and `]}}` inside the array.
+        let out = r#"{"concept": "Cash flows", "hook": "Why?", "blocks": [{"type":"key_idea","text":"Future beats present."},"{"type":"quiz","question":"Q?","options":["a","b"],"answer":1,"explanation":"e"},{"type":"compare","title":"c","columns":["x"],"rows":[{"label":"r","cells":["1"}}]},"{"type":"analogy","text":"A tree."}]}"#;
+        let lesson = parse_lesson(out, "").unwrap();
+        assert_eq!(lesson.concept, "Cash flows");
+        assert_eq!(lesson.hook, "Why?");
+        let kinds: Vec<String> = lesson
+            .blocks
+            .iter()
+            .map(|b| {
+                serde_json::to_value(b).unwrap()["type"]
+                    .as_str()
+                    .unwrap()
+                    .to_string()
+            })
+            .collect();
+        assert_eq!(
+            kinds,
+            ["key_idea", "quiz", "analogy"],
+            "damaged compare dropped, rest kept"
+        );
+
+        let dup = r#"{"concept":"c","hook":"h","blocks":[{"type":"explain","title":"t","paragraphs":["a"],"paragraphs":["b"]},{"type":"key_idea","text":"k"},{"type":"analogy","text":"a"}]}"#;
+        assert!(parse_lesson(dup, "").is_ok(), "duplicate keys tolerated");
+
+        // Real failure: blocks split across duplicate "blocks" arrays.
+        let split = r#"{"concept":"c","hook":"h","blocks":[{ "type": "key_idea", "text": "k"}],"blocks":[{"type":"analogy","text":"a"},{"type":"key_idea","text":"k2"}]}"#;
+        assert_eq!(parse_lesson(split, "").unwrap().blocks.len(), 3);
+        let thin = r#"{"concept":"c","hook":"h","blocks":[{"type":"key_idea","text":"k"}]}"#;
+        assert!(
+            parse_lesson(thin, "").is_err(),
+            "too-thin lesson rejected so the app retries"
+        );
+    }
+
+    #[test]
+    fn titles_and_front_matter() {
+        assert_eq!(
+            clean_title("Zero to One: Notes on Startups - PDFDrive.com"),
+            "Zero to One: Notes on Startups"
+        );
+        assert_eq!(clean_title("Deep Work (z-lib.org)"), "Deep Work");
+        assert_eq!(
+            clean_title("Thinking - Fast and Slow"),
+            "Thinking - Fast and Slow"
+        );
+        assert!(!is_teachable("Copyright", 5_000));
+        assert!(!is_teachable("Acknowledgments", 5_000));
+        assert!(!is_teachable("1. Tiny", 300));
+        assert!(is_teachable("5. Last Mover Advantage", 21_000));
+    }
+
+    #[test]
+    fn reasoning_blocks_are_ignored() {
+        let out = "<think>maybe {\"summary\": wrong}</think>\n{\"summary\":\"s\",\"concepts\":[{\"title\":\"T\",\"why\":\"w\"}]}";
+        assert_eq!(parse_plan(out).unwrap().concepts[0].title, "T");
     }
 
     #[test]

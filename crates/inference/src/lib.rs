@@ -20,6 +20,9 @@ pub const VERIFICATION_PROMPT: &str =
 pub const VERIFICATION_EXPECTED: &str = "foundation ready";
 const CHAT_ENVELOPE_TOKEN_MARGIN: i64 = 64;
 pub const MAX_OUTPUT_TOKENS: u32 = 8192;
+/// Whole-request bound so a stalled provider can never hang a caller forever.
+/// Generous because a local model writing an 8k-token lesson takes minutes.
+pub const CLOUD_TIMEOUT: Duration = Duration::from_secs(600);
 
 pub type InferenceResult<T> = Result<T, InferenceError>;
 
@@ -251,13 +254,19 @@ fn redacted_path(path: &Path) -> String {
         .to_string()
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct InferenceRequest {
     pub provider_id: ProviderId,
     pub model: String,
     pub task_kind: String,
     pub prompt: String,
     pub max_tokens: u32,
+    /// 0 for deterministic checks; creative generation (lessons) uses more so
+    /// that "regenerate" can actually produce a different result.
+    pub temperature: f32,
+    /// Ask the provider to enforce a JSON object (`response_format`). Providers
+    /// that reject the parameter are retried once without it.
+    pub json_mode: bool,
 }
 
 impl InferenceRequest {
@@ -268,6 +277,8 @@ impl InferenceRequest {
             task_kind: "interactive-check".to_string(),
             prompt: prompt.into(),
             max_tokens: 32,
+            temperature: 0.0,
+            json_mode: false,
         }
     }
 
@@ -278,6 +289,8 @@ impl InferenceRequest {
             task_kind: "interactive-check".to_string(),
             prompt: prompt.into(),
             max_tokens: 32,
+            temperature: 0.0,
+            json_mode: false,
         }
     }
 }
@@ -594,19 +607,56 @@ fn execute_cloud(
         "{}/chat/completions",
         settings.cloud_base_url.trim_end_matches('/')
     );
-    let body = json!({
+    let mut body = json!({
         "model": request.model,
         "messages": [{"role":"user","content":request.prompt}],
         "max_tokens": request.max_tokens,
-        "temperature": 0
+        "temperature": request.temperature
     });
+    if request.json_mode {
+        body["response_format"] = json!({"type": "json_object"});
+    }
     let started = Instant::now();
-    let response: serde_json::Value = ureq::post(&endpoint)
-        .header("Authorization", &format!("Bearer {secret}"))
-        .header("Content-Type", "application/json")
-        .send_json(&body)?
-        .body_mut()
-        .read_json()?;
+    let agent = ureq::Agent::new_with_config(
+        ureq::Agent::config_builder()
+            .timeout_global(Some(CLOUD_TIMEOUT))
+            .http_status_as_error(false)
+            .build(),
+    );
+    let send = |body: &serde_json::Value| -> InferenceResult<(u16, serde_json::Value)> {
+        let mut http = agent
+            .post(&endpoint)
+            .header("Authorization", &format!("Bearer {secret}"))
+            .header("Content-Type", "application/json")
+            .send_json(body)?;
+        let status = http.status().as_u16();
+        let value = http
+            .body_mut()
+            .read_json()
+            .unwrap_or(serde_json::Value::Null);
+        Ok((status, value))
+    };
+    let (mut status, mut response) = send(&body)?;
+    if status == 400 && request.json_mode {
+        // Some OpenAI-compatible providers don't accept `response_format`.
+        if let Some(map) = body.as_object_mut() {
+            map.remove("response_format");
+        }
+        (status, response) = send(&body)?;
+    }
+    if status >= 400 {
+        // Surface the provider's own message ("model not found", "invalid
+        // key"...) instead of a bare status code. Never includes the secret.
+        let detail = response
+            .pointer("/error/message")
+            .or_else(|| response.pointer("/message"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("no details");
+        return Err(InferenceError::InvalidCloudConfig(format!(
+            "provider returned HTTP {status}: {}",
+            detail.chars().take(300).collect::<String>()
+        )));
+    }
     let output_text = response
         .pointer("/choices/0/message/content")
         .and_then(|value| value.as_str())

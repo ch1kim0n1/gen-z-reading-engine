@@ -22,5 +22,10 @@
         "shadow": true
       }
     ]
+  },
+  "bundle": {
+    "resources": {
+      "../../vendor/pdfium/bin/pdfium.dll": "pdfium.dll"
+    }
   }
 }

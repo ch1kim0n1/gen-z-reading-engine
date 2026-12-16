@@ -44,14 +44,42 @@ npm --prefix ui run dev
 cargo run -p gzre-desktop --no-default-features
 ```
 
-Then open **AI settings**, choose a provider, and enter the model ID, API key,
+Then open **AI Settings**, choose a provider, and enter the model ID, API key,
 the provider's published $/1M-token prices and a spending limit.
+
+### Installers
+
+```sh
+./scripts/fetch-pdfium.sh            # macOS arm64 or Windows x64 (Git Bash)
+npm --prefix ui ci
+cd crates/desktop && ../../ui/node_modules/.bin/tauri build
+```
+
+Output: `target/release/bundle/` (`dmg/` on macOS, `msi/` and `nsis/` on
+Windows). pdfium ships inside the bundle; the app finds it next to the
+executable (Windows) or in `Contents/Resources` (macOS). The *Package desktop
+app* workflow builds both on GitHub runners and uploads them as artifacts.
+Builds are unsigned: macOS Gatekeeper and Windows SmartScreen will warn until
+signing is set up.
+
+### Local models (free, private)
+
+Any OpenAI-compatible local server works, e.g. Ollama: base URL
+`http://127.0.0.1:11434/v1`, any non-empty key, tiny positive prices. Ollama's
+default context window is too small for a whole chapter; create a variant:
+
+```sh
+printf 'FROM qwen3:14b\nPARAMETER num_ctx 24576\nSYSTEM /no_think\n' > Modelfile
+ollama create gzre-qwen3-14b -f Modelfile
+```
+
+Lessons from ~14B local models are usable but noticeably weaker than large
+hosted models.
 
 ### Windows notes
 
-- pdfium: download `pdfium-win-x64.tgz` from the same pinned bblanchon release
-  (`chromium/8206`) and extract it into `vendor/pdfium/` (the DLL ends up at
-  `vendor/pdfium/bin/pdfium.dll`). Or set `GZRE_PDFIUM_PATH`.
+- pdfium: `./scripts/fetch-pdfium.sh` from Git Bash (pinned sha256), or set
+  `GZRE_PDFIUM_PATH`.
 - SQLCipher on Windows builds a vendored OpenSSL, which needs Strawberry Perl
   (Git Bash's perl lacks required modules) and NASM:
   `export PERL=C:/Strawberry/perl/bin/perl.exe` before `cargo build`.

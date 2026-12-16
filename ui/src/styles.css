@@ -166,6 +166,7 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: -0.0
 }
 .chapter-btn:hover { background: var(--glass); }
 .chapter-btn.active { background: var(--accent-strong); color: #fff; }
+.chapter-btn.matter:not(.active) { color: var(--faint); }
 .chapter-num { flex: none; min-width: 18px; color: var(--faint); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; }
 .chapter-btn.active .chapter-num { color: rgba(255, 255, 255, 0.8); }
 .mapped-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-left: auto; flex: none; }

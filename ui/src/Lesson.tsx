@@ -93,7 +93,8 @@ export function LessonView({
     ) : (
       <Thinking
         title={title ? `Building your lesson on “${title}”…` : "Building your lesson…"}
-        tip="Designing diagrams, examples and questions from the chapter. This can take up to a minute the first time; after that it opens instantly."
+        tip="Designing diagrams, examples and questions from the chapter. This can take a minute or two the first time; after that it opens instantly."
+        onCancel={onBack}
       />
     );
   }
@@ -109,7 +110,7 @@ export function LessonView({
             Concept {concept + 1}
             {total ? ` of ${total}` : ""}
           </div>
-          <h1 className="lesson-title">{lesson.concept}</h1>
+          <h1 className="lesson-title">{title ?? lesson.concept}</h1>
           <p className="hook">{lesson.hook}</p>
           <div className="panel-actions" style={{ margin: "-24px 0 40px" }}>
             <button className="btn" onClick={() => (showSource ? setShowSource(false) : openSource())}>
