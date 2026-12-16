@@ -1241,6 +1241,69 @@ CHAPTER TEXT:
     )
 }
 
+/// A connection between two concepts anywhere in the book, for the book map.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ConceptLink {
+    /// Concept ids as given to [`links_prompt`], e.g. "3.1" (chapter 3, concept 1).
+    pub from: String,
+    pub to: String,
+    /// One short phrase: how the two ideas connect.
+    pub why: String,
+}
+
+/// Ask how the book's concepts connect across chapters. `concepts` are
+/// (id, chapter title, concept) in reading order.
+pub fn links_prompt(book_title: &str, concepts: &[(String, String, Concept)]) -> String {
+    let list = concepts
+        .iter()
+        .map(|(id, chapter, c)| format!("{id} | {chapter} | {}: {}", c.title, c.why))
+        .collect::<Vec<_>>()
+        .join("\n");
+    format!(
+        r#"Below are the main concepts of the book "{book_title}", one per line as: id | chapter | concept: why it matters.
+Find the most important connections between them, especially across chapters: one idea builds on, causes, contrasts with, or is an example of another. Only give connections the book's argument supports; skip weak or generic ones. Give at most {max} links, at most 3 per concept.
+
+Reply with JSON only, exactly this shape:
+{{"links": [{{"from": "id", "to": "id", "why": "how they connect, 3 to 8 words"}}]}}
+"from" is the earlier or more basic idea. Use only ids from the list.
+
+{writing}
+
+CONCEPTS:
+{list}"#,
+        max = (concepts.len() * 3 / 2).max(2),
+        writing = writing_section(),
+    )
+}
+
+/// Keep only links between known, different ids; one per pair; capped.
+pub fn parse_links(model_output: &str, ids: &[String]) -> TeachingResult<Vec<ConceptLink>> {
+    #[derive(Deserialize)]
+    struct Links {
+        #[serde(default)]
+        links: Vec<ConceptLink>,
+    }
+    let parsed: Links = lenient(extract_json(model_output)?)?;
+    let known = |id: &str| ids.iter().any(|k| k == id);
+    let mut out: Vec<ConceptLink> = Vec::new();
+    for mut l in parsed.links {
+        l.from = l.from.trim().to_string();
+        l.to = l.to.trim().to_string();
+        l.why = strip_em_dashes(l.why.trim());
+        let seen = out
+            .iter()
+            .any(|o| (o.from == l.from && o.to == l.to) || (o.from == l.to && o.to == l.from));
+        if l.from != l.to && known(&l.from) && known(&l.to) && !seen {
+            out.push(l);
+        }
+    }
+    out.truncate(ids.len() * 2);
+    if out.is_empty() && ids.len() > 1 {
+        return Err(TeachingError::Invalid("no usable links".into()));
+    }
+    Ok(out)
+}
+
 pub fn parse_feedback(model_output: &str, source: &str) -> TeachingResult<Feedback> {
     let mut f: Feedback = lenient(extract_json(model_output)?)?;
     f.verdict = match f.verdict.trim().to_lowercase().as_str() {
@@ -1595,6 +1658,19 @@ mod tests {
             vec![true, false]
         );
         assert!(parse_feedback(r#"{"verdict":"great","got":["a"]}"#, source).is_err());
+    }
+
+    #[test]
+    fn links_keep_only_known_distinct_pairs() {
+        let ids = vec!["1.0".to_string(), "1.1".to_string(), "2.0".to_string()];
+        let out = parse_links(
+            r#"{"links":[{"from":"1.0","to":"2.0","why":"builds on"},{"from":"2.0","to":"1.0","why":"dup"},{"from":"1.0","to":"9.9","why":"unknown"},{"from":"1.1","to":"1.1","why":"self"}]}"#,
+            &ids,
+        )
+        .unwrap();
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].why, "builds on");
+        assert!(parse_links(r#"{"links":[]}"#, &ids).is_err());
     }
 
     #[test]

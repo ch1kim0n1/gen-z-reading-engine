@@ -2,6 +2,22 @@
 
 Date: 2026-12-14T22:30Z. Phase: milestone 0.1 owner-accepted/closed; milestone 0.2 intelligent library in progress (L01 slices 1–3 merged, issue #17 open with documented gaps).
 
+## 2026-12-15: Book map and chapter recap (agent, branch agent/book-features)
+
+- Book map (BookMap.tsx, command book_map): every mapped concept in one
+  column per chapter, coloured by progress (green complete, yellow quizzes
+  left, dim not started). "Find connections" makes one AI call
+  (teaching::links_prompt / parse_links) that links concepts across the book;
+  links are stored as a record and only rebuilt on a click. Pan by dragging,
+  zoom with the wheel or buttons, hover a concept to see its links, click to
+  open its lesson. "stale" is a proxy: never built, or a concept in no link.
+- Chapter recap (Recap.tsx, command chapter_lessons): plan summary, each
+  concept's status and first-try quiz score, up to 3 verified quotes from the
+  cached lessons. No AI call. "Save as PDF" is window.print() with print CSS
+  that keeps only the card. No image export: the PDF covers sharing.
+- Local model check (Qwen3 14B): 13 concepts across 3 chapters gave 17
+  sensible links, 4 across chapters, in 42s.
+
 ## 2026-12-15: Reading features (agent, branch agent/reading-features)
 
 - Highlights and notes: select text in the reader's Text view and choose

@@ -395,6 +395,161 @@ fn page_concepts(state: State<'_, Shared>, book_id: String) -> CmdResult<Vec<Con
     Ok(links)
 }
 
+// ---------------------------------------------------------------- book map
+
+const MAP_KIND: &str = "teaching-book-map";
+const MAP_MAX_TOKENS: u32 = 4096;
+
+#[derive(Serialize, Deserialize)]
+struct MapRecord {
+    book_id: String,
+    links: Vec<gzre_teaching::ConceptLink>,
+}
+
+#[derive(Serialize)]
+struct MapNode {
+    /// "chapter.concept"
+    id: String,
+    chapter: usize,
+    concept: usize,
+    title: String,
+    why: String,
+}
+
+#[derive(Serialize)]
+struct BookMap {
+    chapters: Vec<(usize, String)>,
+    nodes: Vec<MapNode>,
+    links: Vec<gzre_teaching::ConceptLink>,
+    /// Concepts mapped since the links were made (or no links yet).
+    stale: bool,
+}
+
+/// Every mapped concept, plus AI-found links between them. Links are only
+/// generated when `build` is set, so opening the map never spends tokens.
+#[tauri::command]
+async fn book_map(state: State<'_, Shared>, book_id: String, build: bool) -> CmdResult<BookMap> {
+    let (title, chapters, nodes, cached_links) = {
+        let storage = state.storage()?;
+        let record = load(&storage, &book_id)?;
+        let plans: BTreeMap<usize, ChapterPlan> =
+            cached::<PlanRecord>(&storage, PLAN_KIND, |r| r.book_id == book_id)?
+                .into_iter()
+                .map(|r| (r.chapter, r.plan))
+                .collect();
+        let mut titles = Vec::new();
+        let mut nodes = Vec::new();
+        for ch in chapters(&record.toc, record.page_or_chapter_count) {
+            let Some(plan) = plans.get(&ch.index) else {
+                continue;
+            };
+            titles.push((ch.index, ch.title.clone()));
+            for (k, c) in plan.concepts.iter().enumerate() {
+                nodes.push(MapNode {
+                    id: format!("{}.{k}", ch.index),
+                    chapter: ch.index,
+                    concept: k,
+                    title: c.title.clone(),
+                    why: c.why.clone(),
+                });
+            }
+        }
+        let links = cached::<MapRecord>(&storage, MAP_KIND, |r| r.book_id == book_id)?
+            .pop()
+            .map(|r| r.links);
+        (record.title, titles, nodes, links)
+    };
+    let ids: Vec<String> = nodes.iter().map(|n| n.id.clone()).collect();
+    let linked = |l: &gzre_teaching::ConceptLink| ids.contains(&l.from) && ids.contains(&l.to);
+    let mut links: Vec<_> = cached_links.clone().unwrap_or_default();
+    links.retain(|l| linked(l));
+    // ponytail: "stale" = never generated, or some concept is in no link
+    // (likely mapped after the links were made). A per-concept timestamp would
+    // be exact; not worth it yet.
+    let mentioned = |id: &String| links.iter().any(|l| &l.from == id || &l.to == id);
+    let stale = cached_links.is_none() || ids.iter().any(|id| !mentioned(id));
+    if build && ids.len() > 1 {
+        let concepts: Vec<(String, String, gzre_teaching::Concept)> = nodes
+            .iter()
+            .map(|n| {
+                let chapter = chapters
+                    .iter()
+                    .find(|(i, _)| *i == n.chapter)
+                    .map(|(_, t)| t.clone())
+                    .unwrap_or_default();
+                let concept = gzre_teaching::Concept {
+                    title: n.title.clone(),
+                    why: n.why.clone(),
+                    difficulty: 1,
+                };
+                (n.id.clone(), chapter, concept)
+            })
+            .collect();
+        let prompt = gzre_teaching::links_prompt(&gzre_teaching::clean_title(&title), &concepts);
+        let shared = Arc::clone(state.inner());
+        let ids2 = ids.clone();
+        let fresh = tauri::async_runtime::spawn_blocking(move || {
+            retry_once(|| {
+                let output = generate(&shared, "book map", prompt.clone(), MAP_MAX_TOKENS)?;
+                gzre_teaching::parse_links(&output, &ids2).map_err(err)
+            })
+        })
+        .await
+        .map_err(err)??;
+        state
+            .storage()?
+            .put_record(
+                MAP_KIND,
+                &MapRecord {
+                    book_id: book_id.clone(),
+                    links: fresh.clone(),
+                },
+            )
+            .map_err(err)?;
+        return Ok(BookMap {
+            chapters,
+            nodes,
+            links: fresh,
+            stale: false,
+        });
+    }
+    Ok(BookMap {
+        chapters,
+        nodes,
+        links,
+        stale,
+    })
+}
+
+/// The newest cached lesson for each concept of a chapter (the full lesson
+/// when there is one), without generating anything. For the chapter recap.
+#[tauri::command]
+fn chapter_lessons(
+    state: State<'_, Shared>,
+    book_id: String,
+    chapter: usize,
+) -> CmdResult<Vec<Option<Lesson>>> {
+    let storage = state.storage()?;
+    let plan = cached::<PlanRecord>(&storage, PLAN_KIND, |r| {
+        r.book_id == book_id && r.chapter == chapter
+    })?
+    .pop()
+    .ok_or("Map this chapter first.")?
+    .plan;
+    let records = cached::<LessonRecord>(&storage, LESSON_KIND, |r| {
+        r.book_id == book_id && r.chapter == chapter
+    })?;
+    Ok((0..plan.concepts.len())
+        .map(|k| {
+            let mine = || records.iter().rev().filter(|r| r.concept == k);
+            mine()
+                .find(|r| !r.read_first)
+                .or_else(|| mine().next())
+                .map(|r| r.lesson.clone())
+        })
+        .collect())
+}
+
 // ---------------------------------------------------------------- highlights
 
 const MAX_HIGHLIGHTS: usize = 5_000;
@@ -1385,6 +1540,8 @@ fn main() {
             import_book_file,
             read_pages,
             page_concepts,
+            book_map,
+            chapter_lessons,
             highlights,
             add_highlight,
             edit_highlight,

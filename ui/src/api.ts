@@ -63,6 +63,12 @@ export type ReviewCard = {
   answer: number;
   explanation: string;
 };
+export type BookMap = {
+  chapters: [number, string][];
+  nodes: { id: string; chapter: number; concept: number; title: string; why: string }[];
+  links: { from: string; to: string; why: string }[];
+  stale: boolean;
+};
 export type ConceptLink = { chapter: number; concept: number; title: string; start: number; end: number };
 export type Highlight = { id: string; page: number; text: string; note: string; created_at: string };
 export type ReviewQueue = { cards: ReviewCard[]; due: number; upcoming: number };
@@ -124,6 +130,9 @@ export const api = {
   pageImage: (bookId: string, page: number) => invoke<ArrayBuffer>("page_image", { bookId, page }),
   rewriteBlock: (bookId: string, chapter: number, concept: number, index: number, deeper: boolean, readFirst = false) =>
     invoke<Lesson>("rewrite_block", { bookId, chapter, concept, index, deeper, readFirst }),
+  bookMap: (bookId: string, build: boolean) => invoke<BookMap>("book_map", { bookId, build }),
+  chapterLessons: (bookId: string, chapter: number) =>
+    invoke<(Lesson | null)[]>("chapter_lessons", { bookId, chapter }),
   pageConcepts: (bookId: string) => invoke<ConceptLink[]>("page_concepts", { bookId }),
   highlights: (bookId: string) => invoke<Highlight[]>("highlights", { bookId }),
   addHighlight: (bookId: string, page: number, text: string) =>
