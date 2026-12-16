@@ -1029,3 +1029,25 @@ mark.cited { background: hsl(var(--hue) 100% 64% / 0.28); color: inherit; border
 .qa-follow .link-btn { display: inline-flex; align-items: center; gap: 4px; }
 .reply-to { display: flex; align-items: center; gap: 6px; margin: 0 12px; padding: 6px 10px; font-size: 12.5px; color: var(--muted); background: var(--glass-2); border-radius: 10px 10px 0 0; }
 .reply-to span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Learner profile (E01) */
+.onboarding { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 16px; padding: 14px 18px; flex-wrap: wrap; }
+.onboarding p { margin: 4px 0 0; }
+.onboarding .row { display: flex; gap: 8px; }
+.formats { border: 0; padding: 0; margin: 8px 0 0; display: flex; gap: 14px; flex-wrap: wrap; }
+.formats legend { padding: 0; margin-bottom: 6px; }
+.formats .check { display: inline-flex; align-items: center; gap: 6px; text-transform: capitalize; }
+.subject { border-top: 0.5px solid var(--hairline); padding: 8px 0; }
+.subject summary { cursor: pointer; display: flex; align-items: center; gap: 8px; }
+.observed ul { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 4px; }
+.observed li { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+.settings-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+
+/* Adaptive lessons (E02) */
+.builds-on { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: -18px 0 18px; font-size: 13px; color: var(--muted); }
+.objectives { margin: 0 0 34px; }
+.objectives ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; }
+.regen { display: inline-flex; align-items: center; gap: 4px; }
+.regen select { height: 28px; border-radius: 8px; border: 0.5px solid var(--hairline); background: var(--glass-2); color: var(--text); font: inherit; font-size: 12.5px; padding: 0 6px; }
+.feedback .link-btn { display: block; margin-top: 6px; }
+.diagnosis { margin: 10px 0 0; font-size: 14px; line-height: 1.5; }

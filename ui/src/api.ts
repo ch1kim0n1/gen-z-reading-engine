@@ -177,7 +177,15 @@ export type Highlight = {
   created_at: string;
 };
 export type ReviewQueue = { cards: ReviewCard[]; due: number; upcoming: number };
-export type Lesson = { concept: string; hook: string; blocks: Block[] };
+export type Lesson = {
+  concept: string;
+  hook: string;
+  /** What the learner will be able to do, each backed by a passage. */
+  objectives?: { text: string; evidence: Evidence[] }[];
+  /** Titles of earlier concepts in the chapter this one builds on. */
+  prerequisites?: string[];
+  blocks: Block[];
+};
 
 export type Answer = {
   answered: boolean;
@@ -195,6 +203,21 @@ export type QaRecord = {
   question: string;
   answer: Answer;
   asked_at: string;
+};
+
+/** The learner profile (Settings > You). Empty strings mean no preference. */
+export type Profile = {
+  onboarded: boolean;
+  goals: string;
+  level: string;
+  depth: string;
+  minutes: number | null;
+  interests: string[];
+  formats: string[];
+  style: string;
+  subjects: Record<string, { goals: string; level: string; depth: string }>;
+  observe: boolean;
+  observed: { simpler: number; deeper: number; questions: number; corrections: number; confusions: string[] };
 };
 
 export type Progress = {
@@ -273,12 +296,17 @@ export const api = {
     invoke<SourcePage[]>("chapter_source", { bookId, chapter }),
   chapterPlan: (bookId: string, chapter: number, regenerate = false) =>
     invoke<ChapterPlan>("chapter_plan", { bookId, chapter, regenerate }),
-  lesson: (bookId: string, chapter: number, concept: number, regenerate = false, readFirst = false) =>
-    invoke<Lesson>("lesson", { bookId, chapter, concept, regenerate, readFirst }),
+  lesson: (bookId: string, chapter: number, concept: number, regenerate = false, readFirst = false, depth: string | null = null) =>
+    invoke<Lesson>("lesson", { bookId, chapter, concept, regenerate, readFirst, depth }),
+  diagnose: (bookId: string, chapter: number, concept: number, question: string, picked: number, readFirst = false) =>
+    invoke<{ misunderstanding: string; lesson: Lesson }>("diagnose", { bookId, chapter, concept, question, picked, readFirst }),
   questions: (bookId: string, chapter: number, concept: number | null) =>
     invoke<QaRecord[]>("questions", { bookId, chapter, concept }),
   ask: (bookId: string, chapter: number, concept: number | null, question: string, parent: string | null = null, anchor: string | null = null) =>
     invoke<QaRecord>("ask", { bookId, chapter, concept, question, parent, anchor }),
+  getProfile: () => invoke<Profile>("get_profile"),
+  saveProfile: (profile: Profile) => invoke<Profile>("save_profile", { profile }),
+  deleteProfile: () => invoke<Profile>("delete_profile"),
   editLessonBlock: (bookId: string, chapter: number, concept: number, index: number, op: "up" | "down" | "remove", readFirst = false) =>
     invoke<Lesson>("edit_lesson_block", { bookId, chapter, concept, index, op, readFirst }),
   readPages: (bookId: string, start: number, end: number) =>

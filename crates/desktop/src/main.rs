@@ -5,6 +5,7 @@
 
 mod graph;
 mod models;
+mod profile;
 mod voice;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -1974,11 +1975,15 @@ async fn lesson(
     concept: usize,
     regenerate: bool,
     read_first: Option<bool>,
+    depth: Option<String>,
 ) -> CmdResult<Lesson> {
     let shared = Arc::clone(state.inner());
     let read_first = read_first.unwrap_or(false);
+    let depth = depth.filter(|d| ["brief", "standard", "deep"].contains(&d.as_str()));
     tauri::async_runtime::spawn_blocking(move || {
-        lesson_blocking(&shared, &book_id, chapter, concept, regenerate, read_first)
+        lesson_with(
+            &shared, &book_id, chapter, concept, regenerate, read_first, depth,
+        )
     })
     .await
     .map_err(err)?
@@ -1987,13 +1992,15 @@ async fn lesson(
 /// Cached lesson, else generate it. Also used for background prefetch: when
 /// the same lesson is already being generated, wait for it instead of paying
 /// for a second copy.
-fn lesson_blocking(
+/// `depth` overrides the profile's depth for this one generation.
+fn lesson_with(
     state: &AppState,
     book_id: &str,
     chapter: usize,
     concept: usize,
     regenerate: bool,
     read_first: bool,
+    depth: Option<String>,
 ) -> CmdResult<Lesson> {
     let cached_lesson = || -> CmdResult<Option<Lesson>> {
         let storage = state.storage()?;
@@ -2019,7 +2026,7 @@ fn lesson_blocking(
             return Ok(hit);
         }
     };
-    let (record, ch, plan) = {
+    let (record, ch, plan, learner) = {
         let storage = state.storage()?;
         let plan = cached::<PlanRecord>(&storage, PLAN_KIND, |r| {
             r.book_id == book_id && r.chapter == chapter
@@ -2029,27 +2036,48 @@ fn lesson_blocking(
         .plan;
         let record = load(&storage, book_id)?;
         let ch = chapter_of(&record, chapter)?;
-        (record, ch, plan)
+        (record, ch, plan, profile::learner_for(&storage, book_id))
     };
     let target = plan.concepts.get(concept).ok_or("Concept not found.")?;
+    let earlier: Vec<String> = plan.concepts[..concept]
+        .iter()
+        .map(|c| c.title.clone())
+        .collect();
+    let mut learner = learner;
+    if let Some(d) = &depth {
+        learner.depth = d.clone();
+    }
     let source = chapter_text(&record.units, &ch);
     let book_title = gzre_teaching::clean_title(&record.title);
     // The prompt gets the pages most relevant to this concept; quotes are still
     // verified against the whole chapter.
     let focused = gzre_teaching::focus_source(&source, target, MAX_SOURCE_CHARS);
-    let prompt = gzre_teaching::lesson_prompt(&book_title, &ch.title, target, &focused, read_first);
+    let prompt = gzre_teaching::lesson_prompt(
+        &book_title,
+        &ch.title,
+        target,
+        &focused,
+        read_first,
+        &learner,
+        &earlier,
+    );
     let attempt = || -> CmdResult<Lesson> {
         let output = generate(state, "lesson", prompt.clone(), LESSON_MAX_TOKENS)?;
         gzre_teaching::parse_lesson(&output, &source).map_err(err)
     };
     // Retry once when the lesson is unusable or incomplete; keep the better one.
-    let lesson = match attempt() {
+    let mut lesson = match attempt() {
         Ok(first) if gzre_teaching::is_complete(&first) => first,
         Ok(first) => match attempt() {
             Ok(second) if second.blocks.len() > first.blocks.len() => second,
             _ => first,
         },
         Err(_) => attempt()?,
+    };
+    gzre_teaching::keep_prerequisites(&mut lesson, &earlier);
+    let change = match &depth {
+        Some(d) => format!("Generated ({d})"),
+        None => "Generated".to_string(),
     };
     save_lesson(
         &mut *state.storage()?,
@@ -2058,7 +2086,7 @@ fn lesson_blocking(
         concept,
         read_first,
         &lesson,
-        "Generated",
+        &change,
     )?;
     Ok(lesson)
 }
@@ -2236,7 +2264,11 @@ async fn ask(
         parent,
         anchor,
     };
-    state.storage()?.put_record(QA_KIND, &qa).map_err(err)?;
+    {
+        let mut storage = state.storage()?;
+        storage.put_record(QA_KIND, &qa).map_err(err)?;
+        profile::record(&mut storage, profile::Event::Question);
+    }
     Ok(qa)
 }
 
@@ -2323,8 +2355,17 @@ async fn rewrite_block(
     .await
     .map_err(err)??;
     lesson.blocks[index] = block;
+    let mut storage = state.storage()?;
+    profile::record(
+        &mut storage,
+        if deeper {
+            profile::Event::Deeper
+        } else {
+            profile::Event::Simpler
+        },
+    );
     save_lesson(
-        &mut *state.storage()?,
+        &mut storage,
         &book_id,
         chapter,
         concept,
@@ -2337,6 +2378,91 @@ async fn rewrite_block(
         },
     )?;
     Ok(lesson)
+}
+
+#[derive(Serialize)]
+struct Diagnosis {
+    /// What the learner likely misunderstood.
+    misunderstanding: String,
+    lesson: Lesson,
+}
+
+/// A wrong quiz answer: name the likely misunderstanding, and add a part
+/// that teaches the point another way right after the quiz.
+#[tauri::command]
+async fn diagnose(
+    state: State<'_, Shared>,
+    book_id: String,
+    chapter: usize,
+    concept: usize,
+    question: String,
+    picked: usize,
+    read_first: Option<bool>,
+) -> CmdResult<Diagnosis> {
+    let read_first = read_first.unwrap_or(false);
+    let (record, ch, target, lesson) =
+        concept_context(&*state.storage()?, &book_id, chapter, concept, read_first)?;
+    let mut lesson = lesson.ok_or("Open the lesson first.")?;
+    let (at, wrong, correct, explanation) = lesson
+        .blocks
+        .iter()
+        .enumerate()
+        .find_map(|(i, b)| match b {
+            gzre_teaching::Block::Quiz {
+                question: q,
+                options,
+                answer,
+                explanation,
+                ..
+            } if *q == question && picked != *answer => Some((
+                i,
+                options.get(picked)?.clone(),
+                options.get(*answer)?.clone(),
+                explanation.clone(),
+            )),
+            _ => None,
+        })
+        .ok_or("That quiz answer wasn't found, or it was right.")?;
+    let source = chapter_text(&record.units, &ch);
+    let focused = gzre_teaching::focus_source(&source, &target, MAX_SOURCE_CHARS);
+    let prompt = gzre_teaching::diagnose_prompt(
+        &gzre_teaching::clean_title(&record.title),
+        &ch.title,
+        &target,
+        &question,
+        &wrong,
+        &correct,
+        &explanation,
+        &focused,
+    );
+    let shared = Arc::clone(state.inner());
+    let (misunderstanding, block) = tauri::async_runtime::spawn_blocking(move || {
+        retry_once(|| {
+            let output = generate(&shared, "diagnose", prompt.clone(), REWRITE_MAX_TOKENS)?;
+            gzre_teaching::parse_diagnosis(&output, &wrong, &source).map_err(err)
+        })
+    })
+    .await
+    .map_err(err)??;
+    lesson.blocks.insert(at + 1, block);
+    let mut storage = state.storage()?;
+    profile::record(
+        &mut storage,
+        profile::Event::Confusion(misunderstanding.clone()),
+    );
+    save_lesson(
+        &mut storage,
+        &book_id,
+        chapter,
+        concept,
+        read_first,
+        &lesson,
+        "Re-explained a missed quiz",
+    )?;
+    Ok(Diagnosis {
+        misunderstanding,
+        lesson,
+    })
 }
 
 /// Explain a phrase the learner selected more deeply, and add that
@@ -2474,6 +2600,7 @@ fn correct_claim(
     let (_, _, _, lesson) = concept_context(&storage, &book_id, chapter, concept, read_first)?;
     let mut lesson = lesson.ok_or("Open the lesson first.")?;
     gzre_teaching::correct_claim(&mut lesson, index, &text).map_err(err)?;
+    profile::record(&mut storage, profile::Event::Correction);
     save_lesson(
         &mut storage,
         &book_id,
@@ -3128,6 +3255,10 @@ fn main() {
             amend_lesson,
             correct_claim,
             edit_lesson_block,
+            diagnose,
+            profile::get_profile,
+            profile::save_profile,
+            profile::delete_profile,
             lesson_history,
             restore_lesson,
             chapter_coverage,
@@ -3317,6 +3448,8 @@ mod tests {
         let lesson = |hook: &str| Lesson {
             concept: "c".into(),
             hook: hook.into(),
+            objectives: vec![],
+            prerequisites: vec![],
             blocks: vec![],
         };
         save_lesson(

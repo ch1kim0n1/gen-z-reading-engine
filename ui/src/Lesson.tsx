@@ -83,6 +83,9 @@ type ChatSeed = {
 const Marks = createContext<(text: string) => ReactNode>((t) => t);
 
 /** Saved quiz picks for this lesson, and a way to record a new pick. */
+/** Explain a wrong quiz pick: returns the likely misunderstanding. Absent outside lessons. */
+const Diagnose = createContext<((question: string, picked: number) => Promise<string>) | null>(null);
+
 export const QuizMemory = createContext<{
   picks: (question: string) => number[];
   pick: (question: string, option: number, answer: number) => void;
@@ -130,6 +133,13 @@ export function LessonView({
   // The claim being corrected, and the draft.
   const [correcting, setCorrecting] = useState<{ index: number; text: string } | null>(null);
   const [showHistory, setShowHistory] = useState(false);
+  // Depth for the next regeneration; empty uses the profile.
+  const [depth, setDepth] = useState("");
+  const diagnoseWrong = (question: string, picked: number) =>
+    api.diagnose(bookId, chapter, concept, question, picked, readFirst).then((d) => {
+      setLesson(d.lesson);
+      return d.misunderstanding;
+    });
   const editPart = (index: number, op: "up" | "down" | "remove") =>
     api.editLessonBlock(bookId, chapter, concept, index, op, readFirst).then((l) => (setLesson(l), setShowHistory(false)), fail);
   const saveCorrection = () => {
@@ -308,7 +318,7 @@ export function LessonView({
     setLesson(null);
     setFailed(false);
     api
-      .lesson(bookId, chapter, concept, regenerate, readFirst)
+      .lesson(bookId, chapter, concept, regenerate, readFirst, regenerate && depth ? depth : null)
       .then(setLesson, (e) => {
         setFailed(true);
         fail(e);
@@ -499,6 +509,7 @@ export function LessonView({
 
   return (
     <Unit.Provider value={pageWord(format)}>
+      <Diagnose.Provider value={diagnoseWrong}>
       <QuizMemory.Provider value={quizMemory}>
         <Marks.Provider value={mark}>
           <div
@@ -540,6 +551,37 @@ export function LessonView({
                 </div>
                 <h1 className="lesson-title">{title ?? lesson.concept}</h1>
                 <p className="hook">{mark(lesson.hook)}</p>
+                {(lesson.prerequisites?.length ?? 0) > 0 && (
+                  <p className="builds-on">
+                    Builds on{" "}
+                    {lesson.prerequisites!.map((t) => {
+                      const k = plan?.concepts.findIndex((c) => c.title === t) ?? -1;
+                      const done = learnt?.done.includes(`${chapter}/${k}`);
+                      return k < 0 ? null : (
+                        <button key={t} className={`badge link ${done ? "good" : ""}`} onClick={() => onNext(k)} title={done ? "You've read it" : "Not read yet: learn it first"}>
+                          {done ? <Check size={11} strokeWidth={3} /> : <CircleDashed size={11} />} {t}
+                        </button>
+                      );
+                    })}
+                  </p>
+                )}
+                {(lesson.objectives?.length ?? 0) > 0 && (
+                  <div className="objectives">
+                    <div className="kicker">After this lesson you can</div>
+                    <ul>
+                      {lesson.objectives!.map((o, i) => (
+                        <li key={i}>
+                          {o.text}{" "}
+                          {o.evidence.slice(0, 1).map((e, j) => (
+                            <button key={j} className="badge link" title={`“${e.text}”`} onClick={() => openSource(e.page, e.text)}>
+                              <BookOpen size={11} /> {e.page != null ? `${Cap(pageWord(format))} ${e.page}` : "In the chapter"}
+                            </button>
+                          ))}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
                 <div
                   className="panel-actions"
                   style={{ margin: "-24px 0 40px" }}
@@ -557,9 +599,17 @@ export function LessonView({
                   </button>
                   <ComfortButton />
                   <ListenButton round={round} fail={fail} />
-                  <button className="btn ghost" onClick={() => load(true)}>
-                    <RefreshCw size={13} /> Regenerate
-                  </button>
+                  <span className="regen">
+                    <button className="btn ghost" onClick={() => load(true)}>
+                      <RefreshCw size={13} /> Regenerate
+                    </button>
+                    <select aria-label="Depth of the new version" value={depth} onChange={(e) => setDepth(e.target.value)}>
+                      <option value="">Your depth</option>
+                      <option value="brief">Brief</option>
+                      <option value="standard">Standard</option>
+                      <option value="deep">Deep</option>
+                    </select>
+                  </span>
                   <button className="btn ghost" aria-expanded={showHistory} onClick={() => setShowHistory((s) => !s)}>
                     <History size={13} /> History
                   </button>
@@ -891,6 +941,7 @@ export function LessonView({
           </div>
         </Marks.Provider>
       </QuizMemory.Provider>
+      </Diagnose.Provider>
     </Unit.Provider>
   );
 }
@@ -1761,6 +1812,14 @@ export function Quiz({
     saved.filter((o) => o !== answer),
   );
   const solved = picked === answer;
+  const diagnose = useContext(Diagnose);
+  const [why, setWhy] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+  const explainWrong = () => {
+    if (picked === null || !diagnose) return;
+    setAsking(true);
+    diagnose(question, picked).then(setWhy, (e) => setWhy(errorText(e))).finally(() => setAsking(false));
+  };
   return (
     <div className={`card quiz ${solved ? "solved" : ""}`}>
       <div className="kicker">Check yourself</div>
@@ -1796,7 +1855,17 @@ export function Quiz({
               : "Not quite. Try another."}
           </strong>
           {solved && explanation}
+          {!solved && diagnose && !why && (
+            <button className="link-btn" disabled={asking} onClick={explainWrong}>
+              {asking ? "Finding what went wrong…" : "Why was that wrong?"}
+            </button>
+          )}
         </div>
+      )}
+      {why && (
+        <p className="diagnosis" role="status">
+          <strong>Likely mix-up:</strong> {why} A part below explains it another way.
+        </p>
       )}
     </div>
   );
