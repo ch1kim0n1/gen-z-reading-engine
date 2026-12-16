@@ -2,6 +2,25 @@
 
 Date: 2026-12-14T22:30Z. Phase: milestone 0.1 owner-accepted/closed; milestone 0.2 intelligent library in progress (L01 slices 1–3 merged, issue #17 open with documented gaps).
 
+## 2026-12-15: Learning mechanics (agent, branch agent/learning-mechanics)
+
+- Review: a quiz question missed on the first try is scheduled (settings key
+  `review:{book}`, teaching::ReviewItem) and comes back after 1, 3, 7, 21 and
+  60 days; a miss restarts at one day. Library shows a card when any are due.
+- Explain it back: the learner's own explanation is checked against the
+  focused chapter pages (teaching::explain_back_prompt / parse_feedback,
+  record kind teaching-explain). Verdict solid / partial / off, with what they
+  got, missed and got wrong, and verified quotes.
+- Simpler / Deeper on explain, key idea, analogy, steps and compare blocks
+  (command rewrite_block). The type and missing fields come from the original;
+  long paragraphs are split and a rewrite is capped at twice the original.
+- Counterpoint block in lessons: the author's claim (from the book, with page)
+  against the strongest objection (labelled AI, not the book).
+- Evidence: unit tests; real runs on Qwen3-14B. The local model judged a
+  wrong explanation "off" after the prompt was made strict about meaning, and
+  its counterpoints are weak (it tends to restate the author); expect better
+  from hosted models. Not yet run on a hosted provider.
+
 ## 2026-12-15: Prefetch, Ask the book, progress, EPUB (agent, branch agent/mvp-next)
 
 - Prefetch: the next lesson is generated while the current one is read, and

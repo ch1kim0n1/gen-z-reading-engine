@@ -560,6 +560,14 @@ pub enum Block {
         situation: String,
         choices: Vec<ScenarioChoice>,
     },
+    /// The author's claim against the strongest objection to it. The claim is
+    /// the book's; the counter is the model's and is labelled that way.
+    Counterpoint {
+        claim: String,
+        #[serde(default)]
+        page: Option<u32>,
+        counter: String,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -638,8 +646,9 @@ Block types (use a varied mix; at least one diagram, one quiz and one quote):
 {{"type":"quiz","question":"...","options":["...","...","...","..."],"answer":0,"explanation":"why"}}  (answer = index of the correct option; test understanding, not trivia)
 {{"type":"flashcards","cards":[{{"front":"...","back":"..."}}]}}
 {{"type":"scenario","situation":"a realistic situation where the concept applies","choices":[{{"label":"...","outcome":"what happens","best":true}}]}}
+{{"type":"counterpoint","claim":"the author's central claim on this concept, in plain words","page":12,"counter":"the strongest argument against the claim, 2-3 sentences: the evidence or reasoning a thoughtful critic would give, not a description of who disagrees; do not answer it for the author"}}
 
-Put all blocks inside the ONE "blocks" array. Write 9 to 11 blocks in this order:
+Put all blocks inside the ONE "blocks" array. Write 10 to 12 blocks in this order:
 1. explain: the intuition, 2-3 paragraphs
 2. key_idea
 3. explain: how the author argues it, 3-5 paragraphs walking through the reasoning with the author's own examples, names and numbers
@@ -647,10 +656,11 @@ Put all blocks inside the ONE "blocks" array. Write 9 to 11 blocks in this order
 5. analogy, steps, compare or timeline (whichever fits the concept best)
 6. explain: what follows from it and where it applies or breaks down, 2-3 paragraphs
 7. quote (a second passage that supports a different point)
-8. scenario or flashcards
-9. quiz
-10. (optional) a second quiz on a different point
-11. diagram (always last)
+8. counterpoint: the author's claim against the best case against it
+9. scenario or flashcards
+10. quiz
+11. (optional) a second quiz on a different point
+12. diagram (always last)
 Paragraphs are 2-4 sentences each. A lesson without the quotes, the practice block and the quiz is incomplete. Quotes must be copied word for word from the chapter text below, with the page number from its [p. N] marker.
 
 {writing}
@@ -826,6 +836,9 @@ fn sanitize_block(block: &mut Block, normalized_source: &str) -> bool {
             choices.truncate(5);
             !choices.is_empty()
         }
+        Block::Counterpoint { claim, counter, .. } => {
+            !claim.trim().is_empty() && !counter.trim().is_empty()
+        }
     }
 }
 
@@ -959,6 +972,273 @@ pub fn parse_answer(model_output: &str, source: &str) -> TeachingResult<Answer> 
         q.verified = needle.len() >= 12 && haystack.contains(&needle);
     }
     Ok(answer)
+}
+
+// ---------------------------------------------------------------- rewrite one block
+
+/// Block types the learner can ask to make simpler or go deeper.
+pub const REWRITABLE: &[&str] = &["explain", "key_idea", "analogy", "steps", "compare"];
+
+pub fn rewrite_prompt(
+    book_title: &str,
+    chapter_title: &str,
+    concept: &Concept,
+    block: &Block,
+    deeper: bool,
+    source: &str,
+) -> String {
+    let block_json = serde_json::to_string(block).unwrap_or_default();
+    let direction = if deeper {
+        "Go deeper: keep every point of the original and add the finer points of the author's reasoning, the less obvious implications and any qualifications the author makes. The result must be longer than the original, at most twice as long; add one or two paragraphs or items rather than growing one."
+    } else {
+        "Make it simpler: plain everyday words, shorter sentences, one clear idea at a time, a concrete example. Keep every point that matters; about the same length or shorter."
+    };
+    format!(
+        r#"Rewrite one block of a lesson about a book chapter. {direction}
+Stay faithful to the chapter: no claims the author does not make.
+
+Book: {book_title}
+Chapter: {chapter_title}
+Concept: {title}. {why}
+
+The block (JSON):
+{block_json}
+
+Paragraphs are 2-4 sentences each; split anything longer.
+Reply with JSON only: the rewritten block, same "type" and the same fields.
+
+{writing}
+
+CHAPTER TEXT:
+{source}"#,
+        title = concept.title,
+        why = concept.why,
+        writing = writing_section(),
+        source = truncate_chars(source, MAX_SOURCE_CHARS)
+    )
+}
+
+fn block_type(block: &Block) -> String {
+    serde_json::to_value(block)
+        .ok()
+        .and_then(|v| v.get("type")?.as_str().map(str::to_string))
+        .unwrap_or_default()
+}
+
+/// Parse a rewritten block; it must keep the original block's type.
+pub fn parse_rewrite(model_output: &str, original: &Block, source: &str) -> TeachingResult<Block> {
+    let json = extract_json(model_output)?;
+    let mut value: serde_json::Value = lenient(json)?;
+    // Models sometimes wrap the block or drop its "type"; the type is known.
+    if let Some(inner) = value.get("block").filter(|v| v.is_object()).cloned() {
+        value = inner;
+    }
+    // Fields the model left out keep their original values.
+    if let (Some(map), Ok(serde_json::Value::Object(base))) =
+        (value.as_object_mut(), serde_json::to_value(original))
+    {
+        for (key, field) in base {
+            map.entry(key).or_insert(field);
+        }
+    }
+    let mut block: Block = serde_json::from_value(value)
+        .map_err(|e| TeachingError::Invalid(format!("the rewrite didn't fit the block: {e}")))?;
+    if block_type(&block) != block_type(original) {
+        return Err(TeachingError::Invalid(
+            "the rewrite changed the block type".into(),
+        ));
+    }
+    if !sanitize_block(&mut block, &normalize(source)) {
+        return Err(TeachingError::Invalid("the rewrite came back empty".into()));
+    }
+    if let (
+        Block::Explain { paragraphs, .. },
+        Block::Explain {
+            paragraphs: before, ..
+        },
+    ) = (&mut block, original)
+    {
+        *paragraphs = paragraphs
+            .iter()
+            .flat_map(|p| split_paragraph(p, 4))
+            .collect();
+        // Never more than twice the original: drop whole trailing paragraphs.
+        let limit = 2 * before.iter().map(|p| p.chars().count()).sum::<usize>();
+        let mut used = 0;
+        paragraphs.retain(|p| {
+            let first = used == 0;
+            used += p.chars().count();
+            first || used <= limit
+        });
+    }
+    let lesson = strip_lesson_dashes(Lesson {
+        concept: String::new(),
+        hook: String::new(),
+        blocks: vec![block],
+    });
+    lesson
+        .blocks
+        .into_iter()
+        .next()
+        .ok_or_else(|| TeachingError::Invalid("the rewrite came back empty".into()))
+}
+
+/// Split a paragraph after every `max` sentences (writing rule: 2-4 each).
+fn split_paragraph(text: &str, max: usize) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut current = String::new();
+    let mut count = 0;
+    let mut rest = text.trim();
+    while !rest.is_empty() {
+        // A sentence ends at ". ", "! " or "? " followed by an uppercase letter.
+        let end = rest
+            .char_indices()
+            .find(|&(i, c)| {
+                matches!(c, '.' | '!' | '?')
+                    && rest[i + 1..].starts_with(' ')
+                    && rest[i + 2..].chars().next().is_some_and(char::is_uppercase)
+            })
+            .map(|(i, _)| i + 1)
+            .unwrap_or(rest.len());
+        current.push_str(&rest[..end]);
+        rest = rest[end..].trim_start();
+        count += 1;
+        if count == max && !rest.is_empty() {
+            out.push(std::mem::take(&mut current));
+            count = 0;
+        } else if !rest.is_empty() {
+            current.push(' ');
+        }
+    }
+    if !current.is_empty() {
+        out.push(current);
+    }
+    out
+}
+
+/// Whether the learner may rewrite this block.
+pub fn is_rewritable(block: &Block) -> bool {
+    REWRITABLE.contains(&block_type(block).as_str())
+}
+
+// ---------------------------------------------------------------- explain it back
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Feedback {
+    /// "solid", "partial" or "off".
+    pub verdict: String,
+    /// Points the learner got right.
+    #[serde(default)]
+    pub got: Vec<String>,
+    /// Important points the learner left out.
+    #[serde(default)]
+    pub missed: Vec<String>,
+    /// Statements that contradict the chapter.
+    #[serde(default)]
+    pub wrong: Vec<String>,
+    #[serde(default)]
+    pub quotes: Vec<AnswerQuote>,
+}
+
+pub fn explain_back_prompt(
+    book_title: &str,
+    chapter_title: &str,
+    concept: &Concept,
+    explanation: &str,
+    source: &str,
+) -> String {
+    format!(
+        r#"A learner explained a concept from a book chapter in their own words. Compare their explanation with the chapter text below and give honest, specific, kind feedback. Judge only against what the chapter says, not outside knowledge. Do not penalise wording or brevity; judge understanding.
+Be strict about meaning: list a point under "got" only if the chapter says the same thing in the same sense. If the learner uses the concept's name for a different idea (for example an everyday meaning of the word), the core idea is misunderstood: the verdict is "off" and "wrong" says what the chapter means instead.
+
+Book: {book_title}
+Chapter: {chapter_title}
+Concept: {title}. {why}
+
+The learner's explanation:
+"""{explanation}"""
+
+Reply with JSON only, exactly this shape:
+{{"verdict": "solid" | "partial" | "off", "got": ["points they got right"], "missed": ["important points from the chapter they left out"], "wrong": ["statements that contradict the chapter, each with the correction"], "quotes": [{{"text": "EXACT words copied from the chapter text", "page": 12}}]}}
+"solid" = the core idea and the author's main reasoning are right, even if smaller details are missing; "partial" = the core idea is right but the reasoning or a key part is missing or muddled; "off" = the core idea is misunderstood or replaced by a different idea. Each list has at most 4 short items; an empty list is fine. Give 1 or 2 quotes that show what they missed or got wrong (or the core idea, if solid), copied word for word with the page number from the [p. N] marker.
+
+{writing}
+
+CHAPTER TEXT:
+{source}"#,
+        title = concept.title,
+        why = concept.why,
+        writing = writing_section(),
+        source = truncate_chars(source, MAX_SOURCE_CHARS)
+    )
+}
+
+pub fn parse_feedback(model_output: &str, source: &str) -> TeachingResult<Feedback> {
+    let mut f: Feedback = lenient(extract_json(model_output)?)?;
+    f.verdict = match f.verdict.trim().to_lowercase().as_str() {
+        v @ ("solid" | "partial" | "off") => v.to_string(),
+        _ => return Err(TeachingError::Invalid("feedback without a verdict".into())),
+    };
+    for list in [&mut f.got, &mut f.missed, &mut f.wrong] {
+        list.retain(|p| !p.trim().is_empty());
+        list.truncate(4);
+        for p in list.iter_mut() {
+            *p = strip_em_dashes(p);
+        }
+    }
+    if f.got.is_empty() && f.missed.is_empty() && f.wrong.is_empty() {
+        return Err(TeachingError::Invalid("empty feedback".into()));
+    }
+    let haystack = normalize(source);
+    f.quotes.retain(|q| !q.text.trim().is_empty());
+    f.quotes.truncate(2);
+    for q in &mut f.quotes {
+        let needle = normalize(&q.text);
+        q.verified = needle.len() >= 12 && haystack.contains(&needle);
+    }
+    Ok(f)
+}
+
+// ---------------------------------------------------------------- spaced review
+
+/// Days until the next review after each successful review. A question that
+/// is answered right at the last step leaves the queue.
+pub const REVIEW_DAYS: [u64; 5] = [1, 3, 7, 21, 60];
+const DAY_SECS: u64 = 86_400;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReviewItem {
+    pub chapter: usize,
+    pub concept: usize,
+    pub question: String,
+    /// Unix seconds when it is due.
+    pub due: u64,
+    /// Index into `REVIEW_DAYS` of the interval that led here.
+    pub step: usize,
+}
+
+impl ReviewItem {
+    /// A question just missed: back tomorrow.
+    pub fn missed(chapter: usize, concept: usize, question: String, now: u64) -> Self {
+        Self {
+            chapter,
+            concept,
+            question,
+            due: now + REVIEW_DAYS[0] * DAY_SECS,
+            step: 0,
+        }
+    }
+
+    /// The schedule after a review; None when the question is learnt.
+    pub fn after(self, correct: bool, now: u64) -> Option<Self> {
+        let step = if correct { self.step + 1 } else { 0 };
+        let days = *REVIEW_DAYS.get(step)?;
+        Some(Self {
+            due: now + days * DAY_SECS,
+            step,
+            ..self
+        })
+    }
 }
 
 #[cfg(test)]
@@ -1161,6 +1441,91 @@ mod tests {
             &lesson.blocks[1],
             Block::Quote { verified: true, .. }
         ));
+    }
+
+    #[test]
+    fn review_spaces_out_and_resets() {
+        let now = 1_000_000;
+        let item = ReviewItem::missed(0, 1, "q".into(), now);
+        assert_eq!(item.due, now + DAY_SECS);
+        let right = item.clone().after(true, now).unwrap();
+        assert_eq!((right.step, right.due), (1, now + 3 * DAY_SECS));
+        let wrong = right.after(false, now).unwrap();
+        assert_eq!((wrong.step, wrong.due), (0, now + DAY_SECS));
+        let mut learnt = item;
+        for _ in 0..REVIEW_DAYS.len() - 1 {
+            learnt = learnt.after(true, now).unwrap();
+        }
+        assert!(
+            learnt.after(true, now).is_none(),
+            "leaves after the last step"
+        );
+    }
+
+    #[test]
+    fn rewrites_keep_type_and_feedback_checks_quotes() {
+        let source = "[p. 3]\nThe best startups find secrets that others overlook entirely.";
+        let original = Block::KeyIdea { text: "x".into() };
+        let ok = parse_rewrite(
+            r#"{"type":"key_idea","text":"Simple \u2014 idea"}"#,
+            &original,
+            source,
+        )
+        .unwrap();
+        assert!(matches!(ok, Block::KeyIdea { ref text } if !text.contains('\u{2014}')));
+        assert!(parse_rewrite(r#"{"type":"analogy","text":"y"}"#, &original, source).is_err());
+        let untyped =
+            parse_rewrite(r#"{"block":{"text":"no type given"}}"#, &original, source).unwrap();
+        assert!(matches!(untyped, Block::KeyIdea { .. }));
+        let explain = Block::Explain {
+            title: "Kept".into(),
+            paragraphs: vec!["An original paragraph, long enough for both parts.".into()],
+        };
+        let long = r#"{"paragraphs":["One. Two. Three. Four. Five! Six? Seven, e.g. eight."]}"#;
+        let short = Block::Explain {
+            title: "T".into(),
+            paragraphs: vec!["Tiny.".into()],
+        };
+        match parse_rewrite(long, &short, source).unwrap() {
+            Block::Explain { paragraphs, .. } => {
+                assert_eq!(
+                    paragraphs,
+                    vec!["One. Two. Three. Four."],
+                    "capped at twice the original"
+                )
+            }
+            other => panic!("{other:?}"),
+        }
+        match parse_rewrite(long, &explain, source).unwrap() {
+            Block::Explain { title, paragraphs } => {
+                assert_eq!(title, "Kept");
+                assert_eq!(
+                    paragraphs,
+                    vec!["One. Two. Three. Four.", "Five! Six? Seven, e.g. eight."]
+                );
+            }
+            other => panic!("{other:?}"),
+        }
+        assert!(
+            is_rewritable(&original)
+                && !is_rewritable(&Block::Quote {
+                    text: "a".into(),
+                    page: None,
+                    verified: false
+                })
+        );
+
+        let f = parse_feedback(
+            r#"{"verdict":"Partial","got":["secrets matter"],"missed":["why others overlook them"],"wrong":[],"quotes":[{"text":"find secrets that others overlook","page":3},{"text":"made up words here","page":3}]}"#,
+            source,
+        )
+        .unwrap();
+        assert_eq!(f.verdict, "partial");
+        assert_eq!(
+            f.quotes.iter().map(|q| q.verified).collect::<Vec<_>>(),
+            vec![true, false]
+        );
+        assert!(parse_feedback(r#"{"verdict":"great","got":["a"]}"#, source).is_err());
     }
 
     #[test]
