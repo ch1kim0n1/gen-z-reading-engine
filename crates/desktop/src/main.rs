@@ -130,6 +130,12 @@ struct BookCard {
     /// Share of the book's concepts complete, 0 to 1 (estimated while some
     /// chapters are not mapped yet).
     progress: f32,
+    /// Concepts complete.
+    passed: usize,
+    /// Concepts in the book: exact once every chapter is mapped, else an
+    /// estimate (see `estimated`); 0 when no chapter is mapped yet.
+    concepts: usize,
+    estimated: bool,
 }
 
 fn format_name(format: BookFormat) -> &'static str {
@@ -156,18 +162,31 @@ fn books(state: State<'_, Shared>) -> CmdResult<Vec<BookCard>> {
             started: false,
             finished: false,
             progress: 0.0,
+            passed: 0,
+            concepts: 0,
+            estimated: false,
         };
         // A book that can't be read still lists; it just shows no progress.
-        if let Ok((started, finished, progress)) = book_progress(&storage, &card.id) {
-            (card.started, card.finished, card.progress) = (started, finished, progress);
+        if let Ok(p) = book_progress(&storage, &card.id) {
+            (card.started, card.finished, card.progress) = (p.started, p.finished, p.share);
+            (card.passed, card.concepts, card.estimated) = (p.passed, p.concepts, p.estimated);
         }
         cards.push(card);
     }
     Ok(cards)
 }
 
-/// (started, finished, share complete) for the library shelves.
-fn book_progress(storage: &Storage, book_id: &str) -> CmdResult<(bool, bool, f32)> {
+struct BookProgress {
+    started: bool,
+    finished: bool,
+    share: f32,
+    passed: usize,
+    concepts: usize,
+    estimated: bool,
+}
+
+/// Progress for the library shelves.
+fn book_progress(storage: &Storage, book_id: &str) -> CmdResult<BookProgress> {
     let progress: Progress = storage
         .setting(&progress_key(book_id))
         .map_err(err)?
@@ -197,7 +216,19 @@ fn book_progress(storage: &Storage, book_id: &str) -> CmdResult<(bool, bool, f32
     };
     let started = progress.last.is_some() || !progress.done.is_empty();
     let finished = mapped == teachable.len() && concepts > 0 && passed >= concepts;
-    Ok((started, finished, share))
+    let total = if mapped == 0 {
+        0
+    } else {
+        (concepts as f32 * teachable.len() as f32 / mapped as f32).round() as usize
+    };
+    Ok(BookProgress {
+        started,
+        finished,
+        share,
+        passed,
+        concepts: total.max(passed),
+        estimated: mapped < teachable.len(),
+    })
 }
 
 #[tauri::command]
@@ -982,6 +1013,9 @@ async fn chapter_plan(
         (record, ch)
     };
     let source = chapter_text(&record.units, &ch);
+    if !gzre_teaching::is_teachable(&ch.title, source.chars().count()) {
+        return Err("This isn't a chapter, so it's skipped.".to_string());
+    }
     let book_title = gzre_teaching::clean_title(&record.title);
     if source.trim().len() < 200 {
         return Err("This section has almost no text to learn from.".to_string());
@@ -1372,6 +1406,64 @@ async fn expand_phrase(
         .insert((after + 1).min(lesson.blocks.len()), block);
     state
         .storage()?
+        .put_record(
+            LESSON_KIND,
+            &LessonRecord {
+                book_id,
+                chapter,
+                concept,
+                lesson: lesson.clone(),
+                read_first,
+            },
+        )
+        .map_err(err)?;
+    Ok(lesson)
+}
+
+/// Add a chat answer to the lesson as an amendment after block `after`,
+/// keeping the phrase the learner didn't get and their question. The text
+/// comes from the saved chat record, not from the caller.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+fn amend_lesson(
+    state: State<'_, Shared>,
+    book_id: String,
+    chapter: usize,
+    concept: usize,
+    question: String,
+    phrase: Option<String>,
+    after: usize,
+    read_first: Option<bool>,
+) -> CmdResult<Lesson> {
+    let read_first = read_first.unwrap_or(false);
+    let mut storage = state.storage()?;
+    let qa = cached::<QaRecord>(&storage, QA_KIND, |r| {
+        r.book_id == book_id
+            && r.chapter == chapter
+            && r.concept == Some(concept)
+            && r.question == question.trim()
+    })?
+    .pop()
+    .ok_or("That answer wasn't found. Ask again, then add it.")?;
+    if !qa.answer.answered || qa.answer.paragraphs.is_empty() {
+        return Err("This answer has nothing to add to the lesson.".to_string());
+    }
+    let (_, _, _, lesson) = concept_context(&storage, &book_id, chapter, concept, read_first)?;
+    let mut lesson = lesson.ok_or("Open the lesson first.")?;
+    let phrase = phrase
+        .map(|p| p.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|p| !p.is_empty())
+        .map(|p| p.chars().take(MAX_HIGHLIGHT_CHARS).collect());
+    let block = gzre_teaching::Block::Explain {
+        title: "Your question, answered".to_string(),
+        paragraphs: qa.answer.paragraphs,
+        asked: phrase,
+        question: Some(qa.question),
+    };
+    lesson
+        .blocks
+        .insert((after + 1).min(lesson.blocks.len()), block);
+    storage
         .put_record(
             LESSON_KIND,
             &LessonRecord {
@@ -1806,6 +1898,7 @@ fn main() {
             edit_highlight,
             rewrite_block,
             expand_phrase,
+            amend_lesson,
             page_passages,
             book_cover,
             explanations,

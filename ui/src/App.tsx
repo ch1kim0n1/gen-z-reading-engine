@@ -19,6 +19,8 @@ import * as Dialog from "@radix-ui/react-dialog";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import {
   ArrowLeft,
+  ChartNoAxesColumn,
+  Sparkles,
   BookOpen,
   Check,
   ChevronRight,
@@ -47,6 +49,8 @@ const IS_WINDOWS = navigator.userAgent.includes("Windows");
 type Route =
   | { view: "library" }
   | { view: "review" }
+  | { view: "stats" }
+  | { view: "galaxy"; focus?: string }
   | { view: "book"; id: string; chapter: number }
   | { view: "map"; id: string; chapter: number }
   | { view: "recap"; id: string; chapter: number }
@@ -63,6 +67,8 @@ function routeKey(r: Route): string {
       return `reader/${r.id}/${r.concept}`;
     case "library":
     case "review":
+    case "stats":
+    case "galaxy":
       return r.view;
     default:
       return `${r.view}/${r.id}`;
@@ -118,9 +124,17 @@ export default function App() {
           Reading Engine
         </button>
         <div className="spacer" data-tauri-drag-region />
+        <button
+          className={`btn ghost ${route.view === "stats" ? "on" : ""}`}
+          aria-current={route.view === "stats" ? "page" : undefined}
+          onClick={() => setRoute({ view: "stats" })}
+        >
+          <ChartNoAxesColumn size={15} />
+          Stats
+        </button>
         <button className="btn ghost" onClick={() => setSettingsReason("")}>
           <Settings size={15} />
-          AI Settings
+          Settings
         </button>
         {IS_WINDOWS && <WindowControls />}
       </header>
@@ -138,6 +152,7 @@ export default function App() {
             {route.view === "library" && (
               <Library
                 onReview={() => setRoute({ view: "review" })}
+                onGalaxy={() => setRoute({ view: "galaxy" })}
                 onOpen={(book) => {
                   setHue(bookHue(book.title));
                   setRoute({ view: "book", id: book.id, chapter: 0 });
@@ -186,6 +201,15 @@ export default function App() {
                 onRead={() => setRoute({ ...route, view: "reader", back: route })}
                 fail={failOrSetup}
               />
+            )}
+            {route.view === "stats" && (
+              <section className="stats-page">
+                <ChartNoAxesColumn size={28} />
+                <h1>Your stats</h1>
+                <p className="muted">
+                  Streaks, reading time, quiz records and fun facts about your books will show up here soon.
+                </p>
+              </section>
             )}
             {route.view === "review" && <Review onDone={() => setRoute({ view: "library" })} fail={fail} />}
             {route.view === "reader" && (
@@ -294,11 +318,13 @@ function Cover({ bookId, title, author, style }: { bookId?: string; title: strin
 function Library({
   onOpen,
   onReview,
+  onGalaxy,
   onHue,
   fail,
 }: {
   onOpen: (b: BookCard) => void;
   onReview: () => void;
+  onGalaxy: () => void;
   onHue: () => void;
   fail: (e: unknown) => void;
 }) {
@@ -363,9 +389,14 @@ function Library({
           <h1>Your library</h1>
           <p>Pick a book to explore its chapters, or add a new one.</p>
         </div>
-        <button className="btn primary" onClick={add}>
-          + Add a book <span className="add-sub-inline">PDF or EPUB</span>
-        </button>
+        <div className="hero-actions">
+          <button className="btn" onClick={onGalaxy}>
+            <Sparkles size={14} /> Book galaxy
+          </button>
+          <button className="btn primary" onClick={add}>
+            + Add a book <span className="add-sub-inline">PDF or EPUB</span>
+          </button>
+        </div>
       </div>
       {review && review.due > 0 && (
         <button className="review-card glass" onClick={onReview}>
@@ -397,21 +428,24 @@ function Library({
           <button key={b.id} className="book" onClick={() => onOpen(b)}>
             <div className="cover-wrap">
               <Cover bookId={b.id} title={b.title} author={b.creators[0]} />
-              {b.progress > 0 && (
-                <div
-                  className="cover-progress"
-                  role="progressbar"
-                  aria-label={`${Math.round(b.progress * 100)}% complete`}
-                  aria-valuenow={Math.round(b.progress * 100)}
-                >
-                  <div style={{ width: `${b.progress * 100}%` }} />
-                </div>
-              )}
             </div>
             <div className="book-name">{b.title}</div>
             <div className="book-meta">
               {b.creators[0] ? `${b.creators[0]} · ` : ""}
               {b.format === "epub" ? "EPUB" : `${b.pages} pages`}
+            </div>
+            <div
+              className="cover-progress"
+              role="progressbar"
+              aria-label={`${Math.round(b.progress * 100)}% complete`}
+              aria-valuenow={Math.round(b.progress * 100)}
+            >
+              <div style={{ width: `${b.progress * 100}%` }} />
+            </div>
+            <div className="book-count">
+              {b.concepts === 0
+                ? "No chapters mapped yet"
+                : `${b.passed} of ${b.estimated ? "about " : ""}${b.concepts} concepts completed`}
             </div>
           </button>
         ))}
@@ -713,12 +747,16 @@ function BookView({
           </div>
         ) : (
           current && (
-            <div className="map-cta">
-              {!current.teachable && (
-                <p className="hint" style={{ marginTop: 0 }}>
-                  This looks like front or back matter, so there's probably little to learn here.
+            !current.teachable ? (
+              <div className="map-cta">
+                <h3>Not a chapter</h3>
+                <p>
+                  “{current.title}” is front or back matter, not a chapter, so it's skipped. Its{" "}
+                  {pageWord(outline.format, true)} are still in the book if you want to read them.
                 </p>
-              )}
+              </div>
+            ) : (
+            <div className="map-cta">
               <h3>Turn this chapter into lessons</h3>
               <p>
                 The AI reads {pageWord(outline.format, true)} {current.start_page + 1}–{current.end_page} and breaks them into
@@ -729,6 +767,7 @@ function BookView({
                 Map the concepts
               </button>
             </div>
+            )
           )
         )}
       </section>

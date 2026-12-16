@@ -89,7 +89,7 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: -0.0
 /* ---------- controls ---------- */
 .btn {
   display: inline-flex; align-items: center; gap: 7px;
-  height: 32px; padding: 0 14px; border-radius: 999px; border: 0.5px solid var(--hairline-strong);
+  height: 32px; padding: 0 13px; border-radius: 8px; border: 0.5px solid var(--hairline-strong);
   background: var(--glass-2); box-shadow: var(--highlight); font-weight: 500; font-size: 13px;
   transition: background 0.15s, transform 0.15s var(--spring);
 }
@@ -113,7 +113,7 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: -0.0
 .hero p { color: var(--muted); font-size: 15px; max-width: 560px; margin: 6px 0 0; }
 .shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 28px 24px; }
 .book { border: none; background: none; padding: 0; text-align: left; transition: transform 0.35s var(--spring); }
-.book:hover { transform: translateY(-4px) scale(1.02); }
+.book:hover { transform: translateY(-4px); }
 .book:active { transform: scale(0.98); }
 .cover {
   aspect-ratio: 2 / 3; border-radius: 4px 10px 10px 4px; position: relative; overflow: hidden;
@@ -281,7 +281,7 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: -0.0
 .quote .mark { display: none; }
 .quote blockquote { margin: 0; font-family: var(--serif); font-size: 19px; line-height: 1.55; font-style: italic; }
 .quote footer { display: flex; gap: 8px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
-.badge { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; border: none; background: var(--glass-2); }
+.badge { display: inline-flex; align-items: center; gap: 5px; height: 21px; padding: 0 7px; border-radius: 5px; font-size: 11.5px; font-weight: 600; border: none; background: var(--glass-2); }
 .badge.good { color: var(--good); background: rgba(48, 209, 88, 0.14); }
 .badge.warn { color: var(--warn); background: rgba(255, 214, 10, 0.14); }
 .badge.link:hover { background: var(--glass-3); }
@@ -353,7 +353,7 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: -0.0
 .modal h2 { font-size: 20px; margin-bottom: 4px; }
 .modal .sub { color: var(--muted); margin: 0 0 18px; font-size: 13px; }
 .presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 18px; }
-.chip { height: 28px; padding: 0 12px; border-radius: 999px; border: 0.5px solid var(--hairline-strong); background: var(--glass); font-size: 12.5px; font-weight: 500; }
+.chip { height: 28px; padding: 0 11px; border-radius: 7px; border: 0.5px solid var(--hairline-strong); background: var(--glass); font-size: 12.5px; font-weight: 500; }
 .chip:hover { background: var(--glass-2); }
 .chip.on { background: var(--accent-strong); border-color: transparent; color: #fff; }
 .field { display: block; margin-bottom: 14px; }
@@ -421,7 +421,7 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: -0.0
 .chat-input { display: flex; gap: 8px; align-items: flex-end; padding: 12px 14px; border-top: 0.5px solid var(--hairline); }
 .chat-input textarea { flex: 1; resize: none; min-height: 40px; max-height: 140px; padding: 9px 11px; border-radius: 9px; border: 0.5px solid var(--hairline-strong); background: rgba(0, 0, 0, 0.22); color: var(--text); font: inherit; font-size: 13.5px; line-height: 1.45; user-select: text; }
 .chat-input textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px hsl(var(--hue) 100% 64% / 0.35); }
-.chat-fab { position: fixed; right: 22px; bottom: 22px; z-index: 20; display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 999px; border: 0.5px solid var(--hairline-strong); background: var(--accent-strong); color: var(--on-accent); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; box-shadow: 0 8px 24px -8px hsl(var(--hue) 90% 50% / 0.7); transition: transform 0.15s var(--ease); }
+.chat-fab { position: fixed; right: 22px; bottom: 22px; z-index: 20; display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 12px; border: 0.5px solid var(--hairline-strong); background: var(--accent-strong); color: var(--on-accent); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; box-shadow: 0 8px 24px -8px hsl(var(--hue) 90% 50% / 0.7); transition: transform 0.15s var(--ease); }
 .chat-fab:hover { transform: translateY(-1px); }
 .chat-fab:active { transform: scale(0.97); }
 @media (max-width: 980px) {
@@ -432,8 +432,9 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: -0.0
 /* ---- manual reading */
 .read-book { margin: 0 12px 14px; justify-content: center; }
 .concept-wrap { position: relative; }
-.concept-wrap .concept { width: 100%; padding-right: 130px; }
-.read-pages { position: absolute; right: 48px; top: 50%; transform: translateY(-50%); font-size: 12px; opacity: 0.55; }
+.concept-wrap .concept { width: 100%; padding-right: 56px; }
+/* Sits on the difficulty row, bottom right, so it never covers the description. */
+.read-pages { position: absolute; right: 44px; bottom: 10px; font-size: 12px; opacity: 0.55; }
 .concept-wrap:hover .read-pages, .read-pages:focus-visible { opacity: 1; }
 .reader { display: grid; grid-template-rows: auto 1fr auto; height: 100%; min-height: 0; }
 .reader-bar { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; padding: 18px 28px 12px; border-bottom: 0.5px solid var(--hairline); }
@@ -504,7 +505,7 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: -0.0
 .review-next { justify-content: flex-end; margin-top: 14px; }
 
 /* ---- reading: highlights, page links, read first */
-.mode-tag { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--glass-2); color: var(--text); font-weight: 600; }
+.mode-tag { display: inline-block; padding: 1px 7px; border-radius: 4px; background: var(--glass-2); color: var(--text); font-weight: 600; }
 .link-btn.inline { margin: 0; font-size: inherit; }
 .reader-bar .btn.on { background: var(--glass-2); }
 .page-links { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 28px; border-bottom: 0.5px solid var(--hairline); font-size: 12.5px; }
@@ -658,3 +659,39 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: -0.0
 .reader-text .tint.dim { opacity: 0.55; }
 .cover.real { padding: 0; background: #111; }
 .cover.real img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+/* Library covers as physical books: a slight turn, a spine with a hinge
+   crease, and page edges showing on the right and bottom. */
+.cover-wrap { perspective: 1400px; }
+.shelf .cover {
+  border-radius: 2px 5px 5px 2px;
+  transform: rotateY(-12deg); transform-origin: left center;
+  transition: transform 0.45s var(--spring), box-shadow 0.45s var(--ease);
+  box-shadow:
+    1px 1px 0 #f4f1ea, 2px 2px 0 #d9d4c8, 3px 3px 0 #f4f1ea, 4px 4px 0 #cfc9bb, 5px 5px 0 #ece8de,
+    6px 6px 0 #bdb6a6, 14px 22px 30px -12px rgba(0, 0, 0, 0.75);
+}
+.book:hover .shelf .cover, .shelf .book:hover .cover { transform: rotateY(-3deg); }
+.shelf .cover::before {
+  content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  background: linear-gradient(90deg,
+    rgba(0, 0, 0, 0.45) 0, rgba(255, 255, 255, 0.18) 3px, rgba(0, 0, 0, 0.28) 7px,
+    rgba(255, 255, 255, 0.08) 10px, transparent 16px);
+}
+.shelf .cover::after { z-index: 2; pointer-events: none; }
+.book .cover-progress { margin: 10px 0 0; height: 2px; }
+.book-count { margin-top: 5px; font-size: 11.5px; color: var(--faint, var(--muted)); }
+.hero-actions { display: flex; gap: 8px; align-items: center; }
+
+/* Concepts on a reader page: a quiet list of colored links, not pills. */
+.page-links .chip { height: 26px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--muted); display: inline-flex; align-items: center; gap: 7px; }
+.page-links .chip .dot { width: 3px; height: 14px; border-radius: 2px; }
+.page-links .chip:hover, .page-links .chip.hot { background: hsl(var(--hue) 80% 60% / 0.12); color: var(--text); border-color: transparent; }
+.stats-page { max-width: 560px; margin: 14vh auto 0; text-align: center; color: var(--muted); }
+.stats-page h1 { color: var(--text); font-size: 28px; margin: 12px 0 6px; }
+.topbar .btn.on { color: var(--text); background: var(--glass-2); }
+.qa-add { margin: 8px 0 0; font-size: 12.5px; }
+.qa-add .muted { display: inline-flex; align-items: center; gap: 5px; color: var(--good); }
+.amend-head { margin-bottom: 6px; }
+.amend-orig { margin: 8px 0; padding: 6px 12px; border-left: 2px solid var(--hairline-strong); color: var(--muted); font-style: italic; }
+.amend-q { margin: 0 0 4px; font-weight: 600; }
