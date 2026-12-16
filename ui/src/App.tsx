@@ -48,6 +48,7 @@ import {
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { Galaxy } from "./Galaxy";
+import { Stats } from "./Stats";
 import { palette, type Palette } from "./palette";
 import { localVoices, saveVoicePrefs, say, voicePrefs, type VoicePrefs } from "./voice";
 import { Reader } from "./Reader";
@@ -232,13 +233,14 @@ export default function App() {
               />
             )}
             {route.view === "stats" && (
-              <section className="stats-page">
-                <ChartNoAxesColumn size={28} />
-                <h1>Your stats</h1>
-                <p className="muted">
-                  Streaks, reading time, quiz records and fun facts about your books will show up here soon.
-                </p>
-              </section>
+              <Stats
+                onBook={(id, title) => {
+                  touchBook(id);
+                  setHue(bookHue(title));
+                  setRoute({ view: "book", id, chapter: 0 });
+                }}
+                fail={fail}
+              />
             )}
             {route.view === "review" && <Review onDone={() => setRoute({ view: "library" })} fail={fail} />}
             {route.view === "reader" && (
