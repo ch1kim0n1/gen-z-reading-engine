@@ -1,0 +1,182 @@
+import { useEffect, useRef, useState } from "react";
+import { api, errorText, pageWord, type Outline } from "./api";
+
+/**
+ * Manual reading. With a concept: only the pages its lesson was written from.
+ * Without: the whole book, opened at `chapter`. PDFs show the printed page;
+ * EPUBs have no fixed pages, so they show the text of each section.
+ */
+export function Reader({
+  bookId,
+  chapter,
+  concept,
+  at: start,
+  onFullBook,
+  fail,
+}: {
+  bookId: string;
+  chapter: number;
+  concept: number | null;
+  /** Page to open at; defaults to the start of the chapter or concept. */
+  at?: number;
+  onFullBook: (chapter: number, page: number) => void;
+  fail: (e: unknown) => void;
+}) {
+  const [outline, setOutline] = useState<Outline | null>(null);
+  const [title, setTitle] = useState<string | null>(null);
+  const [span, setSpan] = useState<{ start: number; end: number } | null>(null);
+  const [page, setPage] = useState(1);
+  const [texts, setTexts] = useState<Map<number, string>>(new Map());
+  const [printed, setPrinted] = useState(true);
+  const [image, setImage] = useState<{ page: number; url: string } | null>(null);
+  const [imageProblem, setImageProblem] = useState<string | null>(null);
+  const images = useRef(new Map<number, Promise<string>>());
+
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      const o = await api.outline(bookId);
+      const total = Math.max(1, ...o.chapters.map((c) => c.end_page));
+      let s = { start: 1, end: total };
+      let at = (o.chapters[chapter]?.start_page ?? 0) + 1;
+      if (concept !== null) {
+        s = await api.conceptPages(bookId, chapter, concept);
+        at = s.start;
+        const plan = await api.chapterPlan(bookId, chapter);
+        if (live) setTitle(plan.concepts[concept]?.title ?? null);
+      }
+      const pages = await api.readPages(bookId, s.start, s.end);
+      if (!live) return;
+      setOutline(o);
+      setSpan(s);
+      setPage(start && start >= s.start && start <= s.end ? start : at);
+      setPrinted(o.format === "pdf");
+      setTexts(new Map(pages.map((p) => [p.page, p.text])));
+    })().catch(fail);
+    return () => {
+      live = false;
+    };
+  }, [bookId, chapter, concept, start, fail]);
+
+  // Free rendered pages when leaving.
+  useEffect(() => {
+    const cache = images.current;
+    return () => cache.forEach((p) => p.then(URL.revokeObjectURL, () => {}));
+  }, []);
+
+  const render = (n: number) => {
+    let hit = images.current.get(n);
+    if (!hit) {
+      hit = api
+        .pageImage(bookId, n)
+        .then((bytes) => URL.createObjectURL(new Blob([bytes], { type: "image/png" })));
+      images.current.set(n, hit);
+      hit.catch(() => images.current.delete(n));
+    }
+    return hit;
+  };
+
+  // Show the printed page, and get the next one ready.
+  useEffect(() => {
+    if (!span || !printed) return;
+    let live = true;
+    setImageProblem(null);
+    render(page).then(
+      (url) => live && setImage({ page, url }),
+      (e) => live && setImageProblem(errorText(e)),
+    );
+    if (page < span.end) render(page + 1).catch(() => {});
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, printed, span]);
+
+  const go = (step: (p: number) => number) =>
+    span && setPage((p) => Math.min(span.end, Math.max(span.start, step(p))));
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement) return;
+      if (e.key === "ArrowRight" || e.key === "PageDown") go((p) => p + 1);
+      if (e.key === "ArrowLeft" || e.key === "PageUp") go((p) => p - 1);
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
+
+  if (!outline || !span) return <div className="reader-loading">Opening the book…</div>;
+  const word = pageWord(outline.format);
+  const words = pageWord(outline.format, true);
+  const chapterHere = outline.chapters.find((c) => page > c.start_page && page <= c.end_page);
+  const text = texts.get(page);
+
+  return (
+    <div className="reader">
+      <div className="reader-bar">
+        <div className="reader-title">
+          <span className="eyebrow">
+            {concept !== null
+              ? `Reading the source · ${words} ${span.start}–${span.end}`
+              : "The whole book"}
+          </span>
+          <h2>{concept !== null ? (title ?? "This concept") : outline.title}</h2>
+        </div>
+        <div className="reader-tools">
+          {outline.format === "pdf" && (
+            <div className="seg" role="group" aria-label="View">
+              <button className={printed ? "on" : ""} onClick={() => setPrinted(true)}>
+                Printed {word}
+              </button>
+              <button className={printed ? "" : "on"} onClick={() => setPrinted(false)}>
+                Text
+              </button>
+            </div>
+          )}
+          {concept !== null && (
+            <button className="btn ghost" onClick={() => onFullBook(chapterHere?.index ?? chapter, page)}>
+              Open the whole book
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="reader-page">
+        {printed ? (
+          imageProblem ? (
+            <p className="problem">{imageProblem}</p>
+          ) : image?.page === page ? (
+            <img src={image.url} alt={`${word} ${page}`} />
+          ) : (
+            <div className="reader-loading">Rendering {word} {page}…</div>
+          )
+        ) : (
+          <article className="reader-text">
+            {text?.trim() ? text : <p className="muted">No text on this {word}.</p>}
+          </article>
+        )}
+      </div>
+
+      <div className="reader-nav">
+        <button className="btn" disabled={page <= span.start} onClick={() => go((p) => p - 1)} aria-label="Previous">
+          ←
+        </button>
+        <label>
+          {word[0].toUpperCase() + word.slice(1)}{" "}
+          <input
+            type="number"
+            min={span.start}
+            max={span.end}
+            value={page}
+            onChange={(e) => go(() => Number(e.target.value) || page)}
+          />{" "}
+          of {span.start === 1 ? span.end : `${span.start}–${span.end}`}
+        </label>
+        <button className="btn" disabled={page >= span.end} onClick={() => go((p) => p + 1)} aria-label="Next">
+          →
+        </button>
+        {chapterHere && <span className="reader-chapter">{chapterHere.title}</span>}
+      </div>
+    </div>
+  );
+}

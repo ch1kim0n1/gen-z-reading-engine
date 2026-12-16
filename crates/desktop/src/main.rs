@@ -290,6 +290,108 @@ fn chapter_source(
         .collect())
 }
 
+// ---------------------------------------------------------------- reader
+
+/// Pages `start..=end` (1-based) of the extracted text, for the reader.
+#[tauri::command]
+fn read_pages(
+    state: State<'_, Shared>,
+    book_id: String,
+    start: usize,
+    end: usize,
+) -> CmdResult<Vec<SourcePage>> {
+    let storage = state.storage()?;
+    let record = load(&storage, &book_id)?;
+    Ok(record
+        .units
+        .iter()
+        .filter_map(|u| {
+            let page = u.anchor.parse::<usize>().ok()? + 1;
+            (start..=end).contains(&page).then(|| SourcePage {
+                page,
+                text: u.text.clone(),
+            })
+        })
+        .collect())
+}
+
+#[derive(Serialize)]
+struct PageSpan {
+    start: usize,
+    end: usize,
+}
+
+/// The pages a concept's lesson is written from: the same focused pages the
+/// lesson prompt gets, as one continuous span (1-based, inclusive).
+#[tauri::command]
+fn concept_pages(
+    state: State<'_, Shared>,
+    book_id: String,
+    chapter: usize,
+    concept: usize,
+) -> CmdResult<PageSpan> {
+    let storage = state.storage()?;
+    let plan = cached::<PlanRecord>(&storage, PLAN_KIND, |r| {
+        r.book_id == book_id && r.chapter == chapter
+    })?
+    .pop()
+    .ok_or("Map the chapter's concepts first.")?
+    .plan;
+    let target = plan.concepts.get(concept).ok_or("Concept not found.")?;
+    let record = load(&storage, &book_id)?;
+    let ch = chapter_of(&record, chapter)?;
+    let source = chapter_text(&record.units, &ch);
+    let focused = gzre_teaching::focus_source(&source, target, MAX_SOURCE_CHARS);
+    let pages = gzre_teaching::page_numbers(&focused);
+    match (pages.iter().min(), pages.iter().max()) {
+        (Some(&start), Some(&end)) => Ok(PageSpan { start, end }),
+        _ => Ok(PageSpan {
+            start: ch.start_page + 1,
+            end: ch.end_page.max(ch.start_page + 1),
+        }),
+    }
+}
+
+/// One PDF page as the printed page looks (PNG bytes), 1-based.
+// ponytail: reopens the PDF per page; cache the document if paging feels slow.
+#[tauri::command]
+async fn page_image(
+    state: State<'_, Shared>,
+    book_id: String,
+    page: usize,
+) -> CmdResult<tauri::ipc::Response> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let engine = state
+            .pdfium
+            .clone()
+            .ok_or("The PDF engine (pdfium) is not installed.")?;
+        let record = {
+            let storage = state.storage()?;
+            load(&storage, &book_id)?
+        };
+        if record.format != BookFormat::Pdf {
+            return Err("Only PDFs have printed pages.".to_string());
+        }
+        if record.source_unavailable {
+            return Err("The original file was removed from the library.".to_string());
+        }
+        let digest =
+            gzre_domain::AssetDigest::from_sha256_hex(record.asset_digest.clone()).map_err(err)?;
+        let bytes = std::fs::read(state.assets.object_path(&digest)).map_err(err)?;
+        let image =
+            gzre_ingestion::rasterize_pdf_page(&engine, &bytes, page.saturating_sub(1), 1800)
+                .map_err(err)?;
+        let mut png = std::io::Cursor::new(Vec::new());
+        image
+            .write_to(&mut png, image::ImageFormat::Png)
+            .map_err(err)?;
+        Ok(tauri::ipc::Response::new(png.into_inner()))
+    })
+    .await
+    .map_err(err)?
+}
+
 // ---------------------------------------------------------------- teaching
 
 #[derive(Serialize, Deserialize)]
@@ -792,6 +894,9 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             books,
             import_book_file,
+            read_pages,
+            concept_pages,
+            page_image,
             outline,
             chapter_source,
             chapter_plan,

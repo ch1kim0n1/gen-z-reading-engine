@@ -88,6 +88,12 @@ export const api = {
     invoke<QaRecord[]>("questions", { bookId, chapter, concept }),
   ask: (bookId: string, chapter: number, concept: number | null, question: string) =>
     invoke<QaRecord>("ask", { bookId, chapter, concept, question }),
+  readPages: (bookId: string, start: number, end: number) =>
+    invoke<SourcePage[]>("read_pages", { bookId, start, end }),
+  conceptPages: (bookId: string, chapter: number, concept: number) =>
+    invoke<{ start: number; end: number }>("concept_pages", { bookId, chapter, concept }),
+  /** The printed page as a PNG (PDF only). */
+  pageImage: (bookId: string, page: number) => invoke<ArrayBuffer>("page_image", { bookId, page }),
   getProgress: (bookId: string) => invoke<Progress>("get_progress", { bookId }),
   saveProgress: (bookId: string, progress: Progress) =>
     invoke<void>("save_progress", { bookId, progress }),

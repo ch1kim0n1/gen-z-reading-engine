@@ -257,6 +257,17 @@ fn pages(source: &str) -> Vec<&str> {
         .collect()
 }
 
+/// The 1-based page numbers in marked text (`[p. N]` markers), in order.
+pub fn page_numbers(marked: &str) -> Vec<usize> {
+    marked
+        .match_indices("[p. ")
+        .filter_map(|(i, m)| {
+            let rest = &marked[i + m.len()..];
+            rest[..rest.find(']')?].parse().ok()
+        })
+        .collect()
+}
+
 /// Group pages into pieces of at most `max` characters, in reading order.
 /// A single oversized page is truncated rather than split mid-thought.
 pub fn chunks(source: &str, max: usize) -> Vec<String> {
@@ -1150,6 +1161,12 @@ mod tests {
             &lesson.blocks[1],
             Block::Quote { verified: true, .. }
         ));
+    }
+
+    #[test]
+    fn page_numbers_read_markers() {
+        assert_eq!(page_numbers("[p. 3]\nA\n\n[p. 12]\nB [p. x]"), vec![3, 12]);
+        assert!(page_numbers("no markers").is_empty());
     }
 
     #[test]

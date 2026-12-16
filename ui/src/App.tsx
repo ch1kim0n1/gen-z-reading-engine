@@ -13,6 +13,7 @@ import {
   type Outline,
   type Settings as SettingsData,
 } from "./api";
+import { Reader } from "./Reader";
 import { LessonView } from "./Lesson";
 
 const IS_MAC = navigator.userAgent.includes("Mac");
@@ -22,7 +23,8 @@ const IS_WINDOWS = navigator.userAgent.includes("Windows");
 type Route =
   | { view: "library" }
   | { view: "book"; id: string; chapter: number }
-  | { view: "lesson"; id: string; chapter: number; concept: number; format?: BookFormat };
+  | { view: "lesson"; id: string; chapter: number; concept: number; format?: BookFormat }
+  | { view: "reader"; id: string; chapter: number; concept: number | null; page?: number; back: Route };
 
 export default function App() {
   const [route, setRoute] = useState<Route>({ view: "library" });
@@ -56,9 +58,11 @@ export default function App() {
             aria-label="Back"
             onClick={() =>
               setRoute(
-                route.view === "lesson"
-                  ? { view: "book", id: route.id, chapter: route.chapter }
-                  : { view: "library" },
+                route.view === "reader"
+                  ? route.back
+                  : route.view === "lesson"
+                    ? { view: "book", id: route.id, chapter: route.chapter }
+                    : { view: "library" },
               )
             }
           >
@@ -101,6 +105,9 @@ export default function App() {
             onLesson={(concept, format) =>
               setRoute({ view: "lesson", id: route.id, chapter: route.chapter, concept, format })
             }
+            onRead={(concept) =>
+              setRoute({ view: "reader", id: route.id, chapter: route.chapter, concept, back: route })
+            }
             fail={failOrSetup}
           />
         )}
@@ -113,7 +120,19 @@ export default function App() {
             concept={route.concept}
             onNext={(concept) => setRoute({ ...route, concept })}
             onBack={() => setRoute({ view: "book", id: route.id, chapter: route.chapter })}
+            onRead={() => setRoute({ ...route, view: "reader", back: route })}
             fail={failOrSetup}
+          />
+        )}
+        {route.view === "reader" && (
+          <Reader
+            key={`${route.id}/${route.chapter}/${route.concept}`}
+            bookId={route.id}
+            chapter={route.chapter}
+            concept={route.concept}
+            at={route.page}
+            onFullBook={(chapter, page) => setRoute({ ...route, chapter, concept: null, page })}
+            fail={fail}
           />
         )}
       </main>
@@ -272,6 +291,7 @@ function BookView({
   onHue,
   onChapter,
   onLesson,
+  onRead,
   fail,
 }: {
   id: string;
@@ -279,6 +299,8 @@ function BookView({
   onHue: (h: number) => void;
   onChapter: (c: number) => void;
   onLesson: (concept: number, format: BookFormat) => void;
+  /** Manual reading: a concept's pages, or null for the whole book. */
+  onRead: (concept: number | null) => void;
   fail: (e: unknown) => void;
 }) {
   const [outline, setOutline] = useState<Outline | null>(null);
@@ -370,6 +392,9 @@ function BookView({
             <div className="by">{outline.creators.join(", ") || "Unknown author"}</div>
           </div>
         </div>
+        <button className="btn read-book" onClick={() => onRead(null)}>
+          Read the book
+        </button>
         <div className="label">Chapters</div>
         <nav>
           {outline.chapters.map((c) => (
@@ -447,31 +472,39 @@ function BookView({
         ) : plan ? (
           <div className="path">
             {plan.concepts.map((c, i) => (
-              <button
-                key={i}
-                className={`concept ${isDone(i) ? "done" : isRead(i) ? "pending" : ""}`}
-                style={{ animationDelay: `${i * 70}ms` }}
-                onClick={() => onLesson(i, outline.format)}
-              >
-                <span
-                  className="concept-orb"
-                  aria-label={isDone(i) ? "Complete" : isRead(i) ? "Read, quiz not passed yet" : undefined}
-                  title={isRead(i) && !isDone(i) ? "Read, but the quiz isn't passed yet" : undefined}
+              <div className="concept-wrap" key={i}>
+                <button
+                  className={`concept ${isDone(i) ? "done" : isRead(i) ? "pending" : ""}`}
+                  style={{ animationDelay: `${i * 70}ms` }}
+                  onClick={() => onLesson(i, outline.format)}
                 >
-                  {isDone(i) ? "✓" : isRead(i) ? "!" : i + 1}
-                </span>
-                <span>
-                  <h3>{c.title}</h3>
-                  <p>{c.why}</p>
-                  <span className="difficulty" aria-label={`Difficulty ${c.difficulty} of 3`}>
-                    {[1, 2, 3].map((d) => (
-                      <i key={d} className={d <= c.difficulty ? "on" : ""} />
-                    ))}
-                    &nbsp;{["", "Foundational", "Intermediate", "Advanced"][c.difficulty]}
+                  <span
+                    className="concept-orb"
+                    aria-label={isDone(i) ? "Complete" : isRead(i) ? "Read, quiz not passed yet" : undefined}
+                    title={isRead(i) && !isDone(i) ? "Read, but the quiz isn't passed yet" : undefined}
+                  >
+                    {isDone(i) ? "✓" : isRead(i) ? "!" : i + 1}
                   </span>
-                </span>
-                <span className="go">→</span>
-              </button>
+                  <span>
+                    <h3>{c.title}</h3>
+                    <p>{c.why}</p>
+                    <span className="difficulty" aria-label={`Difficulty ${c.difficulty} of 3`}>
+                      {[1, 2, 3].map((d) => (
+                        <i key={d} className={d <= c.difficulty ? "on" : ""} />
+                      ))}
+                      &nbsp;{["", "Foundational", "Intermediate", "Advanced"][c.difficulty]}
+                    </span>
+                  </span>
+                  <span className="go">→</span>
+                </button>
+                <button
+                  className="btn ghost read-pages"
+                  onClick={() => onRead(i)}
+                  title="Read the pages this concept comes from"
+                >
+                  Read pages
+                </button>
+              </div>
             ))}
           </div>
         ) : (

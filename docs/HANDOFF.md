@@ -19,6 +19,12 @@ Date: 2026-12-14T22:30Z. Phase: milestone 0.1 owner-accepted/closed; milestone 0
   says what's left and offers Retake, which clears that lesson's picks.
 - Ask the book is a collapsible side chat (button bottom right), open state
   remembered in localStorage.
+- Manual reading (ui/src/Reader.tsx): "Read pages" on each concept opens only
+  the pages its lesson is written from (the focused pages from
+  focus_source, as one span; command concept_pages). "Read the book" in the
+  sidebar opens the whole book at the current chapter. PDFs show the printed
+  page rendered by pdfium (command page_image, PNG bytes, rendered per page),
+  with a Text toggle; EPUBs show section text.
 - EPUB: import accepts .epub; spine files are split into page-sized sections
   (teaching::paginate_epub) so chapters, lessons, quotes and the source drawer
   work unchanged. The UI says "section" instead of "page" for EPUBs.

@@ -33,6 +33,7 @@ export function LessonView({
   concept,
   onNext,
   onBack,
+  onRead,
   fail,
 }: {
   bookId: string;
@@ -41,6 +42,8 @@ export function LessonView({
   concept: number;
   onNext: (concept: number) => void;
   onBack: () => void;
+  /** Manual reading of the pages this concept comes from. */
+  onRead: () => void;
   fail: (e: unknown) => void;
 }) {
   const [learnt, updateProgress] = useProgress(bookId);
@@ -220,6 +223,9 @@ export function LessonView({
           <div className="panel-actions" style={{ margin: "-24px 0 40px" }}>
             <button className="btn" onClick={() => (showSource ? setShowSource(false) : openSource())}>
               {showSource ? "Hide" : "Show"} original text
+            </button>
+            <button className="btn" onClick={onRead}>
+              Read the pages myself
             </button>
             <button className="btn ghost" onClick={() => load(true)}>
               ↻ Regenerate
