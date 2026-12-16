@@ -399,6 +399,7 @@ function Library({
   const [books, setBooks] = useState<BookCard[] | null>(null);
   const [importing, setImporting] = useState(false);
   const [review, setReview] = useState<ReviewQueue | null>(null);
+  const [all, setAll] = useState(false);
 
   useEffect(() => {
     onHue();
@@ -415,6 +416,7 @@ function Library({
     setImporting(true);
     try {
       const book = await api.importBook(path);
+      touchBook(book.id);
       onOpen(book);
     } catch (e) {
       fail(e);
@@ -425,6 +427,18 @@ function Library({
   };
 
   if (books === null) return null;
+  const openBook = (b: BookCard) => {
+    touchBook(b.id);
+    onOpen(b);
+  };
+  // Books you have completed a concept in, last opened first; the rest go on the shelf.
+  const order = recentIds();
+  const rank = (b: BookCard) => (order.indexOf(b.id) + 1 || order.length + 1);
+  const recent = books
+    .filter((b) => b.passed > 0)
+    .sort((a, b) => rank(a) - rank(b))
+    .slice(0, 7);
+  const shelved = books.filter((b) => !recent.includes(b));
   if (importing) {
     return (
       <Thinking title="Opening your book…" tip="Reading the pages and finding the chapters." />
@@ -451,7 +465,7 @@ function Library({
     );
   }
   return (
-    <div className="page">
+    <div className="page home">
       <div className="hero hero-row">
         <div>
           <h1>Your library</h1>
@@ -480,47 +494,128 @@ function Library({
           <ChevronRight size={18} />
         </button>
       )}
-      {(
-        [
-          ["Reading now", books.filter((b) => b.started && !b.finished)],
-          ["Not started", books.filter((b) => !b.started && !b.finished)],
-          ["Finished", books.filter((b) => b.finished)],
-        ] as const
-      )
-        .filter(([, list]) => list.length > 0)
-        .map(([name, list]) => (
-          <section key={name} className="shelf-group">
-            <h2 className="shelf-name">{name}</h2>
-            <div className="shelf">
-        {list.map((b) => (
-          <button key={b.id} className="book" onClick={() => onOpen(b)}>
-            <div className="cover-wrap">
-              <Cover bookId={b.id} title={b.title} author={b.creators[0]} />
-            </div>
-            <div className="book-name">{b.title}</div>
-            <div className="book-meta">
-              {b.creators[0] ? `${b.creators[0]} · ` : ""}
-              {b.format === "epub" ? "EPUB" : `${b.pages} pages`}
-            </div>
-            <div
-              className="cover-progress"
-              role="progressbar"
-              aria-label={`${Math.round(b.progress * 100)}% complete`}
-              aria-valuenow={Math.round(b.progress * 100)}
-            >
-              <div style={{ width: `${b.progress * 100}%` }} />
-            </div>
-            <div className="book-count">
-              {b.concepts === 0
-                ? "No chapters mapped yet"
-                : `${b.passed} of ${b.estimated ? "about " : ""}${b.concepts} concepts completed`}
-            </div>
-          </button>
-        ))}
-            </div>
-          </section>
-        ))}
+      {recent.length > 0 ? (
+        <section className="shelf-group">
+          <h2 className="shelf-name">Reading now</h2>
+          <div className="shelf">
+            {recent.map((b) => (
+              <BookTile key={b.id} book={b} onOpen={openBook} />
+            ))}
+          </div>
+        </section>
+      ) : (
+        <p className="recent-empty">
+          Complete a concept in any book and it moves up here. Your books wait on the shelf below.
+        </p>
+      )}
+      <Bookcase books={shelved} onOpen={() => setAll(true)} />
+      {all && (
+        <Dialog.Root open onOpenChange={(o) => !o && setAll(false)}>
+          <Dialog.Portal>
+            <Dialog.Overlay className="overlay">
+              <Dialog.Content className="modal library-sheet" aria-describedby={undefined}>
+                <div className="hero-row">
+                  <Dialog.Title asChild>
+                    <h2>All your books</h2>
+                  </Dialog.Title>
+                  <Dialog.Close className="btn ghost" aria-label="Close">
+                    <X size={15} />
+                  </Dialog.Close>
+                </div>
+                <div className="shelf">
+                  {books.map((b) => (
+                    <BookTile key={b.id} book={b} onOpen={openBook} />
+                  ))}
+                </div>
+              </Dialog.Content>
+            </Dialog.Overlay>
+          </Dialog.Portal>
+        </Dialog.Root>
+      )}
     </div>
+  );
+}
+
+// The order books were last opened, newest first, so "Reading now" leads with them.
+// ponytail: kept in localStorage per device; move to storage when accounts arrive.
+const RECENT = "recentBooks";
+const recentIds = (): string[] => JSON.parse(localStorage.getItem(RECENT) ?? "[]");
+const touchBook = (id: string) =>
+  localStorage.setItem(RECENT, JSON.stringify([id, ...recentIds().filter((x) => x !== id)].slice(0, 50)));
+
+function BookTile({ book: b, onOpen }: { book: BookCard; onOpen: (b: BookCard) => void }) {
+  return (
+    <button className="book" onClick={() => onOpen(b)}>
+      <div className="cover-wrap">
+        <Cover bookId={b.id} title={b.title} author={b.creators[0]} />
+      </div>
+      <div className="book-name">{b.title}</div>
+      <div className="book-meta">
+        {b.creators[0] ? `${b.creators[0]} · ` : ""}
+        {b.format === "epub" ? "EPUB" : `${b.pages} pages`}
+      </div>
+      <div
+        className="cover-progress"
+        role="progressbar"
+        aria-label={`${Math.round(b.progress * 100)}% complete`}
+        aria-valuenow={Math.round(b.progress * 100)}
+      >
+        <div style={{ width: `${b.progress * 100}%` }} />
+      </div>
+      <div className="book-count">
+        {b.concepts === 0
+          ? "No chapters mapped yet"
+          : `${b.passed} of ${b.estimated ? "about " : ""}${b.concepts} concepts completed`}
+      </div>
+    </button>
+  );
+}
+
+/** One shelf holds this many spines; more books than that just fill it. */
+const SHELF = 28;
+
+/** The rest of the library as spines on a shelf at the foot of the page, cut off by the window edge. */
+function Bookcase({ books, onOpen }: { books: BookCard[]; onOpen: () => void }) {
+  return (
+    <button
+      className="bookcase"
+      onClick={onOpen}
+      aria-label={`Open your library: ${books.length} more book${books.length === 1 ? "" : "s"} on the shelf`}
+    >
+      <span className="bookcase-label">
+        <LibraryIcon size={14} /> {books.length ? `Your shelf · ${books.length} book${books.length === 1 ? "" : "s"}` : "Your shelf is empty"}
+      </span>
+      <span className="spines" aria-hidden>
+        {books.slice(0, SHELF).map((b) => (
+          <Spine key={b.id} book={b} />
+        ))}
+      </span>
+      <span className="plank" aria-hidden />
+    </button>
+  );
+}
+
+function Spine({ book }: { book: BookCard }) {
+  const [color, setColor] = useState<CoverColor | null>(null);
+  useEffect(() => {
+    let live = true;
+    coverColor(book.id).then((c) => live && setColor(c));
+    return () => {
+      live = false;
+    };
+  }, [book.id]);
+  // Thickness follows the page count; height varies a little, like real books.
+  const seed = [...book.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+  const width = Math.round(Math.min(46, Math.max(22, 16 + book.pages / 14)));
+  const height = 150 + (seed % 46);
+  const bg = color ? `rgb(${color.rgb.join(",")})` : `hsl(${bookHue(book.title)} 45% 34%)`;
+  return (
+    <span
+      className={`spine ${color?.light ? "light" : ""}`}
+      style={{ width, height, background: bg, transform: `rotate(${seed % 9 === 0 ? -2.5 : 0}deg)` }}
+    >
+      <span className="spine-title">{book.title}</span>
+    </span>
   );
 }
 
