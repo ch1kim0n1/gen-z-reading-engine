@@ -417,6 +417,41 @@ pub fn models_folder(state: State<'_, Shared>) -> String {
 
 #[cfg(test)]
 mod tests {
+    /// Real run of the smallest local AI model: download it (and llama.cpp) into
+    /// GZRE_MODELS_DIR, ask for lesson-style JSON, delete both. Run with --ignored.
+    #[test]
+    #[ignore = "downloads 2.4 GB"]
+    fn local_ai_writes_json() {
+        let dir = PathBuf::from(std::env::var("GZRE_MODELS_DIR").expect("set GZRE_MODELS_DIR"));
+        let started = Instant::now();
+        let say = |p: Progress| {
+            if p.stage == "unpack" {
+                println!("{}: unpacking after {:?}", p.id, started.elapsed());
+            }
+        };
+        install_clean(&say, &ENGINE, "qwen3-4b", &dir).unwrap();
+        install_clean(&say, find("qwen3-4b").unwrap(), "qwen3-4b", &dir).unwrap();
+        gzre_inference::use_llama_server(llama_server_path(&dir));
+        let prompt = "Teach the idea 'a monopoly earns profits because it has no close substitute' \
+            to a curious teenager. Reply with JSON only: {\"title\": string, \"paragraphs\": [string, string], \
+            \"quiz\": {\"question\": string, \"choices\": [string, string, string], \"answer\": number}}";
+        let mut pool = gzre_inference::LocalBackendPool::new();
+        let asked = Instant::now();
+        let out = pool.execute_json(&llm_path(&dir, "qwen3-4b"), prompt, 800, true);
+        drop(pool);
+        let _ = std::fs::remove_dir_all(dir.join("qwen3-4b"));
+        let _ = std::fs::remove_dir_all(dir.join(ENGINE.id));
+        let out = out.unwrap();
+        println!("answered in {:?}:\n{}", asked.elapsed(), out.output_text);
+        let v: serde_json::Value = serde_json::from_str(&out.output_text).unwrap();
+        assert!(v["paragraphs"].as_array().is_some_and(|p| !p.is_empty()));
+        assert!(
+            v["quiz"]["choices"]
+                .as_array()
+                .is_some_and(|c| c.len() == 3)
+        );
+    }
+
     use super::*;
 
     #[test]

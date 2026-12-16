@@ -164,6 +164,25 @@ pub async fn speak(
         .map_err(crate::err)?
 }
 
+/// Text from mono speech at `rate` Hz, by the STT model `id` in `dir`.
+fn hear(id: &str, dir: &Path, rate: i32, samples: &[f32]) -> CmdResult<String> {
+    let mut slot = STT.lock().map_err(|_| "speech lock poisoned".to_string())?;
+    if slot.as_ref().is_none_or(|(loaded, _)| loaded != id) {
+        *slot = None;
+        let r = OfflineRecognizer::create(&stt_config(id, dir))
+            .ok_or("Couldn't load that speech model.")?;
+        *slot = Some((id.to_string(), r));
+    }
+    let (_, recognizer) = slot.as_ref().ok_or("speech model missing")?;
+    let stream = recognizer.create_stream();
+    stream.accept_waveform(rate, samples);
+    recognizer.decode(&stream);
+    Ok(stream
+        .get_result()
+        .map(|r| r.text.trim().to_string())
+        .unwrap_or_default())
+}
+
 /// Turn 16 kHz mono speech into text with installed STT model `id`.
 #[tauri::command]
 pub async fn transcribe(
@@ -175,29 +194,56 @@ pub async fn transcribe(
         return Err(format!("Unknown speech model {id}"));
     }
     let dir = installed_dir(&state, &id).ok_or("That speech model isn't downloaded yet.")?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let mut slot = STT.lock().map_err(|_| "speech lock poisoned".to_string())?;
-        if slot.as_ref().is_none_or(|(loaded, _)| *loaded != id) {
-            *slot = None;
-            let r = OfflineRecognizer::create(&stt_config(&id, &dir))
-                .ok_or("Couldn't load that speech model.")?;
-            *slot = Some((id.clone(), r));
-        }
-        let (_, recognizer) = slot.as_ref().ok_or("speech model missing")?;
-        let stream = recognizer.create_stream();
-        stream.accept_waveform(16_000, &samples);
-        recognizer.decode(&stream);
-        Ok(stream
-            .get_result()
-            .map(|r| r.text.trim().to_string())
-            .unwrap_or_default())
-    })
-    .await
-    .map_err(crate::err)?
+    tauri::async_runtime::spawn_blocking(move || hear(&id, &dir, 16_000, &samples))
+        .await
+        .map_err(crate::err)?
 }
 
 #[cfg(test)]
 mod tests {
+    /// Real round trip: Kitten says a sentence, Moonshine Tiny writes it back.
+    /// Downloads into GZRE_MODELS_DIR and deletes after. Run with --ignored.
+    #[test]
+    #[ignore = "downloads 133 MB"]
+    fn speech_round_trip() {
+        let dir = std::path::PathBuf::from(
+            std::env::var("GZRE_MODELS_DIR").expect("set GZRE_MODELS_DIR"),
+        );
+        for id in ["kitten-nano", "moonshine-tiny-en"] {
+            crate::models::install_clean(&|_| {}, crate::models::find(id).unwrap(), id, &dir)
+                .unwrap();
+        }
+        let wav = super::synth(
+            "kitten-nano",
+            &dir.join("kitten-nano"),
+            "The reader learns one idea at a time.",
+            1.0,
+        )
+        .unwrap();
+        let rate = u32::from_le_bytes(wav[24..28].try_into().unwrap()) as i32;
+        let samples: Vec<f32> = wav[44..]
+            .chunks(2)
+            .map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0)
+            .collect();
+        // The recognizer resamples non-16 kHz input itself.
+        let text = super::hear(
+            "moonshine-tiny-en",
+            &dir.join("moonshine-tiny-en"),
+            rate,
+            &samples,
+        )
+        .unwrap();
+        println!("heard: {text}");
+        for id in ["kitten-nano", "moonshine-tiny-en"] {
+            std::fs::remove_dir_all(dir.join(id)).unwrap();
+        }
+        let lower = text.to_lowercase();
+        assert!(
+            ["reader", "idea", "time"].iter().all(|w| lower.contains(w)),
+            "heard {text:?}"
+        );
+    }
+
     /// Real download, synthesis and delete of the smallest voice into the folder
     /// in GZRE_MODELS_DIR (the app's own `models`). Run with --ignored.
     #[test]
