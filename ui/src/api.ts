@@ -3,7 +3,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 
 export type BookFormat = "pdf" | "epub";
-export type BookCard = { id: string; title: string; creators: string[]; pages: number; format: BookFormat };
+export type BookCard = {
+  id: string;
+  title: string;
+  creators: string[];
+  pages: number;
+  format: BookFormat;
+  started: boolean;
+  finished: boolean;
+  /** Share of concepts complete, 0 to 1. */
+  progress: number;
+};
 export type ChapterView = {
   index: number;
   title: string;

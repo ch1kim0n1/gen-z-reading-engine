@@ -598,3 +598,50 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: -0.0
   .recap-concepts li.pending svg { color: #b7791f !important; }
   .recap-quote { border-color: #999; break-inside: avoid; }
 }
+
+/* ---- motion helpers */
+.route { height: 100%; min-height: 0; }
+.page-turn { display: flex; flex-direction: column; align-items: center; width: 100%; }
+
+/* ---- library shelves */
+.shelf-group { margin-top: 30px; }
+.shelf-name { font-size: 13px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 0 0 14px; }
+.hero-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; }
+.add-sub-inline { opacity: 0.7; font-weight: 400; margin-left: 4px; }
+.cover-progress { margin: 8px 0 -2px; height: 3px; border-radius: 3px; background: var(--glass-2); overflow: hidden; }
+.cover-progress div { height: 100%; border-radius: 4px; background: var(--good); }
+
+/* ---- reading comfort */
+.comfort { position: relative; display: inline-block; }
+.comfort-pop { position: absolute; z-index: 30; top: calc(100% + 8px); right: 0; width: 290px; padding: 12px 14px; border-radius: 14px; border: 0.5px solid var(--hairline-strong); box-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.7); animation: fadein 0.15s; }
+.lesson .comfort-pop { left: 0; right: auto; }
+.comfort-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 0; font-size: 12.5px; }
+.lesson { zoom: var(--read-scale, 1); }
+.reader-text { zoom: var(--read-scale, 1); line-height: calc(1.75 * var(--read-leading, 1)); }
+.explain p { line-height: calc(1.7 * var(--read-leading, 1)); }
+.situation, .step-body p, .event p, .quote blockquote { line-height: calc(1.6 * var(--read-leading, 1)); }
+
+/* Paper: a warm light page for the reading surfaces; app chrome stays dark. */
+.paper :is(.lesson-scroll, .reader-page) {
+  --text: #2f261c;
+  --muted: rgba(60, 45, 30, 0.68);
+  --faint: rgba(60, 45, 30, 0.42);
+  --glass: rgba(90, 60, 30, 0.05);
+  --glass-2: rgba(90, 60, 30, 0.09);
+  --glass-3: rgba(90, 60, 30, 0.14);
+  --hairline: rgba(90, 60, 30, 0.16);
+  --hairline-strong: rgba(90, 60, 30, 0.28);
+  --highlight: none;
+  --good: #1f8a4c;
+  --warn: #a86b00;
+  --bad: #c0362c;
+  --accent: hsl(var(--hue) 70% 40%);
+  --accent-soft: hsl(var(--hue) 70% 40% / 0.12);
+  background: #f4ecdb;
+  color: var(--text);
+  color-scheme: light;
+}
+.paper :is(.lesson-scroll, .reader-page) :is(.explain p, .step-body p, .compare td, .event p, .situation, .reader-text, h1, h2, h3, h4) { color: var(--text); }
+.paper :is(.lesson-scroll, .reader-page) .card { background: rgba(255, 255, 255, 0.55); box-shadow: 0 1px 2px rgba(60, 40, 20, 0.08); }
+.paper .compare tbody tr:nth-child(even), .paper .counterpoint .critic { background: rgba(90, 60, 30, 0.04); }
+.paper .reader-text mark, .paper .my-highlights mark { background: hsl(48 100% 50% / 0.38); }

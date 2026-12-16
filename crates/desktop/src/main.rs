@@ -123,6 +123,13 @@ struct BookCard {
     pages: usize,
     /// "pdf" or "epub".
     format: &'static str,
+    /// Any concept read or position saved.
+    started: bool,
+    /// Every teachable chapter mapped and every concept complete.
+    finished: bool,
+    /// Share of the book's concepts complete, 0 to 1 (estimated while some
+    /// chapters are not mapped yet).
+    progress: f32,
 }
 
 fn format_name(format: BookFormat) -> &'static str {
@@ -135,18 +142,62 @@ fn format_name(format: BookFormat) -> &'static str {
 #[tauri::command]
 fn books(state: State<'_, Shared>) -> CmdResult<Vec<BookCard>> {
     let storage = state.storage()?;
-    Ok(list_books(&storage)
-        .map_err(err)?
-        .into_iter()
-        .filter(|entry| !entry.requires_ocr)
-        .map(|entry| BookCard {
+    let mut cards = Vec::new();
+    for entry in list_books(&storage).map_err(err)? {
+        if entry.requires_ocr {
+            continue;
+        }
+        let mut card = BookCard {
             id: entry.record_id,
             title: gzre_teaching::clean_title(&entry.title),
             creators: entry.creators,
             pages: entry.page_or_chapter_count,
             format: format_name(entry.format),
+            started: false,
+            finished: false,
+            progress: 0.0,
+        };
+        // A book that can't be read still lists; it just shows no progress.
+        if let Ok((started, finished, progress)) = book_progress(&storage, &card.id) {
+            (card.started, card.finished, card.progress) = (started, finished, progress);
+        }
+        cards.push(card);
+    }
+    Ok(cards)
+}
+
+/// (started, finished, share complete) for the library shelves.
+fn book_progress(storage: &Storage, book_id: &str) -> CmdResult<(bool, bool, f32)> {
+    let progress: Progress = storage
+        .setting(&progress_key(book_id))
+        .map_err(err)?
+        .unwrap_or_default();
+    let record = load(storage, book_id)?;
+    let plans: BTreeMap<usize, usize> =
+        cached::<PlanRecord>(storage, PLAN_KIND, |r| r.book_id == book_id)?
+            .iter()
+            .map(|r| (r.chapter, r.plan.concepts.len()))
+            .collect();
+    let teachable: Vec<usize> = chapters(&record.toc, record.page_or_chapter_count)
+        .into_iter()
+        .filter(|c| {
+            gzre_teaching::is_teachable(&c.title, chapter_text(&record.units, c).chars().count())
         })
-        .collect())
+        .map(|c| c.index)
+        .collect();
+    let mapped = teachable.iter().filter(|c| plans.contains_key(c)).count();
+    let concepts: usize = teachable.iter().filter_map(|c| plans.get(c)).sum();
+    let passed = progress.passed.len();
+    // ponytail: unmapped chapters are assumed to hold as many concepts as the
+    // average mapped one; exact once every chapter is mapped.
+    let share = if concepts == 0 || teachable.is_empty() {
+        0.0
+    } else {
+        (passed as f32 * mapped as f32 / (concepts as f32 * teachable.len() as f32)).min(1.0)
+    };
+    let started = progress.last.is_some() || !progress.done.is_empty();
+    let finished = mapped == teachable.len() && concepts > 0 && passed >= concepts;
+    Ok((started, finished, share))
 }
 
 #[tauri::command]
@@ -180,6 +231,9 @@ async fn import_book_file(state: State<'_, Shared>, path: String) -> CmdResult<B
         creators: outcome.entry.creators,
         pages: outcome.entry.page_or_chapter_count,
         format: format_name(outcome.entry.format),
+        started: false,
+        finished: false,
+        progress: 0.0,
     })
 }
 
