@@ -36,6 +36,7 @@ import {
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { Galaxy } from "./Galaxy";
+import { palette, type Palette } from "./palette";
 import { Reader } from "./Reader";
 import { Recap } from "./Recap";
 import { Review } from "./Review";
@@ -108,8 +109,8 @@ export default function App() {
   return (
     <Tooltip.Provider delayDuration={300}>
     <div
-      className={`app ${IS_MAC ? "mac" : ""} ${tint ? "cover-tint" : ""} ${tint?.light ? "on-light" : ""}`}
-      style={{ "--hue": tint?.hue ?? hue, "--book-rgb": tint?.rgb.join(" ") } as CSSProperties}
+      className={`app ${IS_MAC ? "mac" : ""} ${tint ? "cover-tint" : ""} ${tint?.pal.light ? "on-light" : ""}`}
+      style={{ "--hue": tint?.hue ?? hue, ...(tint && themeVars(tint.pal)) } as CSSProperties}
     >
       <div className="cosmos" aria-hidden>
         <div className="stars" />
@@ -310,7 +311,8 @@ const coverUrl = (bookId: string) => {
  * averaged over its pixels. `light` when dark text reads better on it than
  * white (WCAG contrast).
  */
-type CoverColor = { rgb: [number, number, number]; light: boolean; hue: number };
+/** `rgb` is the cover as printed (book spines); `pal` is the softened reading palette for the window. */
+type CoverColor = { rgb: [number, number, number]; light: boolean; hue: number; pal: Palette };
 const colors = new Map<string, Promise<CoverColor | null>>();
 /** The hue of a book's cover, for its galaxy; null without a cover. */
 export const coverHue = (bookId: string) => coverColor(bookId).then((c) => c?.hue ?? null);
@@ -356,7 +358,7 @@ async function mainColor(url: string): Promise<CoverColor | null> {
               ? (rgb[2] - rgb[0]) / (max - min) + 2
               : (rgb[0] - rgb[1]) / (max - min) + 4) * 60,
         );
-  return { rgb, light, hue };
+  return { rgb, light, hue, pal: palette(rgb) };
 }
 
 /** The book's real cover when it has one, else a generated one with its title. */
@@ -1110,4 +1112,18 @@ function SettingsModal({
       </Dialog.Portal>
     </Dialog.Root>
   );
+}
+
+/** The window colors for a book: background, text and accent all derived from one softened cover color (see palette.ts). */
+function themeVars(p: Palette) {
+  return {
+    "--book-rgb": p.bg.join(" "),
+    "--text": p.text,
+    "--muted": p.muted,
+    "--faint": p.faint,
+    "--accent": p.accent,
+    "--accent-strong": p.accent,
+    "--accent-soft": `color-mix(in srgb, ${p.accent} 15%, transparent)`,
+    "--on-accent": `rgb(${p.bg.join(" ")})`,
+  };
 }
