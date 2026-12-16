@@ -265,6 +265,9 @@ async fn import_book_file(state: State<'_, Shared>, path: String) -> CmdResult<B
         started: false,
         finished: false,
         progress: 0.0,
+        passed: 0,
+        concepts: 0,
+        estimated: false,
     })
 }
 
