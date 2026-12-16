@@ -2,6 +2,16 @@
 
 Date: 2026-12-14T22:30Z. Phase: milestone 0.1 owner-accepted/closed; milestone 0.2 intelligent library in progress (L01 slices 1–3 merged, issue #17 open with documented gaps).
 
+## 2026-12-16: Book galaxy, cover theme, amendments, library progress, listen (agent, branch agent/round-2)
+
+- **Book galaxy** replaces the book map (`ui/src/Galaxy.tsx`, `galaxy` command). Every book is a spiral galaxy with stars and arms sized by its pages. Only completed concepts (passed quiz) become planets; Advanced ones get rings. AI links are solid, shared key words are dashed, and books that share recurring words are joined by a bridge. Click a galaxy to fly in, a planet or link for a stat card. Reached from the library ("Book galaxy") and the book sidebar.
+- **Cover theme**: the cover's main color becomes the window color. Light covers switch the text to dark (WCAG contrast), and the galaxy takes the cover's hue.
+- **I don't get it**: select lesson text, the chat explains it, and "Add to lesson" inserts the answer as an amendment that keeps the original phrase and question (`amend_lesson`).
+- **Library**: per-book progress bar and "X of about N concepts completed" (N is estimated from the mapped chapters). "AI Settings" is now "Settings". A Stats page placeholder is in the top bar.
+- **Non-chapters** (title page, copyright, contents) say "Not a chapter" and cannot be mapped (`chapter_plan` refuses them).
+- **Look**: book-like covers on the shelf, squarer controls instead of pills, "Read pages" no longer overlaps the concept description.
+- **Listen**: reads the lesson aloud with the system's built-in voices (no download) and marks the block being read. Voice answers (speech to text) are not built yet: they need a local model, see the PR for the suggestion.
+
 ## 2026-12-16: Printed pages, lesson notes, go deeper, concept passages, covers (agent, branch fix/printed-pages)
 
 - Printed pages were blank in the desktop app: the CSP allowed `img-src 'self'
