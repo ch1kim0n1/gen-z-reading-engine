@@ -33,10 +33,11 @@
     "L05",
     "L06"
    ],
-   "owner_accepted": false,
+   "owner_accepted": true,
    "visual_direction": [
     "VD01"
-   ]
+   ],
+   "note": "gate #2 accepted 2026-12-16; L-01 to L-06 hands-on runs and VD01 carried to #116"
   },
   {
    "version": "0.3",
@@ -52,7 +53,8 @@
    "owner_accepted": false,
    "visual_direction": [
     "VD01"
-   ]
+   ],
+   "note": "all packages merged; gate #3 waits for owner sign-off run"
   },
   {
    "version": "0.4",
@@ -520,13 +522,29 @@
     "F06"
    ],
    "title": "PDF/EPUB reader, TOC and OCR",
-   "status": "in_progress",
+   "status": "completed",
    "evidence": [
     "PR #79 slice 1: ingestion + encrypted library + import UI",
     "PR #81 slice 2: reader anchors/TOC resolution/reading position",
     "PR #82 slice 3: scanned PDF rasterization + background Vision OCR",
     "docs/evidence/l01/ live GUI evidence, 64/64 tests",
-    "issue #17 open: documented gaps (tables/figures, sandboxing, OCR matrix, Windows, VD01, owner click-through)"
+    "issue #17 open: documented gaps (tables/figures, sandboxing, OCR matrix, Windows, VD01, owner click-through)",
+    {
+     "type": "merge",
+     "commit": "f5c2955f9d832d7bb84f66eef3657d4e278ca51e",
+     "pull_request": 109,
+     "note": "on-device OCR in the Tauri app"
+    },
+    {
+     "type": "verification",
+     "command": "cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo test --workspace; npm --prefix ui run build",
+     "result": "all passed at merge"
+    },
+    {
+     "type": "issue",
+     "number": 17,
+     "note": "closed with evidence comment 2026-12-16"
+    }
    ],
    "visual_direction": [
     "VD01"
@@ -540,13 +558,29 @@
     "L01"
    ],
    "title": "Collections, editions and metadata",
-   "status": "in_progress",
+   "status": "completed",
    "evidence": [
     "PR #84 slice 1: overlapping tags/collections per book",
     "PR #85 slice 2: edition grouping by bibliographic identity",
     "PR #86 slice 3: duplicate-safe removal cascade/preserve",
     "docs/evidence/l02/ live GUI evidence, 75/75 tests",
-    "issue #18 open: AI suggestions deferred, armed-click demo pending, VD01 unmet"
+    "issue #18 open: AI suggestions deferred, armed-click demo pending, VD01 unmet",
+    {
+     "type": "merge",
+     "commit": "90edc4b96eeec76eb0bd82a577311f78a290aa30",
+     "pull_request": 110,
+     "note": "collections, tags, editions, safe removal in the Tauri app"
+    },
+    {
+     "type": "verification",
+     "command": "cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo test --workspace; npm --prefix ui run build",
+     "result": "all passed at merge"
+    },
+    {
+     "type": "issue",
+     "number": 18,
+     "note": "closed with evidence comment 2026-12-16"
+    }
    ],
    "visual_direction": [
     "VD01"
@@ -561,13 +595,27 @@
     "F03"
    ],
    "title": "Source anchors and annotations",
-   "status": "in_progress",
+   "status": "completed",
    "evidence": [
     "PR #88 slice 1: durable annotations \u2014 create/list/jump-to-anchor, encrypted store",
     "PR #90 slice 2: in-text highlight rendering from verbatim validated offsets",
     "PR #91 slice 3: source identity display, note editing, armed delete",
     "docs/evidence/l03/ live GUI evidence, 77/77 tests",
-    "issue #19 open: owner click-through pending, provisional capture (opening excerpt not drag-selection), scroll-to-highlight on jump pending, VD01 unmet"
+    "issue #19 open: owner click-through pending, provisional capture (opening excerpt not drag-selection), scroll-to-highlight on jump pending, VD01 unmet",
+    {
+     "type": "note",
+     "note": "highlights and notes already in the Tauri app; issue #19 closed 2026-12-16 with gate #2"
+    },
+    {
+     "type": "verification",
+     "command": "cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo test --workspace; npm --prefix ui run build",
+     "result": "all passed at merge"
+    },
+    {
+     "type": "issue",
+     "number": 19,
+     "note": "closed with evidence comment 2026-12-16"
+    }
    ],
    "visual_direction": [
     "VD01"
@@ -583,12 +631,28 @@
     "F05"
    ],
    "title": "Hybrid index and retrieval",
-   "status": "in_progress",
+   "status": "completed",
    "evidence": [
     "PR #93 slice 1: FTS5 lexical retrieval, provenance, scope filters, recall@5=1.0 harness",
     "PR #94 slice 2: local embeddings (pinned nomic-embed-text-v1.5), brute-force cosine, RRF hybrid fusion",
     "docs/evidence/l04/ live GUI: lexical hit, cross-lingual semantic retrieval with verbatim snippets",
-    "issue #20 open: synchronous embedding gap for large books/OCR path, no graded semantic recall corpus, VD01 unmet"
+    "issue #20 open: synchronous embedding gap for large books/OCR path, no graded semantic recall corpus, VD01 unmet",
+    {
+     "type": "merge",
+     "commit": "fa3a501ef5429dd29e862ebebd407663c977dee4",
+     "pull_request": 111,
+     "note": "word and meaning search, background index; recall 14/20 words only, 20/20 with meaning"
+    },
+    {
+     "type": "verification",
+     "command": "cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo test --workspace; npm --prefix ui run build",
+     "result": "all passed at merge"
+    },
+    {
+     "type": "issue",
+     "number": 20,
+     "note": "closed with evidence comment 2026-12-16"
+    }
    ],
    "visual_direction": [
     "VD01"
@@ -604,8 +668,25 @@
     "F05"
    ],
    "title": "Knowledge extraction and canonical graph",
-   "status": "backlog",
-   "evidence": []
+   "status": "completed",
+   "evidence": [
+    {
+     "type": "merge",
+     "commit": "536182ea1a6feb14b6614e2d1cf978c9d8dd3aba",
+     "pull_request": 112,
+     "note": "across books: shared ideas, agree/disagree links"
+    },
+    {
+     "type": "verification",
+     "command": "cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo test --workspace; npm --prefix ui run build",
+     "result": "all passed at merge"
+    },
+    {
+     "type": "issue",
+     "number": 21,
+     "note": "closed with evidence comment 2026-12-16"
+    }
+   ]
   },
   {
    "id": "L06",
@@ -616,8 +697,25 @@
     "L05"
    ],
    "title": "Editable knowledge graph and semantic search",
-   "status": "backlog",
-   "evidence": [],
+   "status": "completed",
+   "evidence": [
+    {
+     "type": "merge",
+     "commit": "536182ea1a6feb14b6614e2d1cf978c9d8dd3aba",
+     "pull_request": 112,
+     "note": "editable links, corrections and change history"
+    },
+    {
+     "type": "verification",
+     "command": "cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo test --workspace; npm --prefix ui run build",
+     "result": "all passed at merge"
+    },
+    {
+     "type": "issue",
+     "number": 22,
+     "note": "closed with evidence comment 2026-12-16"
+    }
+   ],
    "visual_direction": [
     "VD01"
    ]
@@ -631,8 +729,25 @@
     "F05"
    ],
    "title": "Learner profile and optional onboarding",
-   "status": "backlog",
-   "evidence": [],
+   "status": "completed",
+   "evidence": [
+    {
+     "type": "merge",
+     "commit": "86e6c4725621aaa3d2aec0631239a65862f38f8f",
+     "pull_request": 120,
+     "note": "learner profile, subject overrides, opt-in observation"
+    },
+    {
+     "type": "verification",
+     "command": "cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo test --workspace; npm --prefix ui run build",
+     "result": "all passed at merge"
+    },
+    {
+     "type": "issue",
+     "number": 23,
+     "note": "closed with evidence comment 2026-12-16"
+    }
+   ],
    "visual_direction": [
     "VD01"
    ]
@@ -647,8 +762,25 @@
     "L05"
    ],
    "title": "Adaptive teaching and prerequisite policy",
-   "status": "backlog",
-   "evidence": [],
+   "status": "completed",
+   "evidence": [
+    {
+     "type": "merge",
+     "commit": "86e6c4725621aaa3d2aec0631239a65862f38f8f",
+     "pull_request": 120,
+     "note": "adaptive lessons, grounded objectives, prerequisites, depth override, wrong-answer diagnosis"
+    },
+    {
+     "type": "verification",
+     "command": "cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo test --workspace; npm --prefix ui run build",
+     "result": "all passed at merge"
+    },
+    {
+     "type": "issue",
+     "number": 24,
+     "note": "closed with evidence comment 2026-12-16"
+    }
+   ],
    "visual_direction": [
     "VD01"
    ]
@@ -663,8 +795,25 @@
     "L03"
    ],
    "title": "Validated components and rendering engine",
-   "status": "backlog",
-   "evidence": [],
+   "status": "completed",
+   "evidence": [
+    {
+     "type": "merge",
+     "commit": "05d0305d98b3b4a0e80ba48c3826c48adec9b6d8",
+     "pull_request": 118,
+     "note": "validated blocks, safe fallback, evidence links"
+    },
+    {
+     "type": "verification",
+     "command": "cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo test --workspace; npm --prefix ui run build",
+     "result": "all passed at merge"
+    },
+    {
+     "type": "issue",
+     "number": 25,
+     "note": "closed with evidence comment 2026-12-16"
+    }
+   ],
    "visual_direction": [
     "VD01"
    ]
@@ -678,8 +827,25 @@
     "F04"
    ],
    "title": "Persistent chapter workspaces and branching follow-ups",
-   "status": "backlog",
-   "evidence": [],
+   "status": "completed",
+   "evidence": [
+    {
+     "type": "merge",
+     "commit": "a69acd90672f08cc1dff5a2a015de43ce6c7be18",
+     "pull_request": 119,
+     "note": "follow-up threads, part editing, resume at a part"
+    },
+    {
+     "type": "verification",
+     "command": "cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo test --workspace; npm --prefix ui run build",
+     "result": "all passed at merge"
+    },
+    {
+     "type": "issue",
+     "number": 26,
+     "note": "closed with evidence comment 2026-12-16"
+    }
+   ],
    "visual_direction": [
     "VD01"
    ]
@@ -694,8 +860,25 @@
     "E03"
    ],
    "title": "Claim integrity, coverage and corrections",
-   "status": "backlog",
-   "evidence": [],
+   "status": "completed",
+   "evidence": [
+    {
+     "type": "merge",
+     "commit": "05d0305d98b3b4a0e80ba48c3826c48adec9b6d8",
+     "pull_request": 118,
+     "note": "verified citations, interpretation labels, corrections, version history, coverage"
+    },
+    {
+     "type": "verification",
+     "command": "cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo test --workspace; npm --prefix ui run build",
+     "result": "all passed at merge"
+    },
+    {
+     "type": "issue",
+     "number": 27,
+     "note": "closed with evidence comment 2026-12-16"
+    }
+   ],
    "visual_direction": [
     "VD01"
    ]
@@ -710,8 +893,25 @@
     "E05"
    ],
    "title": "Continue-learning dashboard and vertical slice",
-   "status": "backlog",
-   "evidence": [],
+   "status": "completed",
+   "evidence": [
+    {
+     "type": "merge",
+     "commit": "e2d73f188a331fb695441b60f7278b5ff14b7ea8",
+     "pull_request": 121,
+     "note": "continue learning; live vertical slice with a local model on a public-domain book"
+    },
+    {
+     "type": "verification",
+     "command": "cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo test --workspace; npm --prefix ui run build",
+     "result": "all passed at merge"
+    },
+    {
+     "type": "issue",
+     "number": 28,
+     "note": "closed with evidence comment 2026-12-16"
+    }
+   ],
    "visual_direction": [
     "VD01"
    ]
@@ -1231,7 +1431,8 @@
    "issue": 65,
    "id": "DEC02",
    "status": "pending",
-   "title": "Approve initial public scope and future ecosystem boundary"
+   "title": "Approve initial public scope and future ecosystem boundary",
+   "note": "partial 2026-12-16: mobile companion with desktop sync is post-MVP (X01, #122)"
   },
   {
    "issue": 66,
@@ -1242,7 +1443,7 @@
   {
    "issue": 67,
    "id": "DEC04",
-   "status": "pending",
+   "status": "resolved",
    "title": "Select technical standards after benchmark evidence"
   },
   {
@@ -1310,6 +1511,6 @@
    59
   ]
  },
- "last_updated": "2026-12-14T07:55Z",
- "status_note": "F01-F06 merged, verified, closed. Milestone gate #1 OWNER-ACCEPTED 2026-12-14 after live demo review and closed. Includes PR #72 pause correction, PR #74 real DeepSeek BYOK evidence, PR #77 starfield frame-rate fix. Active milestone: 0.2 intelligent library; next package L01 #17. Owner decisions #64-#68 remain open."
+ "last_updated": "2026-12-16T21:00Z",
+ "status_note": "0.1 and 0.2 owner-accepted (gates #1, #2 closed). 0.3 E01 to E06 merged and closed (#118 to #121); gate #3 waits for the owner sign-off run. 18/53 packages completed. Next: 0.4 M01 to M05 after sign-off. Open: #116, DEC01, DEC02, DEC03, DEC05. Post-MVP: X01 mobile companion (#122)."
 }
