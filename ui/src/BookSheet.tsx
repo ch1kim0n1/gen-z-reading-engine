@@ -2,6 +2,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Plus, Sparkles, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, type BookCard, type Organization, type RemovalPreview } from "./api";
+import { Cover } from "./App";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -11,11 +12,13 @@ function Labels({
   on,
   all,
   onChange,
+  action,
 }: {
   label: string;
   on: string[];
   all: string[];
   onChange: (v: string[]) => void;
+  action?: React.ReactNode;
 }) {
   const [draft, setDraft] = useState("");
   const has = (x: string) => on.some((o) => o.toLowerCase() === x.toLowerCase());
@@ -27,7 +30,10 @@ function Labels({
   };
   return (
     <fieldset className="labels">
-      <legend>{label}</legend>
+      <div className="labels-head">
+        <legend>{label}</legend>
+        {action}
+      </div>
       <div className="chips">
         {options.map((x) => (
           <button
@@ -114,14 +120,20 @@ export default function BookSheet({
       <Dialog.Portal>
         <Dialog.Overlay className="overlay">
           <Dialog.Content className="modal book-sheet" aria-describedby={undefined}>
-            <div className="hero-row">
-              <Dialog.Title asChild>
-                <h2>{book.title}</h2>
-              </Dialog.Title>
-              <Dialog.Close className="btn ghost" aria-label="Close">
-                <X size={15} />
+            <header className="sheet-head">
+              <Cover bookId={book.id} title={book.title} author={book.creators[0]} />
+              <div>
+                <Dialog.Title asChild>
+                  <h2>{book.title}</h2>
+                </Dialog.Title>
+                <p className="muted">
+                  {[book.creators.join(", "), book.format === "epub" ? "EPUB" : `PDF, ${book.pages} pages`].filter(Boolean).join(" · ")}
+                </p>
+              </div>
+              <Dialog.Close className="sheet-close" aria-label="Close">
+                <X size={16} />
               </Dialog.Close>
-            </div>
+            </header>
             {!org ? (
               <p className="muted">Loading…</p>
             ) : removing ? (
@@ -151,16 +163,25 @@ export default function BookSheet({
               </div>
             ) : (
               <>
-                <Labels label="Collections" on={org.collections} all={org.all_collections} onChange={(c) => save(c, org.tags)} />
-                <Labels label="Tags" on={org.tags} all={org.all_tags} onChange={(t) => save(org.collections, t)} />
-                <button className="btn" onClick={suggest} disabled={suggesting}>
-                  <Sparkles size={14} /> {suggesting ? "Thinking…" : "Suggest collections and tags"}
-                </button>
+                <section className="sheet-group">
+                  <Labels
+                    label="Collections"
+                    on={org.collections}
+                    all={org.all_collections}
+                    onChange={(c) => save(c, org.tags)}
+                    action={
+                      <button className="link-btn" onClick={suggest} disabled={suggesting}>
+                        <Sparkles size={12} /> {suggesting ? "Thinking…" : "Suggest with AI"}
+                      </button>
+                    }
+                  />
+                  <Labels label="Tags" on={org.tags} all={org.all_tags} onChange={(t) => save(org.collections, t)} />
+                </section>
                 {org.editions.length > 0 && (
-                  <section className="editions">
+                  <section className="sheet-group editions">
                     <h3>Other editions in your library</h3>
                     {org.editions.map((e) => (
-                      <button key={e.id} className="btn ghost" onClick={() => onOpenEdition(e.id)}>
+                      <button key={e.id} className="chip" onClick={() => onOpenEdition(e.id)}>
                         {e.format === "epub" ? "EPUB" : `PDF, ${e.pages} pages`}
                       </button>
                     ))}
