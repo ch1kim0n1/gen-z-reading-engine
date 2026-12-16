@@ -20,6 +20,7 @@ import { listen } from "@tauri-apps/api/event";
 import * as Collapsible from "@radix-ui/react-collapsible";
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Tooltip from "@radix-ui/react-tooltip";
+import BookSheet from "./BookSheet";
 import {
   ArrowLeft,
   AudioLines,
@@ -43,6 +44,7 @@ import {
   Orbit,
   RefreshCw,
   Settings,
+  MoreHorizontal,
   ScanText,
   Square,
   X,
@@ -436,6 +438,8 @@ function Library({
   const [importing, setImporting] = useState(false);
   const [review, setReview] = useState<ReviewQueue | null>(null);
   const [all, setAll] = useState(false);
+  const [managing, setManaging] = useState<BookCard | null>(null);
+  const [filter, setFilter] = useState<string | null>(null);
 
   useEffect(() => {
     onHue();
@@ -486,6 +490,29 @@ function Library({
     .sort((a, b) => rank(a) - rank(b))
     .slice(0, 7);
   const shelved = books.filter((b) => !recent.includes(b));
+  // Filters for "All your books": collections, then tags (marked "#").
+  const labels: [string, string][] = [
+    ...[...new Set(books.flatMap((b) => b.collections))].sort().map((n): [string, string] => ["", n]),
+    ...[...new Set(books.flatMap((b) => b.tags))].sort().map((n): [string, string] => ["#", n]),
+  ];
+  const shown = books.filter(
+    (b) => filter === null || (filter.startsWith("#") ? b.tags.includes(filter.slice(1)) : b.collections.includes(filter)),
+  );
+  const sheet = managing && (
+    <BookSheet
+      book={managing}
+      fail={fail}
+      onOpenEdition={(id) => {
+        const e = books.find((b) => b.id === id);
+        setManaging(null);
+        if (e) openBook(e);
+      }}
+      onClose={(changed) => {
+        setManaging(null);
+        if (changed) api.books().then(setBooks, fail);
+      }}
+    />
+  );
   if (importing) {
     return (
       <Thinking title="Opening your book…" tip="Reading the pages and finding the chapters." />
@@ -563,7 +590,7 @@ function Library({
           <h2 className="shelf-name">Reading now</h2>
           <div className="shelf">
             {recent.map((b) => (
-              <BookTile key={b.id} book={b} onOpen={openBook} />
+              <BookTile key={b.id} book={b} onOpen={openBook} onManage={setManaging} />
             ))}
           </div>
         </section>
@@ -573,6 +600,7 @@ function Library({
         </p>
       )}
       <Bookcase books={shelved} onOpen={() => setAll(true)} />
+      {sheet}
       {all && (
         <Dialog.Root open onOpenChange={(o) => !o && setAll(false)}>
           <Dialog.Portal>
@@ -586,9 +614,26 @@ function Library({
                     <X size={15} />
                   </Dialog.Close>
                 </div>
+                {labels.length > 0 && (
+                  <div className="chips shelf-filter" role="group" aria-label="Show books in">
+                    <button className={`chip${filter === null ? " on" : ""}`} aria-pressed={filter === null} onClick={() => setFilter(null)}>
+                      All
+                    </button>
+                    {labels.map(([kind, name]) => (
+                      <button
+                        key={kind + name}
+                        className={`chip${kind === "#" ? " tag" : ""}${filter === kind + name ? " on" : ""}`}
+                        aria-pressed={filter === kind + name}
+                        onClick={() => setFilter(filter === kind + name ? null : kind + name)}
+                      >
+                        {kind === "#" ? `#${name}` : name}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <div className="shelf">
-                  {books.map((b) => (
-                    <BookTile key={b.id} book={b} onOpen={openBook} />
+                  {shown.map((b) => (
+                    <BookTile key={b.id} book={b} onOpen={openBook} onManage={setManaging} />
                   ))}
                 </div>
               </Dialog.Content>
@@ -607,31 +652,46 @@ const recentIds = (): string[] => JSON.parse(localStorage.getItem(RECENT) ?? "[]
 const touchBook = (id: string) =>
   localStorage.setItem(RECENT, JSON.stringify([id, ...recentIds().filter((x) => x !== id)].slice(0, 50)));
 
-function BookTile({ book: b, onOpen }: { book: BookCard; onOpen: (b: BookCard) => void }) {
+function BookTile({
+  book: b,
+  onOpen,
+  onManage,
+}: {
+  book: BookCard;
+  onOpen: (b: BookCard) => void;
+  onManage: (b: BookCard) => void;
+}) {
   return (
-    <button className="book" onClick={() => onOpen(b)}>
-      <div className="cover-wrap">
-        <Cover bookId={b.id} title={b.title} author={b.creators[0]} />
-      </div>
-      <div className="book-name">{b.title}</div>
-      <div className="book-meta">
-        {b.creators[0] ? `${b.creators[0]} · ` : ""}
-        {b.format === "epub" ? "EPUB" : `${b.pages} pages`}
-      </div>
-      <div
-        className="cover-progress"
-        role="progressbar"
-        aria-label={`${Math.round(b.progress * 100)}% complete`}
-        aria-valuenow={Math.round(b.progress * 100)}
-      >
-        <div style={{ width: `${b.progress * 100}%` }} />
-      </div>
-      <div className="book-count">
-        {b.concepts === 0
-          ? "No chapters mapped yet"
-          : `${b.passed} of ${b.estimated ? "about " : ""}${b.concepts} concepts completed`}
-      </div>
-    </button>
+    <div className="book-tile">
+      <button className="book" onClick={() => onOpen(b)}>
+        <div className="cover-wrap">
+          <Cover bookId={b.id} title={b.title} author={b.creators[0]} />
+        </div>
+        <div className="book-name">{b.title}</div>
+        <div className="book-meta">
+          {b.creators[0] ? `${b.creators[0]} · ` : ""}
+          {b.format === "epub" ? "EPUB" : `${b.pages} pages`}
+          {b.editions > 0 && ` · ${b.editions + 1} editions`}
+          {b.source_removed && " · original file removed"}
+        </div>
+        <div
+          className="cover-progress"
+          role="progressbar"
+          aria-label={`${Math.round(b.progress * 100)}% complete`}
+          aria-valuenow={Math.round(b.progress * 100)}
+        >
+          <div style={{ width: `${b.progress * 100}%` }} />
+        </div>
+        <div className="book-count">
+          {b.concepts === 0
+            ? "No chapters mapped yet"
+            : `${b.passed} of ${b.estimated ? "about " : ""}${b.concepts} concepts completed`}
+        </div>
+      </button>
+      <button className="btn icon-btn book-more" aria-label={`Organize or remove ${b.title}`} onClick={() => onManage(b)}>
+        <MoreHorizontal size={15} />
+      </button>
+    </div>
   );
 }
 

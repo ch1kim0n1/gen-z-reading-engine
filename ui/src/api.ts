@@ -21,7 +21,21 @@ export type BookCard = {
   scanning?: [number, number] | null;
   /** Set on import when the same file was already in the library. */
   duplicate?: boolean;
+  collections: string[];
+  tags: string[];
+  /** Other editions of the same work in the library. */
+  editions: number;
+  /** The original file was removed; lessons, notes and text were kept. */
+  source_removed: boolean;
 };
+export type Organization = {
+  collections: string[];
+  tags: string[];
+  all_collections: string[];
+  all_tags: string[];
+  editions: { id: string; format: BookFormat; pages: number }[];
+};
+export type RemovalPreview = { lessons: number; highlights: number; questions: number; passed: number; editions: number };
 export type ChapterView = {
   index: number;
   title: string;
@@ -203,6 +217,13 @@ export const api = {
   transcribe: (id: string, samples: number[]) => invoke<string>("transcribe", { id, samples }),
   books: () => invoke<BookCard[]>("books"),
   importBook: (path: string) => invoke<BookCard>("import_book_file", { path }),
+  organization: (bookId: string) => invoke<Organization>("organization", { bookId }),
+  organize: (bookId: string, collections: string[], tags: string[]) =>
+    invoke<void>("organize", { bookId, collections, tags }),
+  suggestLabels: (bookId: string) =>
+    invoke<{ collections: string[]; tags: string[] }>("suggest_labels", { bookId }),
+  removalPreview: (bookId: string) => invoke<RemovalPreview>("removal_preview", { bookId }),
+  removeBook: (bookId: string, keep: boolean) => invoke<void>("remove_book", { bookId, keep }),
   outline: (bookId: string) => invoke<Outline>("outline", { bookId }),
   chapterSource: (bookId: string, chapter: number) =>
     invoke<SourcePage[]>("chapter_source", { bookId, chapter }),

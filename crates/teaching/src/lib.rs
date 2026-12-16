@@ -1501,8 +1501,81 @@ impl ReviewItem {
     }
 }
 
+// ---------------------------------------------------------------- organize
+
+/// Collections and tags the AI suggests for one book.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Labels {
+    #[serde(default)]
+    pub collections: Vec<String>,
+    #[serde(default)]
+    pub tags: Vec<String>,
+}
+
+pub fn labels_prompt(
+    book_title: &str,
+    author: &str,
+    chapter_titles: &[String],
+    collections: &[String],
+    tags: &[String],
+) -> String {
+    let none = |v: &[String]| {
+        if v.is_empty() {
+            "(none yet)".to_string()
+        } else {
+            v.join(", ")
+        }
+    };
+    format!(
+        r#"Suggest how to file the book "{book_title}" by {author} in a personal library.
+Chapters: {chapters}
+
+The reader's collections: {collections}
+The reader's tags: {tags}
+
+Suggest 1 to 2 collections (broad shelves, like a subject or a purpose) and 2 to 4 tags (short topics). Reuse an existing collection or tag whenever one fits; invent a new one only when none does. Each is 1 to 3 words.
+
+Reply with JSON only, exactly this shape:
+{{"collections": ["..."], "tags": ["..."]}}"#,
+        chapters = chapter_titles.join("; "),
+        collections = none(collections),
+        tags = none(tags),
+    )
+}
+
+/// Short, distinct labels only; at most 2 collections and 4 tags.
+pub fn parse_labels(model_output: &str) -> TeachingResult<Labels> {
+    let mut l: Labels = lenient(extract_json(model_output)?)?;
+    let clean = |v: &mut Vec<String>, max: usize| {
+        let mut seen = std::collections::HashSet::new();
+        v.retain_mut(|x| {
+            *x = strip_em_dashes(x.trim());
+            !x.is_empty() && x.chars().count() <= 40 && seen.insert(x.to_lowercase())
+        });
+        v.truncate(max);
+    };
+    clean(&mut l.collections, 2);
+    clean(&mut l.tags, 4);
+    if l.collections.is_empty() && l.tags.is_empty() {
+        return Err(TeachingError::Invalid("no labels".into()));
+    }
+    Ok(l)
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn labels_are_short_distinct_and_capped() {
+        let long = "x".repeat(50);
+        let raw = format!(
+            r#"ok {{"collections": ["Business", "business", "A", "B"], "tags": [" startups ", "", "{long}", "growth", "risk", "luck", "more"]}}"#
+        );
+        let l = parse_labels(&raw).unwrap();
+        assert_eq!(l.collections, ["Business", "A"]);
+        assert_eq!(l.tags, ["startups", "growth", "risk", "luck"]);
+        assert!(parse_labels(r#"{"collections": [], "tags": []}"#).is_err());
+    }
+
     use super::*;
 
     fn entry(title: &str, page: &str, children: Vec<TocEntry>) -> TocEntry {
