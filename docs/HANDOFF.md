@@ -2,7 +2,7 @@
 
 Date: 2026-12-14T22:30Z. Phase: milestone 0.1 owner-accepted/closed; milestone 0.2 intelligent library in progress (L01 slices 1–3 merged, issue #17 open with documented gaps).
 
-## 2026-12-15 — MVP teaching slice (agent, PR #96, ADR 0006)
+## 2026-12-15: MVP teaching slice (agent, PR #96, ADR 0006)
 
 Owner re-scoped to an MVP: PDF → chapters → AI concept map → interactive
 lesson per concept, in a native Tauri 2 + React glass app (`crates/desktop`,
@@ -24,6 +24,10 @@ lesson per concept, in a native Tauri 2 + React glass app (`crates/desktop`,
 - CI is manual-only (owner decision 2026-12-15): run ci.yml / package.yml from
   the Actions tab. Last runs: CI green, macOS package green, Windows package
   cancelled (Windows installers built and checked locally).
+- Writing rule (owner, permanent): all AI-written text follows
+  docs/writing-requirements.md. AGENTS.md and rules.md point to it; the app's
+  plan and lesson prompts include it, and code strips em dashes from AI output
+  except verbatim quotes.
 - Not yet verified: a hosted-provider run (owner enters their own key), visual
   check on a real Mac, signed installers (needs owner certificates).
 

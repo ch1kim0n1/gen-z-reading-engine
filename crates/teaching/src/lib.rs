@@ -280,6 +280,90 @@ TEXT:
     )
 }
 
+/// The owner's writing guide (docs/writing-requirements.md), a permanent rule
+/// for everything the app's AI writes.
+const WRITING_GUIDE: &str = include_str!("../../../docs/writing-requirements.md");
+
+/// The guide's general rules (Tone through Human-Like Signals), without the
+/// formats for discussion boards and applications that don't apply here.
+pub fn writing_rules() -> &'static str {
+    let start = WRITING_GUIDE.find("## Tone").unwrap_or(0);
+    let end = WRITING_GUIDE
+        .find("## Context-Specific Formats")
+        .unwrap_or(WRITING_GUIDE.len());
+    WRITING_GUIDE[start..end]
+        .trim()
+        .trim_end_matches("---")
+        .trim()
+}
+
+fn writing_section() -> String {
+    format!(
+        "WRITING RULES for every string you write (quotes copied from the book stay exact):\n{}",
+        writing_rules()
+    )
+}
+
+/// Enforce the guide's hardest rule in code: no em dashes. A dash between
+/// digits becomes a hyphen ("2001-2011"), anywhere else a comma.
+pub fn strip_em_dashes(text: &str) -> String {
+    if !text.contains('\u{2014}') {
+        return text.to_string();
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] != '\u{2014}' {
+            out.push(chars[i]);
+            i += 1;
+            continue;
+        }
+        while out.ends_with(' ') {
+            out.pop();
+        }
+        i += 1;
+        while i < chars.len() && chars[i] == ' ' {
+            i += 1;
+        }
+        let prev = out.chars().last();
+        let next = chars.get(i).copied();
+        match (prev, next) {
+            (Some(p), Some(n)) if p.is_ascii_digit() && n.is_ascii_digit() => out.push('-'),
+            (None, _) | (_, None) => {}
+            (_, Some(n)) if n.is_ascii_punctuation() => {}
+            (Some(p), _) if p.is_ascii_punctuation() => out.push(' '),
+            _ => out.push_str(", "),
+        }
+    }
+    out
+}
+
+/// Apply `strip_em_dashes` to every string in a lesson except quote text,
+/// which must stay verbatim to remain verified against the book.
+fn strip_lesson_dashes(lesson: Lesson) -> Lesson {
+    fn walk(value: &mut serde_json::Value) {
+        match value {
+            serde_json::Value::String(s) => *s = strip_em_dashes(s),
+            serde_json::Value::Array(items) => items.iter_mut().for_each(walk),
+            serde_json::Value::Object(map) => {
+                let is_quote = map.get("type").and_then(|t| t.as_str()) == Some("quote");
+                for (key, child) in map.iter_mut() {
+                    if !(is_quote && key == "text") {
+                        walk(child);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let Ok(mut value) = serde_json::to_value(&lesson) else {
+        return lesson;
+    };
+    walk(&mut value);
+    serde_json::from_value(value).unwrap_or(lesson)
+}
+
 pub fn plan_prompt(book_title: &str, chapter_title: &str, source: &str) -> String {
     format!(
         r#"You are an expert teacher. Break this book chapter into the 3 to 8 core concepts a learner must understand, in the order they should be learned. Use only ideas that are actually in the text.
@@ -292,8 +376,11 @@ Reply with JSON only, no prose, exactly this shape:
   "concepts": [{{"title": "short concept name", "why": "one sentence: why it matters", "difficulty": 1}}]}}
 difficulty is 1 (foundational), 2 (intermediate) or 3 (advanced).
 
+{}
+
 CHAPTER TEXT:
 {}"#,
+        writing_section(),
         truncate_chars(source, MAX_SOURCE_CHARS)
     )
 }
@@ -303,8 +390,11 @@ pub fn parse_plan(model_output: &str) -> TeachingResult<ChapterPlan> {
     plan.concepts
         .retain(|concept| !concept.title.trim().is_empty());
     plan.concepts.truncate(12);
+    plan.summary = strip_em_dashes(&plan.summary);
     for concept in &mut plan.concepts {
         concept.difficulty = concept.difficulty.clamp(1, 3);
+        concept.title = strip_em_dashes(&concept.title);
+        concept.why = strip_em_dashes(&concept.why);
     }
     if plan.concepts.is_empty() {
         return Err(TeachingError::Invalid("no concepts".to_string()));
@@ -436,7 +526,7 @@ pub fn lesson_prompt(
 
 Book: {book_title}
 Chapter: {chapter_title}
-Concept: {concept_title} — {concept_why}
+Concept: {concept_title}. {concept_why}
 
 Reply with JSON only, no prose, exactly this shape:
 {{"concept": "{concept_title}", "hook": "one curiosity-sparking sentence", "blocks": [ ...7 blocks... ]}}
@@ -464,8 +554,11 @@ Put all blocks inside the ONE "blocks" array. Write exactly 7 blocks in this ord
 7. diagram (always last)
 A lesson without the quote, the practice block and the quiz is incomplete. Quotes must be copied word for word from the chapter text below, with the page number from its [p. N] marker.
 
+{writing}
+
 CHAPTER TEXT:
 {source}"#,
+        writing = writing_section(),
         concept_title = concept.title,
         concept_why = concept.why,
         source = truncate_chars(source, MAX_SOURCE_CHARS)
@@ -513,7 +606,7 @@ pub fn parse_lesson(model_output: &str, source: &str) -> TeachingResult<Lesson> 
             lesson.blocks.len()
         )));
     }
-    Ok(lesson)
+    Ok(strip_lesson_dashes(lesson))
 }
 
 /// Recover a lesson from almost-valid JSON (a stray quote or bracket in one
@@ -830,6 +923,57 @@ mod tests {
             parse_lesson(thin, "").is_err(),
             "too-thin lesson rejected so the app retries"
         );
+    }
+
+    #[test]
+    fn writing_guide_enforced() {
+        let rules = writing_rules();
+        assert!(rules.starts_with("## Tone") && rules.contains("No em dashes"));
+        assert!(
+            !rules.contains("Discussion Boards"),
+            "app-irrelevant formats left out"
+        );
+        assert!(
+            lesson_prompt(
+                "B",
+                "C",
+                &Concept {
+                    title: "t".into(),
+                    why: "w".into(),
+                    difficulty: 1
+                },
+                "x"
+            )
+            .contains("No em dashes")
+        );
+        assert!(plan_prompt("B", "C", "x").contains("No em dashes"));
+
+        assert_eq!(
+            strip_em_dashes("value \u{2014} not profit"),
+            "value, not profit"
+        );
+        assert_eq!(
+            strip_em_dashes("value\u{2014}not profit"),
+            "value, not profit"
+        );
+        assert_eq!(strip_em_dashes("1999\u{2014}2001"), "1999-2001");
+        assert_eq!(strip_em_dashes("ends here\u{2014}."), "ends here.");
+
+        let source = "[p. 3] Creating value is not enough\u{2014}you also need to capture it.";
+        // JSON escapes, as a model would send them.
+        let out = r#"{"concept":"c","hook":"Big idea \u2014 small market","blocks":[{"type":"key_idea","text":"Own it\u2014then grow"},{"type":"quote","text":"Creating value is not enough\u2014you also need to capture it.","page":3},{"type":"analogy","text":"a"}]}"#;
+        let lesson = parse_lesson(out, source).unwrap();
+        let json = serde_json::to_string(&lesson).unwrap();
+        assert_eq!(lesson.hook, "Big idea, small market");
+        assert_eq!(
+            json.matches('\u{2014}').count(),
+            1,
+            "only the verbatim quote keeps its dash"
+        );
+        assert!(matches!(
+            &lesson.blocks[1],
+            Block::Quote { verified: true, .. }
+        ));
     }
 
     #[test]

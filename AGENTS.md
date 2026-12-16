@@ -17,6 +17,9 @@ Applies to every AI coding agent and every directory unless a narrower AGENTS.md
 - Update issue acceptance checklist, progress ledger, handoff and affected docs in the same work cycle. PR merge and evidence precede completion; close as completed only when acceptance passes. If deferred/duplicate mark accordingly, never count as done.
 - Report to owner: what they can do/see now, issue/PR links, tests, blockers, remaining work, next recommended issue. Avoid progress theater.
 
+## Writing
+Owner rule, permanent: everything an AI writes in or for this project follows [docs/writing-requirements.md](docs/writing-requirements.md). That covers docs, ADRs, handoff and progress notes, issues, PRs, commit messages, UI copy, and the in-app AI's output (its prompts include the guide; code strips em dashes outside verified quotes). Hard rules: no em dashes, no emojis, no buzzwords, no exaggeration, no generic openers or closers. Run the guide's final quality check before publishing any text.
+
 ## Decision escalation
 Proceed autonomously on reversible local implementation choices within approved requirements. Propose an ADR for significant schema, framework, model/provider, encryption, API, dependency, security, cost or architectural choices. Explicit owner approval required for license, initial public scope, permanent data deletion, new external data transmission/cost beyond permission, publishing/releasing, credential changes, unresolved requirements and milestone acceptance. Never turn an assumption into a confirmed decision. See issues #64–#68.
 
