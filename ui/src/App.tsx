@@ -21,6 +21,7 @@ import * as Collapsible from "@radix-ui/react-collapsible";
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import BookSheet from "./BookSheet";
+import Search from "./Search";
 import {
   ArrowLeft,
   AudioLines,
@@ -46,6 +47,7 @@ import {
   Settings,
   MoreHorizontal,
   ScanText,
+  Search as SearchIcon,
   Square,
   X,
 } from "lucide-react";
@@ -73,7 +75,7 @@ type Route =
   | { view: "map"; id: string; chapter: number }
   | { view: "recap"; id: string; chapter: number }
   | { view: "lesson"; id: string; chapter: number; concept: number; format?: BookFormat; readFirst?: boolean }
-  | { view: "reader"; id: string; chapter: number; concept: number | null; page?: number; back: Route };
+  | { view: "reader"; id: string; chapter: number; concept: number | null; page?: number; find?: string; back: Route };
 
 /** Views that should animate in when the route changes. A chapter switch
  * inside a book is not a new view. */
@@ -97,6 +99,27 @@ export default function App() {
   const [route, setRoute] = useState<Route>({ view: "library" });
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [searching, setSearching] = useState(false);
+  // The open book, so search can be scoped to it.
+  const [openBook, setOpenBook] = useState<{ id: string; title: string } | null>(null);
+  const openId = "id" in route ? route.id : null;
+  useEffect(() => {
+    if (!openId) return setOpenBook(null);
+    api.books().then((b) => {
+      const book = b.find((x) => x.id === openId);
+      setOpenBook(book ? { id: book.id, title: book.title } : null);
+    }, () => {});
+  }, [openId]);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearching(true);
+      }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
   useEffect(() => {
     if (!note) return;
     const t = setTimeout(() => setNote(null), 5000);
@@ -162,6 +185,10 @@ export default function App() {
           <span className="label">Reading Engine</span>
         </button>
         <div className="spacer" data-tauri-drag-region />
+        <button className="btn ghost" aria-label="Search (Ctrl+K)" onClick={() => setSearching(true)}>
+          <SearchIcon size={15} />
+          <span className="label">Search</span>
+        </button>
         <button
           className={`btn ghost ${route.view === "stats" ? "on" : ""}`}
           aria-current={route.view === "stats" ? "page" : undefined}
@@ -260,6 +287,7 @@ export default function App() {
                 chapter={route.chapter}
                 concept={route.concept}
                 at={route.page}
+                find={route.find}
                 onFullBook={(chapter, page) => setRoute({ ...route, chapter, concept: null, page })}
                 onLesson={(chapter, concept) => setRoute({ view: "lesson", id: route.id, chapter, concept })}
                 onStartLesson={
@@ -285,6 +313,18 @@ export default function App() {
 
       {settingsReason !== null && (
         <SettingsModal reason={settingsReason} onClose={() => setSettingsReason(null)} fail={fail} />
+      )}
+      {searching && (
+        <Search
+          book={openBook}
+          onClose={() => setSearching(false)}
+          onOpen={(id, title, page, find) => {
+            setSearching(false);
+            touchBook(id);
+            setHue(bookHue(title));
+            setRoute({ view: "reader", id, chapter: 0, concept: null, page, find, back: route });
+          }}
+        />
       )}
       {note && !error && (
         <div className="toast info" role="status">
@@ -1186,7 +1226,7 @@ function SettingsModal({
             {tab === "voice" ? (
               <VoiceSettings onModels={() => setTab("models")} />
             ) : tab === "models" ? (
-              <ModelsSettings kinds={["stt", "tts"]} />
+              <ModelsSettings kinds={["embed", "stt", "tts"]} />
             ) : (
             <>
             <h3>AI provider</h3>
@@ -1469,6 +1509,7 @@ const GROUPS: Record<Kind, [string, string]> = {
   llm: ["Local AI models", "Ranked for your computer. Download one, then pick it and press Save."],
   stt: ["Speech to text", "Turns your voice into text, for answering by voice."],
   tts: ["Text to speech", "Reads lessons aloud with a more natural voice than the system one."],
+  embed: ["Search by meaning", "Search always matches words. With this model it also finds passages that say the same thing in other words."],
 };
 
 /** How well an AI model fits this much memory: runs well, runs slowly, or too big. */

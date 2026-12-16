@@ -34,8 +34,9 @@ macro_rules! hf {
 #[derive(Serialize, Clone, Copy)]
 pub struct Model {
     id: &'static str,
-    /// "stt" (speech to text), "tts" (text to speech), "llm" (AI model) or
-    /// "engine" (llama.cpp, installed with the first AI model).
+    /// "stt" (speech to text), "tts" (text to speech), "llm" (AI model),
+    /// "embed" (search by meaning) or "engine" (llama.cpp, installed with the
+    /// first AI or search model).
     kind: &'static str,
     name: &'static str,
     by: &'static str,
@@ -87,6 +88,11 @@ pub const CATALOG: &[Model] = &[
         blurb: "Kokoro quality with many more voices and languages.", quality: 5, speed: 3,
         download: 126 * MB, ram_gb: 0, url: sherpa!("tts-models/kokoro-int8-multi-lang-v1_0.tar.bz2") },
 
+    // Search by meaning: finds passages that say the same thing in other words.
+    Model { id: "nomic-embed", kind: "embed", name: "Nomic Embed Text v1.5", by: "Nomic AI", languages: "English",
+        blurb: "Lets search find passages by meaning, not only by matching words. Small and fast.", quality: 4, speed: 5,
+        download: 80 * MB, ram_gb: 1, url: hf!("nomic-ai/nomic-embed-text-v1.5-GGUF", "nomic-embed-text-v1.5.Q4_K_M.gguf") },
+
     // AI models for lessons, Q4_K_M quantized. Quality is for building lessons from a
     // chapter; a cloud model scores 5 here.
     Model { id: "qwen3-4b", kind: "llm", name: "Qwen3 4B Instruct", by: "Alibaba Qwen", languages: "Many languages",
@@ -134,14 +140,15 @@ pub fn llm_path(models: &Path, id: &str) -> PathBuf {
 static CANCELLED: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 
 fn models_dir(state: &Shared) -> PathBuf {
-    state
-        .db_path
-        .parent()
-        .unwrap_or(Path::new("."))
-        .join("models")
+    state.models_dir()
 }
 
-/// The kind ("stt", "tts" or "llm") of a catalog model id.
+/// The search model, when downloaded.
+pub fn embed_path(models: &Path) -> Option<PathBuf> {
+    Some(llm_path(models, "nomic-embed")).filter(|p| p.is_file())
+}
+
+/// The kind ("stt", "tts", "llm" or "embed") of a catalog model id.
 pub fn kind_of(id: &str) -> Option<&'static str> {
     CATALOG.iter().find(|m| m.id == id).map(|m| m.kind)
 }
@@ -223,14 +230,20 @@ pub async fn download_model(app: AppHandle, state: State<'_, Shared>, id: String
     if let Ok(mut c) = CANCELLED.lock() {
         c.get_or_insert_with(HashSet::new).remove(&id);
     }
+    let shared = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let emit = |p: Progress| {
             let _ = app.emit("model-progress", p);
         };
-        if model.kind == "llm" && !dir.join(ENGINE.id).is_dir() {
+        if matches!(model.kind, "llm" | "embed") && !dir.join(ENGINE.id).is_dir() {
             install_clean(&emit, &ENGINE, model.id, &dir)?;
         }
-        install_clean(&emit, model, model.id, &dir)
+        install_clean(&emit, model, model.id, &dir)?;
+        if model.kind == "embed" {
+            // Index every book for search by meaning.
+            shared.reindex();
+        }
+        Ok(())
     })
     .await
     .map_err(err)?
@@ -403,6 +416,10 @@ pub fn cancel_model_download(id: String) {
 pub fn delete_model(state: State<'_, Shared>, id: String) -> CmdResult<()> {
     let model = find(&id)?;
     let path = models_dir(&state).join(model.id);
+    if model.kind == "embed" {
+        // Its server holds the file open; Windows can't delete it while it runs.
+        state.embed.lock().map_err(|_| "lock poisoned")?.shutdown();
+    }
     if path.is_dir() {
         std::fs::remove_dir_all(&path).map_err(err)?;
     }
@@ -461,10 +478,11 @@ mod tests {
         assert_eq!(CATALOG.iter().filter(|m| m.kind == "stt").count(), 5);
         assert_eq!(CATALOG.iter().filter(|m| m.kind == "tts").count(), 5);
         assert_eq!(CATALOG.iter().filter(|m| m.kind == "llm").count(), 5);
+        assert_eq!(CATALOG.iter().filter(|m| m.kind == "embed").count(), 1);
         assert!(
             CATALOG
                 .iter()
-                .filter(|m| m.kind == "llm")
+                .filter(|m| matches!(m.kind, "llm" | "embed"))
                 .all(|m| m.url.ends_with(".gguf") && m.ram_gb > 0)
         );
         assert!(

@@ -420,3 +420,60 @@ pub fn search(
     }
     Ok(hits)
 }
+
+/// Replace one book's note rows (a highlight's quote and the reader's note,
+/// as one row each id) without touching its page rows or vectors.
+pub fn reindex_notes(
+    storage: &Storage,
+    book_record_id: &str,
+    notes: &[(String, String, String)],
+) -> RetrievalResult<()> {
+    ensure_index(storage)?;
+    let conn = storage.connection();
+    conn.execute(
+        "DELETE FROM retrieval_index WHERE book_record_id = ?1 AND kind = ?2",
+        rusqlite::params![book_record_id, KIND_ANNOTATION_NOTE],
+    )?;
+    for (id, anchor, text) in notes {
+        conn.execute(
+            "INSERT INTO retrieval_index (kind, book_record_id, unit_anchor, annotation_id, text)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            rusqlite::params![KIND_ANNOTATION_NOTE, book_record_id, anchor, id, text],
+        )?;
+    }
+    Ok(())
+}
+
+/// Turns what a reader types into a safe FTS5 query: its words (4+ letters
+/// prefix matched) joined by OR, so bm25 ranks passages with more of them first.
+/// Punctuation and FTS syntax never reach MATCH.
+// ponytail: English stop words only; other languages rank on all their words.
+pub fn natural_query(text: &str) -> String {
+    const STOP: &[&str] = &[
+        "a", "about", "all", "an", "and", "any", "are", "as", "at", "be", "been", "but", "by",
+        "can", "could", "did", "do", "does", "for", "from", "had", "has", "have", "how", "i", "if",
+        "in", "into", "is", "it", "its", "just", "many", "me", "much", "my", "no", "not", "of",
+        "on", "or", "our", "so", "some", "than", "that", "the", "their", "them", "then", "there",
+        "these", "they", "this", "those", "to", "very", "was", "we", "were", "what", "when",
+        "where", "which", "who", "why", "will", "with", "would", "you", "your",
+    ];
+    let mut words: Vec<String> = Vec::new();
+    for w in text.split(|c: char| !c.is_alphanumeric()) {
+        let w = w.to_lowercase();
+        if !w.is_empty() && !STOP.contains(&w.as_str()) && !words.contains(&w) {
+            words.push(w);
+        }
+    }
+    // Short words match exactly: "art*" would also find "article" and "artist".
+    words
+        .iter()
+        .map(|w| {
+            if w.chars().count() >= 4 {
+                format!("{w}*")
+            } else {
+                w.clone()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" OR ")
+}
