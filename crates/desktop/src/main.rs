@@ -4,6 +4,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod models;
+mod voice;
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
@@ -14,7 +15,7 @@ use gzre_assets::AssetStore;
 use gzre_domain::{ProviderId, utc_now_iso};
 use gzre_inference::{
     CLOUD_PROVIDER, FoundationInferenceSettings, InferenceRequest, InferenceService,
-    LocalBackendPool,
+    LOCAL_PROVIDER, LocalBackendPool,
 };
 use gzre_ingestion::{BookFormat, PdfiumEngine};
 use gzre_library::{BookRecord, ImportOutcomeKind, import_book, list_books, load_book};
@@ -59,6 +60,9 @@ struct AppState {
     /// Lessons being generated right now (`book/chapter/concept`), so a
     /// background prefetch and a click on the same lesson share one request.
     in_flight: Mutex<HashSet<String>>,
+    /// The local AI model's llama-server, kept running between requests (loading
+    /// a model takes seconds to minutes).
+    local: Mutex<LocalBackendPool>,
 }
 
 /// Holds a lesson key in `in_flight` until dropped (also on error or panic).
@@ -92,6 +96,8 @@ impl AppState {
             _ => default_data_dir().map_err(err)?,
         };
         std::fs::create_dir_all(&data_dir).map_err(err)?;
+        // Local AI models run on the llama.cpp the app downloads (Settings > AI provider).
+        gzre_inference::use_llama_server(models::llama_server_path(&data_dir.join("models")));
         let db_path = data_dir.join("foundation.sqlite");
         let secrets = KeyringSecretStore::new(SECRET_SERVICE);
         let key = secrets.get_or_create_database_key().map_err(err)?;
@@ -105,6 +111,7 @@ impl AppState {
             secrets,
             pdfium: PdfiumEngine::shared().ok(),
             in_flight: Mutex::new(HashSet::new()),
+            local: Mutex::new(LocalBackendPool::new()),
         })
     }
 
@@ -1211,11 +1218,26 @@ fn generate(state: &AppState, task: &str, prompt: String, max_tokens: u32) -> Cm
     let settings: FoundationInferenceSettings = storage
         .setting(INFERENCE_SETTINGS_KEY)
         .map_err(err)?
-        .filter(|s: &FoundationInferenceSettings| !s.cloud_model.is_empty())
+        .filter(|s: &FoundationInferenceSettings| {
+            if s.active_provider == LOCAL_PROVIDER {
+                s.local_model_path.is_some()
+            } else {
+                !s.cloud_model.is_empty()
+            }
+        })
         .ok_or("Set up an AI provider in Settings first.")?;
+    let local = settings.active_provider == LOCAL_PROVIDER;
     let request = InferenceRequest {
-        provider_id: ProviderId::openai_compatible(),
-        model: settings.cloud_model.clone(),
+        provider_id: if local {
+            ProviderId::local_llamacpp()
+        } else {
+            ProviderId::openai_compatible()
+        },
+        model: if local {
+            settings.local_model_path.clone().unwrap_or_default()
+        } else {
+            settings.cloud_model.clone()
+        },
         task_kind: task.to_string(),
         prompt,
         max_tokens,
@@ -1223,10 +1245,18 @@ fn generate(state: &AppState, task: &str, prompt: String, max_tokens: u32) -> Cm
         // Notes are plain text; plans and lessons are JSON.
         json_mode: task != "chapter-notes",
     };
-    let mut pool = LocalBackendPool::new();
-    let response = InferenceService::new(&mut storage, &state.secrets, &mut pool)
-        .execute(&request, &settings)
-        .map_err(err)?;
+    // One local model runs at a time, so local requests take turns; cloud ones don't wait.
+    let response = if local {
+        let mut pool = state
+            .local
+            .lock()
+            .map_err(|_| "local model lock poisoned".to_string())?;
+        InferenceService::new(&mut storage, &state.secrets, &mut pool).execute(&request, &settings)
+    } else {
+        let mut pool = LocalBackendPool::new();
+        InferenceService::new(&mut storage, &state.secrets, &mut pool).execute(&request, &settings)
+    }
+    .map_err(err)?;
     Ok(response.output_text)
 }
 
@@ -2019,6 +2049,8 @@ struct SettingsView {
     budget_usd: f64,
     spent_usd: f64,
     has_key: bool,
+    /// The installed local AI model in use, by catalog id; None when a cloud provider is.
+    local_model: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -2030,6 +2062,9 @@ struct SettingsInput {
     budget_usd: f64,
     /// Empty keeps the stored key.
     api_key: String,
+    /// Use this installed local AI model instead of the cloud provider.
+    #[serde(default)]
+    local_model: Option<String>,
 }
 
 fn to_micro(usd: f64) -> CmdResult<i64> {
@@ -2062,6 +2097,12 @@ fn get_settings(state: State<'_, Shared>) -> CmdResult<SettingsView> {
             .provider_secret(&provider)
             .map_err(err)?
             .is_some(),
+        local_model: (s.active_provider == LOCAL_PROVIDER)
+            .then(|| {
+                let path = PathBuf::from(s.local_model_path?);
+                Some(path.parent()?.file_name()?.to_string_lossy().to_string())
+            })
+            .flatten(),
     })
 }
 
@@ -2083,9 +2124,34 @@ async fn save_settings(state: State<'_, Shared>, input: SettingsInput) -> CmdRes
         })?;
     }
     let provider = ProviderId::openai_compatible();
+    let local_model_path = match &input.local_model {
+        Some(id) => {
+            if !models::is_llm(id) {
+                return Err(format!("Unknown local model {id}"));
+            }
+            let path = models::llm_path(
+                &state
+                    .db_path
+                    .parent()
+                    .unwrap_or(std::path::Path::new("."))
+                    .join("models"),
+                id,
+            );
+            if !path.is_file() {
+                return Err("That local model isn't downloaded yet.".to_string());
+            }
+            Some(path.to_string_lossy().to_string())
+        }
+        None => None,
+    };
     let settings = FoundationInferenceSettings {
-        active_provider: CLOUD_PROVIDER.to_string(),
-        local_model_path: None,
+        active_provider: if local_model_path.is_some() {
+            LOCAL_PROVIDER
+        } else {
+            CLOUD_PROVIDER
+        }
+        .to_string(),
+        local_model_path,
         cloud_base_url: input.base_url.trim().to_string(),
         cloud_model: input.model.trim().to_string(),
         cloud_input_price_microusd_per_million: to_micro(input.input_price)?,
@@ -2138,6 +2204,9 @@ fn main() {
             models::cancel_model_download,
             models::delete_model,
             models::models_folder,
+            models::memory_gb,
+            voice::speak,
+            voice::transcribe,
             books,
             import_book_file,
             read_pages,

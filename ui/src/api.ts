@@ -157,13 +157,16 @@ export type Settings = {
   budget_usd: number;
   spent_usd: number;
   has_key: boolean;
+  /** Installed local AI model in use (catalog id), or null for the cloud provider. */
+  local_model: string | null;
 };
 export type SettingsInput = Omit<Settings, "spent_usd" | "has_key"> & { api_key: string };
 
-/** A downloadable local voice model (catalog in crates/desktop/src/models.rs). */
+/** A downloadable local model (catalog in crates/desktop/src/models.rs). */
 export type VoiceModel = {
   id: string;
-  kind: "stt" | "tts";
+  /** Speech to text, text to speech, or an AI model for lessons. */
+  kind: "stt" | "tts" | "llm";
   name: string;
   by: string;
   languages: string;
@@ -173,11 +176,13 @@ export type VoiceModel = {
   speed: number;
   /** Bytes to download. */
   download: number;
+  /** Memory it needs to run comfortably, in GB (AI models only). */
+  ram_gb: number;
   installed: boolean;
   /** Bytes used once installed. */
   on_disk: number;
 };
-export type ModelProgress = { id: string; done: number; total: number; stage: "download" | "unpack" };
+export type ModelProgress = { id: string; done: number; total: number; stage: "engine" | "download" | "unpack" };
 
 export const api = {
   voiceModels: () => invoke<VoiceModel[]>("voice_models"),
@@ -185,6 +190,11 @@ export const api = {
   cancelModelDownload: (id: string) => invoke<void>("cancel_model_download", { id }),
   deleteModel: (id: string) => invoke<void>("delete_model", { id }),
   modelsFolder: () => invoke<string>("models_folder"),
+  memoryGb: () => invoke<number>("memory_gb"),
+  /** A WAV file of `text` read by installed voice model `id`. */
+  speak: (id: string, text: string, speed: number) => invoke<ArrayBuffer>("speak", { id, text, speed }),
+  /** Text from 16 kHz mono samples, by installed speech model `id`. */
+  transcribe: (id: string, samples: number[]) => invoke<string>("transcribe", { id, samples }),
   books: () => invoke<BookCard[]>("books"),
   importBook: (path: string) => invoke<BookCard>("import_book_file", { path }),
   outline: (bookId: string) => invoke<Outline>("outline", { bookId }),

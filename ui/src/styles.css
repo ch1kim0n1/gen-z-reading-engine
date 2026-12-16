@@ -869,7 +869,7 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: -0.0
 .dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--glass-3); }
 .dots i.on { background: var(--accent); }
 .model-size { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.model-actions { flex: none; }
+.model-actions { flex: none; display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
 .btn.danger:hover { color: var(--bad); }
 .model-progress { position: relative; height: 18px; margin-top: 6px; border-radius: 5px; background: var(--glass-2); overflow: hidden; }
 .model-progress > div { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--accent) 45%, transparent); transition: width 0.2s; }
@@ -881,3 +881,19 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: -0.0
 .modal.settings { background: #222228; backdrop-filter: none; -webkit-backdrop-filter: none; }
 .modal.settings .settings-nav { background: #1b1b20; }
 .modal.settings .model { background: #2a2a31; }
+
+/* ---------- local AI and voice ---------- */
+.segmented { display: inline-flex; gap: 2px; padding: 3px; margin: 4px 0 14px; border-radius: 9px; background: #1b1b20; }
+.segmented button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: none; border-radius: 7px; background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; transition: background 0.2s, color 0.2s; }
+.segmented button.on { background: #34343c; color: var(--text); }
+.note { display: flex; gap: 8px; padding: 10px 12px; margin: 0 0 12px; border-radius: 9px; background: #2a2a31; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+.note svg { flex: none; margin-top: 2px; color: var(--accent); }
+.badge.accent { color: var(--accent); background: var(--accent-soft); margin-left: 6px; }
+.model-fit { font-size: 11.5px; }
+.model-fit.good { color: var(--good); }
+.model-fit.tight { color: #e0b040; }
+.model-fit.no { color: var(--bad); }
+.btn.mic { flex: none; }
+.btn.mic.recording { color: var(--bad); animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .btn.mic.recording { animation: none; } }

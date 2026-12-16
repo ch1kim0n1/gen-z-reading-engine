@@ -410,9 +410,12 @@ impl<'a> InferenceService<'a> {
         let request_hash = request_hash(request);
         if request.provider_id.as_str() == LOCAL_PROVIDER {
             let path = PathBuf::from(&request.model);
-            let backend = self
-                .local_pool
-                .execute(&path, &request.prompt, request.max_tokens)?;
+            let backend = self.local_pool.execute_json(
+                &path,
+                &request.prompt,
+                request.max_tokens,
+                request.json_mode,
+            )?;
             let usage = backend.usage.unwrap_or(TokenUsage {
                 prompt_tokens: estimate_prompt_tokens(&request.prompt),
                 completion_tokens: i64::from(request.max_tokens),
@@ -727,6 +730,17 @@ impl LocalBackendPool {
         prompt: &str,
         max_tokens: u32,
     ) -> InferenceResult<BackendResponse> {
+        self.execute_json(model_path, prompt, max_tokens, false)
+    }
+
+    /// Like `execute`, asking the server for a JSON object when `json` is set.
+    pub fn execute_json(
+        &mut self,
+        model_path: &Path,
+        prompt: &str,
+        max_tokens: u32,
+        json: bool,
+    ) -> InferenceResult<BackendResponse> {
         inspect_model_metadata_only(model_path)?;
         let key = model_path.to_string_lossy().to_string();
         if !self.servers.contains_key(&key) {
@@ -736,7 +750,7 @@ impl LocalBackendPool {
         let server = self.servers.get_mut(&key).ok_or_else(|| {
             InferenceError::LocalBackend("server missing after start".to_string())
         })?;
-        match server.execute(prompt, max_tokens) {
+        match server.execute(prompt, max_tokens, json) {
             Ok(response) => Ok(response),
             Err(error) => {
                 self.servers.remove(&key);
@@ -861,7 +875,12 @@ impl LlamaCppServer {
             .arg("--port")
             .arg(port.to_string())
             .arg("-c")
-            .arg("2048");
+            // Chat needs room for a chapter of text; embeddings use short inputs.
+            .arg(if embeddings { "2048" } else { "16384" })
+            // Offload every layer it can to the GPU; llama.cpp falls back to the CPU.
+            .arg("-ngl")
+            .arg("999")
+            .arg("--jinja");
         if embeddings {
             command.arg("--embeddings");
         }
@@ -885,7 +904,8 @@ impl LlamaCppServer {
     }
 
     fn wait_until_ready(&mut self) -> InferenceResult<()> {
-        let deadline = Instant::now() + Duration::from_secs(30);
+        // Large models take a while to load from disk.
+        let deadline = Instant::now() + Duration::from_secs(180);
         let url = format!("http://127.0.0.1:{}/health", self.port);
         while Instant::now() < deadline {
             if let Ok(Some(status)) = self.child.try_wait() {
@@ -899,23 +919,33 @@ impl LlamaCppServer {
             std::thread::sleep(Duration::from_millis(150));
         }
         Err(InferenceError::LocalBackend(
-            "llama-server did not become ready within 30 seconds".to_string(),
+            "llama-server did not become ready within 3 minutes".to_string(),
         ))
     }
 
-    fn execute(&mut self, prompt: &str, max_tokens: u32) -> InferenceResult<BackendResponse> {
+    fn execute(
+        &mut self,
+        prompt: &str,
+        max_tokens: u32,
+        json: bool,
+    ) -> InferenceResult<BackendResponse> {
         if let Ok(Some(status)) = self.child.try_wait() {
             return Err(InferenceError::LocalBackend(format!(
                 "llama-server is not running; status {status}"
             )));
         }
         let url = format!("http://127.0.0.1:{}/v1/chat/completions", self.port);
-        let body = json!({
+        let mut body = json!({
             "model": "local",
             "messages": [{"role":"user","content":prompt}],
             "max_tokens": max_tokens,
-            "temperature": 0
+            "temperature": 0,
+            // Qwen3-style models answer directly instead of thinking first; other templates ignore it.
+            "chat_template_kwargs": {"enable_thinking": false}
         });
+        if json {
+            body["response_format"] = json!({"type": "json_object"});
+        }
         let started = Instant::now();
         let response: serde_json::Value =
             ureq::post(&url).send_json(&body)?.body_mut().read_json()?;
@@ -1017,7 +1047,18 @@ kill "$child" 2>/dev/null || true"#,
         .spawn()
 }
 
+static LLAMA_SERVER: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Use this llama-server binary (for example one the app downloaded) before
+/// looking at `GZRE_LLAMA_SERVER` and `PATH`. The first call wins.
+pub fn use_llama_server(path: PathBuf) {
+    let _ = LLAMA_SERVER.set(path);
+}
+
 fn find_llama_server() -> InferenceResult<PathBuf> {
+    if let Some(path) = LLAMA_SERVER.get().filter(|p| p.is_file()) {
+        return Ok(path.clone());
+    }
     if let Some(explicit) = std::env::var_os("GZRE_LLAMA_SERVER") {
         let path = PathBuf::from(explicit);
         if path.is_file() {
@@ -1029,7 +1070,7 @@ fn find_llama_server() -> InferenceResult<PathBuf> {
     }
     if let Some(path) = std::env::var_os("PATH") {
         for directory in std::env::split_paths(&path) {
-            let candidate = directory.join("llama-server");
+            let candidate = directory.join(format!("llama-server{}", std::env::consts::EXE_SUFFIX));
             if candidate.is_file() {
                 return Ok(candidate);
             }
