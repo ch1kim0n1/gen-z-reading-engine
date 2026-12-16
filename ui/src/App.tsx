@@ -5,11 +5,20 @@ import {
   api,
   bookHue,
   errorText,
+  pageWord,
+  useProgress,
   type BookCard,
+  type BookFormat,
   type ChapterPlan,
   type Outline,
   type Settings as SettingsData,
 } from "./api";
+import * as Collapsible from "@radix-ui/react-collapsible";
+import * as Dialog from "@radix-ui/react-dialog";
+import * as Tooltip from "@radix-ui/react-tooltip";
+import { ArrowLeft, BookOpen, Check, ChevronRight, Minus, RefreshCw, Settings, Square, X } from "lucide-react";
+import { Reader } from "./Reader";
+import { Tip } from "./Tip";
 import { LessonView } from "./Lesson";
 
 const IS_MAC = navigator.userAgent.includes("Mac");
@@ -19,7 +28,8 @@ const IS_WINDOWS = navigator.userAgent.includes("Windows");
 type Route =
   | { view: "library" }
   | { view: "book"; id: string; chapter: number }
-  | { view: "lesson"; id: string; chapter: number; concept: number };
+  | { view: "lesson"; id: string; chapter: number; concept: number; format?: BookFormat }
+  | { view: "reader"; id: string; chapter: number; concept: number | null; page?: number; back: Route };
 
 export default function App() {
   const [route, setRoute] = useState<Route>({ view: "library" });
@@ -41,6 +51,7 @@ export default function App() {
   }, []);
 
   return (
+    <Tooltip.Provider delayDuration={300}>
     <div className={`app ${IS_MAC ? "mac" : ""}`} style={{ "--hue": hue } as CSSProperties}>
       <div className="cosmos" aria-hidden>
         <div className="stars" />
@@ -53,13 +64,15 @@ export default function App() {
             aria-label="Back"
             onClick={() =>
               setRoute(
-                route.view === "lesson"
-                  ? { view: "book", id: route.id, chapter: route.chapter }
-                  : { view: "library" },
+                route.view === "reader"
+                  ? route.back
+                  : route.view === "lesson"
+                    ? { view: "book", id: route.id, chapter: route.chapter }
+                    : { view: "library" },
               )
             }
           >
-            ←
+            <ArrowLeft size={17} />
           </button>
         )}
         <button className="brand btn ghost" onClick={() => setRoute({ view: "library" })}>
@@ -68,10 +81,7 @@ export default function App() {
         </button>
         <div className="spacer" data-tauri-drag-region />
         <button className="btn ghost" onClick={() => setSettingsReason("")}>
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
-            <circle cx="12" cy="12" r="3" />
-            <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
-          </svg>
+          <Settings size={15} />
           AI Settings
         </button>
         {IS_WINDOWS && <WindowControls />}
@@ -95,8 +105,11 @@ export default function App() {
             chapter={route.chapter}
             onHue={setHue}
             onChapter={(chapter) => setRoute({ ...route, chapter })}
-            onLesson={(concept) =>
-              setRoute({ view: "lesson", id: route.id, chapter: route.chapter, concept })
+            onLesson={(concept, format) =>
+              setRoute({ view: "lesson", id: route.id, chapter: route.chapter, concept, format })
+            }
+            onRead={(concept) =>
+              setRoute({ view: "reader", id: route.id, chapter: route.chapter, concept, back: route })
             }
             fail={failOrSetup}
           />
@@ -105,11 +118,24 @@ export default function App() {
           <LessonView
             key={`${route.id}/${route.chapter}/${route.concept}`}
             bookId={route.id}
+            format={route.format}
             chapter={route.chapter}
             concept={route.concept}
             onNext={(concept) => setRoute({ ...route, concept })}
             onBack={() => setRoute({ view: "book", id: route.id, chapter: route.chapter })}
+            onRead={() => setRoute({ ...route, view: "reader", back: route })}
             fail={failOrSetup}
+          />
+        )}
+        {route.view === "reader" && (
+          <Reader
+            key={`${route.id}/${route.chapter}/${route.concept}`}
+            bookId={route.id}
+            chapter={route.chapter}
+            concept={route.concept}
+            at={route.page}
+            onFullBook={(chapter, page) => setRoute({ ...route, chapter, concept: null, page })}
+            fail={fail}
           />
         )}
       </main>
@@ -126,6 +152,7 @@ export default function App() {
         </div>
       )}
     </div>
+    </Tooltip.Provider>
   );
 }
 
@@ -134,13 +161,13 @@ function WindowControls() {
   return (
     <div className="window-controls">
       <button aria-label="Minimize" onClick={() => win.minimize()}>
-        <svg width="10" height="10" viewBox="0 0 10 10"><path d="M1 5h8" stroke="currentColor" /></svg>
+        <Minus size={13} strokeWidth={1.5} />
       </button>
       <button aria-label="Maximize" onClick={() => win.toggleMaximize()}>
-        <svg width="10" height="10" viewBox="0 0 10 10"><rect x="1.5" y="1.5" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" /></svg>
+        <Square size={11} strokeWidth={1.5} />
       </button>
       <button aria-label="Close" className="close" onClick={() => win.close()}>
-        <svg width="10" height="10" viewBox="0 0 10 10"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7" stroke="currentColor" /></svg>
+        <X size={13} strokeWidth={1.5} />
       </button>
     </div>
   );
@@ -175,11 +202,14 @@ function Library({
   }, [onHue, fail]);
 
   const add = async () => {
-    const path = await open({ multiple: false, filters: [{ name: "PDF", extensions: ["pdf"] }] });
+    const path = await open({
+      multiple: false,
+      filters: [{ name: "Books (PDF, EPUB)", extensions: ["pdf", "epub"] }],
+    });
     if (typeof path !== "string") return;
     setImporting(true);
     try {
-      const book = await api.importPdf(path);
+      const book = await api.importBook(path);
       onOpen(book);
     } catch (e) {
       fail(e);
@@ -202,11 +232,12 @@ function Library({
           <div className="icon" aria-hidden>📚</div>
           <h2>Your library is a blank universe</h2>
           <p>
-            Add a nonfiction PDF. We'll find its chapters, break them into concepts, and teach each
-            one as an interactive lesson, every claim linked back to the page.
+            Add a nonfiction book as a PDF or EPUB. We'll find its chapters, break them into
+            concepts, and teach each one as an interactive lesson, every quote linked back to the
+            page.
           </p>
           <button className="btn primary" onClick={add}>
-            + Add a PDF
+            + Add a book
           </button>
         </div>
       </div>
@@ -221,7 +252,8 @@ function Library({
       <div className="shelf">
         <button className="add-book" onClick={add}>
           <span className="plus">+</span>
-          Add a PDF
+          Add a book
+          <span className="add-sub">PDF or EPUB</span>
         </button>
         {books.map((b) => (
           <button key={b.id} className="book" onClick={() => onOpen(b)}>
@@ -229,7 +261,7 @@ function Library({
             <div className="book-name">{b.title}</div>
             <div className="book-meta">
               {b.creators[0] ? `${b.creators[0]} · ` : ""}
-              {b.pages} pages
+              {b.format === "epub" ? "EPUB" : `${b.pages} pages`}
             </div>
           </button>
         ))}
@@ -263,31 +295,51 @@ function BookView({
   onHue,
   onChapter,
   onLesson,
+  onRead,
   fail,
 }: {
   id: string;
   chapter: number;
   onHue: (h: number) => void;
   onChapter: (c: number) => void;
-  onLesson: (concept: number) => void;
+  onLesson: (concept: number, format: BookFormat) => void;
+  /** Manual reading: a concept's pages, or null for the whole book. */
+  onRead: (concept: number | null) => void;
   fail: (e: unknown) => void;
 }) {
   const [outline, setOutline] = useState<Outline | null>(null);
   const [plan, setPlan] = useState<ChapterPlan | null>(null);
   const [mapping, setMapping] = useState(false);
+  const [progress, updateProgress] = useProgress(id);
   // Cancel just stops waiting: a finished map is still saved for next time.
   const attempt = useRef(0);
+  const opened = useRef(false);
 
   useEffect(() => {
     api.outline(id).then((o) => {
       setOutline(o);
       onHue(bookHue(o.title));
-      // Open on the first real chapter, not the title page or copyright.
-      const first = o.chapters.find((c) => c.teachable);
-      if (chapter === 0 && first && !o.chapters[0]?.teachable) onChapter(first.index);
     }, fail);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, onHue, fail]);
+
+  // On opening a book: go back to where the learner left off, else skip the
+  // title page and copyright to the first real chapter.
+  useEffect(() => {
+    if (!outline || !progress || opened.current) return;
+    opened.current = true;
+    if (chapter !== 0) return;
+    const last = progress.last?.chapter;
+    const first = outline.chapters.find((c) => c.teachable)?.index;
+    const target = last !== undefined && outline.chapters[last] ? last : first;
+    if (target !== undefined && target !== chapter) onChapter(target);
+  }, [outline, progress, chapter, onChapter]);
+
+  // Complete (green) = quizzes passed; read but not passed = yellow, work left.
+  const isDone = (k: number) => progress?.passed.includes(`${chapter}/${k}`) ?? false;
+  const isRead = (k: number) => progress?.done.includes(`${chapter}/${k}`) ?? false;
+  const doneIn = (c: number) => progress?.passed.filter((d) => d.startsWith(`${c}/`)).length ?? 0;
+  const readIn = (c: number) => progress?.done.filter((d) => d.startsWith(`${c}/`)).length ?? 0;
+  const resume = progress?.last?.chapter === chapter ? progress.last.concept : null;
 
   const current = outline?.chapters[chapter];
 
@@ -304,12 +356,22 @@ function BookView({
       const result = await api.chapterPlan(id, chapter, regenerate);
       if (mine !== attempt.current) return;
       setPlan(result);
+      // Start preparing the first lesson while the learner reads the map.
+      if (result.concepts.length) api.lesson(id, chapter, 0).catch(() => {});
       setOutline((o) =>
         o && {
           ...o,
-          chapters: o.chapters.map((c) => (c.index === chapter ? { ...c, mapped: true } : c)),
+          chapters: o.chapters.map((c) =>
+            c.index === chapter ? { ...c, mapped: true, concepts: result.concepts.length } : c,
+          ),
         },
       );
+      if (regenerate)
+        updateProgress((p) => ({
+          ...p,
+          done: p.done.filter((d) => !d.startsWith(`${chapter}/`)),
+          passed: p.passed.filter((d) => !d.startsWith(`${chapter}/`)),
+        }));
     } catch (e) {
       if (mine === attempt.current) fail(e);
     } finally {
@@ -334,6 +396,9 @@ function BookView({
             <div className="by">{outline.creators.join(", ") || "Unknown author"}</div>
           </div>
         </div>
+        <button className="btn read-book" onClick={() => onRead(null)}>
+          <BookOpen size={14} /> Read the book
+        </button>
         <div className="label">Chapters</div>
         <nav>
           {outline.chapters.map((c) => (
@@ -345,7 +410,28 @@ function BookView({
             >
               <span className="chapter-num">{c.index + 1}</span>
               <span>{c.title}</span>
-              {c.mapped && <span className="mapped-dot" title="Concepts mapped" />}
+              {c.mapped && c.concepts > 0 ? (
+                <Tip
+                  text={`${doneIn(c.index)} of ${c.concepts} concepts complete${
+                    readIn(c.index) > doneIn(c.index)
+                      ? `, ${readIn(c.index) - doneIn(c.index)} still need their quiz`
+                      : ""
+                  }`}
+                >
+                <span
+                  className={`chapter-progress ${readIn(c.index) > doneIn(c.index) ? "pending" : ""}`}
+                  aria-label={`${doneIn(c.index)} of ${c.concepts} concepts complete${
+                    readIn(c.index) > doneIn(c.index)
+                      ? `, ${readIn(c.index) - doneIn(c.index)} still need their quiz`
+                      : ""
+                  }`}
+                >
+                  {doneIn(c.index)}/{c.concepts}
+                </span>
+                </Tip>
+              ) : (
+                c.mapped && <span className="mapped-dot" title="Concepts mapped" />
+              )}
             </button>
           ))}
         </nav>
@@ -355,17 +441,31 @@ function BookView({
         {current && (
           <div className="chapter-head">
             <div className="eyebrow">
-              Chapter {chapter + 1} · pages {current.start_page + 1}–{current.end_page}
+              Chapter {chapter + 1} · {pageWord(outline.format, true)} {current.start_page + 1}–{current.end_page}
             </div>
             <h1>{current.title}</h1>
             {plan && <p className="summary">{plan.summary}</p>}
             {plan && (
               <div className="panel-actions">
-                <button className="btn primary" onClick={() => onLesson(0)}>
-                  Start learning
-                </button>
+                {(() => {
+                  const firstUndone = plan.concepts.findIndex((_, k) => !isDone(k));
+                  const target =
+                    resume !== null && resume < plan.concepts.length && !isDone(resume)
+                      ? resume
+                      : firstUndone;
+                  const fresh = resume === null && readIn(chapter) === 0;
+                  return (
+                    <button className="btn primary" onClick={() => onLesson(Math.max(0, target), outline.format)}>
+                      {target === -1
+                        ? "Review from the start"
+                        : fresh
+                          ? "Start learning"
+                          : `Continue: concept ${target + 1}`}
+                    </button>
+                  );
+                })()}
                 <button className="btn ghost" disabled={mapping} onClick={() => map(true)}>
-                  ↻ Re-map concepts
+                  <RefreshCw size={13} /> Re-map concepts
                 </button>
               </div>
             )}
@@ -384,25 +484,38 @@ function BookView({
         ) : plan ? (
           <div className="path">
             {plan.concepts.map((c, i) => (
-              <button
-                key={i}
-                className="concept"
-                style={{ animationDelay: `${i * 70}ms` }}
-                onClick={() => onLesson(i)}
-              >
-                <span className="concept-orb">{i + 1}</span>
-                <span>
-                  <h3>{c.title}</h3>
-                  <p>{c.why}</p>
-                  <span className="difficulty" aria-label={`Difficulty ${c.difficulty} of 3`}>
-                    {[1, 2, 3].map((d) => (
-                      <i key={d} className={d <= c.difficulty ? "on" : ""} />
-                    ))}
-                    &nbsp;{["", "Foundational", "Intermediate", "Advanced"][c.difficulty]}
+              <div className="concept-wrap" key={i}>
+                <button
+                  className={`concept ${isDone(i) ? "done" : isRead(i) ? "pending" : ""}`}
+                  style={{ animationDelay: `${i * 70}ms` }}
+                  onClick={() => onLesson(i, outline.format)}
+                >
+                  <Tip text={isRead(i) && !isDone(i) ? "Read, but the quiz isn't passed yet" : undefined}>
+                  <span
+                    className="concept-orb"
+                    aria-label={isDone(i) ? "Complete" : isRead(i) ? "Read, quiz not passed yet" : undefined}
+                  >
+                    {isDone(i) ? <Check size={15} strokeWidth={3} /> : isRead(i) ? "!" : i + 1}
                   </span>
-                </span>
-                <span className="go">→</span>
-              </button>
+                  </Tip>
+                  <span>
+                    <h3>{c.title}</h3>
+                    <p>{c.why}</p>
+                    <span className="difficulty" aria-label={`Difficulty ${c.difficulty} of 3`}>
+                      {[1, 2, 3].map((d) => (
+                        <i key={d} className={d <= c.difficulty ? "on" : ""} />
+                      ))}
+                      &nbsp;{["", "Foundational", "Intermediate", "Advanced"][c.difficulty]}
+                    </span>
+                  </span>
+                  <ChevronRight className="go" size={18} />
+                </button>
+                <Tip text="Read the pages this concept comes from">
+                  <button className="btn ghost read-pages" onClick={() => onRead(i)}>
+                    <BookOpen size={13} /> Read pages
+                  </button>
+                </Tip>
+              </div>
             ))}
           </div>
         ) : (
@@ -415,7 +528,7 @@ function BookView({
               )}
               <h3>Turn this chapter into lessons</h3>
               <p>
-                The AI reads pages {current.start_page + 1}–{current.end_page} and breaks them into
+                The AI reads {pageWord(outline.format, true)} {current.start_page + 1}–{current.end_page} and breaks them into
                 the core concepts, in the order to learn them. Each concept becomes an interactive
                 lesson.
               </p>
@@ -516,86 +629,90 @@ function SettingsModal({
   };
 
   return (
-    <div className="overlay" onClick={onClose}>
-      <div
-        className="modal"
-        role="dialog"
-        aria-modal
-        aria-labelledby="settings-title"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h2 id="settings-title">AI provider</h2>
-        <p className="sub">
-          Pick your provider and paste its API key. The key stays in your system keychain, and
-          nothing is sent until you start a lesson.
-        </p>
-        {problem && (
-          <p className="problem" role="alert">
-            {problem}
-          </p>
-        )}
-        <div className="presets">
-          {PRESETS.map((p) => (
-            <button key={p.name} className={`chip ${s.base_url === p.url ? "on" : ""}`} onClick={() => choose(p)}>
-              {p.name}
-            </button>
-          ))}
-          {!preset && <span className="chip on">Custom</span>}
-        </div>
-        <label className="field">
-          <span>API key {s.has_key && <b className="saved">✓ saved</b>}</span>
-          <input
-            type="password"
-            value={key}
-            autoFocus
-            placeholder={
-              s.has_key ? "Key saved. Paste a new one only to replace it" : `Paste your ${preset?.name ?? ""} API key`
-            }
-            onChange={(e) => pasteKey(e.target.value)}
-          />
-        </label>
-        <button className="link-btn" onClick={() => setAdvanced(!advanced)} aria-expanded={advanced}>
-          {advanced ? "Hide advanced" : "Advanced"}: model, endpoint, prices, spending limit
-        </button>
-        {advanced && (
-          <div className="advanced">
-            <label className="field">
-              <span>Model</span>
-              <input value={s.model} onChange={(e) => set({ model: e.target.value })} />
-            </label>
-            <label className="field">
-              <span>API base URL (any OpenAI-compatible API)</span>
-              <input value={s.base_url} onChange={(e) => set({ base_url: e.target.value })} />
-            </label>
-            <div className="grid-3">
-              <label className="field">
-                <span>Input $ / 1M tokens</span>
-                <input type="number" min="0" step="0.01" value={s.input_price || ""} onChange={(e) => set({ input_price: num(e.target.value) })} />
-              </label>
-              <label className="field">
-                <span>Output $ / 1M tokens</span>
-                <input type="number" min="0" step="0.01" value={s.output_price || ""} onChange={(e) => set({ output_price: num(e.target.value) })} />
-              </label>
-              <label className="field">
-                <span>Spending limit $</span>
-                <input type="number" min="0" step="1" value={s.budget_usd || ""} onChange={(e) => set({ budget_usd: num(e.target.value) })} />
-              </label>
+    <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="overlay">
+          <Dialog.Content
+            className="modal"
+            // Start in the key field, not on the first provider chip.
+            onOpenAutoFocus={(e) => {
+              e.preventDefault();
+              (e.currentTarget as HTMLElement).querySelector<HTMLInputElement>("input[type=password]")?.focus();
+            }}
+          >
+            <Dialog.Title asChild>
+              <h2>AI provider</h2>
+            </Dialog.Title>
+            <Dialog.Description className="sub">
+              Pick your provider and paste its API key. The key stays in your system keychain, and
+              nothing is sent until you start a lesson.
+            </Dialog.Description>
+            {problem && (
+              <p className="problem" role="alert">
+                {problem}
+              </p>
+            )}
+            <div className="presets">
+              {PRESETS.map((p) => (
+                <button key={p.name} className={`chip ${s.base_url === p.url ? "on" : ""}`} onClick={() => choose(p)}>
+                  {p.name}
+                </button>
+              ))}
+              {!preset && <span className="chip on">Custom</span>}
             </div>
-          </div>
-        )}
-        <p className="spend">
-          Spent so far: ${s.spent_usd.toFixed(2)} of your ${s.budget_usd} limit. Requests that would go
-          over it are blocked before anything is sent.
-        </p>
-        <div className="modal-actions">
-          <button className="btn ghost" onClick={onClose}>
-            Cancel
-          </button>
-          <button className="btn primary" disabled={saving} onClick={save}>
-            {saving ? (key.trim() ? "Checking key…" : "Saving…") : "Save"}
-          </button>
-        </div>
-      </div>
-    </div>
+            <label className="field">
+              <span>API key {s.has_key && <b className="saved"><Check size={11} strokeWidth={3} /> saved</b>}</span>
+              <input
+                type="password"
+                value={key}
+                placeholder={
+                  s.has_key ? "Key saved. Paste a new one only to replace it" : `Paste your ${preset?.name ?? ""} API key`
+                }
+                onChange={(e) => pasteKey(e.target.value)}
+              />
+            </label>
+            <Collapsible.Root open={advanced} onOpenChange={setAdvanced}>
+              <Collapsible.Trigger className="link-btn">
+                {advanced ? "Hide advanced" : "Advanced"}: model, endpoint, prices, spending limit
+              </Collapsible.Trigger>
+              <Collapsible.Content className="advanced">
+                  <label className="field">
+                    <span>Model</span>
+                    <input value={s.model} onChange={(e) => set({ model: e.target.value })} />
+                  </label>
+                  <label className="field">
+                    <span>API base URL (any OpenAI-compatible API)</span>
+                    <input value={s.base_url} onChange={(e) => set({ base_url: e.target.value })} />
+                  </label>
+                  <div className="grid-3">
+                    <label className="field">
+                      <span>Input $ / 1M tokens</span>
+                      <input type="number" min="0" step="0.01" value={s.input_price || ""} onChange={(e) => set({ input_price: num(e.target.value) })} />
+                    </label>
+                    <label className="field">
+                      <span>Output $ / 1M tokens</span>
+                      <input type="number" min="0" step="0.01" value={s.output_price || ""} onChange={(e) => set({ output_price: num(e.target.value) })} />
+                    </label>
+                    <label className="field">
+                      <span>Spending limit $</span>
+                      <input type="number" min="0" step="1" value={s.budget_usd || ""} onChange={(e) => set({ budget_usd: num(e.target.value) })} />
+                    </label>
+                  </div>
+              </Collapsible.Content>
+            </Collapsible.Root>
+            <p className="spend">
+              Spent so far: ${s.spent_usd.toFixed(2)} of your ${s.budget_usd} limit. Requests that would go
+              over it are blocked before anything is sent.
+            </p>
+            <div className="modal-actions">
+              <Dialog.Close className="btn ghost">Cancel</Dialog.Close>
+              <button className="btn primary" disabled={saving} onClick={save}>
+                {saving ? (key.trim() ? "Checking key…" : "Saving…") : "Save"}
+              </button>
+            </div>
+          </Dialog.Content>
+        </Dialog.Overlay>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }

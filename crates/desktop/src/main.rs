@@ -3,8 +3,10 @@
 //! call and validation lives here.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use gzre_assets::AssetStore;
 use gzre_domain::{ProviderId, utc_now_iso};
@@ -17,7 +19,9 @@ use gzre_library::{BookRecord, ImportOutcomeKind, import_book, list_books, load_
 use gzre_storage::{
     KeyringSecretStore, ProviderPolicy, SecretStore, Storage, StorageKey, default_data_dir,
 };
-use gzre_teaching::{Chapter, ChapterPlan, Lesson, MAX_SOURCE_CHARS, chapter_text, chapters};
+use gzre_teaching::{
+    Answer, Chapter, ChapterPlan, Lesson, MAX_SOURCE_CHARS, chapter_text, chapters,
+};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
@@ -27,6 +31,9 @@ const INFERENCE_SETTINGS_KEY: &str = "inference.settings";
 const ASSET_QUOTA_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const PLAN_KIND: &str = "teaching-plan";
 const LESSON_KIND: &str = "teaching-lesson";
+const QA_KIND: &str = "teaching-qa";
+const ASK_MAX_TOKENS: u32 = 2048;
+const MAX_QUESTION_CHARS: usize = 1_000;
 const PLAN_MAX_TOKENS: u32 = 2048;
 const NOTES_MAX_TOKENS: u32 = 1536;
 const LESSON_MAX_TOKENS: u32 = 8192;
@@ -47,6 +54,33 @@ struct AppState {
     assets: AssetStore,
     secrets: KeyringSecretStore,
     pdfium: Option<Arc<PdfiumEngine>>,
+    /// Lessons being generated right now (`book/chapter/concept`), so a
+    /// background prefetch and a click on the same lesson share one request.
+    in_flight: Mutex<HashSet<String>>,
+}
+
+/// Holds a lesson key in `in_flight` until dropped (also on error or panic).
+struct InFlight<'a> {
+    state: &'a AppState,
+    key: String,
+}
+
+impl<'a> InFlight<'a> {
+    fn claim(state: &'a AppState, key: &str) -> CmdResult<Option<Self>> {
+        let mut set = state.in_flight.lock().map_err(|_| "lock poisoned")?;
+        Ok(set.insert(key.to_string()).then(|| Self {
+            state,
+            key: key.to_string(),
+        }))
+    }
+}
+
+impl Drop for InFlight<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut set) = self.state.in_flight.lock() {
+            set.remove(&self.key);
+        }
+    }
 }
 
 impl AppState {
@@ -68,6 +102,7 @@ impl AppState {
             assets,
             secrets,
             pdfium: PdfiumEngine::shared().ok(),
+            in_flight: Mutex::new(HashSet::new()),
         })
     }
 
@@ -86,6 +121,15 @@ struct BookCard {
     title: String,
     creators: Vec<String>,
     pages: usize,
+    /// "pdf" or "epub".
+    format: &'static str,
+}
+
+fn format_name(format: BookFormat) -> &'static str {
+    match format {
+        BookFormat::Pdf => "pdf",
+        BookFormat::Epub => "epub",
+    }
 }
 
 #[tauri::command]
@@ -94,31 +138,34 @@ fn books(state: State<'_, Shared>) -> CmdResult<Vec<BookCard>> {
     Ok(list_books(&storage)
         .map_err(err)?
         .into_iter()
-        .filter(|entry| entry.format == BookFormat::Pdf)
+        .filter(|entry| !entry.requires_ocr)
         .map(|entry| BookCard {
             id: entry.record_id,
             title: gzre_teaching::clean_title(&entry.title),
             creators: entry.creators,
             pages: entry.page_or_chapter_count,
+            format: format_name(entry.format),
         })
         .collect())
 }
 
 #[tauri::command]
-async fn import_pdf(state: State<'_, Shared>, path: String) -> CmdResult<BookCard> {
+async fn import_book_file(state: State<'_, Shared>, path: String) -> CmdResult<BookCard> {
     let path = PathBuf::from(path);
-    if !path
+    let ext = path
         .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"))
-    {
-        return Err("Only PDF files are supported for now.".to_string());
+        .and_then(|e| e.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    if ext != "pdf" && ext != "epub" {
+        return Err("Pick a PDF or EPUB book.".to_string());
     }
-    let engine = state
-        .pdfium
-        .as_deref()
-        .ok_or("The PDF engine (pdfium) is not installed. See docs/BUILD.md.")?;
+    if ext == "pdf" && state.pdfium.is_none() {
+        return Err("The PDF engine (pdfium) is not installed. See docs/BUILD.md.".to_string());
+    }
     let mut storage = state.storage()?;
-    let outcome = import_book(&path, Some(engine), &state.assets, &mut storage).map_err(err)?;
+    let outcome =
+        import_book(&path, state.pdfium.as_deref(), &state.assets, &mut storage).map_err(err)?;
     if outcome.entry.requires_ocr && outcome.kind == ImportOutcomeKind::Imported {
         // Kept in the library (the egui shell can OCR it on macOS), but the
         // MVP cannot teach from a PDF without a text layer.
@@ -132,13 +179,23 @@ async fn import_pdf(state: State<'_, Shared>, path: String) -> CmdResult<BookCar
         title: gzre_teaching::clean_title(&outcome.entry.title),
         creators: outcome.entry.creators,
         pages: outcome.entry.page_or_chapter_count,
+        format: format_name(outcome.entry.format),
     })
 }
 
+/// A book with page-numbered units. EPUBs are split into page-sized sections
+/// here, so everything downstream treats both formats the same way.
 fn load(storage: &Storage, book_id: &str) -> CmdResult<BookRecord> {
-    load_book(storage, book_id)
+    let mut record = load_book(storage, book_id)
         .map_err(err)?
-        .ok_or_else(|| "Book not found.".to_string())
+        .ok_or_else(|| "Book not found.".to_string())?;
+    if record.format == BookFormat::Epub {
+        let (toc, units, count) = gzre_teaching::paginate_epub(&record.toc, &record.units);
+        record.toc = toc;
+        record.units = units;
+        record.page_or_chapter_count = count;
+    }
+    Ok(record)
 }
 
 fn chapter_of(record: &BookRecord, index: usize) -> CmdResult<Chapter> {
@@ -155,6 +212,8 @@ struct ChapterView {
     start_page: usize,
     end_page: usize,
     mapped: bool,
+    /// Concepts in the chapter's map, 0 until mapped.
+    concepts: usize,
     /// False for front/back matter; the UI dims these.
     teachable: bool,
 }
@@ -164,6 +223,8 @@ struct Outline {
     id: String,
     title: String,
     creators: Vec<String>,
+    /// "pdf" (real pages) or "epub" (page-sized sections).
+    format: &'static str,
     chapters: Vec<ChapterView>,
 }
 
@@ -171,18 +232,22 @@ struct Outline {
 fn outline(state: State<'_, Shared>, book_id: String) -> CmdResult<Outline> {
     let storage = state.storage()?;
     let record = load(&storage, &book_id)?;
-    let mapped: Vec<usize> = cached::<PlanRecord>(&storage, PLAN_KIND, |r| r.book_id == book_id)?
-        .iter()
-        .map(|r| r.chapter)
-        .collect();
+    // Newest plan per chapter wins.
+    let plans: BTreeMap<usize, usize> =
+        cached::<PlanRecord>(&storage, PLAN_KIND, |r| r.book_id == book_id)?
+            .iter()
+            .map(|r| (r.chapter, r.plan.concepts.len()))
+            .collect();
     Ok(Outline {
         id: book_id,
         title: gzre_teaching::clean_title(&record.title),
         creators: record.creators.clone(),
+        format: format_name(record.format),
         chapters: chapters(&record.toc, record.page_or_chapter_count)
             .into_iter()
             .map(|c| ChapterView {
-                mapped: mapped.contains(&c.index),
+                mapped: plans.contains_key(&c.index),
+                concepts: plans.get(&c.index).copied().unwrap_or(0),
                 teachable: gzre_teaching::is_teachable(
                     &c.title,
                     chapter_text(&record.units, &c).chars().count(),
@@ -223,6 +288,108 @@ fn chapter_source(
             })
         })
         .collect())
+}
+
+// ---------------------------------------------------------------- reader
+
+/// Pages `start..=end` (1-based) of the extracted text, for the reader.
+#[tauri::command]
+fn read_pages(
+    state: State<'_, Shared>,
+    book_id: String,
+    start: usize,
+    end: usize,
+) -> CmdResult<Vec<SourcePage>> {
+    let storage = state.storage()?;
+    let record = load(&storage, &book_id)?;
+    Ok(record
+        .units
+        .iter()
+        .filter_map(|u| {
+            let page = u.anchor.parse::<usize>().ok()? + 1;
+            (start..=end).contains(&page).then(|| SourcePage {
+                page,
+                text: u.text.clone(),
+            })
+        })
+        .collect())
+}
+
+#[derive(Serialize)]
+struct PageSpan {
+    start: usize,
+    end: usize,
+}
+
+/// The pages a concept's lesson is written from: the same focused pages the
+/// lesson prompt gets, as one continuous span (1-based, inclusive).
+#[tauri::command]
+fn concept_pages(
+    state: State<'_, Shared>,
+    book_id: String,
+    chapter: usize,
+    concept: usize,
+) -> CmdResult<PageSpan> {
+    let storage = state.storage()?;
+    let plan = cached::<PlanRecord>(&storage, PLAN_KIND, |r| {
+        r.book_id == book_id && r.chapter == chapter
+    })?
+    .pop()
+    .ok_or("Map the chapter's concepts first.")?
+    .plan;
+    let target = plan.concepts.get(concept).ok_or("Concept not found.")?;
+    let record = load(&storage, &book_id)?;
+    let ch = chapter_of(&record, chapter)?;
+    let source = chapter_text(&record.units, &ch);
+    let focused = gzre_teaching::focus_source(&source, target, MAX_SOURCE_CHARS);
+    let pages = gzre_teaching::page_numbers(&focused);
+    match (pages.iter().min(), pages.iter().max()) {
+        (Some(&start), Some(&end)) => Ok(PageSpan { start, end }),
+        _ => Ok(PageSpan {
+            start: ch.start_page + 1,
+            end: ch.end_page.max(ch.start_page + 1),
+        }),
+    }
+}
+
+/// One PDF page as the printed page looks (PNG bytes), 1-based.
+// ponytail: reopens the PDF per page; cache the document if paging feels slow.
+#[tauri::command]
+async fn page_image(
+    state: State<'_, Shared>,
+    book_id: String,
+    page: usize,
+) -> CmdResult<tauri::ipc::Response> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let engine = state
+            .pdfium
+            .clone()
+            .ok_or("The PDF engine (pdfium) is not installed.")?;
+        let record = {
+            let storage = state.storage()?;
+            load(&storage, &book_id)?
+        };
+        if record.format != BookFormat::Pdf {
+            return Err("Only PDFs have printed pages.".to_string());
+        }
+        if record.source_unavailable {
+            return Err("The original file was removed from the library.".to_string());
+        }
+        let digest =
+            gzre_domain::AssetDigest::from_sha256_hex(record.asset_digest.clone()).map_err(err)?;
+        let bytes = std::fs::read(state.assets.object_path(&digest)).map_err(err)?;
+        let image =
+            gzre_ingestion::rasterize_pdf_page(&engine, &bytes, page.saturating_sub(1), 1800)
+                .map_err(err)?;
+        let mut png = std::io::Cursor::new(Vec::new());
+        image
+            .write_to(&mut png, image::ImageFormat::Png)
+            .map_err(err)?;
+        Ok(tauri::ipc::Response::new(png.into_inner()))
+    })
+    .await
+    .map_err(err)?
 }
 
 // ---------------------------------------------------------------- teaching
@@ -369,23 +536,54 @@ async fn lesson(
     concept: usize,
     regenerate: bool,
 ) -> CmdResult<Lesson> {
+    let shared = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        lesson_blocking(&shared, &book_id, chapter, concept, regenerate)
+    })
+    .await
+    .map_err(err)?
+}
+
+/// Cached lesson, else generate it. Also used for background prefetch: when
+/// the same lesson is already being generated, wait for it instead of paying
+/// for a second copy.
+fn lesson_blocking(
+    state: &AppState,
+    book_id: &str,
+    chapter: usize,
+    concept: usize,
+    regenerate: bool,
+) -> CmdResult<Lesson> {
+    let cached_lesson = || -> CmdResult<Option<Lesson>> {
+        let storage = state.storage()?;
+        Ok(cached::<LessonRecord>(&storage, LESSON_KIND, |r| {
+            r.book_id == book_id && r.chapter == chapter && r.concept == concept
+        })?
+        .pop()
+        .map(|r| r.lesson))
+    };
+    if !regenerate && let Some(hit) = cached_lesson()? {
+        return Ok(hit);
+    }
+    let key = format!("{book_id}/{chapter}/{concept}");
+    let _claim = loop {
+        if let Some(claim) = InFlight::claim(state, &key)? {
+            break claim;
+        }
+        std::thread::sleep(Duration::from_millis(400));
+        if !regenerate && let Some(hit) = cached_lesson()? {
+            return Ok(hit);
+        }
+    };
     let (record, ch, plan) = {
         let storage = state.storage()?;
-        if !regenerate
-            && let Some(hit) = cached::<LessonRecord>(&storage, LESSON_KIND, |r| {
-                r.book_id == book_id && r.chapter == chapter && r.concept == concept
-            })?
-            .pop()
-        {
-            return Ok(hit.lesson);
-        }
         let plan = cached::<PlanRecord>(&storage, PLAN_KIND, |r| {
             r.book_id == book_id && r.chapter == chapter
         })?
         .pop()
         .ok_or("Map the chapter's concepts first.")?
         .plan;
-        let record = load(&storage, &book_id)?;
+        let record = load(&storage, book_id)?;
         let ch = chapter_of(&record, chapter)?;
         (record, ch, plan)
     };
@@ -396,30 +594,25 @@ async fn lesson(
     // verified against the whole chapter.
     let focused = gzre_teaching::focus_source(&source, target, MAX_SOURCE_CHARS);
     let prompt = gzre_teaching::lesson_prompt(&book_title, &ch.title, target, &focused);
-    let shared = Arc::clone(state.inner());
-    let lesson = tauri::async_runtime::spawn_blocking(move || {
-        let attempt = || -> CmdResult<gzre_teaching::Lesson> {
-            let output = generate(&shared, "lesson", prompt.clone(), LESSON_MAX_TOKENS)?;
-            gzre_teaching::parse_lesson(&output, &source).map_err(err)
-        };
-        // Retry once when the lesson is unusable or incomplete; keep the better one.
-        match attempt() {
-            Ok(first) if gzre_teaching::is_complete(&first) => Ok(first),
-            Ok(first) => Ok(match attempt() {
-                Ok(second) if second.blocks.len() > first.blocks.len() => second,
-                _ => first,
-            }),
-            Err(_) => attempt(),
-        }
-    })
-    .await
-    .map_err(err)??;
+    let attempt = || -> CmdResult<Lesson> {
+        let output = generate(state, "lesson", prompt.clone(), LESSON_MAX_TOKENS)?;
+        gzre_teaching::parse_lesson(&output, &source).map_err(err)
+    };
+    // Retry once when the lesson is unusable or incomplete; keep the better one.
+    let lesson = match attempt() {
+        Ok(first) if gzre_teaching::is_complete(&first) => first,
+        Ok(first) => match attempt() {
+            Ok(second) if second.blocks.len() > first.blocks.len() => second,
+            _ => first,
+        },
+        Err(_) => attempt()?,
+    };
     state
         .storage()?
         .put_record(
             LESSON_KIND,
             &LessonRecord {
-                book_id,
+                book_id: book_id.to_string(),
                 chapter,
                 concept,
                 lesson: lesson.clone(),
@@ -427,6 +620,150 @@ async fn lesson(
         )
         .map_err(err)?;
     Ok(lesson)
+}
+
+// ---------------------------------------------------------------- ask
+
+#[derive(Serialize, Deserialize, Clone)]
+struct QaRecord {
+    book_id: String,
+    chapter: usize,
+    concept: Option<usize>,
+    question: String,
+    answer: Answer,
+    asked_at: String,
+}
+
+/// Questions already asked about this chapter (and concept), oldest first.
+#[tauri::command]
+fn questions(
+    state: State<'_, Shared>,
+    book_id: String,
+    chapter: usize,
+    concept: Option<usize>,
+) -> CmdResult<Vec<QaRecord>> {
+    let storage = state.storage()?;
+    cached::<QaRecord>(&storage, QA_KIND, |r| {
+        r.book_id == book_id && r.chapter == chapter && r.concept == concept
+    })
+}
+
+/// Answer a question from this chapter only, with verified quotes.
+#[tauri::command]
+async fn ask(
+    state: State<'_, Shared>,
+    book_id: String,
+    chapter: usize,
+    concept: Option<usize>,
+    question: String,
+) -> CmdResult<QaRecord> {
+    let question = question.trim().to_string();
+    if question.is_empty() {
+        return Err("Type a question first.".to_string());
+    }
+    if question.chars().count() > MAX_QUESTION_CHARS {
+        return Err("Keep the question under 1,000 characters.".to_string());
+    }
+    let (record, ch, concept_title) = {
+        let storage = state.storage()?;
+        let record = load(&storage, &book_id)?;
+        let ch = chapter_of(&record, chapter)?;
+        let concept_title = match concept {
+            Some(k) => cached::<PlanRecord>(&storage, PLAN_KIND, |r| {
+                r.book_id == book_id && r.chapter == chapter
+            })?
+            .pop()
+            .and_then(|r| r.plan.concepts.get(k).map(|c| c.title.clone())),
+            None => None,
+        };
+        (record, ch, concept_title)
+    };
+    let source = chapter_text(&record.units, &ch);
+    let book_title = gzre_teaching::clean_title(&record.title);
+    let probe = gzre_teaching::Concept {
+        title: question.clone(),
+        why: concept_title.clone().unwrap_or_default(),
+        difficulty: 1,
+    };
+    let focused = gzre_teaching::focus_source(&source, &probe, MAX_SOURCE_CHARS);
+    let prompt = gzre_teaching::ask_prompt(
+        &book_title,
+        &ch.title,
+        concept_title.as_deref(),
+        &question,
+        &focused,
+    );
+    let shared = Arc::clone(state.inner());
+    let answer = tauri::async_runtime::spawn_blocking(move || {
+        retry_once(|| {
+            let output = generate(&shared, "ask", prompt.clone(), ASK_MAX_TOKENS)?;
+            gzre_teaching::parse_answer(&output, &source).map_err(err)
+        })
+    })
+    .await
+    .map_err(err)??;
+    let qa = QaRecord {
+        book_id,
+        chapter,
+        concept,
+        question,
+        answer,
+        asked_at: utc_now_iso(),
+    };
+    state.storage()?.put_record(QA_KIND, &qa).map_err(err)?;
+    Ok(qa)
+}
+
+// ---------------------------------------------------------------- progress
+
+#[derive(Serialize, Deserialize, Default)]
+struct Position {
+    chapter: usize,
+    concept: Option<usize>,
+}
+
+/// Per-book learning progress. Plain record of what the learner did; no
+/// streaks or scores (rules.md: no gamification).
+#[derive(Serialize, Deserialize, Default)]
+struct Progress {
+    #[serde(default)]
+    last: Option<Position>,
+    /// Concepts read to the end, as `chapter/concept`.
+    #[serde(default)]
+    done: Vec<String>,
+    /// Concepts complete: read, every quiz answered, at least 80% right on the
+    /// first try (or no quizzes).
+    #[serde(default)]
+    passed: Vec<String>,
+    /// Quiz picks in order, keyed `chapter/concept/question`.
+    #[serde(default)]
+    quiz: BTreeMap<String, Vec<u32>>,
+}
+
+const MAX_PROGRESS_ENTRIES: usize = 20_000;
+
+fn progress_key(book_id: &str) -> String {
+    format!("progress:{book_id}")
+}
+
+#[tauri::command]
+fn get_progress(state: State<'_, Shared>, book_id: String) -> CmdResult<Progress> {
+    Ok(state
+        .storage()?
+        .setting(&progress_key(&book_id))
+        .map_err(err)?
+        .unwrap_or_default())
+}
+
+#[tauri::command]
+fn save_progress(state: State<'_, Shared>, book_id: String, progress: Progress) -> CmdResult<()> {
+    if progress.done.len() + progress.passed.len() + progress.quiz.len() > MAX_PROGRESS_ENTRIES {
+        return Err("Progress record is too large.".to_string());
+    }
+    state
+        .storage()?
+        .set_setting(&progress_key(&book_id), &progress)
+        .map_err(err)
 }
 
 // ---------------------------------------------------------------- settings
@@ -556,11 +893,18 @@ fn main() {
         .manage(Arc::new(state))
         .invoke_handler(tauri::generate_handler![
             books,
-            import_pdf,
+            import_book_file,
+            read_pages,
+            concept_pages,
+            page_image,
             outline,
             chapter_source,
             chapter_plan,
             lesson,
+            questions,
+            ask,
+            get_progress,
+            save_progress,
             get_settings,
             save_settings
         ])

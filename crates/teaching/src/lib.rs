@@ -145,6 +145,90 @@ pub fn is_teachable(title: &str, text_chars: usize) -> bool {
     text_chars >= 1_500 && !MATTER.iter().any(|m| t.starts_with(m))
 }
 
+/// Characters per section when an EPUB is split into page-like sections.
+const EPUB_SECTION_CHARS: usize = 3_000;
+
+/// EPUBs have spine files instead of pages. Split each file into numbered
+/// sections of about one printed page (at paragraph breaks) and point the TOC
+/// at the first section of its file, so chapters, focused lessons, quotes and
+/// the source drawer work exactly as for PDFs. Returns (toc, units, count).
+// ponytail: TOC entries pointing at `#fragments` inside one file share that
+// file's first section; split on fragment ids if books need finer chapters.
+pub fn paginate_epub(
+    toc: &[TocEntry],
+    units: &[TextUnit],
+) -> (Vec<TocEntry>, Vec<TextUnit>, usize) {
+    let mut pages = Vec::new();
+    let mut first_page_of = std::collections::HashMap::new();
+    for unit in units {
+        first_page_of
+            .entry(unit.anchor.clone())
+            .or_insert(pages.len());
+        let mut current = String::new();
+        let paras = unit
+            .text
+            .split('\n')
+            .map(str::trim)
+            .filter(|p| !p.is_empty());
+        for para in paras.flat_map(|p| split_long(p, EPUB_SECTION_CHARS)) {
+            if !current.is_empty()
+                && current.chars().count() + para.chars().count() > EPUB_SECTION_CHARS
+            {
+                pages.push(std::mem::take(&mut current));
+            }
+            if !current.is_empty() {
+                current.push('\n');
+            }
+            current.push_str(para);
+        }
+        if !current.is_empty() {
+            pages.push(current);
+        }
+    }
+    fn remap(
+        entries: &[TocEntry],
+        first_page_of: &std::collections::HashMap<String, usize>,
+    ) -> Vec<TocEntry> {
+        entries
+            .iter()
+            .filter_map(|e| {
+                let file = e.anchor.split('#').next().unwrap_or_default();
+                Some(TocEntry {
+                    title: e.title.clone(),
+                    anchor: first_page_of.get(file)?.to_string(),
+                    children: remap(&e.children, first_page_of),
+                })
+            })
+            .collect()
+    }
+    let units = pages
+        .into_iter()
+        .enumerate()
+        .map(|(i, text)| TextUnit {
+            anchor: i.to_string(),
+            text,
+            ocr_derived: false,
+        })
+        .collect::<Vec<_>>();
+    let count = units.len();
+    (remap(toc, &first_page_of), units, count)
+}
+
+/// Pieces of at most `max` characters, cut after a sentence end when one is
+/// in the window.
+fn split_long(text: &str, max: usize) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut rest = text;
+    while rest.chars().count() > max {
+        let window = truncate_chars(rest, max);
+        let cut = window.rfind(". ").map(|i| i + 2).unwrap_or(window.len());
+        out.push(rest[..cut].trim());
+        rest = &rest[cut..];
+    }
+    out.push(rest.trim());
+    out
+}
+
 /// Chapter text with `[p. N]` page markers (1-based) so the model can cite.
 pub fn chapter_text(units: &[TextUnit], chapter: &Chapter) -> String {
     let mut out = String::new();
@@ -170,6 +254,17 @@ fn pages(source: &str) -> Vec<&str> {
         .zip(starts.iter().skip(1).chain([&source.len()]))
         .map(|(&a, &b)| &source[a..b])
         .filter(|p| !p.trim().is_empty())
+        .collect()
+}
+
+/// The 1-based page numbers in marked text (`[p. N]` markers), in order.
+pub fn page_numbers(marked: &str) -> Vec<usize> {
+    marked
+        .match_indices("[p. ")
+        .filter_map(|(i, m)| {
+            let rest = &marked[i + m.len()..];
+            rest[..rest.find(']')?].parse().ok()
+        })
         .collect()
 }
 
@@ -778,6 +873,94 @@ fn extract_json(text: &str) -> TeachingResult<&str> {
     Ok(&text[start..=end])
 }
 
+// ---------------------------------------------------------------- ask
+
+/// A question answered only from the chapter, with checkable quotes.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Answer {
+    pub paragraphs: Vec<String>,
+    #[serde(default)]
+    pub quotes: Vec<AnswerQuote>,
+    /// False when the chapter doesn't cover the question.
+    #[serde(default = "yes")]
+    pub answered: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AnswerQuote {
+    pub text: String,
+    #[serde(default)]
+    pub page: Option<u32>,
+    /// Set by us after checking the text against the chapter.
+    #[serde(default)]
+    pub verified: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+pub fn ask_prompt(
+    book_title: &str,
+    chapter_title: &str,
+    concept: Option<&str>,
+    question: &str,
+    source: &str,
+) -> String {
+    let context = concept
+        .map(|c| format!("The learner is studying the concept \"{c}\".\n"))
+        .unwrap_or_default();
+    format!(
+        r#"You answer a learner's question about one chapter of a book, using ONLY the chapter text below. If the chapter doesn't address the question, say so plainly and set "answered" to false; never fill gaps from outside knowledge. Explain the author's reasoning, with the author's own examples where they help.
+
+Book: {book_title}
+Chapter: {chapter_title}
+{context}Question: {question}
+
+Reply with JSON only, exactly this shape:
+{{"answered": true, "paragraphs": ["2 to 4 short paragraphs"], "quotes": [{{"text": "EXACT words copied from the chapter text", "page": 12}}]}}
+Give 1 to 3 quotes that support the answer, copied word for word, with the page number from the [p. N] marker before them. No quotes when answered is false.
+
+{writing}
+
+CHAPTER TEXT:
+{source}"#,
+        writing = writing_section(),
+        source = truncate_chars(source, MAX_SOURCE_CHARS)
+    )
+}
+
+/// Parse an answer, verify its quotes against the chapter and enforce the
+/// writing rules (quotes stay verbatim).
+pub fn parse_answer(model_output: &str, source: &str) -> TeachingResult<Answer> {
+    let mut answer: Answer = lenient(extract_json(model_output)?)?;
+    answer.paragraphs.retain(|p| !p.trim().is_empty());
+    answer.paragraphs.truncate(MAX_ITEMS);
+    if !answer.answered {
+        // Declining is a valid answer; models often send no text with it.
+        answer.quotes.clear();
+        if answer.paragraphs.is_empty() {
+            answer
+                .paragraphs
+                .push("This chapter doesn't cover that question.".to_string());
+        }
+    }
+    if answer.paragraphs.is_empty() {
+        return Err(TeachingError::Invalid("empty answer".to_string()));
+    }
+    for p in &mut answer.paragraphs {
+        *p = strip_em_dashes(p);
+    }
+    let haystack = normalize(source);
+    answer.quotes.retain(|q| !q.text.trim().is_empty());
+    answer.quotes.truncate(3);
+    for q in &mut answer.quotes {
+        let needle = normalize(&q.text);
+        q.verified = needle.len() >= 12 && haystack.contains(&needle);
+    }
+    Ok(answer)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -978,6 +1161,88 @@ mod tests {
             &lesson.blocks[1],
             Block::Quote { verified: true, .. }
         ));
+    }
+
+    #[test]
+    fn page_numbers_read_markers() {
+        assert_eq!(page_numbers("[p. 3]\nA\n\n[p. 12]\nB [p. x]"), vec![3, 12]);
+        assert!(page_numbers("no markers").is_empty());
+    }
+
+    #[test]
+    fn epub_sections_behave_like_pages() {
+        let long = "A paragraph about monopoly. ".repeat(150); // ~4,200 chars
+        let units = vec![
+            TextUnit {
+                anchor: "OEBPS/cover.xhtml".into(),
+                text: "Cover".into(),
+                ocr_derived: false,
+            },
+            TextUnit {
+                anchor: "OEBPS/ch1.xhtml".into(),
+                text: format!("{long}\n{long}"),
+                ocr_derived: false,
+            },
+            TextUnit {
+                anchor: "OEBPS/ch2.xhtml".into(),
+                text: "Short chapter two.".into(),
+                ocr_derived: false,
+            },
+        ];
+        let toc = vec![
+            TocEntry {
+                title: "One".into(),
+                anchor: "OEBPS/ch1.xhtml#start".into(),
+                children: vec![],
+            },
+            TocEntry {
+                title: "Two".into(),
+                anchor: "OEBPS/ch2.xhtml".into(),
+                children: vec![],
+            },
+            TocEntry {
+                title: "Missing".into(),
+                anchor: "OEBPS/nope.xhtml".into(),
+                children: vec![],
+            },
+        ];
+        let (toc, units, count) = paginate_epub(&toc, &units);
+        assert!(count >= 5, "the long chapter splits into several sections");
+        assert_eq!(toc.len(), 2, "entries without a file are dropped");
+        let chs = chapters(&toc, count);
+        assert_eq!((chs[0].title.as_str(), chs[0].start_page), ("One", 1));
+        assert_eq!((chs[1].title.as_str(), chs[1].end_page), ("Two", count));
+        assert!(chs[0].end_page - chs[0].start_page >= 3);
+        assert!(chapter_text(&units, &chs[0]).contains("[p. 3]"));
+        assert!(
+            units
+                .iter()
+                .all(|u| u.text.chars().count() <= EPUB_SECTION_CHARS + 1)
+        );
+    }
+
+    #[test]
+    fn answers_verify_quotes_and_abstain() {
+        let source = "[p. 7] Competition is for losers, the author says.";
+        let out = r#"{"answered":true,"paragraphs":["He means rivalry erodes profit \u2014 so avoid it."],"quotes":[{"text":"Competition is for losers","page":7},{"text":"Invented sentence nowhere in it","page":7}]}"#;
+        let a = parse_answer(out, source).unwrap();
+        assert_eq!(
+            a.paragraphs[0],
+            "He means rivalry erodes profit, so avoid it."
+        );
+        assert!(a.quotes[0].verified && !a.quotes[1].verified);
+        let none = parse_answer(
+            r#"{"answered":false,"paragraphs":["The chapter doesn't cover that."]}"#,
+            source,
+        )
+        .unwrap();
+        assert!(!none.answered && none.quotes.is_empty());
+        let silent = parse_answer(r#"{"answered":false,"paragraphs":[]}"#, source).unwrap();
+        assert_eq!(
+            silent.paragraphs,
+            ["This chapter doesn't cover that question."]
+        );
+        assert!(ask_prompt("B", "C", Some("x"), "why?", source).contains("No em dashes"));
     }
 
     #[test]

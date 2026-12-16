@@ -1,16 +1,25 @@
+import { useCallback, useEffect, useRef, useState } from "react";
 // Typed wrappers over the Rust commands in crates/desktop/src/main.rs.
 import { invoke } from "@tauri-apps/api/core";
 
-export type BookCard = { id: string; title: string; creators: string[]; pages: number };
+export type BookFormat = "pdf" | "epub";
+export type BookCard = { id: string; title: string; creators: string[]; pages: number; format: BookFormat };
 export type ChapterView = {
   index: number;
   title: string;
   start_page: number;
   end_page: number;
   mapped: boolean;
+  concepts: number;
   teachable: boolean;
 };
-export type Outline = { id: string; title: string; creators: string[]; chapters: ChapterView[] };
+export type Outline = {
+  id: string;
+  title: string;
+  creators: string[];
+  format: BookFormat;
+  chapters: ChapterView[];
+};
 export type SourcePage = { page: number; text: string };
 export type Concept = { title: string; why: string; difficulty: number };
 export type ChapterPlan = { summary: string; concepts: Concept[] };
@@ -31,6 +40,29 @@ export type Block =
   | { type: "scenario"; situation: string; choices: { label: string; outcome: string; best: boolean }[] };
 export type Lesson = { concept: string; hook: string; blocks: Block[] };
 
+export type Answer = {
+  answered: boolean;
+  paragraphs: string[];
+  quotes: { text: string; page: number | null; verified: boolean }[];
+};
+export type QaRecord = {
+  chapter: number;
+  concept: number | null;
+  question: string;
+  answer: Answer;
+  asked_at: string;
+};
+
+export type Progress = {
+  last: { chapter: number; concept: number | null } | null;
+  /** Concepts read to the end, as "chapter/concept". */
+  done: string[];
+  /** Concepts complete: every quiz answered, 80%+ right on the first try. */
+  passed: string[];
+  /** Quiz picks in order, keyed "chapter/concept/question". */
+  quiz: Record<string, number[]>;
+};
+
 export type Settings = {
   base_url: string;
   model: string;
@@ -44,7 +76,7 @@ export type SettingsInput = Omit<Settings, "spent_usd" | "has_key"> & { api_key:
 
 export const api = {
   books: () => invoke<BookCard[]>("books"),
-  importPdf: (path: string) => invoke<BookCard>("import_pdf", { path }),
+  importBook: (path: string) => invoke<BookCard>("import_book_file", { path }),
   outline: (bookId: string) => invoke<Outline>("outline", { bookId }),
   chapterSource: (bookId: string, chapter: number) =>
     invoke<SourcePage[]>("chapter_source", { bookId, chapter }),
@@ -52,6 +84,19 @@ export const api = {
     invoke<ChapterPlan>("chapter_plan", { bookId, chapter, regenerate }),
   lesson: (bookId: string, chapter: number, concept: number, regenerate = false) =>
     invoke<Lesson>("lesson", { bookId, chapter, concept, regenerate }),
+  questions: (bookId: string, chapter: number, concept: number | null) =>
+    invoke<QaRecord[]>("questions", { bookId, chapter, concept }),
+  ask: (bookId: string, chapter: number, concept: number | null, question: string) =>
+    invoke<QaRecord>("ask", { bookId, chapter, concept, question }),
+  readPages: (bookId: string, start: number, end: number) =>
+    invoke<SourcePage[]>("read_pages", { bookId, start, end }),
+  conceptPages: (bookId: string, chapter: number, concept: number) =>
+    invoke<{ start: number; end: number }>("concept_pages", { bookId, chapter, concept }),
+  /** The printed page as a PNG (PDF only). */
+  pageImage: (bookId: string, page: number) => invoke<ArrayBuffer>("page_image", { bookId, page }),
+  getProgress: (bookId: string) => invoke<Progress>("get_progress", { bookId }),
+  saveProgress: (bookId: string, progress: Progress) =>
+    invoke<void>("save_progress", { bookId, progress }),
   getSettings: () => invoke<Settings>("get_settings"),
   saveSettings: (input: SettingsInput) => invoke<void>("save_settings", { input }),
 };
@@ -62,6 +107,79 @@ export function bookHue(title: string): number {
   for (const ch of title) h = (h * 31 + ch.codePointAt(0)!) % 360;
   return h;
 }
+
+/**
+ * Load a book's progress and save every change. Changes made before the
+ * saved progress has loaded wait and are applied on top of it, so an early
+ * write can never replace stored progress with an empty record.
+ */
+export function useProgress(bookId: string): [Progress | null, (change: (p: Progress) => Progress) => void] {
+  const [progress, setProgress] = useState<Progress | null>(null);
+  const latest = useRef<Progress | null>(null);
+  const pending = useRef<((p: Progress) => Progress)[]>([]);
+  const writable = useRef(false);
+
+  useEffect(() => {
+    let live = true;
+    latest.current = null;
+    const apply = (loaded: Progress, save: boolean) => {
+      if (!live) return;
+      const merged = pending.current.reduce((p, change) => change(p), loaded);
+      const changed = pending.current.length > 0;
+      pending.current = [];
+      latest.current = merged;
+      writable.current = save;
+      setProgress(merged);
+      if (save && changed) api.saveProgress(bookId, merged).catch(() => {});
+    };
+    api.getProgress(bookId).then(
+      (p) => apply(p, true),
+      // Unreadable progress: show an empty record but never overwrite it.
+      () => apply({ last: null, done: [], passed: [], quiz: {} }, false),
+    );
+    return () => {
+      live = false;
+    };
+  }, [bookId]);
+
+  const update = useCallback(
+    (change: (p: Progress) => Progress) => {
+      if (!latest.current) {
+        pending.current.push(change);
+        return;
+      }
+      const next = change(latest.current);
+      latest.current = next;
+      setProgress(next);
+      if (writable.current) api.saveProgress(bookId, next).catch(() => {});
+    },
+    [bookId],
+  );
+  return [progress, update];
+}
+
+/** Share of a lesson's quizzes that must be right on the first try. */
+export const PASS_SHARE = 0.8;
+
+export type QuizStatus = { total: number; answered: number; firstTry: number; passed: boolean };
+
+/** Score a lesson's quizzes from the saved picks ("chapter/concept/question"). */
+export function quizStatus(blocks: Block[], picks: Record<string, number[]>, key: string): QuizStatus {
+  const quizzes = blocks.filter((b): b is Extract<Block, { type: "quiz" }> => b.type === "quiz");
+  let answered = 0;
+  let firstTry = 0;
+  for (const q of quizzes) {
+    const tries = picks[`${key}/${q.question}`] ?? [];
+    if (tries.includes(q.answer)) answered++;
+    if (tries[0] === q.answer) firstTry++;
+  }
+  const total = quizzes.length;
+  return { total, answered, firstTry, passed: total === 0 || (answered === total && firstTry / total >= PASS_SHARE) };
+}
+
+/** "page" for PDFs, "section" for EPUBs (split into page-sized sections). */
+export const pageWord = (format: BookFormat | undefined, plural = false) =>
+  (format === "epub" ? "section" : "page") + (plural ? "s" : "");
 
 export function errorText(e: unknown): string {
   return typeof e === "string" ? e : e instanceof Error ? e.message : JSON.stringify(e);

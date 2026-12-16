@@ -2920,6 +2920,7 @@ dependencies = [
  "gzre-library",
  "gzre-storage",
  "gzre-teaching",
+ "image",
  "serde",
  "serde_json",
  "tauri",
