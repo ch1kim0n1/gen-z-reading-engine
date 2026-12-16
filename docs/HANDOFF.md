@@ -2,6 +2,30 @@
 
 Date: 2026-12-14T22:30Z. Phase: milestone 0.1 owner-accepted/closed; milestone 0.2 intelligent library in progress (L01 slices 1–3 merged, issue #17 open with documented gaps).
 
+## 2026-12-16: Printed pages, lesson notes, go deeper, concept passages, covers (agent, branch fix/printed-pages)
+
+- Printed pages were blank in the desktop app: the CSP allowed `img-src 'self'
+  data:` but the reader shows pages as `blob:` URLs. Now `blob:` is allowed.
+  (The browser stand-in has no CSP, which is why it passed there.)
+- Imported books were already copied into the app's asset store
+  (content-addressed, `assets/objects`); nothing reads the user's original
+  file after import. Verified on disk.
+- Lesson notes: selecting lesson text opens a menu right away: Go deeper,
+  Highlight, Add note, Ask about this, Copy. Annotations reuse the highlights
+  store (`highlights:{book}`) with `lesson: [chapter, concept]` and page 0, so
+  they live in the encrypted local DB and can move to an account later.
+- Go deeper (`expand_phrase`): the AI explains the selected phrase from the
+  chapter and the result is inserted after the block it was selected in, as
+  an explain block with `asked` set (shown as "Added for you"). Qwen3 14B gave
+  grounded 2-3 paragraph answers in about 50s.
+- Reader: the same selection menu (Highlight, Add note, Copy). In the Text
+  view, sentences that belong to a concept are tinted in that concept's color
+  (`page_passages`): the lesson's verified quotes, then sentences sharing 2+
+  stems with exactly one concept's title and "why". Hovering a chip lights up
+  its passages. Keyword overlap, not meaning (ponytail comment).
+- Real covers (`book_cover`): an EPUB's declared cover image, or a PDF's
+  first page, cached under `assets/covers`. Generated cover stays as fallback.
+
 ## 2026-12-15: Polish: motion, reading comfort, shelves (agent, branch agent/polish)
 
 - Motion 15.0.3 (MIT, pinned exact) for: route transitions (App routeKey;
