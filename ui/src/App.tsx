@@ -462,10 +462,17 @@ function SettingsModal({
 
   useEffect(() => {
     api.getSettings().then((loaded) => {
-      // First run: start on a preset with a safe default limit, so a key is all that's needed.
-      if (!loaded.base_url) {
-        const p = PRESETS[0];
-        loaded = { ...loaded, base_url: p.url, model: p.model, input_price: p.input, output_price: p.output };
+      // Fill whatever is missing from the provider's preset (first run, or settings
+      // saved by an older version that stored only the URL), so a key is enough.
+      const p = PRESETS.find((x) => x.url === loaded.base_url) ?? (loaded.base_url ? null : PRESETS[0]);
+      if (p) {
+        loaded = {
+          ...loaded,
+          base_url: p.url,
+          model: loaded.model || p.model,
+          input_price: loaded.input_price || p.input,
+          output_price: loaded.output_price || p.output,
+        };
       }
       if (!loaded.budget_usd) loaded = { ...loaded, budget_usd: DEFAULT_BUDGET_USD };
       setS(loaded);
