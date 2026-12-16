@@ -7,7 +7,7 @@ mod models;
 mod voice;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -66,6 +66,10 @@ struct AppState {
     /// Scanned books being read by OCR this session: id -> (pages done, total).
     /// Kept after the pass ends, so a book whose pages failed isn't retried in a loop.
     ocr: Mutex<HashMap<String, (usize, usize)>>,
+    /// The search model's llama-server, shared by the indexer and searches.
+    embed: Mutex<gzre_inference::EmbeddingPool>,
+    /// Wakes the search indexer (see `index_library`).
+    index_tx: Mutex<Option<std::sync::mpsc::Sender<()>>>,
 }
 
 /// Holds a lesson key in `in_flight` until dropped (also on error or panic).
@@ -116,6 +120,8 @@ impl AppState {
             in_flight: Mutex::new(HashSet::new()),
             local: Mutex::new(LocalBackendPool::new()),
             ocr: Mutex::new(HashMap::new()),
+            embed: Mutex::new(gzre_inference::EmbeddingPool::new()),
+            index_tx: Mutex::new(None),
         })
     }
 
@@ -165,8 +171,46 @@ impl AppState {
             if let Ok(mut ocr) = state.ocr.lock() {
                 ocr.insert(id.clone(), (pages, pages));
             }
+            state.reindex();
         });
         Some((0, pages))
+    }
+
+    fn models_dir(&self) -> PathBuf {
+        self.db_path
+            .parent()
+            .unwrap_or(Path::new("."))
+            .join("models")
+    }
+
+    /// Asks the search indexer to bring the index up to date.
+    fn reindex(&self) {
+        if let Ok(tx) = self.index_tx.lock()
+            && let Some(tx) = tx.as_ref()
+        {
+            let _ = tx.send(());
+        }
+    }
+
+    /// Starts the background search indexer and runs it once.
+    fn start_indexer(self: &Arc<Self>) {
+        let (tx, rx) = std::sync::mpsc::channel::<()>();
+        if let Ok(mut slot) = self.index_tx.lock() {
+            *slot = Some(tx);
+        }
+        let state = self.clone();
+        std::thread::spawn(move || {
+            loop {
+                if let Err(e) = index_library(&state) {
+                    eprintln!("search index: {e}");
+                }
+                // Sleep until asked again; requests made during a pass merge into one.
+                if rx.recv().is_err() {
+                    return;
+                }
+                while rx.try_recv().is_ok() {}
+            }
+        });
     }
 
     fn storage(&self) -> CmdResult<std::sync::MutexGuard<'_, Storage>> {
@@ -347,6 +391,7 @@ async fn import_book_file(state: State<'_, Shared>, path: String) -> CmdResult<B
     let mut storage = state.storage()?;
     let outcome =
         import_book(&path, state.pdfium.as_deref(), &state.assets, &mut storage).map_err(err)?;
+    state.reindex();
     // A scan has no text layer: OCR reads its pages in the background.
     let scanning = if outcome.entry.requires_ocr {
         drop(storage);
@@ -529,7 +574,9 @@ fn removal_preview(state: State<'_, Shared>, book_id: String) -> CmdResult<Remov
 /// or anything else using the same file, is never touched.
 #[tauri::command]
 fn remove_book(state: State<'_, Shared>, book_id: String, keep: bool) -> CmdResult<()> {
-    remove(&mut *state.storage()?, &state.assets, &book_id, keep)
+    remove(&mut *state.storage()?, &state.assets, &book_id, keep)?;
+    state.reindex();
+    Ok(())
 }
 
 fn remove(storage: &mut Storage, assets: &AssetStore, book_id: &str, keep: bool) -> CmdResult<()> {
@@ -540,6 +587,13 @@ fn remove(storage: &mut Storage, assets: &AssetStore, book_id: &str, keep: bool)
     };
     gzre_library::remove_book(storage, assets, book_id, policy).map_err(err)?;
     if !keep {
+        gzre_retrieval::drop_book_from_index(storage, book_id).map_err(err)?;
+        for key in [
+            format!("search-index:{book_id}"),
+            format!("search-vectors:{book_id}"),
+        ] {
+            storage.delete_setting(&key).map_err(err)?;
+        }
         for kind in BOOK_KINDS {
             for r in storage.records_by_kind(kind).map_err(err)? {
                 let owner = serde_json::from_str::<serde_json::Value>(&r.payload_json)
@@ -555,6 +609,227 @@ fn remove(storage: &mut Storage, assets: &AssetStore, book_id: &str, keep: bool)
         }
     }
     Ok(())
+}
+
+// ---------------------------------------------------------------- search
+
+/// What a book's index was built from; a change means reindex.
+fn index_signature(record: &BookRecord) -> String {
+    let chars: usize = record.units.iter().map(|u| u.text.len()).sum();
+    format!("v1:{}:{chars}", record.units.len())
+}
+
+/// Brings the search index up to date, book by book: pages (by the app's page
+/// numbers), highlights and notes, and, when the search model is downloaded,
+/// a vector per page for search by meaning. Unchanged books are skipped.
+fn index_library(state: &AppState) -> CmdResult<()> {
+    let mut storage = Storage::open(&state.db_path, &state.key).map_err(err)?;
+    gzre_retrieval::ensure_index(&storage).map_err(err)?;
+    let model = models::embed_path(&state.models_dir());
+    for entry in list_books(&storage).map_err(err)? {
+        let id = entry.record_id;
+        let Ok(mut record) = load(&storage, &id) else {
+            continue;
+        };
+        for (i, unit) in record.units.iter_mut().enumerate() {
+            unit.anchor = (i + 1).to_string();
+        }
+        let sig = index_signature(&record);
+        let pages_key = format!("search-index:{id}");
+        if storage
+            .setting::<String>(&pages_key)
+            .map_err(err)?
+            .as_deref()
+            != Some(sig.as_str())
+        {
+            gzre_retrieval::reindex_book(&storage, &id, &record).map_err(err)?;
+            storage
+                .set_setting(&format!("search-notes:{id}"), &"")
+                .map_err(err)?;
+            storage.set_setting(&pages_key, &sig).map_err(err)?;
+        }
+        let notes: Vec<(String, String, String)> = load_highlights(&storage, &id)?
+            .into_iter()
+            .filter(|h| h.page > 0)
+            .map(|h| (h.id, h.page.to_string(), format!("{}\n{}", h.text, h.note)))
+            .collect();
+        let notes_sig = {
+            use std::hash::{Hash, Hasher};
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            notes.hash(&mut h);
+            h.finish().to_string()
+        };
+        let notes_key = format!("search-notes:{id}");
+        if storage
+            .setting::<String>(&notes_key)
+            .map_err(err)?
+            .as_deref()
+            != Some(notes_sig.as_str())
+        {
+            gzre_retrieval::reindex_notes(&storage, &id, &notes).map_err(err)?;
+            storage.set_setting(&notes_key, &notes_sig).map_err(err)?;
+        }
+        let vectors_key = format!("search-vectors:{id}");
+        if let Some(model) = &model
+            && storage
+                .setting::<String>(&vectors_key)
+                .map_err(err)?
+                .as_deref()
+                != Some(sig.as_str())
+        {
+            embed_pages(&storage, &state.embed, model, &id, &record)?;
+            storage.set_setting(&vectors_key, &sig).map_err(err)?;
+        }
+    }
+    Ok(())
+}
+
+/// Stores a meaning vector for each page (`unit.anchor` is the page number).
+fn embed_pages(
+    storage: &Storage,
+    pool: &Mutex<gzre_inference::EmbeddingPool>,
+    model: &Path,
+    id: &str,
+    record: &BookRecord,
+) -> CmdResult<()> {
+    let pages: Vec<(String, String)> = record
+        .units
+        .iter()
+        .filter(|u| !u.text.trim().is_empty())
+        .map(|u| {
+            let text: String = u.text.chars().take(1200).collect();
+            (u.anchor.clone(), format!("search_document: {text}"))
+        })
+        .collect();
+    // ponytail: 4 pages per call keeps each request inside the 2048-token context.
+    for batch in pages.chunks(4) {
+        let inputs: Vec<String> = batch.iter().map(|(_, t)| t.clone()).collect();
+        let vectors = pool
+            .lock()
+            .map_err(|_| "lock poisoned")?
+            .embed(model, &inputs)
+            .map_err(err)?;
+        for ((anchor, _), v) in batch.iter().zip(&vectors) {
+            let key = format!("unit:{id}:{anchor}");
+            gzre_retrieval::upsert_embedding(
+                storage,
+                &key,
+                gzre_retrieval::KIND_UNIT,
+                id,
+                anchor,
+                v,
+            )
+            .map_err(err)?;
+        }
+    }
+    Ok(())
+}
+
+/// Word matches, fused with meaning matches when a search model is given.
+/// Returns the hits and whether meaning search ran.
+fn ranked_hits(
+    storage: &Storage,
+    embed: Option<(&Mutex<gzre_inference::EmbeddingPool>, &Path)>,
+    query: &str,
+    scope: &gzre_retrieval::SearchScope,
+) -> CmdResult<(Vec<gzre_retrieval::SearchHit>, bool)> {
+    let lexical = gzre_retrieval::search(storage, &gzre_retrieval::natural_query(query), scope)
+        .map_err(err)?;
+    let Some((pool, model)) = embed else {
+        return Ok((lexical, false));
+    };
+    let v = pool
+        .lock()
+        .map_err(|_| "lock poisoned")?
+        .embed(model, &[format!("search_query: {query}")])
+        .map_err(err)?;
+    let vector = match v.first() {
+        Some(v) => gzre_retrieval::vector_search(storage, v, scope).map_err(err)?,
+        None => Vec::new(),
+    };
+    if vector.is_empty() {
+        return Ok((lexical, false));
+    }
+    Ok((
+        gzre_retrieval::reciprocal_rank_fusion(&lexical, &vector, scope.limit),
+        true,
+    ))
+}
+
+#[derive(Serialize)]
+struct SearchResult {
+    book_id: String,
+    book_title: String,
+    page: usize,
+    /// "page" (the book's text) or "note" (a highlight or your note on it).
+    kind: &'static str,
+    /// Verbatim text with the matched words between `<` and `>`.
+    snippet: String,
+}
+
+#[derive(Serialize)]
+struct SearchResults {
+    results: Vec<SearchResult>,
+    /// True when search by meaning ran too (the search model is downloaded).
+    meaning: bool,
+}
+
+/// Searches pages and notes in one book, one collection, or the whole library.
+/// Word search always works offline; with the search model it also finds
+/// passages by meaning, and both rankings are merged.
+#[tauri::command]
+async fn search(
+    state: State<'_, Shared>,
+    query: String,
+    book_id: Option<String>,
+    collection: Option<String>,
+) -> CmdResult<SearchResults> {
+    let storage = Storage::open(&state.db_path, &state.key).map_err(err)?;
+    gzre_retrieval::ensure_index(&storage).map_err(err)?;
+    let entries = list_books(&storage).map_err(err)?;
+    let allowed: HashSet<&str> = entries
+        .iter()
+        .filter(|e| {
+            collection
+                .as_ref()
+                .is_none_or(|c| e.collections.contains(c))
+        })
+        .map(|e| e.record_id.as_str())
+        .collect();
+    let scope = gzre_retrieval::SearchScope {
+        book_record_id: book_id,
+        kinds: Vec::new(),
+        limit: 80,
+    };
+    let model = models::embed_path(&state.models_dir());
+    let embed = model.as_deref().map(|m| (&state.embed, m));
+    let (hits, meaning) = ranked_hits(&storage, embed, &query, &scope)?;
+    let title = |id: &str| {
+        entries
+            .iter()
+            .find(|e| e.record_id == id)
+            .map(|e| gzre_teaching::clean_title(&e.title))
+            .unwrap_or_default()
+    };
+    let results = hits
+        .into_iter()
+        .filter(|h| allowed.contains(h.book_record_id.as_str()))
+        .filter_map(|h| {
+            Some(SearchResult {
+                page: h.unit_anchor.parse().ok()?,
+                book_title: title(&h.book_record_id),
+                kind: if h.kind == gzre_retrieval::KIND_UNIT {
+                    "page"
+                } else {
+                    "note"
+                },
+                snippet: h.snippet,
+                book_id: h.book_record_id,
+            })
+        })
+        .take(25)
+        .collect();
+    Ok(SearchResults { results, meaning })
 }
 
 /// A book with page-numbered units. EPUBs are split into page-sized sections
@@ -1368,6 +1643,7 @@ fn add_highlight(
     storage
         .set_setting(&highlights_key(&book_id), &all)
         .map_err(err)?;
+    state.reindex();
     Ok(highlight)
 }
 
@@ -1397,6 +1673,7 @@ fn edit_highlight(
     storage
         .set_setting(&highlights_key(&book_id), &all)
         .map_err(err)?;
+    state.reindex();
     Ok(all)
 }
 
@@ -2503,15 +2780,16 @@ async fn save_settings(state: State<'_, Shared>, input: SettingsInput) -> CmdRes
 
 fn main() {
     let state = match AppState::start() {
-        Ok(state) => state,
+        Ok(state) => Arc::new(state),
         Err(error) => {
             eprintln!("failed to start: {error}");
             std::process::exit(1);
         }
     };
+    state.start_indexer();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .manage(Arc::new(state))
+        .manage(state)
         .invoke_handler(tauri::generate_handler![
             models::voice_models,
             models::download_model,
@@ -2528,6 +2806,7 @@ fn main() {
             suggest_labels,
             removal_preview,
             remove_book,
+            search,
             read_pages,
             page_concepts,
             book_map,
@@ -2622,6 +2901,123 @@ mod tests {
                 .unwrap()
                 .is_some()
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 20 passages (pages 1 to 20) and 20 labeled queries: the first 10 reuse the
+    /// passage's words, the last 10 are paraphrases sharing no content words.
+    const PASSAGES: [&str; 20] = [
+        "A company with no rivals can set its own prices and keep its profits for decades.",
+        "Bees dance in the hive to tell the others where the flowers are and how far away.",
+        "Compound interest grows savings slowly at first and then faster every year.",
+        "Glaciers carve valleys as the ice slides downhill, grinding rock beneath it.",
+        "A habit forms when a cue, a routine and a reward repeat until the loop runs by itself.",
+        "The printing press made books cheap, so ideas spread across Europe within a generation.",
+        "Sleep clears waste from the brain and fixes the day's memories in place.",
+        "Vaccines train the immune system to recognize a germ before a real infection.",
+        "Supply chains fail when one supplier in a distant port stops shipping parts.",
+        "Photosynthesis turns sunlight, water and carbon dioxide into sugar and oxygen.",
+        "Inflation means each coin buys a little less bread than it did the year before.",
+        "Volcanoes erupt when melted rock pushes up through cracks in the crust.",
+        "Teams make better decisions when quiet members speak before the loudest one.",
+        "Antibiotics stop working when bacteria that survive a dose multiply and spread.",
+        "Railways shrank travel times, and towns set their clocks to a shared standard hour.",
+        "Coral reefs bleach and die when the sea grows a few degrees too warm.",
+        "Startups test a small version of the product with real customers before building more.",
+        "Memory palaces help people remember lists by placing items along a familiar walk.",
+        "Tides rise and fall because the moon's gravity pulls on the oceans.",
+        "Negotiators who name a number first often anchor the whole discussion around it.",
+    ];
+    const QUERIES: [(&str, usize); 20] = [
+        ("company rivals prices profits", 1),
+        ("bees dance hive flowers", 2),
+        ("compound interest savings", 3),
+        ("glaciers carve valleys", 4),
+        ("habit cue routine reward", 5),
+        ("printing press books Europe", 6),
+        ("vaccines immune system germ", 8),
+        ("photosynthesis sunlight sugar", 10),
+        ("volcanoes erupt melted rock", 12),
+        ("tides moon gravity oceans", 19),
+        ("why monopolies stay lucrative", 1),
+        ("rest at night consolidates what we learned", 7),
+        (
+            "shortage when a single factory overseas halts deliveries",
+            9,
+        ),
+        ("money losing purchasing power over time", 11),
+        (
+            "letting shy colleagues talk first improves group choices",
+            13,
+        ),
+        ("drug resistant microbes", 14),
+        ("trains led to standardized time zones", 15),
+        ("warming water kills reef animals", 16),
+        ("launch a minimum viable product to check demand", 17),
+        ("first offer in a deal sets the reference point", 20),
+    ];
+
+    fn recall(
+        storage: &Storage,
+        embed: Option<(&Mutex<gzre_inference::EmbeddingPool>, &Path)>,
+    ) -> usize {
+        let scope = gzre_retrieval::SearchScope {
+            limit: 5,
+            ..Default::default()
+        };
+        QUERIES
+            .iter()
+            .filter(|(q, page)| {
+                let (hits, _) = ranked_hits(storage, embed, q, &scope).unwrap();
+                hits.iter()
+                    .take(5)
+                    .any(|h| h.unit_anchor == page.to_string())
+            })
+            .count()
+    }
+
+    fn corpus(name: &str) -> (std::path::PathBuf, Storage, BookRecord) {
+        let dir = std::env::temp_dir().join(format!("gzre-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let storage = Storage::open(dir.join("db"), &StorageKey::generate()).unwrap();
+        let record: BookRecord = serde_json::from_value(serde_json::json!({
+            "schema": 2, "format": "Epub", "title": "fixture", "creators": [], "language": null,
+            "asset_digest": "x", "page_or_chapter_count": 20, "requires_ocr": false, "toc": [],
+            "units": PASSAGES.iter().enumerate()
+                .map(|(i, t)| serde_json::json!({ "anchor": (i + 1).to_string(), "text": t, "ocr_derived": false }))
+                .collect::<Vec<_>>(),
+        }))
+        .unwrap();
+        gzre_retrieval::reindex_book(&storage, "b", &record).unwrap();
+        (dir, storage, record)
+    }
+
+    /// Word search alone finds every query that uses the passage's words.
+    #[test]
+    fn word_search_recall() {
+        let (dir, storage, _) = corpus("recall-words");
+        assert!(recall(&storage, None) >= 10, "word queries must all hit");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Needs GZRE_MODELS_DIR with llama-engine and nomic-embed (Settings > Models):
+    /// cargo test -p gzre-desktop meaning_search_recall -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn meaning_search_recall() {
+        let models = PathBuf::from(std::env::var("GZRE_MODELS_DIR").unwrap());
+        gzre_inference::use_llama_server(models::llama_server_path(&models));
+        let model = models::embed_path(&models).expect("nomic-embed downloaded");
+        let (dir, storage, record) = corpus("recall-meaning");
+        let pool = Mutex::new(gzre_inference::EmbeddingPool::new());
+        embed_pages(&storage, &pool, &model, "b", &record).unwrap();
+        let (words, both) = (
+            recall(&storage, None),
+            recall(&storage, Some((&pool, &model))),
+        );
+        println!("recall@5 over 20 queries: words only {words}/20, words and meaning {both}/20");
+        assert!(both >= 18);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

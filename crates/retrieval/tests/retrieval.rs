@@ -1,7 +1,7 @@
 use gzre_library::{AnnotationRecord, BookRecord};
 use gzre_retrieval::{
     KIND_ANNOTATION_NOTE, KIND_UNIT, SearchHit, SearchScope, drop_book_from_index, ensure_index,
-    reindex_annotation, reindex_book, search,
+    natural_query, reindex_annotation, reindex_book, reindex_notes, search,
 };
 use gzre_storage::{MemorySecretStore, SecretStore, Storage};
 
@@ -430,4 +430,55 @@ fn reciprocal_rank_fusion_reinforces_shared_hits() {
         "two-channel hits outrank single-channel"
     );
     assert!(pa < pd && pb < pd);
+}
+
+#[test]
+fn natural_questions_become_safe_queries_and_notes_reindex_alone() {
+    assert_eq!(natural_query("What is a monopoly?"), "monopoly*");
+    assert_eq!(natural_query(r#"\"fox" AND (NEAR"#), "fox OR near*");
+    assert_eq!(
+        natural_query("why do firms with no rivals earn so much"),
+        "firms* OR rivals* OR earn*"
+    );
+    assert_eq!(natural_query("the of ?!"), "");
+
+    let dir = tempfile::TempDir::new().expect("temp");
+    let storage = open_storage(&dir.path().join("db"));
+    reindex_book(
+        &storage,
+        "b",
+        &book_record(&[
+            ("1", "Monopolies earn profits that last."),
+            ("2", "Competition erodes profit."),
+        ]),
+    )
+    .expect("index");
+    let scope = SearchScope {
+        limit: 10,
+        ..Default::default()
+    };
+    // More of the question's words rank first; punctuation can't break MATCH.
+    let hits = search(
+        &storage,
+        &natural_query("Why do monopolies keep profits?"),
+        &scope,
+    )
+    .expect("search");
+    assert_eq!(hits[0].unit_anchor, "1");
+
+    let note = |t: &str| vec![("h1".to_string(), "2".to_string(), t.to_string())];
+    reindex_notes(&storage, "b", &note("my note about pricing power")).expect("notes");
+    reindex_notes(&storage, "b", &note("renamed: about moats")).expect("notes again");
+    let found = |q: &str| search(&storage, &natural_query(q), &scope).expect("search");
+    assert!(found("pricing").is_empty(), "old note text is gone");
+    let moats = found("moats");
+    assert_eq!(
+        (
+            moats.len(),
+            moats[0].kind.as_str(),
+            moats[0].annotation_id.as_str()
+        ),
+        (1, KIND_ANNOTATION_NOTE, "h1")
+    );
+    assert_eq!(found("competition").len(), 1, "page rows untouched");
 }

@@ -113,6 +113,7 @@ export function Reader({
   chapter,
   concept,
   at: start,
+  find,
   onFullBook,
   onLesson,
   onStartLesson,
@@ -123,6 +124,8 @@ export function Reader({
   concept: number | null;
   /** Page to open at; defaults to the start of the chapter or concept. */
   at?: number;
+  /** Text to mark on the page at `at` (a search result); opens the Text view. */
+  find?: string;
   onFullBook: (chapter: number, page: number) => void;
   /** Open the lesson for a concept this page teaches. */
   onLesson: (chapter: number, concept: number) => void;
@@ -162,7 +165,7 @@ export function Reader({
   const [span, setSpan] = useState<{ start: number; end: number } | null>(null);
   const [page, setPage] = useState(1);
   const [texts, setTexts] = useState<Map<number, string>>(new Map());
-  const [printed, setPrinted] = useState(true);
+  const [printed, setPrinted] = useState(!find);
   const [image, setImage] = useState<{ page: number; url: string } | null>(
     null,
   );
@@ -187,7 +190,7 @@ export function Reader({
       setOutline(o);
       setSpan(s);
       setPage(start && start >= s.start && start <= s.end ? start : at);
-      setPrinted(o.format === "pdf");
+      setPrinted(o.format === "pdf" && !find);
       setTexts(new Map(pages.map((p) => [p.page, p.text])));
     })().catch(fail);
     return () => {
@@ -327,7 +330,11 @@ export function Reader({
   const text = texts.get(page);
   const here = links.filter((l) => page >= l.start && page <= l.end);
   const onPage = highlights.filter((h) => h.page === page);
-  const tints: Tint[] = passages.map((p, i) => {
+  const found: Tint[] =
+    find && page === start
+      ? [{ key: "found", text: find, wrap: (inner) => <mark className="found" ref={(el) => el?.scrollIntoView({ block: "center" })}>{inner}</mark> }]
+      : [];
+  const tints: Tint[] = [...found, ...passages.map((p, i): Tint => {
     const key = `${p.chapter}/${p.concept}`;
     return {
       key: `p${i}`,
@@ -344,7 +351,7 @@ export function Reader({
         </span>
       ),
     };
-  });
+  })];
 
   return (
     <div className="reader">

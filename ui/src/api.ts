@@ -35,6 +35,11 @@ export type Organization = {
   all_tags: string[];
   editions: { id: string; format: BookFormat; pages: number }[];
 };
+export type SearchResults = {
+  results: { book_id: string; book_title: string; page: number; kind: "page" | "note"; snippet: string }[];
+  /** Search by meaning ran too. */
+  meaning: boolean;
+};
 export type RemovalPreview = { lessons: number; highlights: number; questions: number; passed: number; editions: number };
 export type ChapterView = {
   index: number;
@@ -186,7 +191,7 @@ export type SettingsInput = Omit<Settings, "spent_usd" | "has_key"> & { api_key:
 export type VoiceModel = {
   id: string;
   /** Speech to text, text to speech, or an AI model for lessons. */
-  kind: "stt" | "tts" | "llm";
+  kind: "stt" | "tts" | "llm" | "embed";
   name: string;
   by: string;
   languages: string;
@@ -224,6 +229,8 @@ export const api = {
     invoke<{ collections: string[]; tags: string[] }>("suggest_labels", { bookId }),
   removalPreview: (bookId: string) => invoke<RemovalPreview>("removal_preview", { bookId }),
   removeBook: (bookId: string, keep: boolean) => invoke<void>("remove_book", { bookId, keep }),
+  search: (query: string, bookId: string | null, collection: string | null) =>
+    invoke<SearchResults>("search", { query, bookId, collection }),
   outline: (bookId: string) => invoke<Outline>("outline", { bookId }),
   chapterSource: (bookId: string, chapter: number) =>
     invoke<SourcePage[]>("chapter_source", { bookId, chapter }),

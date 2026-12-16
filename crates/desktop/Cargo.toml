@@ -20,6 +20,7 @@ gzre-assets = { path = "../assets" }
 gzre-inference = { path = "../inference" }
 gzre-ingestion = { path = "../ingestion" }
 gzre-library = { path = "../library" }
+gzre-retrieval = { path = "../retrieval" }
 gzre-teaching = { path = "../teaching" }
 image = { version = "=0.25.10", default-features = false, features = ["png"] }
 serde.workspace = true

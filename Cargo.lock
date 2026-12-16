@@ -3028,6 +3028,7 @@ dependencies = [
  "gzre-inference",
  "gzre-ingestion",
  "gzre-library",
+ "gzre-retrieval",
  "gzre-storage",
  "gzre-teaching",
  "image",
