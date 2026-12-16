@@ -293,19 +293,29 @@ pub fn chunks(source: &str, max: usize) -> Vec<String> {
 /// Search stems for a concept: words of 4+ letters from its title and "why",
 /// cut to 6 letters so "monopoly" also finds "monopolies".
 fn concept_terms(concept: &Concept) -> Vec<String> {
+    concept_words(concept)
+        .into_iter()
+        .map(|(stem, _)| stem)
+        .collect()
+}
+
+/// `concept_terms` with the first full word each stem came from, for display.
+pub fn concept_words(concept: &Concept) -> Vec<(String, String)> {
     const STOP: &[&str] = &[
         "that", "this", "with", "from", "they", "their", "which", "what", "when", "your", "have",
-        "more", "than", "into", "about", "matters", "because",
+        "more", "than", "into", "about", "matters", "because", "will", "only", "were", "been",
+        "make", "makes", "most", "some", "them", "then", "there", "these", "those", "very", "just",
+        "like", "does", "doesn", "rather", "other", "every", "over", "even", "each",
     ];
     let query = format!("{} {}", concept.title, concept.why).to_lowercase();
-    let mut terms: Vec<String> = query
+    let mut words: Vec<(String, String)> = query
         .split(|c: char| !c.is_alphanumeric())
         .filter(|w| w.chars().count() >= 4 && !STOP.contains(w))
-        .map(|w| w.chars().take(6).collect())
+        .map(|w| (w.chars().take(6).collect(), w.to_string()))
         .collect();
-    terms.sort();
-    terms.dedup();
-    terms
+    words.sort_by(|a, b| a.0.cmp(&b.0));
+    words.dedup_by(|a, b| a.0 == b.0);
+    words
 }
 
 /// Sentences of one page that belong to a concept: each sentence goes to the
@@ -559,6 +569,9 @@ pub enum Block {
         /// The phrase the learner asked about, when they added this block.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         asked: Option<String>,
+        /// The learner's chat question, when this block is an accepted chat answer.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        question: Option<String>,
     },
     KeyIdea {
         text: String,
@@ -1150,6 +1163,7 @@ pub fn parse_expansion(model_output: &str, phrase: &str, source: &str) -> Teachi
             .take(4)
             .collect(),
         asked: Some(phrase.to_string()),
+        question: None,
     };
     if !sanitize_block(&mut block, &normalize(source)) {
         return Err(TeachingError::Invalid(
@@ -1530,6 +1544,7 @@ mod tests {
                 title,
                 paragraphs,
                 asked,
+                ..
             } => {
                 assert_eq!(title, "Why monopoly");
                 assert_eq!(paragraphs, vec!["One, two.".to_string()]);
@@ -1769,12 +1784,14 @@ mod tests {
             title: "Kept".into(),
             paragraphs: vec!["An original paragraph, long enough for both parts.".into()],
             asked: None,
+            question: None,
         };
         let long = r#"{"paragraphs":["One. Two. Three. Four. Five! Six? Seven, e.g. eight."]}"#;
         let short = Block::Explain {
             title: "T".into(),
             paragraphs: vec!["Tiny.".into()],
             asked: None,
+            question: None,
         };
         match parse_rewrite(long, &short, source).unwrap() {
             Block::Explain { paragraphs, .. } => {

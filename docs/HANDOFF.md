@@ -2,6 +2,21 @@
 
 Date: 2026-12-14T22:30Z. Phase: milestone 0.1 owner-accepted/closed; milestone 0.2 intelligent library in progress (L01 slices 1–3 merged, issue #17 open with documented gaps).
 
+## 2026-12-16: Book galaxy, cover theme, amendments, library progress, listen (agent, branch agent/round-2)
+
+- **Book galaxy** replaces the book map (`ui/src/Galaxy.tsx`, `galaxy` command). Every book is a spiral galaxy with stars and arms sized by its pages. Only completed concepts (passed quiz) become planets; Advanced ones get rings. AI links are solid, shared key words are dashed, and books that share recurring words are joined by a bridge. Click a galaxy to fly in, a planet or link for a stat card. Reached from the library ("Book galaxy") and the book sidebar.
+- **Cover theme** (`ui/src/palette.ts`): the cover's main color is softened (saturation capped, luminance moved into a calm dark or pale band), then text, secondary text and accent are derived from it in the same hue to fixed WCAG contrasts (7:1, 4.5:1, 3:1, 4.5:1), never pure white or black. `node ui/src/palette.ts` checks loud colors. The galaxy takes the cover's hue.
+- **Selection menu**: near-solid and blurred, and it fades and lifts in and out (motion).
+- **I don't get it**: select lesson text, the chat explains it, and "Add to lesson" inserts the answer as an amendment that keeps the original phrase and question (`amend_lesson`).
+- **Library**: per-book progress bar and "X of about N concepts completed" (N is estimated from the mapped chapters). "AI Settings" is now "Settings". A Stats page placeholder is in the top bar.
+- **Non-chapters** (title page, copyright, contents) say "Not a chapter" and cannot be mapped (`chapter_plan` refuses them).
+- **Look**: book-like covers on the shelf, squarer controls instead of pills, "Read pages" no longer overlaps the concept description.
+- **Home**: "Reading now" shows covers of up to 7 books with at least one completed concept, last opened first (order kept in localStorage). Every other book stands as a spine on a shelf at the foot of the page (28 fit; it fills as the library grows). Hover lifts the shelf, click opens all books.
+- **Settings** is one window with sections: AI provider and Voice (read aloud on or off, voice, speed, test; "Answer by voice" shown as coming soon). Voice choices live in localStorage (`ui/src/voice.ts`).
+- **Your notes** on a lesson have a Remove button.
+- **Layout at any width**: the home shelf is in the page flow (never pinned over the books); the hero, settings window, galaxy card and top bar wrap or stack under 760 px / 600 px. Checked for overlaps from 340 px phones to 1440 px desktops, including short windows.
+- **Listen**: reads the lesson aloud with the system's built-in voices (no download) and marks the block being read. Voice answers (speech to text) are not built yet: they need a local model, see the PR for the suggestion.
+
 ## 2026-12-16: Printed pages, lesson notes, go deeper, concept passages, covers (agent, branch fix/printed-pages)
 
 - Printed pages were blank in the desktop app: the CSP allowed `img-src 'self'

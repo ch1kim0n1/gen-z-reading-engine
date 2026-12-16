@@ -19,6 +19,11 @@ import * as Dialog from "@radix-ui/react-dialog";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import {
   ArrowLeft,
+  AudioLines,
+  Cpu,
+  Volume2,
+  ChartNoAxesColumn,
+  Sparkles,
   BookOpen,
   Check,
   ChevronRight,
@@ -26,14 +31,16 @@ import {
   History,
   Library as LibraryIcon,
   Minus,
-  Network,
+  Orbit,
   RefreshCw,
   Settings,
   Square,
   X,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { BookMap } from "./BookMap";
+import { Galaxy } from "./Galaxy";
+import { palette, type Palette } from "./palette";
+import { localVoices, saveVoicePrefs, utterance, voicePrefs, type VoicePrefs } from "./voice";
 import { Reader } from "./Reader";
 import { Recap } from "./Recap";
 import { Review } from "./Review";
@@ -47,6 +54,8 @@ const IS_WINDOWS = navigator.userAgent.includes("Windows");
 type Route =
   | { view: "library" }
   | { view: "review" }
+  | { view: "stats" }
+  | { view: "galaxy"; focus?: string }
   | { view: "book"; id: string; chapter: number }
   | { view: "map"; id: string; chapter: number }
   | { view: "recap"; id: string; chapter: number }
@@ -63,6 +72,8 @@ function routeKey(r: Route): string {
       return `reader/${r.id}/${r.concept}`;
     case "library":
     case "review":
+    case "stats":
+    case "galaxy":
       return r.view;
     default:
       return `${r.view}/${r.id}`;
@@ -75,6 +86,17 @@ export default function App() {
   // null = closed; "" = opened by the user; text = opened because a request failed.
   const [settingsReason, setSettingsReason] = useState<string | null>(null);
   const [hue, setHue] = useState(258);
+  // Inside a book, the app takes its background from the cover's main color.
+  const [tint, setTint] = useState<CoverColor | null>(null);
+  const bookId = "id" in route ? route.id : null;
+  useEffect(() => {
+    let live = true;
+    setTint(null);
+    if (bookId) coverColor(bookId).then((c) => live && setTint(c));
+    return () => {
+      live = false;
+    };
+  }, [bookId]);
   const fail = useCallback((e: unknown) => setError(errorText(e)), []);
   const resetHue = useCallback(() => setHue(258), []);
 
@@ -90,7 +112,10 @@ export default function App() {
 
   return (
     <Tooltip.Provider delayDuration={300}>
-    <div className={`app ${IS_MAC ? "mac" : ""}`} style={{ "--hue": hue } as CSSProperties}>
+    <div
+      className={`app ${IS_MAC ? "mac" : ""} ${tint ? "cover-tint" : ""} ${tint?.pal.light ? "on-light" : ""}`}
+      style={{ "--hue": tint?.hue ?? hue, ...(tint && themeVars(tint.pal)) } as CSSProperties}
+    >
       <div className="cosmos" aria-hidden>
         <div className="stars" />
         <div className="stars-2" />
@@ -115,12 +140,21 @@ export default function App() {
         )}
         <button className="brand btn ghost" onClick={() => setRoute({ view: "library" })}>
           <span className="brand-mark" />
-          Reading Engine
+          <span className="label">Reading Engine</span>
         </button>
         <div className="spacer" data-tauri-drag-region />
-        <button className="btn ghost" onClick={() => setSettingsReason("")}>
+        <button
+          className={`btn ghost ${route.view === "stats" ? "on" : ""}`}
+          aria-current={route.view === "stats" ? "page" : undefined}
+          aria-label="Stats"
+          onClick={() => setRoute({ view: "stats" })}
+        >
+          <ChartNoAxesColumn size={15} />
+          <span className="label">Stats</span>
+        </button>
+        <button className="btn ghost" aria-label="Settings" onClick={() => setSettingsReason("")}>
           <Settings size={15} />
-          AI Settings
+          <span className="label">Settings</span>
         </button>
         {IS_WINDOWS && <WindowControls />}
       </header>
@@ -138,6 +172,7 @@ export default function App() {
             {route.view === "library" && (
               <Library
                 onReview={() => setRoute({ view: "review" })}
+                onGalaxy={() => setRoute({ view: "galaxy" })}
                 onOpen={(book) => {
                   setHue(bookHue(book.title));
                   setRoute({ view: "book", id: book.id, chapter: 0 });
@@ -164,10 +199,10 @@ export default function App() {
                 fail={failOrSetup}
               />
             )}
-            {route.view === "map" && (
-              <BookMap
-                bookId={route.id}
-                onLesson={(chapter, concept) => setRoute({ view: "lesson", id: route.id, chapter, concept })}
+            {(route.view === "map" || route.view === "galaxy") && (
+              <Galaxy
+                focus={route.view === "map" ? route.id : route.focus}
+                onLesson={(id, chapter, concept) => setRoute({ view: "lesson", id, chapter, concept })}
                 fail={failOrSetup}
               />
             )}
@@ -186,6 +221,15 @@ export default function App() {
                 onRead={() => setRoute({ ...route, view: "reader", back: route })}
                 fail={failOrSetup}
               />
+            )}
+            {route.view === "stats" && (
+              <section className="stats-page">
+                <ChartNoAxesColumn size={28} />
+                <h1>Your stats</h1>
+                <p className="muted">
+                  Streaks, reading time, quiz records and fun facts about your books will show up here soon.
+                </p>
+              </section>
             )}
             {route.view === "review" && <Review onDone={() => setRoute({ view: "library" })} fail={fail} />}
             {route.view === "reader" && (
@@ -267,6 +311,61 @@ const coverUrl = (bookId: string) => {
   return hit;
 };
 
+/**
+ * The cover's main color: the most common color after coarse quantizing,
+ * averaged over its pixels. `light` when dark text reads better on it than
+ * white (WCAG contrast).
+ */
+/** `rgb` is the cover as printed (book spines); `pal` is the softened reading palette for the window. */
+type CoverColor = { rgb: [number, number, number]; light: boolean; hue: number; pal: Palette };
+const colors = new Map<string, Promise<CoverColor | null>>();
+/** The hue of a book's cover, for its galaxy; null without a cover. */
+export const coverHue = (bookId: string) => coverColor(bookId).then((c) => c?.hue ?? null);
+const coverColor = (bookId: string) => {
+  let hit = colors.get(bookId);
+  if (!hit) {
+    hit = coverUrl(bookId).then((url) => (url ? mainColor(url) : null));
+    colors.set(bookId, hit);
+  }
+  return hit;
+};
+async function mainColor(url: string): Promise<CoverColor | null> {
+  const img = new Image();
+  img.src = url;
+  await img.decode().catch(() => null);
+  if (!img.naturalWidth) return null;
+  const [w, h] = [40, 60];
+  const ctx = Object.assign(document.createElement("canvas"), { width: w, height: h }).getContext("2d");
+  if (!ctx) return null;
+  ctx.drawImage(img, 0, 0, w, h);
+  const px = ctx.getImageData(0, 0, w, h).data;
+  const buckets = new Map<number, [number, number, number, number]>();
+  for (let i = 0; i < px.length; i += 4) {
+    const [r, g, b] = [px[i], px[i + 1], px[i + 2]];
+    const key = ((r >> 5) << 6) | ((g >> 5) << 3) | (b >> 5);
+    const s = buckets.get(key) ?? [0, 0, 0, 0];
+    buckets.set(key, [s[0] + r, s[1] + g, s[2] + b, s[3] + 1]);
+  }
+  const [r, g, b, n] = [...buckets.values()].reduce((a, c) => (c[3] > a[3] ? c : a));
+  const rgb: [number, number, number] = [Math.round(r / n), Math.round(g / n), Math.round(b / n)];
+  const lum = (v: number) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  const L = 0.2126 * lum(rgb[0]) + 0.7152 * lum(rgb[1]) + 0.0722 * lum(rgb[2]);
+  // Contrast with white is 1.05/(L+0.05); with near-black text (L about 0.02) it is (L+0.05)/0.07.
+  const light = (L + 0.05) / 0.07 > 1.05 / (L + 0.05);
+  const [max, min] = [Math.max(...rgb), Math.min(...rgb)];
+  const hue =
+    max === min
+      ? 220
+      : Math.round(
+          (max === rgb[0]
+            ? ((rgb[1] - rgb[2]) / (max - min) + 6) % 6
+            : max === rgb[1]
+              ? (rgb[2] - rgb[0]) / (max - min) + 2
+              : (rgb[0] - rgb[1]) / (max - min) + 4) * 60,
+        );
+  return { rgb, light, hue, pal: palette(rgb) };
+}
+
 /** The book's real cover when it has one, else a generated one with its title. */
 function Cover({ bookId, title, author, style }: { bookId?: string; title: string; author?: string; style?: CSSProperties }) {
   const [url, setUrl] = useState<string | null>(null);
@@ -294,17 +393,20 @@ function Cover({ bookId, title, author, style }: { bookId?: string; title: strin
 function Library({
   onOpen,
   onReview,
+  onGalaxy,
   onHue,
   fail,
 }: {
   onOpen: (b: BookCard) => void;
   onReview: () => void;
+  onGalaxy: () => void;
   onHue: () => void;
   fail: (e: unknown) => void;
 }) {
   const [books, setBooks] = useState<BookCard[] | null>(null);
   const [importing, setImporting] = useState(false);
   const [review, setReview] = useState<ReviewQueue | null>(null);
+  const [all, setAll] = useState(false);
 
   useEffect(() => {
     onHue();
@@ -321,6 +423,7 @@ function Library({
     setImporting(true);
     try {
       const book = await api.importBook(path);
+      touchBook(book.id);
       onOpen(book);
     } catch (e) {
       fail(e);
@@ -331,6 +434,18 @@ function Library({
   };
 
   if (books === null) return null;
+  const openBook = (b: BookCard) => {
+    touchBook(b.id);
+    onOpen(b);
+  };
+  // Books you have completed a concept in, last opened first; the rest go on the shelf.
+  const order = recentIds();
+  const rank = (b: BookCard) => (order.indexOf(b.id) + 1 || order.length + 1);
+  const recent = books
+    .filter((b) => b.passed > 0)
+    .sort((a, b) => rank(a) - rank(b))
+    .slice(0, 7);
+  const shelved = books.filter((b) => !recent.includes(b));
   if (importing) {
     return (
       <Thinking title="Opening your book…" tip="Reading the pages and finding the chapters." />
@@ -357,15 +472,20 @@ function Library({
     );
   }
   return (
-    <div className="page">
+    <div className="page home">
       <div className="hero hero-row">
         <div>
           <h1>Your library</h1>
           <p>Pick a book to explore its chapters, or add a new one.</p>
         </div>
-        <button className="btn primary" onClick={add}>
-          + Add a book <span className="add-sub-inline">PDF or EPUB</span>
-        </button>
+        <div className="hero-actions">
+          <button className="btn" onClick={onGalaxy}>
+            <Sparkles size={14} /> Book galaxy
+          </button>
+          <button className="btn primary" onClick={add}>
+            + Add a book <span className="add-sub-inline">PDF or EPUB</span>
+          </button>
+        </div>
       </div>
       {review && review.due > 0 && (
         <button className="review-card glass" onClick={onReview}>
@@ -381,44 +501,128 @@ function Library({
           <ChevronRight size={18} />
         </button>
       )}
-      {(
-        [
-          ["Reading now", books.filter((b) => b.started && !b.finished)],
-          ["Not started", books.filter((b) => !b.started && !b.finished)],
-          ["Finished", books.filter((b) => b.finished)],
-        ] as const
-      )
-        .filter(([, list]) => list.length > 0)
-        .map(([name, list]) => (
-          <section key={name} className="shelf-group">
-            <h2 className="shelf-name">{name}</h2>
-            <div className="shelf">
-        {list.map((b) => (
-          <button key={b.id} className="book" onClick={() => onOpen(b)}>
-            <div className="cover-wrap">
-              <Cover bookId={b.id} title={b.title} author={b.creators[0]} />
-              {b.progress > 0 && (
-                <div
-                  className="cover-progress"
-                  role="progressbar"
-                  aria-label={`${Math.round(b.progress * 100)}% complete`}
-                  aria-valuenow={Math.round(b.progress * 100)}
-                >
-                  <div style={{ width: `${b.progress * 100}%` }} />
+      {recent.length > 0 ? (
+        <section className="shelf-group">
+          <h2 className="shelf-name">Reading now</h2>
+          <div className="shelf">
+            {recent.map((b) => (
+              <BookTile key={b.id} book={b} onOpen={openBook} />
+            ))}
+          </div>
+        </section>
+      ) : (
+        <p className="recent-empty">
+          Complete a concept in any book and it moves up here. Your books wait on the shelf below.
+        </p>
+      )}
+      <Bookcase books={shelved} onOpen={() => setAll(true)} />
+      {all && (
+        <Dialog.Root open onOpenChange={(o) => !o && setAll(false)}>
+          <Dialog.Portal>
+            <Dialog.Overlay className="overlay">
+              <Dialog.Content className="modal library-sheet" aria-describedby={undefined}>
+                <div className="hero-row">
+                  <Dialog.Title asChild>
+                    <h2>All your books</h2>
+                  </Dialog.Title>
+                  <Dialog.Close className="btn ghost" aria-label="Close">
+                    <X size={15} />
+                  </Dialog.Close>
                 </div>
-              )}
-            </div>
-            <div className="book-name">{b.title}</div>
-            <div className="book-meta">
-              {b.creators[0] ? `${b.creators[0]} · ` : ""}
-              {b.format === "epub" ? "EPUB" : `${b.pages} pages`}
-            </div>
-          </button>
-        ))}
-            </div>
-          </section>
-        ))}
+                <div className="shelf">
+                  {books.map((b) => (
+                    <BookTile key={b.id} book={b} onOpen={openBook} />
+                  ))}
+                </div>
+              </Dialog.Content>
+            </Dialog.Overlay>
+          </Dialog.Portal>
+        </Dialog.Root>
+      )}
     </div>
+  );
+}
+
+// The order books were last opened, newest first, so "Reading now" leads with them.
+// ponytail: kept in localStorage per device; move to storage when accounts arrive.
+const RECENT = "recentBooks";
+const recentIds = (): string[] => JSON.parse(localStorage.getItem(RECENT) ?? "[]");
+const touchBook = (id: string) =>
+  localStorage.setItem(RECENT, JSON.stringify([id, ...recentIds().filter((x) => x !== id)].slice(0, 50)));
+
+function BookTile({ book: b, onOpen }: { book: BookCard; onOpen: (b: BookCard) => void }) {
+  return (
+    <button className="book" onClick={() => onOpen(b)}>
+      <div className="cover-wrap">
+        <Cover bookId={b.id} title={b.title} author={b.creators[0]} />
+      </div>
+      <div className="book-name">{b.title}</div>
+      <div className="book-meta">
+        {b.creators[0] ? `${b.creators[0]} · ` : ""}
+        {b.format === "epub" ? "EPUB" : `${b.pages} pages`}
+      </div>
+      <div
+        className="cover-progress"
+        role="progressbar"
+        aria-label={`${Math.round(b.progress * 100)}% complete`}
+        aria-valuenow={Math.round(b.progress * 100)}
+      >
+        <div style={{ width: `${b.progress * 100}%` }} />
+      </div>
+      <div className="book-count">
+        {b.concepts === 0
+          ? "No chapters mapped yet"
+          : `${b.passed} of ${b.estimated ? "about " : ""}${b.concepts} concepts completed`}
+      </div>
+    </button>
+  );
+}
+
+/** One shelf holds this many spines; more books than that just fill it. */
+const SHELF = 28;
+
+/** The rest of the library as spines on a shelf at the foot of the page, cut off by the window edge. */
+function Bookcase({ books, onOpen }: { books: BookCard[]; onOpen: () => void }) {
+  return (
+    <button
+      className="bookcase"
+      onClick={onOpen}
+      aria-label={`Open your library: ${books.length} more book${books.length === 1 ? "" : "s"} on the shelf`}
+    >
+      <span className="bookcase-label">
+        <LibraryIcon size={14} /> {books.length ? `Your shelf · ${books.length} book${books.length === 1 ? "" : "s"}` : "Your shelf is empty"}
+      </span>
+      <span className="spines" aria-hidden>
+        {books.slice(0, SHELF).map((b) => (
+          <Spine key={b.id} book={b} />
+        ))}
+      </span>
+      <span className="plank" aria-hidden />
+    </button>
+  );
+}
+
+function Spine({ book }: { book: BookCard }) {
+  const [color, setColor] = useState<CoverColor | null>(null);
+  useEffect(() => {
+    let live = true;
+    coverColor(book.id).then((c) => live && setColor(c));
+    return () => {
+      live = false;
+    };
+  }, [book.id]);
+  // Thickness follows the page count; height varies a little, like real books.
+  const seed = [...book.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+  const width = Math.round(Math.min(46, Math.max(22, 16 + book.pages / 14)));
+  const height = 150 + (seed % 46);
+  const bg = color ? `rgb(${color.rgb.join(",")})` : `hsl(${bookHue(book.title)} 45% 34%)`;
+  return (
+    <span
+      className={`spine ${color?.light ? "light" : ""}`}
+      style={{ width, height, background: bg, transform: `rotate(${seed % 9 === 0 ? -2.5 : 0}deg)` }}
+    >
+      <span className="spine-title">{book.title}</span>
+    </span>
   );
 }
 
@@ -577,7 +781,7 @@ function BookView({
           <BookOpen size={14} /> Read the book
         </button>
         <button className="btn read-book" onClick={onMap}>
-          <Network size={14} /> Book map
+          <Orbit size={14} /> Book galaxy
         </button>
         <div className="label">Chapters</div>
         <nav>
@@ -713,12 +917,16 @@ function BookView({
           </div>
         ) : (
           current && (
-            <div className="map-cta">
-              {!current.teachable && (
-                <p className="hint" style={{ marginTop: 0 }}>
-                  This looks like front or back matter, so there's probably little to learn here.
+            !current.teachable ? (
+              <div className="map-cta">
+                <h3>Not a chapter</h3>
+                <p>
+                  “{current.title}” is front or back matter, not a chapter, so it's skipped. Its{" "}
+                  {pageWord(outline.format, true)} are still in the book if you want to read them.
                 </p>
-              )}
+              </div>
+            ) : (
+            <div className="map-cta">
               <h3>Turn this chapter into lessons</h3>
               <p>
                 The AI reads {pageWord(outline.format, true)} {current.start_page + 1}–{current.end_page} and breaks them into
@@ -729,6 +937,7 @@ function BookView({
                 Map the concepts
               </button>
             </div>
+            )
           )
         )}
       </section>
@@ -765,6 +974,7 @@ function SettingsModal({
   const [key, setKey] = useState("");
   const [saving, setSaving] = useState(false);
   const [advanced, setAdvanced] = useState(false);
+  const [tab, setTab] = useState<"ai" | "voice">("ai");
 
   useEffect(() => {
     api.getSettings().then((loaded) => {
@@ -826,20 +1036,35 @@ function SettingsModal({
       <Dialog.Portal>
         <Dialog.Overlay className="overlay">
           <Dialog.Content
-            className="modal"
+            className="modal settings"
+            aria-describedby={undefined}
             // Start in the key field, not on the first provider chip.
             onOpenAutoFocus={(e) => {
               e.preventDefault();
               (e.currentTarget as HTMLElement).querySelector<HTMLInputElement>("input[type=password]")?.focus();
             }}
           >
-            <Dialog.Title asChild>
-              <h2>AI provider</h2>
-            </Dialog.Title>
-            <Dialog.Description className="sub">
+            <nav className="settings-nav" aria-label="Settings sections">
+              <Dialog.Title asChild>
+                <h2>Settings</h2>
+              </Dialog.Title>
+              <button className={tab === "ai" ? "on" : ""} aria-current={tab === "ai"} onClick={() => setTab("ai")}>
+                <Cpu size={15} /> AI provider
+              </button>
+              <button className={tab === "voice" ? "on" : ""} aria-current={tab === "voice"} onClick={() => setTab("voice")}>
+                <AudioLines size={15} /> Voice
+              </button>
+            </nav>
+            <div className="settings-pane">
+            {tab === "voice" ? (
+              <VoiceSettings />
+            ) : (
+            <>
+            <h3>AI provider</h3>
+            <p className="sub">
               Pick your provider and paste its API key. The key stays in your system keychain, and
               nothing is sent until you start a lesson.
-            </Dialog.Description>
+            </p>
             {problem && (
               <p className="problem" role="alert">
                 {problem}
@@ -897,15 +1122,107 @@ function SettingsModal({
               Spent so far: ${s.spent_usd.toFixed(2)} of your ${s.budget_usd} limit. Requests that would go
               over it are blocked before anything is sent.
             </p>
+            </>
+            )}
+            {tab === "voice" ? (
+              <div className="modal-actions">
+                <Dialog.Close className="btn primary">Done</Dialog.Close>
+              </div>
+            ) : (
             <div className="modal-actions">
               <Dialog.Close className="btn ghost">Cancel</Dialog.Close>
               <button className="btn primary" disabled={saving} onClick={save}>
                 {saving ? (key.trim() ? "Checking key…" : "Saving…") : "Save"}
               </button>
             </div>
+            )}
+            </div>
           </Dialog.Content>
         </Dialog.Overlay>
       </Dialog.Portal>
     </Dialog.Root>
+  );
+}
+
+/** The window colors for a book: background, text and accent all derived from one softened cover color (see palette.ts). */
+function themeVars(p: Palette) {
+  return {
+    "--book-rgb": p.bg.join(" "),
+    "--text": p.text,
+    "--muted": p.muted,
+    "--faint": p.faint,
+    "--accent": p.accent,
+    "--accent-strong": p.accent,
+    "--accent-soft": `color-mix(in srgb, ${p.accent} 15%, transparent)`,
+    "--on-accent": `rgb(${p.bg.join(" ")})`,
+  };
+}
+
+/** Read aloud (system voices, applies at once) and voice answers (needs a local model, not built yet). */
+function VoiceSettings() {
+  const [p, setP] = useState<VoicePrefs>(voicePrefs);
+  const [voices, setVoices] = useState(localVoices);
+  useEffect(() => {
+    const load = () => setVoices(localVoices());
+    speechSynthesis.addEventListener("voiceschanged", load);
+    return () => speechSynthesis.removeEventListener("voiceschanged", load);
+  }, []);
+  const set = (patch: Partial<VoicePrefs>) => {
+    const next = { ...p, ...patch };
+    setP(next);
+    saveVoicePrefs(next);
+  };
+  const test = () => {
+    speechSynthesis.cancel();
+    speechSynthesis.speak(utterance("Here is how your lessons will sound.", p));
+  };
+  return (
+    <>
+      <h3>Voice</h3>
+      <p className="sub">Everything here runs on your computer. Nothing you hear or say is sent anywhere.</p>
+      <section className="setting">
+        <label className="switch-row">
+          <span>
+            <strong>Read lessons aloud</strong>
+            <span className="muted">Adds a Listen button to every lesson. Uses the voices built into your system, so there is nothing to download.</span>
+          </span>
+          <input type="checkbox" role="switch" className="switch" checked={p.listen} onChange={(e) => set({ listen: e.target.checked })} />
+        </label>
+        {p.listen && (
+          <div className="grid-2">
+            <label className="field">
+              <span>Voice</span>
+              <select value={p.voice} onChange={(e) => set({ voice: e.target.value })}>
+                <option value="">System default</option>
+                {voices.map((v) => (
+                  <option key={v.voiceURI} value={v.voiceURI}>
+                    {v.name.replace(/^Microsoft /, "").replace(/ - .*$/, "")} ({v.lang})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>Speed {p.rate.toFixed(1)}x</span>
+              <input type="range" min="0.7" max="1.6" step="0.1" value={p.rate} onChange={(e) => set({ rate: Number(e.target.value) })} />
+            </label>
+            <button className="btn" onClick={test}>
+              <Volume2 size={13} /> Test voice
+            </button>
+          </div>
+        )}
+      </section>
+      <section className="setting">
+        <label className="switch-row disabled">
+          <span>
+            <strong>Answer by voice</strong>
+            <span className="muted">
+              Speak instead of typing in the chat and quizzes. Needs a small speech model that runs on
+              your computer (about 118 MB, downloaded once). Coming soon.
+            </span>
+          </span>
+          <input type="checkbox" role="switch" className="switch" checked={false} disabled readOnly />
+        </label>
+      </section>
+    </>
   );
 }

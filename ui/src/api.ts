@@ -13,6 +13,10 @@ export type BookCard = {
   finished: boolean;
   /** Share of concepts complete, 0 to 1. */
   progress: number;
+  /** Concepts complete, and in the book (estimated while chapters are unmapped; 0 = none mapped). */
+  passed: number;
+  concepts: number;
+  estimated: boolean;
 };
 export type ChapterView = {
   index: number;
@@ -37,7 +41,7 @@ export type ChapterPlan = { summary: string; concepts: Concept[] };
 export type DiagramNode = { id: string; label: string; detail: string };
 export type DiagramEdge = { from: string; to: string; label: string };
 export type Block =
-  | { type: "explain"; title: string; paragraphs: string[]; /** Added when the learner asked to go deeper on this phrase. */ asked?: string | null }
+  | { type: "explain"; title: string; paragraphs: string[]; /** The phrase the learner went deeper on or didn't get. */ asked?: string | null; /** Set when this is an accepted chat answer. */ question?: string | null }
   | { type: "key_idea"; text: string }
   | { type: "analogy"; text: string }
   | { type: "diagram"; title: string; nodes: DiagramNode[]; edges: DiagramEdge[] }
@@ -79,6 +83,34 @@ export type BookMap = {
   links: { from: string; to: string; why: string }[];
   stale: boolean;
 };
+/** One completed concept, drawn as a planet in its book's galaxy. */
+export type Planet = {
+  id: string;
+  chapter: number;
+  concept: number;
+  chapter_title: string;
+  title: string;
+  why: string;
+  difficulty: number;
+  quizzes: number;
+  first_try: number;
+  notes: number;
+  questions: number;
+  additions: number;
+};
+export type GalaxyBook = {
+  id: string;
+  title: string;
+  creators: string[];
+  pages: number;
+  concepts: number;
+  mapped: number;
+  planets: Planet[];
+  themes: string[];
+};
+export type PlanetLink = { from: string; to: string; why: string; kind: "ai" | "theme" };
+export type Galaxy = { books: GalaxyBook[]; links: PlanetLink[]; bridges: { a: string; b: string; words: string[] }[] };
+
 /** Page text that belongs to a concept; `quoted` when the lesson cites it word for word. */
 export type Passage = { chapter: number; concept: number; title: string; text: string; quoted: boolean };
 export type ConceptLink = { chapter: number; concept: number; title: string; start: number; end: number };
@@ -150,12 +182,15 @@ export const api = {
   pageImage: (bookId: string, page: number) => invoke<ArrayBuffer>("page_image", { bookId, page }),
   rewriteBlock: (bookId: string, chapter: number, concept: number, index: number, deeper: boolean, readFirst = false) =>
     invoke<Lesson>("rewrite_block", { bookId, chapter, concept, index, deeper, readFirst }),
+  amendLesson: (bookId: string, chapter: number, concept: number, question: string, phrase: string | null, after: number, readFirst = false) =>
+    invoke<Lesson>("amend_lesson", { bookId, chapter, concept, question, phrase, after, readFirst }),
   expandPhrase: (bookId: string, chapter: number, concept: number, phrase: string, after: number, readFirst = false) =>
     invoke<Lesson>("expand_phrase", { bookId, chapter, concept, phrase, after, readFirst }),
   bookMap: (bookId: string, build: boolean) => invoke<BookMap>("book_map", { bookId, build }),
   chapterLessons: (bookId: string, chapter: number) =>
     invoke<(Lesson | null)[]>("chapter_lessons", { bookId, chapter }),
   pageConcepts: (bookId: string) => invoke<ConceptLink[]>("page_concepts", { bookId }),
+  galaxy: () => invoke<Galaxy>("galaxy"),
   bookCover: (bookId: string) => invoke<ArrayBuffer>("book_cover", { bookId }),
   pagePassages: (bookId: string, page: number) => invoke<Passage[]>("page_passages", { bookId, page }),
   highlights: (bookId: string) => invoke<Highlight[]>("highlights", { bookId }),

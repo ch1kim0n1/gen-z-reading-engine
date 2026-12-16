@@ -4,6 +4,8 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleDashed,
+  CircleHelp,
+  Plus,
   Copy,
   Highlighter,
   StickyNote,
@@ -16,8 +18,21 @@ import {
   RefreshCw,
   Sparkles,
   TriangleAlert,
+  Volume2,
+  Square,
 } from "lucide-react";
-import { createContext, type ReactNode, type SyntheticEvent, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { utterance, voicePrefs } from "./voice";
+import {
+  createContext,
+  type ReactNode,
+  type SyntheticEvent,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   api,
   errorText,
@@ -44,6 +59,14 @@ import { Thinking } from "./App";
 /** "page" or "section" for the current book, for every page link. */
 const Unit = createContext("page");
 const Cap = (w: string) => w[0].toUpperCase() + w.slice(1);
+
+/** A question for the chat; `send` asks it right away. */
+type ChatSeed = {
+  text: string;
+  send?: boolean;
+  phrase?: string;
+  after?: number;
+};
 
 /** Wraps lesson text so the learner's annotations show as marks. */
 const Marks = createContext<(text: string) => ReactNode>((t) => t);
@@ -98,9 +121,37 @@ export function LessonView({
   const [source, setSource] = useState<SourcePage[] | null>(null);
   const [showSource, setShowSource] = useState(false);
   // The chat panel remembers whether the learner keeps it open.
-  const [showChat, setShowChatState] = useState(() => localStorage.getItem("askOpen") === "1");
+  const [showChat, setShowChatState] = useState(
+    () => localStorage.getItem("askOpen") === "1",
+  );
   // A question to put in the chat box, e.g. from a highlight.
-  const [chatSeed, setChatSeed] = useState<{ text: string } | null>(null);
+  // A question for the chat box. With `send`, it is asked right away ("I don't get it").
+  const [chatSeed, setChatSeed] = useState<ChatSeed | null>(null);
+  const dontGet = (phrase: string, after: number) => {
+    setChatSeed({
+      text: `I don't get this part: "${phrase}". Can you explain it in simpler words?`,
+      send: true,
+      phrase,
+      after,
+    });
+    setShowChat(true);
+  };
+  const amend = (
+    question: string,
+    phrase: string | null,
+    after: number | null,
+  ) =>
+    api
+      .amendLesson(
+        bookId,
+        chapter,
+        concept,
+        question,
+        phrase,
+        after ?? lesson?.blocks.length ?? 0,
+        readFirst,
+      )
+      .then(setLesson);
   const askAbout = (passage: string) => {
     setChatSeed({ text: `What does the author mean here: "${passage}"?` });
     setShowChat(true);
@@ -108,9 +159,17 @@ export function LessonView({
   // The learner's annotations on this lesson's text.
   const [notes, setNotes] = useState<Highlight[]>([]);
   // The selected text, and the lesson block it sits in.
-  const [selection, setSelection] = useState<{ text: string; x: number; y: number; block: number } | null>(null);
+  const [selection, setSelection] = useState<{
+    text: string;
+    x: number;
+    y: number;
+    block: number;
+  } | null>(null);
   // A phrase being explained deeper, and the block it goes after.
-  const [deepening, setDeepening] = useState<{ phrase: string; after: number } | null>(null);
+  const [deepening, setDeepening] = useState<{
+    phrase: string;
+    after: number;
+  } | null>(null);
   const goDeeper = () => {
     if (!selection) return;
     const job = { phrase: selection.text, after: selection.block };
@@ -123,21 +182,39 @@ export function LessonView({
       .finally(() => setDeepening(null));
   };
   // An annotation (or a new one from the selection) whose note is open.
-  const [open, setOpen] = useState<{ h: Highlight | null; text: string; x: number; y: number } | null>(null);
+  const [open, setOpen] = useState<{
+    h: Highlight | null;
+    text: string;
+    x: number;
+    y: number;
+  } | null>(null);
   const [noteText, setNoteText] = useState("");
   useEffect(() => {
-    api
-      .highlights(bookId)
-      .then((all) => setNotes(all.filter((h) => h.lesson?.[0] === chapter && h.lesson?.[1] === concept)), () => {});
+    api.highlights(bookId).then(
+      (all) =>
+        setNotes(
+          all.filter(
+            (h) => h.lesson?.[0] === chapter && h.lesson?.[1] === concept,
+          ),
+        ),
+      () => {},
+    );
   }, [bookId, chapter, concept]);
   const select = (e: SyntheticEvent) => {
     if ((e.target as HTMLElement).closest("textarea, input, button")) return;
     const sel = window.getSelection();
     const text = sel?.toString().trim() ?? "";
-    if (!sel || sel.rangeCount === 0 || text.length < 3) return setSelection(null);
+    if (!sel || sel.rangeCount === 0 || text.length < 3)
+      return setSelection(null);
     const r = sel.getRangeAt(0).getBoundingClientRect();
-    const at = sel.anchorNode?.parentElement?.closest<HTMLElement>("[data-block]");
-    setSelection({ text, x: r.left + r.width / 2, y: r.top, block: Number(at?.dataset.block ?? 0) });
+    const at =
+      sel.anchorNode?.parentElement?.closest<HTMLElement>("[data-block]");
+    setSelection({
+      text,
+      x: r.left + r.width / 2,
+      y: r.top,
+      block: Number(at?.dataset.block ?? 0),
+    });
   };
   const annotate = async (text: string, note = "") => {
     try {
@@ -152,7 +229,12 @@ export function LessonView({
   const startNote = () => {
     if (!selection) return;
     setNoteText("");
-    setOpen({ h: null, text: selection.text, x: selection.x, y: selection.y + 24 });
+    setOpen({
+      h: null,
+      text: selection.text,
+      x: selection.x,
+      y: selection.y + 24,
+    });
     setSelection(null);
   };
   const pickNote = (h: Highlight, el: HTMLElement) => {
@@ -164,11 +246,24 @@ export function LessonView({
     if (!open) return;
     if (!open.h) await annotate(open.text, noteText);
     else if (noteText.trim() !== open.h.note)
-      setNotes(lessonOnly(await api.setHighlightNote(bookId, open.h.id, noteText).catch((e) => (fail(e), notes))));
+      setNotes(
+        lessonOnly(
+          await api
+            .setHighlightNote(bookId, open.h.id, noteText)
+            .catch((e) => (fail(e), notes)),
+        ),
+      );
     setOpen(null);
   };
   const removeNote = async () => {
-    if (open?.h) setNotes(lessonOnly(await api.deleteHighlight(bookId, open.h.id).catch((e) => (fail(e), notes))));
+    if (open?.h)
+      setNotes(
+        lessonOnly(
+          await api
+            .deleteHighlight(bookId, open.h.id)
+            .catch((e) => (fail(e), notes)),
+        ),
+      );
     setOpen(null);
   };
   const lessonOnly = (all: Highlight[]) =>
@@ -187,10 +282,12 @@ export function LessonView({
   const load = (regenerate: boolean) => {
     setLesson(null);
     setFailed(false);
-    api.lesson(bookId, chapter, concept, regenerate, readFirst).then(setLesson, (e) => {
-      setFailed(true);
-      fail(e);
-    });
+    api
+      .lesson(bookId, chapter, concept, regenerate, readFirst)
+      .then(setLesson, (e) => {
+        setFailed(true);
+        fail(e);
+      });
   };
   useEffect(() => {
     load(false);
@@ -201,9 +298,11 @@ export function LessonView({
 
   // While this lesson is read, prepare the next one in the background. The
   // backend shares the request if the learner clicks Next before it's done.
-  const nextConcept = plan && concept + 1 < plan.concepts.length ? concept + 1 : null;
+  const nextConcept =
+    plan && concept + 1 < plan.concepts.length ? concept + 1 : null;
   useEffect(() => {
-    if (lesson && nextConcept !== null) api.lesson(bookId, chapter, nextConcept).catch(() => {});
+    if (lesson && nextConcept !== null)
+      api.lesson(bookId, chapter, nextConcept).catch(() => {});
   }, [lesson, nextConcept, bookId, chapter]);
 
   // Reaching the end of the lesson marks the concept done.
@@ -214,7 +313,9 @@ export function LessonView({
     const io = new IntersectionObserver(
       ([e]) => {
         if (e.isIntersecting)
-          updateProgress((p) => (p.done.includes(doneKey) ? p : { ...p, done: [...p.done, doneKey] }));
+          updateProgress((p) =>
+            p.done.includes(doneKey) ? p : { ...p, done: [...p.done, doneKey] },
+          );
       },
       { root, threshold: 0.4 },
     );
@@ -224,7 +325,8 @@ export function LessonView({
 
   // Complete = every quiz answered and 80%+ right on the first try. Kept in
   // sync with the saved picks, so a retake or a regenerated lesson updates it.
-  const status = shown && learnt ? quizStatus(shown.blocks, learnt.quiz, doneKey) : null;
+  const status =
+    shown && learnt ? quizStatus(shown.blocks, learnt.quiz, doneKey) : null;
   const read = learnt?.done.includes(doneKey) ?? false;
   const complete = read && !!status?.passed;
   useEffect(() => {
@@ -233,7 +335,9 @@ export function LessonView({
     if (complete !== listed)
       updateProgress((p) => ({
         ...p,
-        passed: complete ? [...p.passed, doneKey] : p.passed.filter((k) => k !== doneKey),
+        passed: complete
+          ? [...p.passed, doneKey]
+          : p.passed.filter((k) => k !== doneKey),
       }));
   }, [complete, learnt, status, doneKey, updateProgress]);
 
@@ -242,10 +346,14 @@ export function LessonView({
   const retake = () => {
     updateProgress((p) => ({
       ...p,
-      quiz: Object.fromEntries(Object.entries(p.quiz).filter(([k]) => !k.startsWith(`${doneKey}/`))),
+      quiz: Object.fromEntries(
+        Object.entries(p.quiz).filter(([k]) => !k.startsWith(`${doneKey}/`)),
+      ),
     }));
     setRound((r) => r + 1);
-    scroller.current?.querySelector(".quiz")?.scrollIntoView({ behavior: "smooth", block: "center" });
+    scroller.current
+      ?.querySelector(".quiz")
+      ?.scrollIntoView({ behavior: "smooth", block: "center" });
   };
   const toFirstOpenQuiz = () =>
     scroller.current
@@ -258,10 +366,14 @@ export function LessonView({
       pick: (q: string, option: number, answer: number) => {
         // A miss on the first try comes back later in review.
         const first = (learnt?.quiz[`${doneKey}/${q}`] ?? []).length === 0;
-        if (first && option !== answer) api.reviewMissed(bookId, chapter, concept, q).catch(() => {});
+        if (first && option !== answer)
+          api.reviewMissed(bookId, chapter, concept, q).catch(() => {});
         updateProgress((p) => {
           const key = `${doneKey}/${q}`;
-          return { ...p, quiz: { ...p.quiz, [key]: [...(p.quiz[key] ?? []), option] } };
+          return {
+            ...p,
+            quiz: { ...p.quiz, [key]: [...(p.quiz[key] ?? []), option] },
+          };
         });
       },
     }),
@@ -280,7 +392,9 @@ export function LessonView({
     if (!root || !shown) return;
     const io = new IntersectionObserver(
       (entries) =>
-        entries.forEach((e) => e.isIntersecting && e.target.classList.add("seen")),
+        entries.forEach(
+          (e) => e.isIntersecting && e.target.classList.add("seen"),
+        ),
       { root, threshold: 0.12 },
     );
     root.querySelectorAll(".block").forEach((el) => io.observe(el));
@@ -289,7 +403,10 @@ export function LessonView({
 
   const onScroll = () => {
     const el = scroller.current;
-    if (el) setProgress(el.scrollTop / Math.max(1, el.scrollHeight - el.clientHeight));
+    if (el)
+      setProgress(
+        el.scrollTop / Math.max(1, el.scrollHeight - el.clientHeight),
+      );
   };
 
   const total = plan?.concepts.length ?? 0;
@@ -301,7 +418,9 @@ export function LessonView({
     return failed ? (
       <div className="thinking">
         <h3>That lesson didn't come together</h3>
-        <p className="tip">The AI's answer couldn't be used. Trying again usually works.</p>
+        <p className="tip">
+          The AI's answer couldn't be used. Trying again usually works.
+        </p>
         <div className="row" style={{ display: "flex", gap: 10 }}>
           <button className="btn primary" onClick={() => load(true)}>
             <RefreshCw size={13} /> Try again
@@ -313,7 +432,11 @@ export function LessonView({
       </div>
     ) : (
       <Thinking
-        title={title ? `Building your lesson on “${title}”…` : "Building your lesson…"}
+        title={
+          title
+            ? `Building your lesson on “${title}”…`
+            : "Building your lesson…"
+        }
         tip="Designing diagrams, examples and questions from the chapter. This can take a minute or two the first time; after that it opens instantly."
         onCancel={onBack}
       />
@@ -322,228 +445,333 @@ export function LessonView({
 
   return (
     <Unit.Provider value={pageWord(format)}>
-    <QuizMemory.Provider value={quizMemory}>
-    <Marks.Provider value={mark}>
-    <div
-      className={`lesson-layout ${showSource ? "with-source" : ""} ${showChat ? "with-chat" : ""}`}
-      style={{
-        gridTemplateColumns: ["1fr", showSource && "400px", showChat && "380px"]
-          .filter(Boolean)
-          .join(" "),
-      }}
-    >
-      <div className="lesson-scroll" ref={scroller} onScroll={() => (onScroll(), setSelection(null))}>
-        <div className="progress" aria-hidden>
-          <div style={{ width: `${progress * 100}%` }} />
-        </div>
-        <article className="lesson" onMouseUp={select} onKeyUp={select}>
-          <div className="eyebrow">
-            Concept {concept + 1}
-            {total ? ` of ${total}` : ""}
-            {readFirst && (
-              <>
-                {" · "}
-                <span className="mode-tag">After reading</span>{" "}
-                <button className="link-btn inline" onClick={onFullLesson}>
-                  Show the full lesson
-                </button>
-              </>
-            )}
-          </div>
-          <h1 className="lesson-title">{title ?? lesson.concept}</h1>
-          <p className="hook">{mark(lesson.hook)}</p>
-          <div className="panel-actions" style={{ margin: "-24px 0 40px" }}>
-            <button className="btn" onClick={() => (showSource ? setShowSource(false) : openSource())}>
-              {showSource ? "Hide" : "Show"} original text
-            </button>
-            <button className="btn" onClick={onRead}>
-              Read the pages myself
-            </button>
-            <ComfortButton />
-            <button className="btn ghost" onClick={() => load(true)}>
-              <RefreshCw size={13} /> Regenerate
-            </button>
-          </div>
-
-          {lesson.blocks.map((block, i) => (
-            <section
-              className={`block ${rewriting === i ? "rewriting" : ""}`}
-              key={`${round}-${i}`}
-              data-block={i}
-              aria-busy={rewriting === i}
+      <QuizMemory.Provider value={quizMemory}>
+        <Marks.Provider value={mark}>
+          <div
+            className={`lesson-layout ${showSource ? "with-source" : ""} ${showChat ? "with-chat" : ""}`}
+            style={{
+              gridTemplateColumns: [
+                "1fr",
+                showSource && "400px",
+                showChat && "380px",
+              ]
+                .filter(Boolean)
+                .join(" "),
+            }}
+          >
+            <div
+              className="lesson-scroll"
+              ref={scroller}
+              onScroll={() => (onScroll(), setSelection(null))}
             >
-              <BlockView block={block} onSource={openSource} />
-              {REWRITABLE.includes(block.type) && (
-                <div className="block-tools">
-                  {rewriting === i ? (
-                    <span className="rewriting-note">Rewriting…</span>
-                  ) : (
+              <div className="progress" aria-hidden>
+                <div style={{ width: `${progress * 100}%` }} />
+              </div>
+              <article className="lesson" onMouseUp={select} onKeyUp={select}>
+                <div className="eyebrow">
+                  Concept {concept + 1}
+                  {total ? ` of ${total}` : ""}
+                  {readFirst && (
                     <>
-                      <button className="btn ghost" disabled={rewriting !== null} onClick={() => rewrite(i, false)}>
-                        <Minimize2 size={12} /> Simpler
-                      </button>
-                      <button className="btn ghost" disabled={rewriting !== null} onClick={() => rewrite(i, true)}>
-                        <Maximize2 size={12} /> Deeper
+                      {" · "}
+                      <span className="mode-tag">After reading</span>{" "}
+                      <button
+                        className="link-btn inline"
+                        onClick={onFullLesson}
+                      >
+                        Show the full lesson
                       </button>
                     </>
                   )}
                 </div>
-              )}
-              {deepening?.after === i && (
-                <div className="deepening" role="status">
-                  <Sparkles size={13} /> Going deeper on “{deepening.phrase.length > 60 ? `${deepening.phrase.slice(0, 60)}…` : deepening.phrase}”…
+                <h1 className="lesson-title">{title ?? lesson.concept}</h1>
+                <p className="hook">{mark(lesson.hook)}</p>
+                <div
+                  className="panel-actions"
+                  style={{ margin: "-24px 0 40px" }}
+                >
+                  <button
+                    className="btn"
+                    onClick={() =>
+                      showSource ? setShowSource(false) : openSource()
+                    }
+                  >
+                    {showSource ? "Hide" : "Show"} original text
+                  </button>
+                  <button className="btn" onClick={onRead}>
+                    Read the pages myself
+                  </button>
+                  <ComfortButton />
+                  <ListenButton round={round} />
+                  <button className="btn ghost" onClick={() => load(true)}>
+                    <RefreshCw size={13} /> Regenerate
+                  </button>
+                </div>
+
+                {lesson.blocks.map((block, i) => (
+                  <section
+                    className={`block ${rewriting === i ? "rewriting" : ""}`}
+                    key={`${round}-${i}`}
+                    data-block={i}
+                    aria-busy={rewriting === i}
+                  >
+                    <BlockView block={block} onSource={openSource} />
+                    {REWRITABLE.includes(block.type) && (
+                      <div className="block-tools">
+                        {rewriting === i ? (
+                          <span className="rewriting-note">Rewriting…</span>
+                        ) : (
+                          <>
+                            <button
+                              className="btn ghost"
+                              disabled={rewriting !== null}
+                              onClick={() => rewrite(i, false)}
+                            >
+                              <Minimize2 size={12} /> Simpler
+                            </button>
+                            <button
+                              className="btn ghost"
+                              disabled={rewriting !== null}
+                              onClick={() => rewrite(i, true)}
+                            >
+                              <Maximize2 size={12} /> Deeper
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    )}
+                    {deepening?.after === i && (
+                      <div className="deepening" role="status">
+                        <Sparkles size={13} /> Going deeper on “
+                        {deepening.phrase.length > 60
+                          ? `${deepening.phrase.slice(0, 60)}…`
+                          : deepening.phrase}
+                        ”…
+                      </div>
+                    )}
+                  </section>
+                ))}
+
+                <MyHighlights
+                  bookId={bookId}
+                  chapter={chapter}
+                  concept={concept}
+                  notes={notes}
+                  onSource={openSource}
+                  onAsk={askAbout}
+                  onNotes={(all) => setNotes(lessonOnly(all))}
+                  fail={fail}
+                />
+
+                <section className="block">
+                  <ExplainBack
+                    bookId={bookId}
+                    chapter={chapter}
+                    concept={concept}
+                    onSource={openSource}
+                  />
+                </section>
+
+                <section className="block finish" ref={finish}>
+                  {status && status.answered < status.total ? (
+                    <>
+                      <h2 className="pending">Almost there</h2>
+                      <p>
+                        Answer the{" "}
+                        {status.total - status.answered === 1
+                          ? "quiz"
+                          : `${status.total - status.answered} quizzes`}{" "}
+                        above to complete this concept. {status.answered} of{" "}
+                        {status.total} done.
+                      </p>
+                    </>
+                  ) : status && !status.passed ? (
+                    <>
+                      <h2 className="pending">Worth another look</h2>
+                      <p>
+                        {status.firstTry} of {status.total} right on the first
+                        try. Complete needs {Math.ceil(status.total * 0.8)}.
+                        Reread the parts you missed, then retake the quiz.
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <h2>
+                        {next !== null
+                          ? "Concept complete. Keep going?"
+                          : "Chapter complete"}
+                      </h2>
+                      <p>
+                        {next !== null
+                          ? `Next up: ${plan?.concepts[next].title}`
+                          : "You've been through every concept in this chapter."}
+                      </p>
+                    </>
+                  )}
+                  <div className="row">
+                    {status && status.answered < status.total && (
+                      <button className="btn primary" onClick={toFirstOpenQuiz}>
+                        Go to the quiz
+                      </button>
+                    )}
+                    {status &&
+                      status.answered === status.total &&
+                      !status.passed && (
+                        <button className="btn primary" onClick={retake}>
+                          <RefreshCw size={13} /> Retake the quiz
+                        </button>
+                      )}
+                    {next !== null && (
+                      <button
+                        className={`btn ${status?.passed ? "primary" : ""}`}
+                        onClick={() => onNext(next)}
+                      >
+                        Next concept <ArrowRight size={14} />
+                      </button>
+                    )}
+                    <button className="btn" onClick={onBack}>
+                      Back to chapter map
+                    </button>
+                  </div>
+                </section>
+              </article>
+            </div>
+
+            <AnimatePresence>
+              {selection && (
+                <div
+                  className="sel-anchor"
+                  style={{ left: selection.x, top: selection.y }}
+                >
+                  <motion.div
+                    className="sel-menu glass"
+                    initial={{
+                      opacity: 0,
+                      y: 6,
+                      scale: 0.96,
+                      filter: "blur(4px)",
+                    }}
+                    animate={{
+                      opacity: 1,
+                      y: 0,
+                      scale: 1,
+                      filter: "blur(0px)",
+                      transition: { duration: 0.26, ease: [0.22, 1, 0.36, 1] },
+                    }}
+                    exit={{
+                      opacity: 0,
+                      y: 4,
+                      scale: 0.98,
+                      filter: "blur(2px)",
+                      transition: { duration: 0.16, ease: [0.4, 0, 1, 1] },
+                    }}
+                    onMouseDown={(e) => e.preventDefault()}
+                    role="menu"
+                  >
+                    <button
+                      role="menuitem"
+                      disabled={deepening !== null}
+                      onClick={goDeeper}
+                    >
+                      <Sparkles size={13} /> Go deeper
+                    </button>
+                    <button
+                      role="menuitem"
+                      onClick={() => annotate(selection.text)}
+                    >
+                      <Highlighter size={13} /> Highlight
+                    </button>
+                    <button role="menuitem" onClick={startNote}>
+                      <StickyNote size={13} /> Add note
+                    </button>
+                    <button
+                      role="menuitem"
+                      onClick={() => (
+                        dontGet(selection.text, selection.block),
+                        window.getSelection()?.removeAllRanges(),
+                        setSelection(null)
+                      )}
+                    >
+                      <CircleHelp size={13} /> I don't get it
+                    </button>
+                    <button
+                      role="menuitem"
+                      onClick={() => (
+                        navigator.clipboard
+                          .writeText(selection.text)
+                          .catch(() => {}),
+                        setSelection(null)
+                      )}
+                    >
+                      <Copy size={13} /> Copy
+                    </button>
+                  </motion.div>
                 </div>
               )}
-            </section>
-          ))}
-
-          <MyHighlights
-            bookId={bookId}
-            chapter={chapter}
-            concept={concept}
-            notes={notes}
-            onSource={openSource}
-            onAsk={askAbout}
-          />
-
-          <section className="block">
-            <ExplainBack bookId={bookId} chapter={chapter} concept={concept} onSource={openSource} />
-          </section>
-
-          <section className="block finish" ref={finish}>
-            {status && status.answered < status.total ? (
-              <>
-                <h2 className="pending">Almost there</h2>
-                <p>
-                  Answer the {status.total - status.answered === 1 ? "quiz" : `${status.total - status.answered} quizzes`} above
-                  to complete this concept. {status.answered} of {status.total} done.
-                </p>
-              </>
-            ) : status && !status.passed ? (
-              <>
-                <h2 className="pending">Worth another look</h2>
-                <p>
-                  {status.firstTry} of {status.total} right on the first try. Complete needs{" "}
-                  {Math.ceil(status.total * 0.8)}. Reread the parts you missed, then retake the quiz.
-                </p>
-              </>
-            ) : (
-              <>
-                <h2>{next !== null ? "Concept complete. Keep going?" : "Chapter complete"}</h2>
-                <p>
-                  {next !== null
-                    ? `Next up: ${plan?.concepts[next].title}`
-                    : "You've been through every concept in this chapter."}
-                </p>
-              </>
+            </AnimatePresence>
+            {open && (
+              <div
+                className="hl-pop glass"
+                style={{ left: open.x, top: open.y }}
+                role="dialog"
+                aria-label="Note"
+              >
+                <textarea
+                  autoFocus
+                  value={noteText}
+                  rows={3}
+                  maxLength={5000}
+                  placeholder="Add a note…"
+                  onChange={(e) => setNoteText(e.target.value)}
+                  onKeyDown={(e) => e.key === "Escape" && setOpen(null)}
+                />
+                <div className="row">
+                  {open.h ? (
+                    <button className="btn ghost" onClick={removeNote}>
+                      <Trash2 size={13} /> Delete
+                    </button>
+                  ) : (
+                    <button className="btn ghost" onClick={() => setOpen(null)}>
+                      Cancel
+                    </button>
+                  )}
+                  <button className="btn primary" onClick={saveNote}>
+                    Save
+                  </button>
+                </div>
+              </div>
             )}
-            <div className="row">
-              {status && status.answered < status.total && (
-                <button className="btn primary" onClick={toFirstOpenQuiz}>
-                  Go to the quiz
-                </button>
-              )}
-              {status && status.answered === status.total && !status.passed && (
-                <button className="btn primary" onClick={retake}>
-                  <RefreshCw size={13} /> Retake the quiz
-                </button>
-              )}
-              {next !== null && (
-                <button
-                  className={`btn ${status?.passed ? "primary" : ""}`}
-                  onClick={() => onNext(next)}
-                >
-                  Next concept <ArrowRight size={14} />
-                </button>
-              )}
-              <button className="btn" onClick={onBack}>
-                Back to chapter map
-              </button>
-            </div>
-          </section>
-        </article>
-      </div>
-
-      {selection && (
-        <div
-          className="sel-menu glass"
-          style={{ left: selection.x, top: selection.y }}
-          onMouseDown={(e) => e.preventDefault()}
-          role="menu"
-        >
-          <button role="menuitem" disabled={deepening !== null} onClick={goDeeper}>
-            <Sparkles size={13} /> Go deeper
-          </button>
-          <button role="menuitem" onClick={() => annotate(selection.text)}>
-            <Highlighter size={13} /> Highlight
-          </button>
-          <button role="menuitem" onClick={startNote}>
-            <StickyNote size={13} /> Add note
-          </button>
-          <button role="menuitem" onClick={() => (askAbout(selection.text), setSelection(null))}>
-            <MessageCircle size={13} /> Ask about this
-          </button>
-          <button
-            role="menuitem"
-            onClick={() => (navigator.clipboard.writeText(selection.text).catch(() => {}), setSelection(null))}
-          >
-            <Copy size={13} /> Copy
-          </button>
-        </div>
-      )}
-      {open && (
-        <div className="hl-pop glass" style={{ left: open.x, top: open.y }} role="dialog" aria-label="Note">
-          <textarea
-            autoFocus
-            value={noteText}
-            rows={3}
-            maxLength={5000}
-            placeholder="Add a note…"
-            onChange={(e) => setNoteText(e.target.value)}
-            onKeyDown={(e) => e.key === "Escape" && setOpen(null)}
-          />
-          <div className="row">
-            {open.h ? (
-              <button className="btn ghost" onClick={removeNote}>
-                <Trash2 size={13} /> Delete
-              </button>
+            {showSource && (
+              <SourceDrawer
+                pages={source}
+                focus={focusPage}
+                onClose={() => setShowSource(false)}
+              />
+            )}
+            {showChat ? (
+              <ChatPanel
+                bookId={bookId}
+                chapter={chapter}
+                concept={concept}
+                seed={chatSeed}
+                onAmend={amend}
+                onSource={openSource}
+                onClose={() => setShowChat(false)}
+              />
             ) : (
-              <button className="btn ghost" onClick={() => setOpen(null)}>
-                Cancel
+              <button
+                className="chat-fab"
+                style={showSource ? { right: 422 } : undefined}
+                onClick={() => setShowChat(true)}
+                aria-expanded={false}
+              >
+                <MessageCircle size={15} />
+                Ask the book
               </button>
             )}
-            <button className="btn primary" onClick={saveNote}>
-              Save
-            </button>
           </div>
-        </div>
-      )}
-      {showSource && (
-        <SourceDrawer pages={source} focus={focusPage} onClose={() => setShowSource(false)} />
-      )}
-      {showChat ? (
-        <ChatPanel
-          bookId={bookId}
-          chapter={chapter}
-          concept={concept}
-          seed={chatSeed}
-          onSource={openSource}
-          onClose={() => setShowChat(false)}
-        />
-      ) : (
-        <button
-          className="chat-fab"
-          style={showSource ? { right: 422 } : undefined}
-          onClick={() => setShowChat(true)}
-          aria-expanded={false}
-        >
-          <MessageCircle size={15} />
-          Ask the book
-        </button>
-      )}
-    </div>
-    </Marks.Provider>
-    </QuizMemory.Provider>
+        </Marks.Provider>
+      </QuizMemory.Provider>
     </Unit.Provider>
   );
 }
@@ -554,13 +782,20 @@ function ChatPanel({
   chapter,
   concept,
   seed,
+  onAmend,
   onSource,
   onClose,
 }: {
   bookId: string;
   chapter: number;
   concept: number;
-  seed: { text: string } | null;
+  seed: ChatSeed | null;
+  /** Add an answer to the lesson; `after` null means at the end. */
+  onAmend: (
+    question: string,
+    phrase: string | null,
+    after: number | null,
+  ) => Promise<void>;
   onSource: (page?: number | null) => void;
   onClose: () => void;
 }) {
@@ -569,6 +804,21 @@ function ChatPanel({
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  // Where an "I don't get it" question came from, and answers already added.
+  const [origin, setOrigin] = useState<
+    Record<string, { phrase: string; after: number }>
+  >({});
+  const [added, setAdded] = useState<Set<string>>(new Set());
+  const [adding, setAdding] = useState<string | null>(null);
+  const add = (q: string) => {
+    setAdding(q);
+    onAmend(q, origin[q]?.phrase ?? null, origin[q]?.after ?? null)
+      .then(
+        () => setAdded((s) => new Set(s).add(q)),
+        (e) => setProblem(errorText(e)),
+      )
+      .finally(() => setAdding(null));
+  };
   const body = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
 
@@ -579,20 +829,33 @@ function ChatPanel({
   useEffect(() => input.current?.focus(), []);
   useEffect(() => {
     if (!seed) return;
-    setQuestion(seed.text);
-    input.current?.focus();
+    if (seed.send) {
+      if (seed.phrase !== undefined)
+        setOrigin((o) => ({
+          ...o,
+          [seed.text]: { phrase: seed.phrase!, after: seed.after ?? 0 },
+        }));
+      ask(seed.text);
+    } else {
+      setQuestion(seed.text);
+      input.current?.focus();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seed]);
   // Keep the newest message in view.
   useEffect(() => {
-    body.current?.scrollTo({ top: body.current.scrollHeight, behavior: "smooth" });
+    body.current?.scrollTo({
+      top: body.current.scrollHeight,
+      behavior: "smooth",
+    });
   }, [history, asking]);
 
-  const ask = async () => {
-    const q = question.trim();
+  const ask = async (text?: string) => {
+    const q = (text ?? question).trim();
     if (!q || asking) return;
     setAsking(q);
     setProblem(null);
-    setQuestion("");
+    if (text === undefined) setQuestion("");
     try {
       const qa = await api.ask(bookId, chapter, concept, q);
       setHistory((h) => [...h, qa]);
@@ -609,15 +872,20 @@ function ChatPanel({
     <aside className="chat" aria-label="Ask the book">
       <div className="source-head">
         <h3>Ask the book</h3>
-        <button className="btn ghost icon-btn" aria-label="Collapse chat" title="Collapse" onClick={onClose}>
+        <button
+          className="btn ghost icon-btn"
+          aria-label="Collapse chat"
+          title="Collapse"
+          onClick={onClose}
+        >
           <PanelRightClose size={16} />
         </button>
       </div>
       <div className="chat-body" ref={body}>
         {history.length === 0 && !asking && (
           <p className="chat-empty">
-            Something unclear? Ask about it. Answers come only from this chapter, with the passages
-            they rely on.
+            Something unclear? Ask about it. Answers come only from this
+            chapter, with the passages they rely on.
           </p>
         )}
         {history.map((qa, i) => (
@@ -632,12 +900,21 @@ function ChatPanel({
                   <blockquote>{q.text}</blockquote>
                   <footer>
                     {q.verified ? (
-                      <span className="badge good"><Check size={12} strokeWidth={3} /> Found in the book</span>
+                      <span className="badge good">
+                        <Check size={12} strokeWidth={3} /> Found in the book
+                      </span>
                     ) : (
-                      <Tip text="The exact wording wasn't found in the chapter text. Treat it as a paraphrase."><span className="badge warn" tabIndex={0}><TriangleAlert size={12} /> Not found word-for-word</span></Tip>
+                      <Tip text="The exact wording wasn't found in the chapter text. Treat it as a paraphrase.">
+                        <span className="badge warn" tabIndex={0}>
+                          <TriangleAlert size={12} /> Not found word-for-word
+                        </span>
+                      </Tip>
                     )}
                     {q.page != null && (
-                      <button className="badge link" onClick={() => onSource(q.page)}>
+                      <button
+                        className="badge link"
+                        onClick={() => onSource(q.page)}
+                      >
                         {Cap(unit)} {q.page} <ArrowRight size={12} />
                       </button>
                     )}
@@ -645,6 +922,24 @@ function ChatPanel({
                 </figure>
               ))}
             </div>
+            {qa.answer.answered && (
+              <div className="qa-add">
+                {added.has(qa.question) ? (
+                  <span className="muted">
+                    <Check size={12} strokeWidth={3} /> Added to the lesson
+                  </span>
+                ) : (
+                  <button
+                    className="btn"
+                    disabled={adding !== null}
+                    onClick={() => add(qa.question)}
+                  >
+                    <Plus size={13} />{" "}
+                    {adding === qa.question ? "Adding…" : "Add to lesson"}
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         ))}
         {asking && (
@@ -672,7 +967,11 @@ function ChatPanel({
             }
           }}
         />
-        <button className="btn primary" disabled={!!asking || !question.trim()} onClick={ask}>
+        <button
+          className="btn primary"
+          disabled={!!asking || !question.trim()}
+          onClick={() => ask()}
+        >
           Ask
         </button>
       </div>
@@ -693,7 +992,9 @@ function SourceDrawer({
   const unit = useContext(Unit);
   useEffect(() => {
     if (focus === null || !pages) return;
-    const el = body.current?.querySelector<HTMLElement>(`[data-page="${focus}"]`);
+    const el = body.current?.querySelector<HTMLElement>(
+      `[data-page="${focus}"]`,
+    );
     if (el) {
       el.scrollIntoView({ behavior: "smooth", block: "start" });
       el.classList.remove("flash");
@@ -705,7 +1006,11 @@ function SourceDrawer({
     <aside className="source" aria-label="Original text">
       <div className="source-head">
         <h3>Original text</h3>
-        <button className="btn ghost icon-btn" aria-label="Close original text" onClick={onClose}>
+        <button
+          className="btn ghost icon-btn"
+          aria-label="Close original text"
+          onClick={onClose}
+        >
           ×
         </button>
       </div>
@@ -729,20 +1034,45 @@ function SourceDrawer({
 
 // ---------------------------------------------------------------- blocks
 
-function BlockView({ block, onSource }: { block: Block; onSource: (page?: number | null) => void }) {
+function BlockView({
+  block,
+  onSource,
+}: {
+  block: Block;
+  onSource: (page?: number | null) => void;
+}) {
   const unit = useContext(Unit);
   const m = useContext(Marks);
   switch (block.type) {
     case "explain":
       return (
         <div className={`explain ${block.asked ? "added" : ""}`}>
-          {block.asked && (
-            <div className="kicker">
-              You asked to go deeper on “{block.asked.length > 80 ? `${block.asked.slice(0, 80)}…` : block.asked}”{" "}
-              <span className="badge ai">
-                <Sparkles size={11} /> Added for you
-              </span>
+          {block.question ? (
+            <div className="amend-head">
+              <div className="kicker">
+                Your amendment{" "}
+                <span className="badge ai">
+                  <Sparkles size={11} /> From the chat
+                </span>
+              </div>
+              {block.asked && (
+                <blockquote className="amend-orig">{block.asked}</blockquote>
+              )}
+              <p className="amend-q">{block.question}</p>
             </div>
+          ) : (
+            block.asked && (
+              <div className="kicker">
+                You asked to go deeper on “
+                {block.asked.length > 80
+                  ? `${block.asked.slice(0, 80)}…`
+                  : block.asked}
+                ”{" "}
+                <span className="badge ai">
+                  <Sparkles size={11} /> Added for you
+                </span>
+              </div>
+            )
           )}
           <h2 className="block-title">{block.title}</h2>
           {block.paragraphs.map((p, i) => (
@@ -770,7 +1100,9 @@ function BlockView({ block, onSource }: { block: Block; onSource: (page?: number
         </div>
       );
     case "diagram":
-      return <Diagram title={block.title} nodes={block.nodes} edges={block.edges} />;
+      return (
+        <Diagram title={block.title} nodes={block.nodes} edges={block.edges} />
+      );
     case "steps":
       return <Steps title={block.title} steps={block.steps} />;
     case "compare":
@@ -824,7 +1156,9 @@ function BlockView({ block, onSource }: { block: Block; onSource: (page?: number
           <blockquote>{m(block.text)}</blockquote>
           <footer>
             {block.verified ? (
-              <span className="badge good"><Check size={12} strokeWidth={3} /> Found in the book</span>
+              <span className="badge good">
+                <Check size={12} strokeWidth={3} /> Found in the book
+              </span>
             ) : (
               <Tip text="The exact wording wasn't found in the chapter text. Treat it as a paraphrase.">
                 <span className="badge warn" tabIndex={0}>
@@ -833,7 +1167,10 @@ function BlockView({ block, onSource }: { block: Block; onSource: (page?: number
               </Tip>
             )}
             {block.page != null && (
-              <button className="badge link" onClick={() => onSource(block.page)}>
+              <button
+                className="badge link"
+                onClick={() => onSource(block.page)}
+              >
                 {Cap(unit)} {block.page} <ArrowRight size={12} />
               </button>
             )}
@@ -853,7 +1190,10 @@ function BlockView({ block, onSource }: { block: Block; onSource: (page?: number
             <div className="kicker">The author argues</div>
             <p>{m(block.claim)}</p>
             {block.page != null && (
-              <button className="badge link" onClick={() => onSource(block.page)}>
+              <button
+                className="badge link"
+                onClick={() => onSource(block.page)}
+              >
                 {Cap(unit)} {block.page} <ArrowRight size={12} />
               </button>
             )}
@@ -880,13 +1220,17 @@ function layout(nodes: DiagramNode[], edges: DiagramEdge[]) {
   for (let pass = 0; pass < nodes.length; pass++) {
     for (const e of edges) {
       const next = (level.get(e.from) ?? 0) + 1;
-      if (next > (level.get(e.to) ?? 0) && next < nodes.length) level.set(e.to, next);
+      if (next > (level.get(e.to) ?? 0) && next < nodes.length)
+        level.set(e.to, next);
     }
   }
   const columns: DiagramNode[][] = [];
   for (const n of nodes) (columns[level.get(n.id) ?? 0] ??= []).push(n);
   const packed = columns.filter(Boolean);
-  const W = 172, H = 58, GX = 74, GY = 26;
+  const W = 172,
+    H = 58,
+    GX = 74,
+    GY = 26;
   const tallest = Math.max(...packed.map((c) => c.length));
   const pos = new Map<string, { x: number; y: number }>();
   packed.forEach((col, ci) =>
@@ -914,37 +1258,86 @@ function wrap(label: string, max = 20): string[] {
     if ((cur + " " + w).trim().length > max && cur) lines.push(w);
     else lines[lines.length - 1] = (cur + " " + w).trim();
   }
-  if (lines.length > 2) return [lines[0], lines.slice(1).join(" ").slice(0, max - 1) + "…"];
+  if (lines.length > 2)
+    return [
+      lines[0],
+      lines
+        .slice(1)
+        .join(" ")
+        .slice(0, max - 1) + "…",
+    ];
   return lines;
 }
 
-function Diagram({ title, nodes, edges }: { title: string; nodes: DiagramNode[]; edges: DiagramEdge[] }) {
+function Diagram({
+  title,
+  nodes,
+  edges,
+}: {
+  title: string;
+  nodes: DiagramNode[];
+  edges: DiagramEdge[];
+}) {
   const [active, setActive] = useState<string | null>(null);
-  const { pos, W, H, width, height } = useMemo(() => layout(nodes, edges), [nodes, edges]);
+  const { pos, W, H, width, height } = useMemo(
+    () => layout(nodes, edges),
+    [nodes, edges],
+  );
   const pad = 30;
   const activeNode = nodes.find((n) => n.id === active);
   return (
     <div className="card diagram">
       <h2 className="block-title">{title}</h2>
-      <svg viewBox={`${-pad} ${-pad} ${width + pad * 2} ${height + pad * 2}`} role="img" aria-label={title}>
+      <svg
+        viewBox={`${-pad} ${-pad} ${width + pad * 2} ${height + pad * 2}`}
+        role="img"
+        aria-label={title}
+      >
         <defs>
-          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-            <path d="M0 0L10 5L0 10z" fill="currentColor" style={{ color: "var(--accent)" }} />
+          <marker
+            id="arrow"
+            viewBox="0 0 10 10"
+            refX="9"
+            refY="5"
+            markerWidth="7"
+            markerHeight="7"
+            orient="auto-start-reverse"
+          >
+            <path
+              d="M0 0L10 5L0 10z"
+              fill="currentColor"
+              style={{ color: "var(--accent)" }}
+            />
           </marker>
         </defs>
         {edges.map((e, i) => {
-          const a = pos.get(e.from)!, b = pos.get(e.to)!;
+          const a = pos.get(e.from)!,
+            b = pos.get(e.to)!;
           const forward = b.x > a.x;
-          const [x1, y1] = forward ? [a.x + W, a.y + H / 2] : [a.x + W / 2, a.y + H];
-          const [x2, y2] = forward ? [b.x, b.y + H / 2] : [b.x + W / 2, b.y + H];
+          const [x1, y1] = forward
+            ? [a.x + W, a.y + H / 2]
+            : [a.x + W / 2, a.y + H];
+          const [x2, y2] = forward
+            ? [b.x, b.y + H / 2]
+            : [b.x + W / 2, b.y + H];
           const d = forward
             ? `M${x1} ${y1} C${x1 + 40} ${y1} ${x2 - 40} ${y2} ${x2} ${y2}`
             : `M${x1} ${y1} C${x1} ${y1 + 50} ${x2} ${y2 + 50} ${x2} ${y2}`;
           return (
             <g key={i}>
-              <path className="edge" d={d} markerEnd="url(#arrow)" style={{ animationDelay: `${i * 120}ms` }} />
+              <path
+                className="edge"
+                d={d}
+                markerEnd="url(#arrow)"
+                style={{ animationDelay: `${i * 120}ms` }}
+              />
               {e.label && (
-                <text className="edge-label" x={(x1 + x2) / 2} y={(y1 + y2) / 2 - 6 + (forward ? 0 : 36)} textAnchor="middle">
+                <text
+                  className="edge-label"
+                  x={(x1 + x2) / 2}
+                  y={(y1 + y2) / 2 - 6 + (forward ? 0 : 36)}
+                  textAnchor="middle"
+                >
                   {e.label}
                 </text>
               )}
@@ -968,7 +1361,12 @@ function Diagram({ title, nodes, edges }: { title: string; nodes: DiagramNode[];
             >
               <rect width={W} height={H} rx={14} />
               {lines.map((l, i) => (
-                <text key={i} x={W / 2} y={H / 2 + (i - (lines.length - 1) / 2) * 17 + 5} textAnchor="middle">
+                <text
+                  key={i}
+                  x={W / 2}
+                  y={H / 2 + (i - (lines.length - 1) / 2) * 17 + 5}
+                  textAnchor="middle"
+                >
                   {l}
                 </text>
               ))}
@@ -989,7 +1387,13 @@ function Diagram({ title, nodes, edges }: { title: string; nodes: DiagramNode[];
   );
 }
 
-function Steps({ title, steps }: { title: string; steps: { title: string; detail: string }[] }) {
+function Steps({
+  title,
+  steps,
+}: {
+  title: string;
+  steps: { title: string; detail: string }[];
+}) {
   const [i, setI] = useState(0);
   const m = useContext(Marks);
   const step = steps[i];
@@ -999,7 +1403,12 @@ function Steps({ title, steps }: { title: string; steps: { title: string; detail
       <h2 className="block-title">{title}</h2>
       <div className="steps-track">
         {steps.map((s, j) => (
-          <button key={j} aria-label={`Step ${j + 1}: ${s.title}`} className={j <= i ? "done" : ""} onClick={() => setI(j)} />
+          <button
+            key={j}
+            aria-label={`Step ${j + 1}: ${s.title}`}
+            className={j <= i ? "done" : ""}
+            onClick={() => setI(j)}
+          />
         ))}
       </div>
       <div className="step-body" key={i}>
@@ -1009,13 +1418,21 @@ function Steps({ title, steps }: { title: string; steps: { title: string; detail
         <p>{m(step.detail)}</p>
       </div>
       <div className="step-nav">
-        <button className="btn ghost" disabled={i === 0} onClick={() => setI(i - 1)}>
+        <button
+          className="btn ghost"
+          disabled={i === 0}
+          onClick={() => setI(i - 1)}
+        >
           <ChevronLeft size={14} /> Back
         </button>
         <span>
           {i + 1} / {steps.length}
         </span>
-        <button className="btn" disabled={i === steps.length - 1} onClick={() => setI(i + 1)}>
+        <button
+          className="btn"
+          disabled={i === steps.length - 1}
+          onClick={() => setI(i + 1)}
+        >
           Next <ChevronRight size={14} />
         </button>
       </div>
@@ -1023,12 +1440,26 @@ function Steps({ title, steps }: { title: string; steps: { title: string; detail
   );
 }
 
-export function Quiz({ question, options, answer, explanation }: { question: string; options: string[]; answer: number; explanation: string }) {
+export function Quiz({
+  question,
+  options,
+  answer,
+  explanation,
+}: {
+  question: string;
+  options: string[];
+  answer: number;
+  explanation: string;
+}) {
   // Earlier picks for this question come back when the lesson is reopened.
   const memory = useContext(QuizMemory);
   const saved = memory.picks(question);
-  const [picked, setPicked] = useState<number | null>(saved.length ? saved[saved.length - 1] : null);
-  const [tries, setTries] = useState<number[]>(saved.filter((o) => o !== answer));
+  const [picked, setPicked] = useState<number | null>(
+    saved.length ? saved[saved.length - 1] : null,
+  );
+  const [tries, setTries] = useState<number[]>(
+    saved.filter((o) => o !== answer),
+  );
   const solved = picked === answer;
   return (
     <div className={`card quiz ${solved ? "solved" : ""}`}>
@@ -1036,7 +1467,8 @@ export function Quiz({ question, options, answer, explanation }: { question: str
       <h3>{question}</h3>
       <div className="options">
         {options.map((o, i) => {
-          const state = i === answer && solved ? "right" : tries.includes(i) ? "wrong" : "";
+          const state =
+            i === answer && solved ? "right" : tries.includes(i) ? "wrong" : "";
           return (
             <button
               key={i}
@@ -1056,7 +1488,13 @@ export function Quiz({ question, options, answer, explanation }: { question: str
       </div>
       {picked !== null && (
         <div className={`feedback ${solved ? "right" : "wrong"}`} role="status">
-          <strong>{solved ? (tries.length ? "Got it." : "Exactly right!") : "Not quite. Try another."}</strong>
+          <strong>
+            {solved
+              ? tries.length
+                ? "Got it."
+                : "Exactly right!"
+              : "Not quite. Try another."}
+          </strong>
           {solved && explanation}
         </div>
       )}
@@ -1075,7 +1513,11 @@ function Flashcards({ cards }: { cards: { front: string; back: string }[] }) {
     <div className="card">
       <div className="kicker">Flashcards</div>
       <div className="deck">
-        <button className={`flashcard ${flipped ? "flipped" : ""}`} onClick={() => setFlipped(!flipped)} aria-label={flipped ? cards[i].back : cards[i].front}>
+        <button
+          className={`flashcard ${flipped ? "flipped" : ""}`}
+          onClick={() => setFlipped(!flipped)}
+          aria-label={flipped ? cards[i].back : cards[i].front}
+        >
           <div className="face front">
             <small>Question</small>
             {cards[i].front}
@@ -1087,13 +1529,21 @@ function Flashcards({ cards }: { cards: { front: string; back: string }[] }) {
         </button>
       </div>
       <div className="deck-nav">
-        <button className="btn ghost" onClick={() => go(i - 1)} aria-label="Previous card">
+        <button
+          className="btn ghost"
+          onClick={() => go(i - 1)}
+          aria-label="Previous card"
+        >
           <ChevronLeft size={16} />
         </button>
         <span>
           Card {i + 1} of {cards.length} · click to flip
         </span>
-        <button className="btn ghost" onClick={() => go(i + 1)} aria-label="Next card">
+        <button
+          className="btn ghost"
+          onClick={() => go(i + 1)}
+          aria-label="Next card"
+        >
           <ChevronRight size={16} />
         </button>
       </div>
@@ -1101,7 +1551,13 @@ function Flashcards({ cards }: { cards: { front: string; back: string }[] }) {
   );
 }
 
-function Scenario({ situation, choices }: { situation: string; choices: { label: string; outcome: string; best: boolean }[] }) {
+function Scenario({
+  situation,
+  choices,
+}: {
+  situation: string;
+  choices: { label: string; outcome: string; best: boolean }[];
+}) {
   const [picked, setPicked] = useState<number[]>([]);
   return (
     <div className="card scenario">
@@ -1114,7 +1570,11 @@ function Scenario({ situation, choices }: { situation: string; choices: { label:
             <button
               key={i}
               className={`option ${shown ? (c.best ? "right" : "wrong") : ""}`}
-              style={{ flexDirection: "column", alignItems: "flex-start", animation: "none" }}
+              style={{
+                flexDirection: "column",
+                alignItems: "flex-start",
+                animation: "none",
+              }}
               onClick={() => !shown && setPicked([...picked, i])}
             >
               <span>{c.label}</span>
@@ -1146,7 +1606,10 @@ function ExplainBack({
   const [problem, setProblem] = useState<string | null>(null);
 
   useEffect(() => {
-    api.explanations(bookId, chapter, concept).then((all) => setLast(all[all.length - 1] ?? null), () => {});
+    api.explanations(bookId, chapter, concept).then(
+      (all) => setLast(all[all.length - 1] ?? null),
+      () => {},
+    );
   }, [bookId, chapter, concept]);
 
   const check = async () => {
@@ -1173,8 +1636,8 @@ function ExplainBack({
       <div className="kicker">Explain it back</div>
       <h3>Say it in your own words</h3>
       <p className="muted">
-        Two or three sentences, as if telling a friend. The AI compares it with the chapter and shows
-        what you missed.
+        Two or three sentences, as if telling a friend. The AI compares it with
+        the chapter and shows what you missed.
       </p>
       {f && (
         <div className={`eb-result ${f.verdict}`} role="status">
@@ -1185,7 +1648,11 @@ function ExplainBack({
               <h4>
                 <Check size={13} strokeWidth={3} /> You got
               </h4>
-              <ul>{f.got.map((x, i) => <li key={i}>{x}</li>)}</ul>
+              <ul>
+                {f.got.map((x, i) => (
+                  <li key={i}>{x}</li>
+                ))}
+              </ul>
             </div>
           )}
           {f.missed.length > 0 && (
@@ -1193,7 +1660,11 @@ function ExplainBack({
               <h4>
                 <CircleDashed size={13} /> You left out
               </h4>
-              <ul>{f.missed.map((x, i) => <li key={i}>{x}</li>)}</ul>
+              <ul>
+                {f.missed.map((x, i) => (
+                  <li key={i}>{x}</li>
+                ))}
+              </ul>
             </div>
           )}
           {f.wrong.length > 0 && (
@@ -1201,7 +1672,11 @@ function ExplainBack({
               <h4>
                 <TriangleAlert size={13} /> Doesn't match the chapter
               </h4>
-              <ul>{f.wrong.map((x, i) => <li key={i}>{x}</li>)}</ul>
+              <ul>
+                {f.wrong.map((x, i) => (
+                  <li key={i}>{x}</li>
+                ))}
+              </ul>
             </div>
           )}
           {f.quotes.map((q, i) => (
@@ -1218,7 +1693,10 @@ function ExplainBack({
                   </span>
                 )}
                 {q.page != null && (
-                  <button className="badge link" onClick={() => onSource(q.page)}>
+                  <button
+                    className="badge link"
+                    onClick={() => onSource(q.page)}
+                  >
                     {Cap(unit)} {q.page} <ArrowRight size={12} />
                   </button>
                 )}
@@ -1231,12 +1709,20 @@ function ExplainBack({
         value={text}
         rows={4}
         maxLength={3000}
-        placeholder={f ? "Try again with what you missed…" : "In my own words, the idea is…"}
+        placeholder={
+          f
+            ? "Try again with what you missed…"
+            : "In my own words, the idea is…"
+        }
         onChange={(e) => setText(e.target.value)}
       />
       {problem && <p className="problem">{problem}</p>}
       <div className="row">
-        <button className="btn primary" disabled={checking || text.trim().split(/\s+/).length < 8} onClick={check}>
+        <button
+          className="btn primary"
+          disabled={checking || text.trim().split(/\s+/).length < 8}
+          onClick={check}
+        >
           {checking ? "Checking against the chapter…" : "Check my explanation"}
         </button>
       </div>
@@ -1252,6 +1738,8 @@ function MyHighlights({
   notes,
   onSource,
   onAsk,
+  onNotes,
+  fail,
 }: {
   bookId: string;
   chapter: number;
@@ -1260,12 +1748,28 @@ function MyHighlights({
   notes: Highlight[];
   onSource: (page?: number | null) => void;
   onAsk: (passage: string) => void;
+  /** Every highlight in the book after a change, so the lesson can refresh its marks. */
+  onNotes: (all: Highlight[]) => void;
+  fail: (e: unknown) => void;
 }) {
   const unit = useContext(Unit);
   const [mine, setMine] = useState<Highlight[]>([]);
+  const remove = (h: Highlight) =>
+    api.deleteHighlight(bookId, h.id).then((all) => {
+      setMine((m) => m.filter((x) => x.id !== h.id));
+      onNotes(all);
+    }, fail);
   useEffect(() => {
-    Promise.all([api.highlights(bookId), api.conceptPages(bookId, chapter, concept)]).then(
-      ([all, span]) => setMine(all.filter((h) => !h.lesson && h.page >= span.start && h.page <= span.end)),
+    Promise.all([
+      api.highlights(bookId),
+      api.conceptPages(bookId, chapter, concept),
+    ]).then(
+      ([all, span]) =>
+        setMine(
+          all.filter(
+            (h) => !h.lesson && h.page >= span.start && h.page <= span.end,
+          ),
+        ),
       () => {},
     );
   }, [bookId, chapter, concept]);
@@ -1291,10 +1795,63 @@ function MyHighlights({
               <button className="badge link" onClick={() => onAsk(h.text)}>
                 <MessageCircle size={12} /> Ask about this
               </button>
+              <button className="badge link danger" onClick={() => remove(h)} aria-label={`Remove note: ${h.text.slice(0, 60)}`}>
+                <Trash2 size={12} /> Remove
+              </button>
             </footer>
           </figure>
         ))}
       </div>
     </section>
+  );
+}
+
+// Read the lesson aloud with the voices built into the system: local, no download.
+// ponytail: system voices only; a downloadable neural voice can replace utterance() later.
+function ListenButton({ round }: { round: number }) {
+  const [on, setOn] = useState(false);
+  const stop = () => {
+    speechSynthesis.cancel();
+    document
+      .querySelectorAll(".speaking")
+      .forEach((el) => el.classList.remove("speaking"));
+    setOn(false);
+  };
+  useEffect(() => stop, [round]);
+  if (!("speechSynthesis" in window) || !voicePrefs().listen) return null;
+  const start = () => {
+    const parts: [HTMLElement | null, string][] = [
+      [null, document.querySelector(".lesson-title")?.textContent ?? ""],
+    ];
+    parts.push([null, document.querySelector(".hook")?.textContent ?? ""]);
+    document.querySelectorAll<HTMLElement>("[data-block]").forEach((el) => {
+      const text = [...el.children]
+        .filter((c) => !c.classList.contains("block-tools"))
+        .map((c) => (c as HTMLElement).innerText)
+        .join("\n");
+      parts.push([el, text]);
+    });
+    speechSynthesis.cancel();
+    setOn(true);
+    parts.forEach(([el, text], i) => {
+      const u = utterance(text);
+      u.onstart = () => {
+        document
+          .querySelectorAll(".speaking")
+          .forEach((x) => x.classList.remove("speaking"));
+        if (el) {
+          el.classList.add("speaking");
+          el.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+      };
+      if (i === parts.length - 1) u.onend = stop;
+      speechSynthesis.speak(u);
+    });
+  };
+  return (
+    <button className="btn ghost" onClick={on ? stop : start} aria-pressed={on}>
+      {on ? <Square size={12} /> : <Volume2 size={13} />}{" "}
+      {on ? "Stop" : "Listen"}
+    </button>
   );
 }
