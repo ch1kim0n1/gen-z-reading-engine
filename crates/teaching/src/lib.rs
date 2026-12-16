@@ -497,7 +497,8 @@ fn strip_lesson_dashes(lesson: Lesson) -> Lesson {
             serde_json::Value::Object(map) => {
                 let is_quote = map.get("type").and_then(|t| t.as_str()) == Some("quote");
                 for (key, child) in map.iter_mut() {
-                    if !(is_quote && key == "text") {
+                    // Quotes and evidence are the book's exact words.
+                    if !(is_quote && key == "text") && key != "evidence" {
                         walk(child);
                     }
                 }
@@ -560,12 +561,32 @@ pub struct Lesson {
     pub blocks: Vec<Block>,
 }
 
+/// A claim's support: a few exact words from the chapter. Kept only when the
+/// words occur in the chapter text; the page is where they actually occur,
+/// never the model's guess.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Evidence {
+    pub text: String,
+    #[serde(default)]
+    pub page: Option<u32>,
+}
+
+fn is_false(b: &bool) -> bool {
+    !b
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Block {
     Explain {
         title: String,
         paragraphs: Vec<String>,
+        /// Verified passages this block's claims rest on. Empty: interpretation.
+        #[serde(default, alias = "sources", skip_serializing_if = "Vec::is_empty")]
+        evidence: Vec<Evidence>,
+        /// The learner corrected a claim here (E05); earlier versions are kept.
+        #[serde(default, skip_serializing_if = "is_false")]
+        corrected: bool,
         /// The phrase the learner asked about, when they added this block.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         asked: Option<String>,
@@ -575,6 +596,10 @@ pub enum Block {
     },
     KeyIdea {
         text: String,
+        #[serde(default, alias = "sources", skip_serializing_if = "Vec::is_empty")]
+        evidence: Vec<Evidence>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        corrected: bool,
     },
     Analogy {
         text: String,
@@ -611,13 +636,20 @@ pub enum Block {
         options: Vec<String>,
         answer: usize,
         explanation: String,
+        /// Tests a claim the learner has since corrected.
+        #[serde(default, skip_serializing_if = "is_false")]
+        stale: bool,
     },
     Flashcards {
         cards: Vec<Flashcard>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        stale: bool,
     },
     Scenario {
         situation: String,
         choices: Vec<ScenarioChoice>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        stale: bool,
     },
     /// The author's claim against the strongest objection to it. The claim is
     /// the book's; the counter is the model's and is labelled that way.
@@ -729,8 +761,8 @@ Reply with JSON only, no prose, exactly this shape:
 {{"concept": "{concept_title}", "hook": "one curiosity-sparking sentence", "blocks": [ ...9 to 11 blocks... ]}}
 
 Block types (use a varied mix; at least one diagram, one quiz and one quote):
-{{"type":"explain","title":"...","paragraphs":["...","..."]}}
-{{"type":"key_idea","text":"the single most important takeaway"}}
+{{"type":"explain","title":"...","paragraphs":["...","..."],"sources":[{{"text":"3 to 15 words copied exactly from the chapter that support this block","page":12}}]}}
+{{"type":"key_idea","text":"the single most important takeaway","sources":[{{"text":"exact words from the chapter","page":12}}]}}
 {{"type":"analogy","text":"everyday analogy"}}
 {{"type":"diagram","title":"...","nodes":[{{"id":"a","label":"short label","detail":"1 sentence"}}],"edges":[{{"from":"a","to":"b","label":"causes"}}]}}  (3-7 nodes)
 {{"type":"steps","title":"...","steps":[{{"title":"...","detail":"..."}}]}}
@@ -743,6 +775,7 @@ Block types (use a varied mix; at least one diagram, one quiz and one quote):
 {{"type":"counterpoint","claim":"the author's central claim on this concept, in plain words","page":12,"counter":"the strongest argument against the claim, 2-3 sentences: the evidence or reasoning a thoughtful critic would give, not a description of who disagrees; do not answer it for the author"}}
 
 Put all blocks inside the ONE "blocks" array. {order}
+Every explain and key_idea block lists 1 to 3 "sources": short passages copied word for word from the chapter that back its claims. If a block is your own interpretation with no passage behind it, give "sources": [] rather than inventing one.
 Paragraphs are 2-4 sentences each. A lesson without the quotes, the practice block and the quiz is incomplete. Quotes must be copied word for word from the chapter text below, with the page number from its [p. N] marker.
 
 {writing}
@@ -907,12 +940,21 @@ fn object_end(text: &str) -> Option<usize> {
 /// Returns false when the block should be dropped.
 fn sanitize_block(block: &mut Block, normalized_source: &str) -> bool {
     match block {
-        Block::Explain { paragraphs, .. } => {
+        Block::Explain {
+            paragraphs,
+            evidence,
+            ..
+        } => {
             paragraphs.retain(|p| !p.trim().is_empty());
             paragraphs.truncate(MAX_ITEMS);
+            verify_evidence(evidence, normalized_source);
             !paragraphs.is_empty()
         }
-        Block::KeyIdea { text } | Block::Analogy { text } => !text.trim().is_empty(),
+        Block::KeyIdea { text, evidence, .. } => {
+            verify_evidence(evidence, normalized_source);
+            !text.trim().is_empty()
+        }
+        Block::Analogy { text } => !text.trim().is_empty(),
         Block::Diagram { nodes, edges, .. } => {
             nodes.truncate(MAX_ITEMS);
             let ids: Vec<&str> = nodes.iter().map(|n| n.id.as_str()).collect();
@@ -937,9 +979,17 @@ fn sanitize_block(block: &mut Block, normalized_source: &str) -> bool {
             events.truncate(MAX_ITEMS);
             !events.is_empty()
         }
-        Block::Quote { text, verified, .. } => {
+        Block::Quote {
+            text,
+            verified,
+            page,
+        } => {
             let needle = normalize(text);
             *verified = needle.len() >= 12 && normalized_source.contains(&needle);
+            // A found quote's page is where it is, whatever the model said.
+            if *verified {
+                *page = page_at(normalized_source, &needle).or(*page);
+            }
             !text.trim().is_empty()
         }
         Block::Quiz {
@@ -948,7 +998,7 @@ fn sanitize_block(block: &mut Block, normalized_source: &str) -> bool {
             options.truncate(6);
             options.len() >= 2 && *answer < options.len()
         }
-        Block::Flashcards { cards } => {
+        Block::Flashcards { cards, .. } => {
             cards.truncate(MAX_ITEMS);
             !cards.is_empty()
         }
@@ -960,6 +1010,110 @@ fn sanitize_block(block: &mut Block, normalized_source: &str) -> bool {
             !claim.trim().is_empty() && !counter.trim().is_empty()
         }
     }
+}
+
+/// Replace a claim (a key idea, or an explain block's paragraphs, split on
+/// blank lines) with the learner's correction, and mark the practice blocks
+/// that test the old claim as stale. Returns the stale block indices.
+pub fn correct_claim(lesson: &mut Lesson, index: usize, text: &str) -> TeachingResult<Vec<usize>> {
+    let text = text.trim();
+    if text.is_empty() || text.chars().count() > 4_000 {
+        return Err(TeachingError::Invalid(
+            "Write the corrected claim (up to 4,000 characters).".into(),
+        ));
+    }
+    let old = match lesson.blocks.get_mut(index) {
+        Some(Block::KeyIdea {
+            text: t, corrected, ..
+        }) => {
+            *corrected = true;
+            std::mem::replace(t, text.to_string())
+        }
+        Some(Block::Explain {
+            paragraphs,
+            corrected,
+            question: None,
+            ..
+        }) => {
+            *corrected = true;
+            let new: Vec<String> = text
+                .split("\n\n")
+                .map(|p| p.split_whitespace().collect::<Vec<_>>().join(" "))
+                .filter(|p| !p.is_empty())
+                .collect();
+            std::mem::replace(paragraphs, new).join(" ")
+        }
+        _ => {
+            return Err(TeachingError::Invalid(
+                "Only a key idea or an explanation can be corrected.".into(),
+            ));
+        }
+    };
+    // ponytail: word overlap (2+ shared words of 5+ letters) finds the practice
+    // that tests the old claim; use the claim's evidence links if this misses.
+    let words: Vec<String> = normalize(&old)
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| w.chars().count() >= 5)
+        .map(str::to_string)
+        .collect();
+    let mut stale_at = Vec::new();
+    for (i, block) in lesson.blocks.iter_mut().enumerate() {
+        let body = normalize(&serde_json::to_string(block).unwrap_or_default());
+        let shared = words.iter().filter(|w| body.contains(w.as_str())).count();
+        if let Block::Quiz { stale, .. }
+        | Block::Flashcards { stale, .. }
+        | Block::Scenario { stale, .. } = block
+            && shared >= 2
+        {
+            *stale = true;
+            stale_at.push(i);
+        }
+    }
+    Ok(stale_at)
+}
+
+/// Pages a lesson cites: verified quotes, claim evidence and counterpoints.
+pub fn cited_pages(lesson: &Lesson) -> Vec<usize> {
+    let mut pages = Vec::new();
+    for block in &lesson.blocks {
+        match block {
+            Block::Quote {
+                page,
+                verified: true,
+                ..
+            }
+            | Block::Counterpoint { page, .. } => pages.extend(*page),
+            Block::Explain { evidence, .. } | Block::KeyIdea { evidence, .. } => {
+                pages.extend(evidence.iter().filter_map(|e| e.page))
+            }
+            _ => {}
+        }
+    }
+    pages.into_iter().map(|p| p as usize).collect()
+}
+
+/// Keep only evidence found in the chapter (3 to 60 words), at most three,
+/// each with the page it occurs on. No citation is better than a made-up one.
+fn verify_evidence(evidence: &mut Vec<Evidence>, normalized_source: &str) {
+    evidence.retain_mut(|e| {
+        let needle = normalize(&e.text);
+        let words = needle.split(' ').count();
+        if !(3..=60).contains(&words) || !normalized_source.contains(&needle) {
+            return false;
+        }
+        e.page = page_at(normalized_source, &needle);
+        true
+    });
+    evidence.dedup();
+    evidence.truncate(3);
+}
+
+/// The `[p. N]` page a passage of normalized source text sits on.
+fn page_at(normalized_source: &str, needle: &str) -> Option<u32> {
+    let at = normalized_source.find(needle)?;
+    let marker = normalized_source[..at].rfind("[p. ")?;
+    let rest = &normalized_source[marker + 4..];
+    rest[..rest.find(']')?].parse().ok()
 }
 
 /// Whether `needle` occurs in `haystack`, ignoring case, spacing, quote and
@@ -1164,6 +1318,8 @@ pub fn parse_expansion(model_output: &str, phrase: &str, source: &str) -> Teachi
             .collect(),
         asked: Some(phrase.to_string()),
         question: None,
+        evidence: Vec::new(),
+        corrected: false,
     };
     if !sanitize_block(&mut block, &normalize(source)) {
         return Err(TeachingError::Invalid(
@@ -1720,6 +1876,90 @@ pub fn parse_comparison(model_output: &str, ids: &[String]) -> TeachingResult<Co
 #[cfg(test)]
 mod tests {
     #[test]
+    fn a_correction_replaces_the_claim_and_flags_the_practice_that_tests_it() {
+        let source = "[p. 1]\nCompetition destroys profits for everyone involved.";
+        let out = r#"{"concept":"c","hook":"h","blocks":[
+          {"type":"key_idea","text":"Competition destroys profits.","sources":[{"text":"Competition destroys profits for everyone"}]},
+          {"type":"quiz","question":"What does competition do to profits?","options":["destroys","raises"],"answer":0,"explanation":"e"},
+          {"type":"quiz","question":"Unrelated topic entirely?","options":["a","b"],"answer":0,"explanation":"e"},
+          {"type":"explain","title":"From chat","paragraphs":["p"],"question":"q?"}]}"#;
+        let mut lesson = parse_lesson(out, source).unwrap();
+        let stale =
+            correct_claim(&mut lesson, 0, "Competition lowers profits for most firms.").unwrap();
+        assert_eq!(stale, vec![1]);
+        assert!(
+            matches!(&lesson.blocks[0], Block::KeyIdea { text, corrected: true, evidence } if text.starts_with("Competition lowers") && evidence.len() == 1)
+        );
+        assert!(matches!(
+            &lesson.blocks[2],
+            Block::Quiz { stale: false, .. }
+        ));
+        assert!(
+            correct_claim(&mut lesson, 1, "x").is_err(),
+            "a quiz is not a claim"
+        );
+        assert!(
+            correct_claim(&mut lesson, 3, "x").is_err(),
+            "a chat answer is the learner's own"
+        );
+        assert!(correct_claim(&mut lesson, 0, "  ").is_err());
+    }
+
+    #[test]
+    fn claims_keep_only_citations_found_in_the_chapter_on_their_real_page() {
+        let source = "[p. 4]\nCompetition is for losers, said the author.\n\n[p. 5]\nEvery monopoly is unique, but they usually share some combination of traits.";
+        let out = r#"{"concept":"c","hook":"h","blocks":[
+          {"type":"explain","title":"T","paragraphs":["A claim."],"sources":[
+            {"text":"every monopoly is unique","page":99},
+            {"text":"monopolies are evil and must be stopped","page":5},
+            {"text":"two words","page":4}]},
+          {"type":"key_idea","text":"K","sources":[{"text":"Competition is for losers","page":1}]},
+          {"type":"quote","text":"they usually share some combination of traits","page":1},
+          {"type":"explain","title":"Mine","paragraphs":["Interpretation."],"sources":[]},
+          {"type":"wormhole","text":"unknown block type"},
+          {"type":"quiz","question":"Q","options":["a","b"],"answer":7,"explanation":"bad key"},
+          {"type":"diagram","title":"D","nodes":[{"id":"a","label":"A","detail":""}],"edges":[]}
+        ]}"#;
+        let lesson = parse_lesson(out, source).unwrap();
+        // The unknown type, the impossible quiz and the one-node diagram are rejected.
+        assert_eq!(lesson.blocks.len(), 4);
+        match &lesson.blocks[0] {
+            Block::Explain { evidence, .. } => assert_eq!(
+                evidence,
+                &vec![Evidence {
+                    text: "every monopoly is unique".into(),
+                    page: Some(5)
+                }],
+                "made-up and too-short citations dropped; page from the text, not the model"
+            ),
+            other => panic!("{other:?}"),
+        }
+        assert!(
+            matches!(&lesson.blocks[1], Block::KeyIdea { evidence, .. } if evidence[0].page == Some(4))
+        );
+        assert!(matches!(
+            &lesson.blocks[2],
+            Block::Quote {
+                verified: true,
+                page: Some(5),
+                ..
+            }
+        ));
+        assert!(
+            matches!(&lesson.blocks[3], Block::Explain { evidence, .. } if evidence.is_empty())
+        );
+        // Evidence keeps the book's punctuation: dashes are not rewritten.
+        let dashed = "[p. 1]\nThe answer \u{2014} said the author \u{2014} is simple enough.";
+        let out = r#"{"concept":"c","hook":"h","blocks":[
+          {"type":"key_idea","text":"a","sources":[{"text":"answer \u2014 said the author \u2014 is simple"}]},
+          {"type":"analogy","text":"b"},{"type":"analogy","text":"c"}]}"#;
+        let lesson = parse_lesson(out, dashed).unwrap();
+        assert!(
+            matches!(&lesson.blocks[0], Block::KeyIdea { evidence, .. } if evidence[0].text.contains('\u{2014}'))
+        );
+    }
+
+    #[test]
     fn comparison_rejects_false_merges_and_made_up_links() {
         let ids: Vec<String> = ["1:0.0", "1:0.1", "2:0.0", "2:1.0", "3:0.0"]
             .map(String::from)
@@ -2025,14 +2265,18 @@ mod tests {
     #[test]
     fn rewrites_keep_type_and_feedback_checks_quotes() {
         let source = "[p. 3]\nThe best startups find secrets that others overlook entirely.";
-        let original = Block::KeyIdea { text: "x".into() };
+        let original = Block::KeyIdea {
+            text: "x".into(),
+            evidence: vec![],
+            corrected: false,
+        };
         let ok = parse_rewrite(
             r#"{"type":"key_idea","text":"Simple \u2014 idea"}"#,
             &original,
             source,
         )
         .unwrap();
-        assert!(matches!(ok, Block::KeyIdea { ref text } if !text.contains('\u{2014}')));
+        assert!(matches!(ok, Block::KeyIdea { ref text, .. } if !text.contains('\u{2014}')));
         assert!(parse_rewrite(r#"{"type":"analogy","text":"y"}"#, &original, source).is_err());
         let untyped =
             parse_rewrite(r#"{"block":{"text":"no type given"}}"#, &original, source).unwrap();
@@ -2042,6 +2286,8 @@ mod tests {
             paragraphs: vec!["An original paragraph, long enough for both parts.".into()],
             asked: None,
             question: None,
+            evidence: vec![],
+            corrected: false,
         };
         let long = r#"{"paragraphs":["One. Two. Three. Four. Five! Six? Seven, e.g. eight."]}"#;
         let short = Block::Explain {
@@ -2049,6 +2295,8 @@ mod tests {
             paragraphs: vec!["Tiny.".into()],
             asked: None,
             question: None,
+            evidence: vec![],
+            corrected: false,
         };
         match parse_rewrite(long, &short, source).unwrap() {
             Block::Explain { paragraphs, .. } => {

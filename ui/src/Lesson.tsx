@@ -1,6 +1,9 @@
 import { play } from "./sound";
 import {
   ArrowRight,
+  BookOpen,
+  History,
+  PenLine,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -38,6 +41,7 @@ import {
 } from "react";
 import {
   api,
+  type Evidence,
   errorText,
   pageWord,
   quizStatus,
@@ -118,6 +122,15 @@ export function LessonView({
       .rewriteBlock(bookId, chapter, concept, index, deeper, readFirst)
       .then(setLesson, fail)
       .finally(() => setRewriting(null));
+  };
+  // The claim being corrected, and the draft.
+  const [correcting, setCorrecting] = useState<{ index: number; text: string } | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
+  const saveCorrection = () => {
+    if (!correcting) return;
+    api
+      .correctClaim(bookId, chapter, concept, correcting.index, correcting.text, readFirst)
+      .then((l) => (setLesson(l), setCorrecting(null), setShowHistory(false)), fail);
   };
   const [plan, setPlan] = useState<ChapterPlan | null>(null);
   const [failed, setFailed] = useState(false);
@@ -277,6 +290,7 @@ export function LessonView({
     setShowChatState(open);
   };
   const [focusPage, setFocusPage] = useState<number | null>(null);
+  const [focusText, setFocusText] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
   const scroller = useRef<HTMLDivElement>(null);
   // The lesson is on screen once both it and the saved progress are loaded.
@@ -384,9 +398,10 @@ export function LessonView({
     [learnt, doneKey, updateProgress, bookId, chapter, concept],
   );
 
-  const openSource = (page?: number | null) => {
+  const openSource = (page?: number | null, find?: string) => {
     setShowSource(true);
     setFocusPage(page ?? null);
+    setFocusText(find ?? null);
     if (!source) api.chapterSource(bookId, chapter).then(setSource, fail);
   };
 
@@ -510,7 +525,18 @@ export function LessonView({
                   <button className="btn ghost" onClick={() => load(true)}>
                     <RefreshCw size={13} /> Regenerate
                   </button>
+                  <button className="btn ghost" aria-expanded={showHistory} onClick={() => setShowHistory((s) => !s)}>
+                    <History size={13} /> History
+                  </button>
                 </div>
+                {showHistory && (
+                  <LessonHistory
+                    load={() => api.lessonHistory(bookId, chapter, concept, readFirst)}
+                    restore={(v) =>
+                      api.restoreLesson(bookId, chapter, concept, v, readFirst).then((l) => (setLesson(l), setShowHistory(false)), fail)
+                    }
+                  />
+                )}
 
                 {lesson.blocks.map((block, i) => (
                   <section
@@ -519,8 +545,32 @@ export function LessonView({
                     data-block={i}
                     aria-busy={rewriting === i}
                   >
+                    {"stale" in block && block.stale && (
+                      <p className="stale-note" role="note">
+                        <TriangleAlert size={13} aria-hidden /> You corrected a claim this practice tests. It may be out of date.
+                      </p>
+                    )}
                     <BlockView block={block} onSource={openSource} />
-                    {REWRITABLE.includes(block.type) && (
+                    {correcting?.index === i ? (
+                      <div className="correct-form">
+                        <label className="kicker" htmlFor={`correct-${i}`}>Correct this claim</label>
+                        <textarea
+                          id={`correct-${i}`}
+                          value={correcting.text}
+                          rows={4}
+                          maxLength={4000}
+                          autoFocus
+                          onChange={(e) => setCorrecting({ index: i, text: e.target.value })}
+                        />
+                        <div className="row">
+                          <button className="btn primary" disabled={!correcting.text.trim()} onClick={saveCorrection}>
+                            Save correction
+                          </button>
+                          <button className="btn ghost" onClick={() => setCorrecting(null)}>Cancel</button>
+                          <span className="muted">The earlier version stays in History.</span>
+                        </div>
+                      </div>
+                    ) : REWRITABLE.includes(block.type) && (
                       <div className="block-tools">
                         {rewriting === i ? (
                           <span className="rewriting-note">Rewriting…</span>
@@ -540,6 +590,20 @@ export function LessonView({
                             >
                               <Maximize2 size={12} /> Deeper
                             </button>
+                            {(block.type === "key_idea" || (block.type === "explain" && !block.question)) && (
+                              <button
+                                className="btn ghost"
+                                disabled={rewriting !== null}
+                                onClick={() =>
+                                  setCorrecting({
+                                    index: i,
+                                    text: block.type === "key_idea" ? block.text : block.paragraphs.join("\n\n"),
+                                  })
+                                }
+                              >
+                                <PenLine size={12} /> Correct
+                              </button>
+                            )}
                           </>
                         )}
                       </div>
@@ -575,6 +639,8 @@ export function LessonView({
                     onSource={openSource}
                   />
                 </section>
+
+                <Coverage bookId={bookId} chapter={chapter} lesson={lesson} onSource={openSource} />
 
                 <section className="block finish" ref={finish}>
                   {status && status.answered < status.total ? (
@@ -749,6 +815,7 @@ export function LessonView({
               <SourceDrawer
                 pages={source}
                 focus={focusPage}
+                find={focusText}
                 onClose={() => setShowSource(false)}
               />
             )}
@@ -800,7 +867,7 @@ function ChatPanel({
     phrase: string | null,
     after: number | null,
   ) => Promise<void>;
-  onSource: (page?: number | null) => void;
+  onSource: (page?: number | null, find?: string) => void;
   onClose: () => void;
 }) {
   const unit = useContext(Unit);
@@ -987,10 +1054,13 @@ function ChatPanel({
 function SourceDrawer({
   pages,
   focus,
+  find,
   onClose,
 }: {
   pages: SourcePage[] | null;
   focus: number | null;
+  /** The cited words, marked on the focused page. */
+  find: string | null;
   onClose: () => void;
 }) {
   const body = useRef<HTMLDivElement>(null);
@@ -1001,12 +1071,12 @@ function SourceDrawer({
       `[data-page="${focus}"]`,
     );
     if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "start" });
+      (el.querySelector("mark.cited") ?? el).scrollIntoView({ behavior: "smooth", block: find ? "center" : "start" });
       el.classList.remove("flash");
       void el.offsetWidth;
       el.classList.add("flash");
     }
-  }, [focus, pages]);
+  }, [focus, find, pages]);
   return (
     <aside className="source" aria-label="Original text">
       <div className="source-head">
@@ -1028,7 +1098,11 @@ function SourceDrawer({
               <div className="pno">
                 {unit.toUpperCase()} {p.page}
               </div>
-              <p>{p.text}</p>
+              <p>
+                {find && p.page === focus
+                  ? marked(p.text, [], () => {}, [{ key: "cited", text: find, wrap: (t) => <mark className="cited">{t}</mark> }])
+                  : p.text}
+              </p>
             </div>
           ))
         )}
@@ -1039,12 +1113,142 @@ function SourceDrawer({
 
 // ---------------------------------------------------------------- blocks
 
+/** Where a claim comes from: verified passages to open, or an honest label. */
+function Sources({
+  evidence,
+  corrected,
+  onSource,
+}: {
+  evidence?: Evidence[];
+  corrected?: boolean;
+  onSource: (page?: number | null, find?: string) => void;
+}) {
+  const unit = useContext(Unit);
+  return (
+    <div className="sources">
+      {corrected && (
+        <Tip text="You corrected this. The earlier version is kept in the lesson's history.">
+          <span className="badge accent" tabIndex={0}>
+            <Check size={11} strokeWidth={3} /> Corrected by you
+          </span>
+        </Tip>
+      )}
+      {evidence?.length ? (
+        evidence.map((e, i) => (
+          <button
+            key={i}
+            className="badge link"
+            title={`“${e.text}”`}
+            onClick={() => onSource(e.page, e.text)}
+          >
+            <BookOpen size={11} /> {e.page != null ? `${Cap(unit)} ${e.page}` : "In the chapter"}
+          </button>
+        ))
+      ) : (
+        <Tip text="No passage in the chapter was cited for this. It is the AI's reading of the book, so check it against the text.">
+          <span className="badge ai" tabIndex={0}>
+            <Sparkles size={11} /> Interpretation
+          </span>
+        </Tip>
+      )}
+    </div>
+  );
+}
+
+/** Every saved version of the lesson; restoring one keeps the rest. */
+function LessonHistory({
+  load,
+  restore,
+}: {
+  load: () => Promise<{ change: string; at: string; blocks: number }[]>;
+  restore: (version: number) => void;
+}) {
+  const [versions, setVersions] = useState<{ change: string; at: string; blocks: number }[] | null>(null);
+  // Loaded once per mount; the parent remounts it (key) after a change.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => void load().then(setVersions, () => setVersions([])), []);
+  if (!versions) return <p className="hint">Loading history…</p>;
+  return (
+    <div className="card lesson-history" style={{ margin: "-24px 0 40px" }}>
+      <div className="kicker">Versions of this lesson, newest first</div>
+      <ol>
+        {versions
+          .map((v, i) => ({ ...v, i }))
+          .reverse()
+          .map((v, n) => (
+            <li key={v.i}>
+              <span>{v.change}</span>
+              <span className="muted">
+                {v.at ? new Date(v.at).toLocaleString() : "Earlier"} · {v.blocks} parts
+              </span>
+              {n === 0 ? (
+                <span className="badge good">Current</span>
+              ) : (
+                <button className="btn ghost" onClick={() => restore(v.i)}>
+                  Restore
+                </button>
+              )}
+            </li>
+          ))}
+      </ol>
+    </div>
+  );
+}
+
+/** Which pages of the chapter its lessons cite, and which they skip. */
+function Coverage({
+  bookId,
+  chapter,
+  lesson,
+  onSource,
+}: {
+  bookId: string;
+  chapter: number;
+  /** Reloads when the lesson changes. */
+  lesson: Lesson;
+  onSource: (page?: number | null) => void;
+}) {
+  const unit = useContext(Unit);
+  const [c, setC] = useState<{ pages: number[]; cited: number[] } | null>(null);
+  useEffect(() => void api.chapterCoverage(bookId, chapter).then(setC, () => {}), [bookId, chapter, lesson]);
+  if (!c || !c.pages.length) return null;
+  const skipped = c.pages.filter((p) => !c.cited.includes(p));
+  return (
+    <section className="block coverage">
+      <div className="kicker">Coverage</div>
+      <p>
+        This chapter's lessons cite {c.cited.length} of its {c.pages.length} {unit}s.
+        {skipped.length ? ` Not cited yet:` : " Every one is cited."}
+      </p>
+      {skipped.length > 0 && (
+        <div className="chips">
+          {skipped.slice(0, 24).map((p) => (
+            <button key={p} className="badge link" onClick={() => onSource(p)}>
+              {Cap(unit)} {p}
+            </button>
+          ))}
+          {skipped.length > 24 && <span className="muted">and {skipped.length - 24} more</span>}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Shown in place of a part of a lesson that can't be drawn. */
+function Unreadable() {
+  return (
+    <div className="card unreadable" role="note">
+      <TriangleAlert size={15} aria-hidden /> This part of the lesson couldn't be shown. The rest is unaffected.
+    </div>
+  );
+}
+
 function BlockView({
   block,
   onSource,
 }: {
   block: Block;
-  onSource: (page?: number | null) => void;
+  onSource: (page?: number | null, find?: string) => void;
 }) {
   const unit = useContext(Unit);
   const m = useContext(Marks);
@@ -1083,6 +1287,7 @@ function BlockView({
           {block.paragraphs.map((p, i) => (
             <p key={i}>{m(p)}</p>
           ))}
+          {!block.question && <Sources evidence={block.evidence} corrected={block.corrected} onSource={onSource} />}
         </div>
       );
     case "key_idea":
@@ -1090,6 +1295,7 @@ function BlockView({
         <div className="key-idea">
           <div className="kicker">Key idea</div>
           <p>{m(block.text)}</p>
+          <Sources evidence={block.evidence} corrected={block.corrected} onSource={onSource} />
         </div>
       );
     case "analogy":
@@ -1099,7 +1305,14 @@ function BlockView({
             <Lightbulb size={22} />
           </div>
           <div>
-            <div className="kicker">Think of it like this</div>
+            <div className="kicker">
+              Think of it like this{" "}
+              <Tip text="An everyday comparison written by the AI. It is not in the book.">
+                <span className="badge ai" tabIndex={0}>
+                  <Sparkles size={11} /> Illustration
+                </span>
+              </Tip>
+            </div>
             <p>{m(block.text)}</p>
           </div>
         </div>
@@ -1188,6 +1401,8 @@ function BlockView({
       return <Flashcards cards={block.cards} />;
     case "scenario":
       return <Scenario situation={block.situation} choices={block.choices} />;
+    default:
+      return <Unreadable />;
     case "counterpoint":
       return (
         <div className="card counterpoint">
@@ -1602,7 +1817,7 @@ function ExplainBack({
   bookId: string;
   chapter: number;
   concept: number;
-  onSource: (page?: number | null) => void;
+  onSource: (page?: number | null, find?: string) => void;
 }) {
   const unit = useContext(Unit);
   const [last, setLast] = useState<ExplainRecord | null>(null);
@@ -1752,7 +1967,7 @@ function MyHighlights({
   concept: number;
   /** Annotations on this lesson's own text. */
   notes: Highlight[];
-  onSource: (page?: number | null) => void;
+  onSource: (page?: number | null, find?: string) => void;
   onAsk: (passage: string) => void;
   /** Every highlight in the book after a change, so the lesson can refresh its marks. */
   onNotes: (all: Highlight[]) => void;
