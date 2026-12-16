@@ -22,6 +22,8 @@ import * as Dialog from "@radix-ui/react-dialog";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import BookSheet from "./BookSheet";
 import Search from "./Search";
+import markSvg from "./assets/brand/mark.svg?raw";
+import { play, setSoundsOn, soundsOn } from "./sound";
 import Across from "./Across";
 import {
   ArrowLeft,
@@ -185,7 +187,7 @@ export default function App() {
           </button>
         )}
         <button className="brand btn ghost" onClick={() => setRoute({ view: "library" })}>
-          <span className="brand-mark" />
+          <span className="brand-mark" aria-hidden dangerouslySetInnerHTML={{ __html: markSvg }} />
           <span className="label">Reading Engine</span>
         </button>
         <div className="spacer" data-tauri-drag-region />
@@ -523,6 +525,7 @@ function Library({
       const book = await api.importBook(path);
       touchBook(book.id);
       if (book.duplicate) notify(`${book.title} is already in your library, so it wasn't added twice.`);
+      else play("ready");
       if (book.scanning) api.books().then(setBooks, fail);
       else onOpen(book);
     } catch (e) {
@@ -808,8 +811,9 @@ function Spine({ book }: { book: BookCard }) {
 export function Thinking({ title, tip, onCancel }: { title: string; tip: string; onCancel?: () => void }) {
   return (
     <div className="thinking" role="status" aria-live="polite">
-      <div className="orbit">
-        <span />
+      <div className="orbit" aria-hidden>
+        <span className="brand-mark" dangerouslySetInnerHTML={{ __html: markSvg }} />
+        <i />
       </div>
       <h3>{title}</h3>
       <p className="tip">{tip}</p>
@@ -914,6 +918,7 @@ function BookView({
       const result = await api.chapterPlan(id, chapter, regenerate);
       if (mine !== attempt.current) return;
       setPlan(result);
+      play("ready");
       // Start preparing the first lesson while the learner reads the map.
       if (result.concepts.length) api.lesson(id, chapter, 0).catch(() => {});
       setOutline((o) =>
@@ -1236,7 +1241,7 @@ function SettingsModal({
                 <Cpu size={15} /> AI provider
               </button>
               <button className={tab === "voice" ? "on" : ""} aria-current={tab === "voice"} onClick={() => setTab("voice")}>
-                <AudioLines size={15} /> Voice
+                <AudioLines size={15} /> Voice and sound
               </button>
               <button className={tab === "models" ? "on" : ""} aria-current={tab === "models"} onClick={() => setTab("models")}>
                 <HardDrive size={15} /> Models
@@ -1372,6 +1377,7 @@ function themeVars(p: Palette) {
 /** Read aloud and answer by voice; applies at once. Models come from the Models tab. */
 function VoiceSettings({ onModels }: { onModels: () => void }) {
   const [p, setP] = useState<VoicePrefs>(voicePrefs);
+  const [sounds, setSounds] = useState(soundsOn);
   const [voices, setVoices] = useState(localVoices);
   const [installed, setInstalled] = useState<VoiceModel[]>([]);
   const [testing, setTesting] = useState<string | null>(null);
@@ -1415,6 +1421,25 @@ function VoiceSettings({ onModels }: { onModels: () => void }) {
     <>
       <h3>Voice</h3>
       <p className="sub">Everything here runs on your computer. Nothing you hear or say is sent anywhere.</p>
+      <section className="setting">
+        <label className="switch-row">
+          <span>
+            <strong>Sounds</strong>
+            <span className="muted">A soft chime when you complete a concept or something is ready, and a tick when a highlight is saved.</span>
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            className="switch"
+            checked={sounds}
+            onChange={(e) => {
+              setSoundsOn(e.target.checked);
+              setSounds(e.target.checked);
+              if (e.target.checked) play("done");
+            }}
+          />
+        </label>
+      </section>
       <section className="setting">
         <label className="switch-row">
           <span>
