@@ -1,7 +1,42 @@
 import * as ToggleGroup from "@radix-ui/react-toggle-group";
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { api, errorText, pageWord, type Outline } from "./api";
+import { ChevronLeft, ChevronRight, GraduationCap, Highlighter, Trash2, X } from "lucide-react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { api, errorText, pageWord, type ConceptLink, type Highlight, type Outline } from "./api";
+
+/** Page text with the learner's highlights marked; whitespace-tolerant matching. */
+function marked(text: string, highlights: Highlight[], onPick: (h: Highlight, el: HTMLElement) => void): ReactNode {
+  const spans: { start: number; end: number; h: Highlight }[] = [];
+  for (const h of highlights) {
+    const pattern = h.text
+      .split(/\s+/)
+      .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+      .join("\\s+");
+    const m = new RegExp(pattern, "i").exec(text);
+    if (m && !spans.some((s) => m.index < s.end && m.index + m[0].length > s.start)) {
+      spans.push({ start: m.index, end: m.index + m[0].length, h });
+    }
+  }
+  spans.sort((a, b) => a.start - b.start);
+  const out: ReactNode[] = [];
+  let at = 0;
+  for (const s of spans) {
+    out.push(<Fragment key={`t${at}`}>{text.slice(at, s.start)}</Fragment>);
+    out.push(
+      <mark
+        key={s.h.id}
+        className={s.h.note ? "has-note" : ""}
+        tabIndex={0}
+        onClick={(e) => onPick(s.h, e.currentTarget)}
+        onKeyDown={(e) => e.key === "Enter" && onPick(s.h, e.currentTarget)}
+      >
+        {text.slice(s.start, s.end)}
+      </mark>,
+    );
+    at = s.end;
+  }
+  out.push(<Fragment key="end">{text.slice(at)}</Fragment>);
+  return out;
+}
 
 /**
  * Manual reading. With a concept: only the pages its lesson was written from.
@@ -14,6 +49,8 @@ export function Reader({
   concept,
   at: start,
   onFullBook,
+  onLesson,
+  onStartLesson,
   fail,
 }: {
   bookId: string;
@@ -22,8 +59,25 @@ export function Reader({
   /** Page to open at; defaults to the start of the chapter or concept. */
   at?: number;
   onFullBook: (chapter: number, page: number) => void;
+  /** Open the lesson for a concept this page teaches. */
+  onLesson: (chapter: number, concept: number) => void;
+  /** "Read first": start the after-reading lesson for this concept. */
+  onStartLesson?: () => void;
   fail: (e: unknown) => void;
 }) {
+  const [links, setLinks] = useState<ConceptLink[]>([]);
+  const [highlights, setHighlights] = useState<Highlight[]>([]);
+  const [showList, setShowList] = useState(false);
+  // Floating "Highlight" button over a text selection.
+  const [selection, setSelection] = useState<{ text: string; x: number; y: number } | null>(null);
+  // The highlight whose note is open.
+  const [open, setOpen] = useState<{ h: Highlight; x: number; y: number } | null>(null);
+  const [note, setNote] = useState("");
+
+  useEffect(() => {
+    api.pageConcepts(bookId).then(setLinks, () => {});
+    api.highlights(bookId).then(setHighlights, () => {});
+  }, [bookId]);
   const [outline, setOutline] = useState<Outline | null>(null);
   const [title, setTitle] = useState<string | null>(null);
   const [span, setSpan] = useState<{ start: number; end: number } | null>(null);
@@ -94,12 +148,49 @@ export function Reader({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, printed, span]);
 
-  const go = (step: (p: number) => number) =>
-    span && setPage((p) => Math.min(span.end, Math.max(span.start, step(p))));
+  const go = (step: (p: number) => number) => {
+    setSelection(null);
+    setOpen(null);
+    if (span) setPage((p) => Math.min(span.end, Math.max(span.start, step(p))));
+  };
+
+  const select = () => {
+    const sel = window.getSelection();
+    const text = sel?.toString().trim() ?? "";
+    if (!sel || sel.rangeCount === 0 || text.length < 3) return setSelection(null);
+    const r = sel.getRangeAt(0).getBoundingClientRect();
+    setSelection({ text, x: r.left + r.width / 2, y: r.top });
+  };
+  const highlight = async () => {
+    if (!selection) return;
+    try {
+      const h = await api.addHighlight(bookId, page, selection.text);
+      setHighlights((all) => [...all, h]);
+      window.getSelection()?.removeAllRanges();
+    } catch (e) {
+      fail(e);
+    }
+    setSelection(null);
+  };
+  const pick = (h: Highlight, el: HTMLElement) => {
+    const r = el.getBoundingClientRect();
+    setNote(h.note);
+    setOpen({ h, x: r.left + r.width / 2, y: r.bottom });
+  };
+  const saveNote = async () => {
+    if (!open) return;
+    if (note.trim() !== open.h.note) setHighlights(await api.setHighlightNote(bookId, open.h.id, note).catch((e) => (fail(e), highlights)));
+    setOpen(null);
+  };
+  const remove = async () => {
+    if (!open) return;
+    setHighlights(await api.deleteHighlight(bookId, open.h.id).catch((e) => (fail(e), highlights)));
+    setOpen(null);
+  };
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement) return;
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.key === "ArrowRight" || e.key === "PageDown") go((p) => p + 1);
       if (e.key === "ArrowLeft" || e.key === "PageUp") go((p) => p - 1);
     };
@@ -112,6 +203,8 @@ export function Reader({
   const words = pageWord(outline.format, true);
   const chapterHere = outline.chapters.find((c) => page > c.start_page && page <= c.end_page);
   const text = texts.get(page);
+  const here = links.filter((l) => page >= l.start && page <= l.end);
+  const onPage = highlights.filter((h) => h.page === page);
 
   return (
     <div className="reader">
@@ -137,15 +230,39 @@ export function Reader({
               <ToggleGroup.Item value="text">Text</ToggleGroup.Item>
             </ToggleGroup.Root>
           )}
+          <button
+            className={`btn ghost ${showList ? "on" : ""}`}
+            onClick={() => setShowList(!showList)}
+            aria-expanded={showList}
+          >
+            <Highlighter size={14} /> Highlights{highlights.length ? ` (${highlights.length})` : ""}
+          </button>
           {concept !== null && (
             <button className="btn ghost" onClick={() => onFullBook(chapterHere?.index ?? chapter, page)}>
               Open the whole book
             </button>
           )}
+          {onStartLesson && (
+            <button className="btn primary" onClick={onStartLesson}>
+              <GraduationCap size={14} /> Done reading: start the lesson
+            </button>
+          )}
         </div>
       </div>
 
-      <div className="reader-page">
+      {here.length > 0 && (
+        <div className="page-links" aria-label={`Concepts taught from this ${word}`}>
+          <span className="muted">This {word} teaches</span>
+          {here.map((l) => (
+            <button key={`${l.chapter}/${l.concept}`} className="chip" onClick={() => onLesson(l.chapter, l.concept)}>
+              {l.title} <ChevronRight size={12} />
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className={`reader-body ${showList ? "with-list" : ""}`}>
+      <div className="reader-page" onScroll={() => (setSelection(null), setOpen(null))}>
         {printed ? (
           imageProblem ? (
             <p className="problem">{imageProblem}</p>
@@ -155,11 +272,76 @@ export function Reader({
             <div className="reader-loading">Rendering {word} {page}…</div>
           )
         ) : (
-          <article className="reader-text">
-            {text?.trim() ? text : <p className="muted">No text on this {word}.</p>}
+          <article className="reader-text" onMouseUp={select} onKeyUp={select}>
+            {text?.trim() ? marked(text, onPage, pick) : <p className="muted">No text on this {word}.</p>}
           </article>
         )}
+        {printed && <p className="reader-hint muted">Switch to Text to highlight passages.</p>}
       </div>
+      {showList && (
+        <aside className="hl-list" aria-label="Highlights in this book">
+          <div className="source-head">
+            <h3>Highlights</h3>
+            <button className="btn ghost icon-btn" aria-label="Close highlights" onClick={() => setShowList(false)}>
+              <X size={15} />
+            </button>
+          </div>
+          <div className="hl-list-body">
+            {highlights.length === 0 && (
+              <p className="muted">Select text in the Text view and choose Highlight. Your passages and notes collect here.</p>
+            )}
+            {[...highlights]
+              .sort((a, b) => a.page - b.page)
+              .map((h) => (
+                <button
+                  key={h.id}
+                  className="hl-row"
+                  disabled={h.page < span.start || h.page > span.end}
+                  onClick={() => (setPrinted(false), go(() => h.page))}
+                >
+                  <span className="muted">
+                    {word[0].toUpperCase() + word.slice(1)} {h.page}
+                  </span>
+                  <mark>{h.text.length > 140 ? `${h.text.slice(0, 140)}…` : h.text}</mark>
+                  {h.note && <span className="hl-note">{h.note}</span>}
+                </button>
+              ))}
+          </div>
+        </aside>
+      )}
+      </div>
+
+      {selection && (
+        <button
+          className="float-btn"
+          style={{ left: selection.x, top: selection.y }}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={highlight}
+        >
+          <Highlighter size={13} /> Highlight
+        </button>
+      )}
+      {open && (
+        <div className="hl-pop glass" style={{ left: open.x, top: open.y }} role="dialog" aria-label="Highlight note">
+          <textarea
+            autoFocus
+            value={note}
+            rows={3}
+            maxLength={5000}
+            placeholder="Add a note…"
+            onChange={(e) => setNote(e.target.value)}
+            onKeyDown={(e) => e.key === "Escape" && setOpen(null)}
+          />
+          <div className="row">
+            <button className="btn ghost" onClick={remove} aria-label="Delete highlight">
+              <Trash2 size={13} /> Delete
+            </button>
+            <button className="btn primary" onClick={saveNote}>
+              Save
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="reader-nav">
         <button className="btn" disabled={page <= span.start} onClick={() => go((p) => p - 1)} aria-label="Previous">

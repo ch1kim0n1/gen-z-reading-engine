@@ -43,7 +43,7 @@ type Route =
   | { view: "library" }
   | { view: "review" }
   | { view: "book"; id: string; chapter: number }
-  | { view: "lesson"; id: string; chapter: number; concept: number; format?: BookFormat }
+  | { view: "lesson"; id: string; chapter: number; concept: number; format?: BookFormat; readFirst?: boolean }
   | { view: "reader"; id: string; chapter: number; concept: number | null; page?: number; back: Route };
 
 export default function App() {
@@ -139,6 +139,8 @@ export default function App() {
             concept={route.concept}
             onNext={(concept) => setRoute({ ...route, concept })}
             onBack={() => setRoute({ view: "book", id: route.id, chapter: route.chapter })}
+            readFirst={route.readFirst}
+            onFullLesson={() => setRoute({ ...route, readFirst: false })}
             onRead={() => setRoute({ ...route, view: "reader", back: route })}
             fail={failOrSetup}
           />
@@ -152,6 +154,21 @@ export default function App() {
             concept={route.concept}
             at={route.page}
             onFullBook={(chapter, page) => setRoute({ ...route, chapter, concept: null, page })}
+            onLesson={(chapter, concept) => setRoute({ view: "lesson", id: route.id, chapter, concept })}
+            onStartLesson={
+              // Read first: from the chapter map, finishing the pages starts the
+              // after-reading lesson. From a lesson, Back returns to it.
+              route.concept !== null && route.back.view === "book"
+                ? () =>
+                    setRoute({
+                      view: "lesson",
+                      id: route.id,
+                      chapter: route.chapter,
+                      concept: route.concept!,
+                      readFirst: true,
+                    })
+                : undefined
+            }
             fail={fail}
           />
         )}

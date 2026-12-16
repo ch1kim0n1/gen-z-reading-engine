@@ -63,6 +63,8 @@ export type ReviewCard = {
   answer: number;
   explanation: string;
 };
+export type ConceptLink = { chapter: number; concept: number; title: string; start: number; end: number };
+export type Highlight = { id: string; page: number; text: string; note: string; created_at: string };
 export type ReviewQueue = { cards: ReviewCard[]; due: number; upcoming: number };
 export type Lesson = { concept: string; hook: string; blocks: Block[] };
 
@@ -108,8 +110,8 @@ export const api = {
     invoke<SourcePage[]>("chapter_source", { bookId, chapter }),
   chapterPlan: (bookId: string, chapter: number, regenerate = false) =>
     invoke<ChapterPlan>("chapter_plan", { bookId, chapter, regenerate }),
-  lesson: (bookId: string, chapter: number, concept: number, regenerate = false) =>
-    invoke<Lesson>("lesson", { bookId, chapter, concept, regenerate }),
+  lesson: (bookId: string, chapter: number, concept: number, regenerate = false, readFirst = false) =>
+    invoke<Lesson>("lesson", { bookId, chapter, concept, regenerate, readFirst }),
   questions: (bookId: string, chapter: number, concept: number | null) =>
     invoke<QaRecord[]>("questions", { bookId, chapter, concept }),
   ask: (bookId: string, chapter: number, concept: number | null, question: string) =>
@@ -120,8 +122,16 @@ export const api = {
     invoke<{ start: number; end: number }>("concept_pages", { bookId, chapter, concept }),
   /** The printed page as a PNG (PDF only). */
   pageImage: (bookId: string, page: number) => invoke<ArrayBuffer>("page_image", { bookId, page }),
-  rewriteBlock: (bookId: string, chapter: number, concept: number, index: number, deeper: boolean) =>
-    invoke<Lesson>("rewrite_block", { bookId, chapter, concept, index, deeper }),
+  rewriteBlock: (bookId: string, chapter: number, concept: number, index: number, deeper: boolean, readFirst = false) =>
+    invoke<Lesson>("rewrite_block", { bookId, chapter, concept, index, deeper, readFirst }),
+  pageConcepts: (bookId: string) => invoke<ConceptLink[]>("page_concepts", { bookId }),
+  highlights: (bookId: string) => invoke<Highlight[]>("highlights", { bookId }),
+  addHighlight: (bookId: string, page: number, text: string) =>
+    invoke<Highlight>("add_highlight", { bookId, page, text }),
+  setHighlightNote: (bookId: string, id: string, note: string) =>
+    invoke<Highlight[]>("edit_highlight", { bookId, id, note }),
+  deleteHighlight: (bookId: string, id: string) =>
+    invoke<Highlight[]>("edit_highlight", { bookId, id, delete: true }),
   explanations: (bookId: string, chapter: number, concept: number) =>
     invoke<ExplainRecord[]>("explanations", { bookId, chapter, concept }),
   explainBack: (bookId: string, chapter: number, concept: number, explanation: string) =>

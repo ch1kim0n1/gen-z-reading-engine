@@ -21,6 +21,7 @@ import {
   quizStatus,
   REWRITABLE,
   type ExplainRecord,
+  type Highlight,
   useProgress,
   type BookFormat,
   type QaRecord,
@@ -52,12 +53,18 @@ export function LessonView({
   onNext,
   onBack,
   onRead,
+  onFullLesson,
+  readFirst = false,
   fail,
 }: {
   bookId: string;
   format?: BookFormat;
   chapter: number;
   concept: number;
+  /** The short lesson for someone who has just read the pages. */
+  readFirst?: boolean;
+  /** Switch from the after-reading lesson to the full one. */
+  onFullLesson: () => void;
   onNext: (concept: number) => void;
   onBack: () => void;
   /** Manual reading of the pages this concept comes from. */
@@ -73,7 +80,7 @@ export function LessonView({
   const rewrite = (index: number, deeper: boolean) => {
     setRewriting(index);
     api
-      .rewriteBlock(bookId, chapter, concept, index, deeper)
+      .rewriteBlock(bookId, chapter, concept, index, deeper, readFirst)
       .then(setLesson, fail)
       .finally(() => setRewriting(null));
   };
@@ -83,6 +90,12 @@ export function LessonView({
   const [showSource, setShowSource] = useState(false);
   // The chat panel remembers whether the learner keeps it open.
   const [showChat, setShowChatState] = useState(() => localStorage.getItem("askOpen") === "1");
+  // A question to put in the chat box, e.g. from a highlight.
+  const [chatSeed, setChatSeed] = useState<{ text: string } | null>(null);
+  const askAbout = (passage: string) => {
+    setChatSeed({ text: `What does the author mean here: "${passage}"?` });
+    setShowChat(true);
+  };
   const setShowChat = (open: boolean) => {
     localStorage.setItem("askOpen", open ? "1" : "0");
     setShowChatState(open);
@@ -96,7 +109,7 @@ export function LessonView({
   const load = (regenerate: boolean) => {
     setLesson(null);
     setFailed(false);
-    api.lesson(bookId, chapter, concept, regenerate).then(setLesson, (e) => {
+    api.lesson(bookId, chapter, concept, regenerate, readFirst).then(setLesson, (e) => {
       setFailed(true);
       fail(e);
     });
@@ -248,6 +261,15 @@ export function LessonView({
           <div className="eyebrow">
             Concept {concept + 1}
             {total ? ` of ${total}` : ""}
+            {readFirst && (
+              <>
+                {" · "}
+                <span className="mode-tag">After reading</span>{" "}
+                <button className="link-btn inline" onClick={onFullLesson}>
+                  Show the full lesson
+                </button>
+              </>
+            )}
           </div>
           <h1 className="lesson-title">{title ?? lesson.concept}</h1>
           <p className="hook">{lesson.hook}</p>
@@ -288,6 +310,8 @@ export function LessonView({
               )}
             </section>
           ))}
+
+          <MyHighlights bookId={bookId} chapter={chapter} concept={concept} onSource={openSource} onAsk={askAbout} />
 
           <section className="block">
             <ExplainBack bookId={bookId} chapter={chapter} concept={concept} onSource={openSource} />
@@ -355,6 +379,7 @@ export function LessonView({
           bookId={bookId}
           chapter={chapter}
           concept={concept}
+          seed={chatSeed}
           onSource={openSource}
           onClose={() => setShowChat(false)}
         />
@@ -380,12 +405,14 @@ function ChatPanel({
   bookId,
   chapter,
   concept,
+  seed,
   onSource,
   onClose,
 }: {
   bookId: string;
   chapter: number;
   concept: number;
+  seed: { text: string } | null;
   onSource: (page?: number | null) => void;
   onClose: () => void;
 }) {
@@ -402,6 +429,11 @@ function ChatPanel({
     api.questions(bookId, chapter, concept).then(setHistory, () => {});
   }, [bookId, chapter, concept]);
   useEffect(() => input.current?.focus(), []);
+  useEffect(() => {
+    if (!seed) return;
+    setQuestion(seed.text);
+    input.current?.focus();
+  }, [seed]);
   // Keep the newest message in view.
   useEffect(() => {
     body.current?.scrollTo({ top: body.current.scrollHeight, behavior: "smooth" });
@@ -1051,5 +1083,53 @@ function ExplainBack({
         </button>
       </div>
     </div>
+  );
+}
+
+/** The learner's highlights from the pages this concept is taught from. */
+function MyHighlights({
+  bookId,
+  chapter,
+  concept,
+  onSource,
+  onAsk,
+}: {
+  bookId: string;
+  chapter: number;
+  concept: number;
+  onSource: (page?: number | null) => void;
+  onAsk: (passage: string) => void;
+}) {
+  const unit = useContext(Unit);
+  const [mine, setMine] = useState<Highlight[]>([]);
+  useEffect(() => {
+    Promise.all([api.highlights(bookId), api.conceptPages(bookId, chapter, concept)]).then(
+      ([all, span]) => setMine(all.filter((h) => h.page >= span.start && h.page <= span.end)),
+      () => {},
+    );
+  }, [bookId, chapter, concept]);
+  if (mine.length === 0) return null;
+  return (
+    <section className="block seen">
+      <div className="card my-highlights">
+        <div className="kicker">Your highlights</div>
+        {mine.map((h) => (
+          <figure key={h.id} className="hl-item">
+            <blockquote>
+              <mark>{h.text}</mark>
+            </blockquote>
+            {h.note && <p className="hl-note">{h.note}</p>}
+            <footer>
+              <button className="badge link" onClick={() => onSource(h.page)}>
+                {Cap(unit)} {h.page} <ArrowRight size={12} />
+              </button>
+              <button className="badge link" onClick={() => onAsk(h.text)}>
+                <MessageCircle size={12} /> Ask about this
+              </button>
+            </footer>
+          </figure>
+        ))}
+      </div>
+    </section>
   );
 }
