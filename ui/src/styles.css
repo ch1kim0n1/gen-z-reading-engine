@@ -793,3 +793,6 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: -0.0
 }
 .sel-menu button { color: #f5f5f7; }
 .sel-menu button:hover, .sel-menu button:focus-visible { background: rgba(255, 255, 255, 0.12); }
+/* The anchor places the menu above the selection; the menu itself only animates (Lesson, Reader). */
+.sel-anchor { position: fixed; z-index: 40; transform: translate(-50%, calc(-100% - 8px)); }
+.sel-menu { position: static; transform: none; animation: none; transform-origin: 50% 100%; will-change: transform, opacity, filter; }

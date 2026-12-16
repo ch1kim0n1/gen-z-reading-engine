@@ -5,7 +5,8 @@ Date: 2026-12-14T22:30Z. Phase: milestone 0.1 owner-accepted/closed; milestone 0
 ## 2026-12-16: Book galaxy, cover theme, amendments, library progress, listen (agent, branch agent/round-2)
 
 - **Book galaxy** replaces the book map (`ui/src/Galaxy.tsx`, `galaxy` command). Every book is a spiral galaxy with stars and arms sized by its pages. Only completed concepts (passed quiz) become planets; Advanced ones get rings. AI links are solid, shared key words are dashed, and books that share recurring words are joined by a bridge. Click a galaxy to fly in, a planet or link for a stat card. Reached from the library ("Book galaxy") and the book sidebar.
-- **Cover theme**: the cover's main color becomes the window color. Light covers switch the text to dark (WCAG contrast), and the galaxy takes the cover's hue.
+- **Cover theme** (`ui/src/palette.ts`): the cover's main color is softened (saturation capped, luminance moved into a calm dark or pale band), then text, secondary text and accent are derived from it in the same hue to fixed WCAG contrasts (7:1, 4.5:1, 3:1, 4.5:1), never pure white or black. `node ui/src/palette.ts` checks loud colors. The galaxy takes the cover's hue.
+- **Selection menu**: near-solid and blurred, and it fades and lifts in and out (motion).
 - **I don't get it**: select lesson text, the chat explains it, and "Add to lesson" inserts the answer as an amendment that keeps the original phrase and question (`amend_lesson`).
 - **Library**: per-book progress bar and "X of about N concepts completed" (N is estimated from the mapped chapters). "AI Settings" is now "Settings". A Stats page placeholder is in the top bar.
 - **Non-chapters** (title page, copyright, contents) say "Not a chapter" and cannot be mapped (`chapter_plan` refuses them).
