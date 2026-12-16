@@ -204,6 +204,12 @@ struct BookCard {
     /// Set on import when the same file (same bytes) was already in the library.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     duplicate: bool,
+    collections: Vec<String>,
+    tags: Vec<String>,
+    /// Other editions of the same work in the library (same title and author).
+    editions: usize,
+    /// The original file was removed; lessons, notes and text were kept.
+    source_removed: bool,
 }
 
 fn format_name(format: BookFormat) -> &'static str {
@@ -217,7 +223,15 @@ fn format_name(format: BookFormat) -> &'static str {
 fn books(state: State<'_, Shared>) -> CmdResult<Vec<BookCard>> {
     let storage = state.storage()?;
     let mut cards = Vec::new();
-    for entry in list_books(&storage).map_err(err)? {
+    let entries = list_books(&storage).map_err(err)?;
+    let edition =
+        |e: &gzre_library::LibraryEntry| gzre_library::edition_group_key(&e.title, &e.creators);
+    for entry in entries.iter().cloned() {
+        let editions = entries
+            .iter()
+            .filter(|e| edition(e) == edition(&entry))
+            .count()
+            - 1;
         let scanning = if entry.requires_ocr {
             match state.scan(&entry.record_id, entry.page_or_chapter_count) {
                 Some((done, total)) if done < total => Some([done, total]),
@@ -231,6 +245,10 @@ fn books(state: State<'_, Shared>) -> CmdResult<Vec<BookCard>> {
         let mut card = BookCard {
             scanning,
             duplicate: false,
+            collections: entry.collections,
+            tags: entry.tags,
+            editions,
+            source_removed: false,
             id: entry.record_id,
             title: gzre_teaching::clean_title(&entry.title),
             creators: entry.creators,
@@ -244,6 +262,10 @@ fn books(state: State<'_, Shared>) -> CmdResult<Vec<BookCard>> {
             estimated: false,
         };
         // A book that can't be read still lists; it just shows no progress.
+        card.source_removed = load_book(&storage, &card.id)
+            .ok()
+            .flatten()
+            .is_some_and(|b| b.source_unavailable);
         if let Ok(p) = book_progress(&storage, &card.id) {
             (card.started, card.finished, card.progress) = (p.started, p.finished, p.share);
             (card.passed, card.concepts, card.estimated) = (p.passed, p.concepts, p.estimated);
@@ -339,6 +361,10 @@ async fn import_book_file(state: State<'_, Shared>, path: String) -> CmdResult<B
     Ok(BookCard {
         scanning,
         duplicate: outcome.kind == ImportOutcomeKind::Duplicate,
+        collections: outcome.entry.collections,
+        tags: outcome.entry.tags,
+        editions: 0,
+        source_removed: false,
         id: outcome.entry.record_id,
         title: gzre_teaching::clean_title(&outcome.entry.title),
         creators: outcome.entry.creators,
@@ -351,6 +377,184 @@ async fn import_book_file(state: State<'_, Shared>, path: String) -> CmdResult<B
         concepts: 0,
         estimated: false,
     })
+}
+
+// ---------------------------------------------------------------- organize
+
+#[derive(Serialize)]
+struct Organization {
+    collections: Vec<String>,
+    tags: Vec<String>,
+    /// Every collection and tag in the library, to pick from.
+    all_collections: Vec<String>,
+    all_tags: Vec<String>,
+    /// Other editions of this work: same title and author, a different file.
+    editions: Vec<Edition>,
+}
+
+#[derive(Serialize)]
+struct Edition {
+    id: String,
+    format: &'static str,
+    pages: usize,
+}
+
+#[tauri::command]
+fn organization(state: State<'_, Shared>, book_id: String) -> CmdResult<Organization> {
+    let storage = state.storage()?;
+    let book = load_book(&storage, &book_id)
+        .map_err(err)?
+        .ok_or("Book not found.")?;
+    let key = gzre_library::edition_group_key(&book.title, &book.creators);
+    let editions = gzre_library::list_edition_groups(&storage)
+        .map_err(err)?
+        .into_iter()
+        .filter(|g| g.key == key)
+        .flat_map(|g| g.members)
+        .filter(|m| m.record_id != book_id)
+        .map(|m| Edition {
+            id: m.record_id,
+            format: format_name(m.format),
+            pages: m.page_or_chapter_count,
+        })
+        .collect();
+    let names = |v: Vec<(String, Vec<String>)>| v.into_iter().map(|(n, _)| n).collect();
+    Ok(Organization {
+        collections: book.collections,
+        tags: book.tags,
+        all_collections: names(gzre_library::list_collections(&storage).map_err(err)?),
+        all_tags: names(gzre_library::list_tags(&storage).map_err(err)?),
+        editions,
+    })
+}
+
+#[tauri::command]
+fn organize(
+    state: State<'_, Shared>,
+    book_id: String,
+    collections: Vec<String>,
+    tags: Vec<String>,
+) -> CmdResult<()> {
+    gzre_library::update_book_organization(&mut *state.storage()?, &book_id, &tags, &collections)
+        .map_err(err)?;
+    Ok(())
+}
+
+/// The AI suggests collections and tags from the title, author and chapters,
+/// reusing the reader's own where they fit.
+#[tauri::command]
+async fn suggest_labels(
+    state: State<'_, Shared>,
+    book_id: String,
+) -> CmdResult<gzre_teaching::Labels> {
+    let prompt = {
+        let storage = state.storage()?;
+        let record = load(&storage, &book_id)?;
+        let names = |v: Vec<(String, Vec<String>)>| -> Vec<String> {
+            v.into_iter().map(|(n, _)| n).collect()
+        };
+        let titles: Vec<String> = chapters(&record.toc, record.page_or_chapter_count)
+            .into_iter()
+            .map(|c| c.title)
+            .take(40)
+            .collect();
+        gzre_teaching::labels_prompt(
+            &gzre_teaching::clean_title(&record.title),
+            record
+                .creators
+                .first()
+                .map_or("an unknown author", |a| a.as_str()),
+            &titles,
+            &names(gzre_library::list_collections(&storage).map_err(err)?),
+            &names(gzre_library::list_tags(&storage).map_err(err)?),
+        )
+    };
+    retry_once(|| {
+        gzre_teaching::parse_labels(&generate(&state, "book-labels", prompt.clone(), 512)?)
+            .map_err(err)
+    })
+}
+
+/// Everything the app made for one book: lessons, maps, answers and so on.
+const BOOK_KINDS: [&str; 5] = [PLAN_KIND, LESSON_KIND, QA_KIND, MAP_KIND, EXPLAIN_KIND];
+
+fn book_settings(book_id: &str) -> [String; 3] {
+    [
+        highlights_key(book_id),
+        review_key(book_id),
+        progress_key(book_id),
+    ]
+}
+
+#[derive(Serialize)]
+struct RemovalPreview {
+    lessons: usize,
+    highlights: usize,
+    questions: usize,
+    passed: usize,
+    /// Other editions stay; only this file and its data go.
+    editions: usize,
+}
+
+#[tauri::command]
+fn removal_preview(state: State<'_, Shared>, book_id: String) -> CmdResult<RemovalPreview> {
+    let storage = state.storage()?;
+    let count = |kind| cached::<serde_json::Value>(&storage, kind, |r| r["book_id"] == *book_id);
+    let progress: Progress = storage
+        .setting(&progress_key(&book_id))
+        .map_err(err)?
+        .unwrap_or_default();
+    let book = load_book(&storage, &book_id)
+        .map_err(err)?
+        .ok_or("Book not found.")?;
+    let key = gzre_library::edition_group_key(&book.title, &book.creators);
+    Ok(RemovalPreview {
+        lessons: count(LESSON_KIND)?.len(),
+        highlights: load_highlights(&storage, &book_id)?.len(),
+        questions: count(QA_KIND)?.len(),
+        passed: progress.passed.len(),
+        editions: list_books(&storage)
+            .map_err(err)?
+            .iter()
+            .filter(|e| {
+                e.record_id != book_id
+                    && gzre_library::edition_group_key(&e.title, &e.creators) == key
+            })
+            .count(),
+    })
+}
+
+/// Removes a book. `keep` keeps its lessons, notes and text and deletes only
+/// the original file; otherwise everything of the book goes. Another edition,
+/// or anything else using the same file, is never touched.
+#[tauri::command]
+fn remove_book(state: State<'_, Shared>, book_id: String, keep: bool) -> CmdResult<()> {
+    remove(&mut *state.storage()?, &state.assets, &book_id, keep)
+}
+
+fn remove(storage: &mut Storage, assets: &AssetStore, book_id: &str, keep: bool) -> CmdResult<()> {
+    let policy = if keep {
+        gzre_library::RemovalPolicy::PreserveMarkUnavailable
+    } else {
+        gzre_library::RemovalPolicy::Cascade
+    };
+    gzre_library::remove_book(storage, assets, book_id, policy).map_err(err)?;
+    if !keep {
+        for kind in BOOK_KINDS {
+            for r in storage.records_by_kind(kind).map_err(err)? {
+                let owner = serde_json::from_str::<serde_json::Value>(&r.payload_json)
+                    .map(|v| v["book_id"] == *book_id)
+                    .unwrap_or(false);
+                if owner {
+                    storage.delete_record(&r.id).map_err(err)?;
+                }
+            }
+        }
+        for key in book_settings(book_id) {
+            storage.delete_setting(&key).map_err(err)?;
+        }
+    }
+    Ok(())
 }
 
 /// A book with page-numbered units. EPUBs are split into page-sized sections
@@ -2319,6 +2523,11 @@ fn main() {
             voice::transcribe,
             books,
             import_book_file,
+            organization,
+            organize,
+            suggest_labels,
+            removal_preview,
+            remove_book,
             read_pages,
             page_concepts,
             book_map,
@@ -2355,4 +2564,64 @@ fn main() {
             eprintln!("tauri runtime error: {error}");
             std::process::exit(1);
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Two editions (same PDF, one byte apart) with app data each. Removing one
+    /// takes its data and file; the other edition and its data stay.
+    #[test]
+    fn removing_a_book_keeps_other_editions() {
+        let dir = std::env::temp_dir().join(format!("gzre-remove-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut storage = Storage::open(dir.join("db"), &StorageKey::generate()).unwrap();
+        let assets = AssetStore::new(dir.join("assets"), 1 << 26).unwrap();
+        let engine = PdfiumEngine::shared().unwrap();
+        let pdf = include_bytes!("../../library/tests/fixtures/scanned-two-pages.pdf");
+        let mut ids = Vec::new();
+        for (name, extra) in [("a.pdf", &b""[..]), ("b.pdf", &b"\n"[..])] {
+            std::fs::write(dir.join(name), [&pdf[..], extra].concat()).unwrap();
+            let o = import_book(&dir.join(name), Some(&engine), &assets, &mut storage).unwrap();
+            let id = o.entry.record_id;
+            let lesson = serde_json::json!({ "book_id": id });
+            storage.put_record(LESSON_KIND, &lesson).unwrap();
+            storage
+                .set_setting(&highlights_key(&id), &Vec::<String>::new())
+                .unwrap();
+            ids.push(id);
+        }
+        let (a, b) = (&ids[0], &ids[1]);
+        let digest = |id: &str| load_book(&storage, id).unwrap().unwrap().asset_digest;
+        let file =
+            |d: String| assets.object_path(&gzre_domain::AssetDigest::from_sha256_hex(d).unwrap());
+        let (fa, fb) = (file(digest(a)), file(digest(b)));
+        assert_ne!(fa, fb);
+
+        // Keep: the file goes, the book and its lessons stay, marked.
+        remove(&mut storage, &assets, b, true).unwrap();
+        assert!(!fb.exists() && load_book(&storage, b).unwrap().unwrap().source_unavailable);
+        let lessons = |s: &Storage| cached::<serde_json::Value>(s, LESSON_KIND, |_| true).unwrap();
+        assert_eq!(lessons(&storage).len(), 2);
+
+        // Everything: book, lessons and notes of `a` go; `b` keeps its own.
+        remove(&mut storage, &assets, a, false).unwrap();
+        assert!(load_book(&storage, a).unwrap().is_none() && !fa.exists());
+        assert_eq!(lessons(&storage), [serde_json::json!({ "book_id": b })]);
+        assert!(
+            storage
+                .setting::<Vec<String>>(&highlights_key(a))
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            storage
+                .setting::<Vec<String>>(&highlights_key(b))
+                .unwrap()
+                .is_some()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
