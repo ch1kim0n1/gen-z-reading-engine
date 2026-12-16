@@ -1,0 +1,140 @@
+import { ArrowRight } from "lucide-react";
+import { useEffect, useState } from "react";
+import { api, type BookCard, type Galaxy, type Progress } from "./api";
+
+/*
+ * What you have read and what you have shown you understand, from data the app
+ * already keeps. Explored (read to the end) and completed (quizzes passed) stay
+ * separate. No streaks, levels or badges (rules.md, UI-UX-DESIGN UX19).
+ * ponytail: no reading time; nothing records it yet.
+ */
+
+type Data = { books: BookCard[]; galaxy: Galaxy; progress: Map<string, Progress>; due: number };
+
+const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
+
+export function Stats({ onBook, fail }: { onBook: (id: string, title: string) => void; fail: (e: unknown) => void }) {
+  const [d, setD] = useState<Data | null>(null);
+  useEffect(() => {
+    (async () => {
+      const [books, galaxy, review] = await Promise.all([api.books(), api.galaxy(), api.reviewDue()]);
+      const progress = new Map(await Promise.all(books.map(async (b) => [b.id, await api.getProgress(b.id)] as const)));
+      setD({ books, galaxy, progress, due: review.due });
+    })().catch(fail);
+  }, [fail]);
+  if (!d) return <div className="reader-loading">Counting…</div>;
+
+  const planets = d.galaxy.books.flatMap((b) => b.planets.map((p) => ({ ...p, book: b.title })));
+  const completed = planets.length;
+  const read = [...d.progress.values()].reduce((n, p) => n + p.done.length, 0);
+  const explored = Math.max(0, read - completed);
+  const total = d.books.reduce((n, b) => n + b.concepts, 0);
+  const quizzes = planets.reduce((n, p) => n + p.quizzes, 0);
+  const firstTry = planets.reduce((n, p) => n + p.first_try, 0);
+  const questions = planets.reduce((n, p) => n + p.questions, 0);
+  const notes = planets.reduce((n, p) => n + p.notes, 0);
+  const depth = [1, 2, 3].map((lvl) => planets.filter((p) => p.difficulty === lvl).length);
+
+  // A few plain facts, only when there is enough behind them.
+  const facts: string[] = [];
+  const degree = new Map<string, number>();
+  for (const l of d.galaxy.links) for (const id of [l.from, l.to]) degree.set(id, (degree.get(id) ?? 0) + 1);
+  const hub = planets.reduce<(typeof planets)[number] | null>((best, p) => ((degree.get(p.id) ?? 0) > (best ? (degree.get(best.id) ?? 0) : 0) ? p : best), null);
+  if (hub && (degree.get(hub.id) ?? 0) >= 3) facts.push(`"${hub.title}" (${hub.book}) connects to ${degree.get(hub.id)} other ideas, more than any other concept you have completed.`);
+  const asked = planets.reduce<(typeof planets)[number] | null>((best, p) => (p.questions > (best?.questions ?? 0) ? p : best), null);
+  if (asked && asked.questions >= 2) facts.push(`You asked the most about "${asked.title}": ${asked.questions} questions.`);
+  const chapters = new Map<string, { title: string; q: number; f: number }>();
+  for (const p of planets) {
+    const key = `${p.book} · ${p.chapter_title || `chapter ${p.chapter + 1}`}`;
+    const c = chapters.get(key) ?? { title: key, q: 0, f: 0 };
+    c.q += p.quizzes;
+    c.f += p.first_try;
+    chapters.set(key, c);
+  }
+  const strong = [...chapters.values()].filter((c) => c.q >= 6).sort((a, b) => b.f / b.q - a.f / a.q)[0];
+  if (strong) facts.push(`Your surest chapter so far is ${strong.title}: ${pct(strong.f, strong.q)}% right on the first try.`);
+  if (depth[2] >= 3) facts.push(`${depth[2]} of your completed concepts are Advanced ones.`);
+
+  return (
+    <section className="stats">
+      <h1>Your stats</h1>
+      <p className="muted">What you have read and what you have shown you understand. Nothing to keep up with.</p>
+
+      <div className="stat-tiles">
+        <Tile value={completed} label="Concepts completed" sub={total ? `of about ${total} in your books` : "Pass a concept's quiz to complete it"} />
+        <Tile value={explored} label="Read, quiz still open" sub="Read to the end, not yet passed" />
+        <Tile value={quizzes ? `${pct(firstTry, quizzes)}%` : "None yet"} label="Right on the first try" sub={quizzes ? `${firstTry} of ${quizzes} quiz questions` : "In completed concepts"} />
+        <Tile value={d.due} label="Due for review" sub="Questions you missed, coming back" />
+        <Tile value={questions} label="Questions asked" sub="In Ask the book" />
+        <Tile value={notes} label="Notes" sub="On lessons" />
+      </div>
+
+      {completed > 0 && (
+        <section className="stats-block">
+          <h2>Depth</h2>
+          <div className="depth-bar" role="img" aria-label={`Foundational ${depth[0]}, Intermediate ${depth[1]}, Advanced ${depth[2]}`}>
+            {depth.map((n, i) => n > 0 && <span key={i} className={`d${i + 1}`} style={{ flexGrow: n }} />)}
+          </div>
+          <div className="depth-legend">
+            {["Foundational", "Intermediate", "Advanced"].map((name, i) => (
+              <span key={name}>
+                <i className={`d${i + 1}`} /> {name} {depth[i]}
+              </span>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <section className="stats-block">
+        <h2>By book</h2>
+        {d.books.filter((b) => b.started || b.passed > 0).length === 0 && <p className="muted">Start a book and it shows up here.</p>}
+        {d.books
+          .filter((b) => b.started || b.passed > 0)
+          .map((b) => {
+            const done = d.progress.get(b.id)?.done.length ?? 0;
+            const ps = d.galaxy.books.find((g) => g.id === b.id)?.planets ?? [];
+            const q = ps.reduce((n, p) => n + p.quizzes, 0);
+            const f = ps.reduce((n, p) => n + p.first_try, 0);
+            return (
+              <button key={b.id} className="stats-book" onClick={() => onBook(b.id, b.title)}>
+                <span className="stats-book-title">
+                  <strong>{b.title}</strong>
+                  <span className="muted">
+                    {b.passed} completed{done > b.passed ? `, ${done - b.passed} read` : ""}
+                    {b.concepts ? ` of ${b.estimated ? "about " : ""}${b.concepts}` : ""}
+                    {q ? ` · ${pct(f, q)}% first try` : ""}
+                  </span>
+                </span>
+                <span className="stats-track" aria-hidden>
+                  <span className="read" style={{ width: `${pct(done, b.concepts)}%` }} />
+                  <span className="passed" style={{ width: `${pct(b.passed, b.concepts)}%` }} />
+                </span>
+                <ArrowRight size={14} className="muted" />
+              </button>
+            );
+          })}
+      </section>
+
+      {facts.length > 0 && (
+        <section className="stats-block">
+          <h2>Worth knowing</h2>
+          <ul className="facts">
+            {facts.map((f) => (
+              <li key={f}>{f}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </section>
+  );
+}
+
+function Tile({ value, label, sub }: { value: number | string; label: string; sub: string }) {
+  return (
+    <div className="stat-tile">
+      <strong>{value}</strong>
+      <span>{label}</span>
+      <span className="muted">{sub}</span>
+    </div>
+  );
+}

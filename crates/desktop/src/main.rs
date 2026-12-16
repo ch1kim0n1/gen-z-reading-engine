@@ -6,7 +6,7 @@
 mod models;
 mod voice;
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -601,8 +601,18 @@ struct GalaxyBook {
     mapped: usize,
     /// One per completed concept.
     planets: Vec<Planet>,
+    /// One per mapped chapter: its star system.
+    systems: Vec<StarSystem>,
     /// Top words of the book's mapped concepts, for the galaxy card.
     themes: Vec<String>,
+}
+
+#[derive(Serialize)]
+struct StarSystem {
+    chapter: usize,
+    title: String,
+    /// Concepts mapped in the chapter; the completed ones are its planets.
+    concepts: usize,
 }
 
 #[derive(Serialize)]
@@ -753,37 +763,67 @@ fn galaxy(state: State<'_, Shared>) -> CmdResult<Galaxy> {
             concepts: progress.as_ref().map_or(0, |p| p.concepts),
             mapped: plans.values().map(|p| p.concepts.len()).sum(),
             planets,
+            systems: plans
+                .iter()
+                .map(|(&ch, p)| StarSystem {
+                    chapter: ch,
+                    title: titles.get(&ch).cloned().unwrap_or_default(),
+                    concepts: p.concepts.len(),
+                })
+                .collect(),
             themes: themes.iter().take(5).map(|(w, _)| w.clone()).collect(),
         });
         vocab.push((id, words));
     }
-    // Theme links: planets sharing 2+ key words, where the AI found none.
+    // Theme links: planets sharing 2+ key words, where the AI found none. Each
+    // planet keeps its 3 strongest, so a 2000-planet book stays readable.
+    let mut known: HashSet<(String, String)> = links
+        .iter()
+        .flat_map(|l| {
+            [
+                (l.from.clone(), l.to.clone()),
+                (l.to.clone(), l.from.clone()),
+            ]
+        })
+        .collect();
+    let mut by_stem: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (i, (_, terms)) in planet_terms.iter().enumerate() {
+        for (stem, _) in terms {
+            by_stem.entry(stem.as_str()).or_default().push(i);
+        }
+    }
     for (i, (a, ta)) in planet_terms.iter().enumerate() {
-        for (b, tb) in &planet_terms[i + 1..] {
-            let shared: Vec<&String> = ta
-                .iter()
-                .filter(|(s, _)| tb.iter().any(|(t, _)| t == s))
-                .map(|(_, w)| w)
-                .collect();
-            let known = links
-                .iter()
-                .any(|l| (&l.from == a && &l.to == b) || (&l.from == b && &l.to == a));
-            if shared.len() >= 2 && !known {
-                links.push(PlanetLink {
-                    from: a.clone(),
-                    to: b.clone(),
-                    why: format!(
-                        "Both are about {}",
-                        shared
-                            .iter()
-                            .take(3)
-                            .map(|w| w.as_str())
-                            .collect::<Vec<_>>()
-                            .join(", ")
-                    ),
-                    kind: "theme",
-                });
+        let mut shared: BTreeMap<usize, Vec<&String>> = BTreeMap::new();
+        for (stem, word) in ta {
+            for &j in by_stem.get(stem.as_str()).into_iter().flatten() {
+                if j != i {
+                    shared.entry(j).or_default().push(word);
+                }
             }
+        }
+        let mut best: Vec<(usize, Vec<&String>)> =
+            shared.into_iter().filter(|(_, w)| w.len() >= 2).collect();
+        best.sort_by_key(|(j, w)| (std::cmp::Reverse(w.len()), *j));
+        for (j, words) in best.into_iter().take(3) {
+            let b = &planet_terms[j].0;
+            if !known.insert((a.clone(), b.clone())) {
+                continue;
+            }
+            known.insert((b.clone(), a.clone()));
+            links.push(PlanetLink {
+                from: a.clone(),
+                to: b.clone(),
+                why: format!(
+                    "Both are about {}",
+                    words
+                        .iter()
+                        .take(3)
+                        .map(|w| w.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+                kind: "theme",
+            });
         }
     }
     // Bridges: books whose recurring words overlap.

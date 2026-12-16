@@ -106,6 +106,8 @@ export type GalaxyBook = {
   concepts: number;
   mapped: number;
   planets: Planet[];
+  /** One per mapped chapter: its star system. Completed concepts orbit it as planets. */
+  systems?: { chapter: number; title: string; concepts: number }[];
   themes: string[];
 };
 export type PlanetLink = { from: string; to: string; why: string; kind: "ai" | "theme" };

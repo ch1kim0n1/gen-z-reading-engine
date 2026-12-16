@@ -2,6 +2,12 @@
 
 Date: 2026-12-14T22:30Z. Phase: milestone 0.1 owner-accepted/closed; milestone 0.2 intelligent library in progress (L01 slices 1–3 merged, issue #17 open with documented gaps).
 
+## 2026-12-16: Galaxy star systems and the Stats page (agent, branch agent/galaxy-systems)
+
+- **Galaxy**: each mapped chapter is a star system (sun) on a sunflower spiral, spaced by the biggest system so none overlap; completed concepts orbit their chapter's sun and fade in only once the system is 70+ px on screen. Suns brighten and get a progress ring as the chapter is done. Links between chapters merge into one line per pair of suns (each keeps its 2 strongest; all show when you point at a sun). Click a sun for its chapter card (planets, first-try %, Continue this chapter). Planets draw from a cached sprite per color. Backend: `systems` per book; keyword links use a word index and keep each planet's 3 strongest. Checked with 2000 planets in 30 chapters: 150+ fps.
+- **Stats page**: completed vs read-but-not-passed, first-try accuracy, due for review, questions, notes, depth by difficulty, per-book bars and a few facts. No streaks or badges (rules.md, UX19); no reading time yet (nothing records it).
+- **Open**: a local AI model on a full chapter. A chapter piece can be 60k characters (about 15k tokens) and a lesson may answer with 8k tokens, more than the local server's 16k context. Run `crates/desktop/examples/local_chapter.rs` (git-excluded) to measure, then cap the source for local models or raise the context.
+
 ## 2026-12-16: Local AI models and the voice engine (agent, branch agent/voice-engine)
 
 - **Settings > AI provider** has a "Cloud provider / On this computer" switch. The local side says plainly that a cloud provider (OpenAI, Anthropic, DeepSeek) usually builds better lessons faster, then lists 5 open GGUF models (Qwen3 4B, Qwen3 8B, Gemma 3 12B, Qwen3 14B, Qwen3 30B-A3B; Q4_K_M from Hugging Face) ranked for this computer's memory (`memory_gb`), with a "Best for this computer" pick and a fit line (fine, slow, too big). Download, "Use this", Save.
