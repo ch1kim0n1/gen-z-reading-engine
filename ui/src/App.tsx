@@ -81,6 +81,17 @@ export default function App() {
   // null = closed; "" = opened by the user; text = opened because a request failed.
   const [settingsReason, setSettingsReason] = useState<string | null>(null);
   const [hue, setHue] = useState(258);
+  // Inside a book, the app takes its background from the cover's main color.
+  const [tint, setTint] = useState<CoverColor | null>(null);
+  const bookId = "id" in route ? route.id : null;
+  useEffect(() => {
+    let live = true;
+    setTint(null);
+    if (bookId) coverColor(bookId).then((c) => live && setTint(c));
+    return () => {
+      live = false;
+    };
+  }, [bookId]);
   const fail = useCallback((e: unknown) => setError(errorText(e)), []);
   const resetHue = useCallback(() => setHue(258), []);
 
@@ -96,7 +107,10 @@ export default function App() {
 
   return (
     <Tooltip.Provider delayDuration={300}>
-    <div className={`app ${IS_MAC ? "mac" : ""}`} style={{ "--hue": hue } as CSSProperties}>
+    <div
+      className={`app ${IS_MAC ? "mac" : ""} ${tint ? "cover-tint" : ""} ${tint?.light ? "on-light" : ""}`}
+      style={{ "--hue": tint?.hue ?? hue, "--book-rgb": tint?.rgb.join(" ") } as CSSProperties}
+    >
       <div className="cosmos" aria-hidden>
         <div className="stars" />
         <div className="stars-2" />
@@ -290,6 +304,58 @@ const coverUrl = (bookId: string) => {
   }
   return hit;
 };
+
+/**
+ * The cover's main color: the most common color after coarse quantizing,
+ * averaged over its pixels. `light` when dark text reads better on it than
+ * white (WCAG contrast).
+ */
+type CoverColor = { rgb: [number, number, number]; light: boolean; hue: number };
+const colors = new Map<string, Promise<CoverColor | null>>();
+const coverColor = (bookId: string) => {
+  let hit = colors.get(bookId);
+  if (!hit) {
+    hit = coverUrl(bookId).then((url) => (url ? mainColor(url) : null));
+    colors.set(bookId, hit);
+  }
+  return hit;
+};
+async function mainColor(url: string): Promise<CoverColor | null> {
+  const img = new Image();
+  img.src = url;
+  await img.decode().catch(() => null);
+  if (!img.naturalWidth) return null;
+  const [w, h] = [40, 60];
+  const ctx = Object.assign(document.createElement("canvas"), { width: w, height: h }).getContext("2d");
+  if (!ctx) return null;
+  ctx.drawImage(img, 0, 0, w, h);
+  const px = ctx.getImageData(0, 0, w, h).data;
+  const buckets = new Map<number, [number, number, number, number]>();
+  for (let i = 0; i < px.length; i += 4) {
+    const [r, g, b] = [px[i], px[i + 1], px[i + 2]];
+    const key = ((r >> 5) << 6) | ((g >> 5) << 3) | (b >> 5);
+    const s = buckets.get(key) ?? [0, 0, 0, 0];
+    buckets.set(key, [s[0] + r, s[1] + g, s[2] + b, s[3] + 1]);
+  }
+  const [r, g, b, n] = [...buckets.values()].reduce((a, c) => (c[3] > a[3] ? c : a));
+  const rgb: [number, number, number] = [Math.round(r / n), Math.round(g / n), Math.round(b / n)];
+  const lum = (v: number) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  const L = 0.2126 * lum(rgb[0]) + 0.7152 * lum(rgb[1]) + 0.0722 * lum(rgb[2]);
+  // Contrast with white is 1.05/(L+0.05); with near-black text (L about 0.02) it is (L+0.05)/0.07.
+  const light = (L + 0.05) / 0.07 > 1.05 / (L + 0.05);
+  const [max, min] = [Math.max(...rgb), Math.min(...rgb)];
+  const hue =
+    max === min
+      ? 220
+      : Math.round(
+          (max === rgb[0]
+            ? ((rgb[1] - rgb[2]) / (max - min) + 6) % 6
+            : max === rgb[1]
+              ? (rgb[2] - rgb[0]) / (max - min) + 2
+              : (rgb[0] - rgb[1]) / (max - min) + 4) * 60,
+        );
+  return { rgb, light, hue };
+}
 
 /** The book's real cover when it has one, else a generated one with its title. */
 function Cover({ bookId, title, author, style }: { bookId?: string; title: string; author?: string; style?: CSSProperties }) {
