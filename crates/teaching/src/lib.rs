@@ -366,7 +366,7 @@ fn strip_lesson_dashes(lesson: Lesson) -> Lesson {
 
 pub fn plan_prompt(book_title: &str, chapter_title: &str, source: &str) -> String {
     format!(
-        r#"You are an expert teacher. Break this book chapter into the 3 to 8 core concepts a learner must understand, in the order they should be learned. Use only ideas that are actually in the text.
+        r#"You are an expert teacher. Break this book chapter into the concepts a learner must understand, in the order they should be learned. Cover every major idea and argument in the chapter; a reader who learns all the concepts should miss nothing important. Usually 5 to 10 concepts; fewer only for a very short chapter. Use only ideas that are actually in the text.
 
 Book: {book_title}
 Chapter: {chapter_title}
@@ -522,14 +522,14 @@ pub fn lesson_prompt(
     source: &str,
 ) -> String {
     format!(
-        r#"You are a brilliant, warm teacher who makes ideas click. Teach ONE concept from this book chapter as an interactive, visual lesson for a curious adult learner. Be concrete, use vivid examples, keep sentences short. Stay faithful to the source: do not invent claims the author does not make; if you add your own example, it must be clearly an illustration.
+        r#"You are a brilliant, warm teacher who makes ideas click. Teach ONE concept from this book chapter as an interactive, visual lesson for a curious adult learner. The lesson replaces reading this part of the book, so it must carry the author's full argument: every step of the reasoning, the author's own examples, names, numbers and stories, and the conclusions drawn from them. Do not compress the idea into a slogan. Stay faithful to the source: do not invent claims the author does not make; if you add your own example, it must be clearly an illustration.
 
 Book: {book_title}
 Chapter: {chapter_title}
 Concept: {concept_title}. {concept_why}
 
 Reply with JSON only, no prose, exactly this shape:
-{{"concept": "{concept_title}", "hook": "one curiosity-sparking sentence", "blocks": [ ...7 blocks... ]}}
+{{"concept": "{concept_title}", "hook": "one curiosity-sparking sentence", "blocks": [ ...9 to 11 blocks... ]}}
 
 Block types (use a varied mix; at least one diagram, one quiz and one quote):
 {{"type":"explain","title":"...","paragraphs":["...","..."]}}
@@ -544,15 +544,19 @@ Block types (use a varied mix; at least one diagram, one quiz and one quote):
 {{"type":"flashcards","cards":[{{"front":"...","back":"..."}}]}}
 {{"type":"scenario","situation":"a realistic situation where the concept applies","choices":[{{"label":"...","outcome":"what happens","best":true}}]}}
 
-Put all blocks inside the ONE "blocks" array. Write exactly 7 blocks in this order:
-1. explain (the intuition)
+Put all blocks inside the ONE "blocks" array. Write 9 to 11 blocks in this order:
+1. explain: the intuition, 2-3 paragraphs
 2. key_idea
-3. analogy, steps, compare or timeline (whichever fits the concept best)
+3. explain: how the author argues it, 3-5 paragraphs walking through the reasoning with the author's own examples, names and numbers
 4. quote
-5. scenario or flashcards
-6. quiz
-7. diagram (always last)
-A lesson without the quote, the practice block and the quiz is incomplete. Quotes must be copied word for word from the chapter text below, with the page number from its [p. N] marker.
+5. analogy, steps, compare or timeline (whichever fits the concept best)
+6. explain: what follows from it and where it applies or breaks down, 2-3 paragraphs
+7. quote (a second passage that supports a different point)
+8. scenario or flashcards
+9. quiz
+10. (optional) a second quiz on a different point
+11. diagram (always last)
+Paragraphs are 2-4 sentences each. A lesson without the quotes, the practice block and the quiz is incomplete. Quotes must be copied word for word from the chapter text below, with the page number from its [p. N] marker.
 
 {writing}
 
