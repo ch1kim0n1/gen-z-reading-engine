@@ -626,9 +626,13 @@ struct Position {
 struct Progress {
     #[serde(default)]
     last: Option<Position>,
-    /// Finished concepts as `chapter/concept`.
+    /// Concepts read to the end, as `chapter/concept`.
     #[serde(default)]
     done: Vec<String>,
+    /// Concepts complete: read, every quiz answered, at least 80% right on the
+    /// first try (or no quizzes).
+    #[serde(default)]
+    passed: Vec<String>,
     /// Quiz picks in order, keyed `chapter/concept/question`.
     #[serde(default)]
     quiz: BTreeMap<String, Vec<u32>>,
@@ -651,7 +655,7 @@ fn get_progress(state: State<'_, Shared>, book_id: String) -> CmdResult<Progress
 
 #[tauri::command]
 fn save_progress(state: State<'_, Shared>, book_id: String, progress: Progress) -> CmdResult<()> {
-    if progress.done.len() + progress.quiz.len() > MAX_PROGRESS_ENTRIES {
+    if progress.done.len() + progress.passed.len() + progress.quiz.len() > MAX_PROGRESS_ENTRIES {
         return Err("Progress record is too large.".to_string());
     }
     state

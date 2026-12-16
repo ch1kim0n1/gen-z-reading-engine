@@ -55,8 +55,10 @@ export type QaRecord = {
 
 export type Progress = {
   last: { chapter: number; concept: number | null } | null;
-  /** Finished concepts as "chapter/concept". */
+  /** Concepts read to the end, as "chapter/concept". */
   done: string[];
+  /** Concepts complete: every quiz answered, 80%+ right on the first try. */
+  passed: string[];
   /** Quiz picks in order, keyed "chapter/concept/question". */
   quiz: Record<string, number[]>;
 };
@@ -127,7 +129,7 @@ export function useProgress(bookId: string): [Progress | null, (change: (p: Prog
     api.getProgress(bookId).then(
       (p) => apply(p, true),
       // Unreadable progress: show an empty record but never overwrite it.
-      () => apply({ last: null, done: [], quiz: {} }, false),
+      () => apply({ last: null, done: [], passed: [], quiz: {} }, false),
     );
     return () => {
       live = false;
@@ -148,6 +150,25 @@ export function useProgress(bookId: string): [Progress | null, (change: (p: Prog
     [bookId],
   );
   return [progress, update];
+}
+
+/** Share of a lesson's quizzes that must be right on the first try. */
+export const PASS_SHARE = 0.8;
+
+export type QuizStatus = { total: number; answered: number; firstTry: number; passed: boolean };
+
+/** Score a lesson's quizzes from the saved picks ("chapter/concept/question"). */
+export function quizStatus(blocks: Block[], picks: Record<string, number[]>, key: string): QuizStatus {
+  const quizzes = blocks.filter((b): b is Extract<Block, { type: "quiz" }> => b.type === "quiz");
+  let answered = 0;
+  let firstTry = 0;
+  for (const q of quizzes) {
+    const tries = picks[`${key}/${q.question}`] ?? [];
+    if (tries.includes(q.answer)) answered++;
+    if (tries[0] === q.answer) firstTry++;
+  }
+  const total = quizzes.length;
+  return { total, answered, firstTry, passed: total === 0 || (answered === total && firstTry / total >= PASS_SHARE) };
 }
 
 /** "page" for PDFs, "section" for EPUBs (split into page-sized sections). */

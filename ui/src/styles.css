@@ -391,7 +391,6 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: -0.0
 @media (max-width: 980px) {
   .book-layout { grid-template-columns: 1fr; }
   .sidebar { display: none; }
-  .lesson-layout.with-source { grid-template-columns: 1fr; }
 }
 
 /* ---- progress */
@@ -399,19 +398,33 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: -0.0
 .chapter-btn.active .chapter-progress { color: rgba(255, 255, 255, 0.85); }
 .concept.done .concept-orb { background: hsl(140 55% 45% / 0.85); color: #fff; }
 .concept.done h3 { color: var(--muted); }
+.concept.pending .concept-orb { background: hsl(42 95% 52% / 0.9); color: #1d1606; }
+.chapter-progress.pending { color: hsl(42 95% 62%); }
+.finish h2.pending { color: hsl(42 95% 62%); }
 .add-sub { display: block; font-size: 11px; color: var(--faint); margin-top: 2px; }
 
-/* ---- ask the book */
-.ask h3 { margin: 4px 0 4px; }
-.ask-sub { margin: 0 0 18px; color: var(--muted); font-size: 13px; }
-.qa { margin: 0 0 22px; padding-top: 16px; border-top: 0.5px solid var(--hairline); }
-.qa-q { margin: 0 0 10px; font-weight: 600; }
-.qa-a p { margin: 0 0 10px; line-height: 1.6; }
+/* ---- ask the book: side chat */
+.chat { border-left: 0.5px solid var(--hairline); background: rgba(255, 255, 255, 0.035); display: flex; flex-direction: column; min-height: 0; animation: slidein 0.35s var(--ease); }
+.chat-body { flex: 1; overflow-y: auto; padding: 8px 18px 16px; min-height: 0; }
+.chat-empty { color: var(--muted); font-size: 13px; line-height: 1.5; margin: 14px 0; }
+.qa { margin: 14px 0 18px; }
+.qa-q { margin: 0 0 10px auto; width: fit-content; max-width: 88%; padding: 8px 12px; border-radius: 12px 12px 4px 12px; background: var(--accent-strong); color: var(--on-accent); font-size: 13.5px; line-height: 1.45; }
+.qa-a { font-size: 13.5px; }
+.qa-a p { margin: 0 0 9px; line-height: 1.6; }
 .qa-a.abstain p { color: var(--muted); font-style: italic; }
-.qa-quote { margin: 12px 0 0; padding: 12px 16px; border-left: 2px solid var(--accent); background: var(--glass-2); border-radius: 0 8px 8px 0; }
-.qa-quote blockquote { margin: 0 0 8px; font-family: var(--serif); font-style: italic; line-height: 1.5; }
+.qa-a.typing { color: var(--muted); font-style: italic; animation: pulse 1.4s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.45; } }
+.qa-quote { margin: 10px 0 0; padding: 10px 12px; border-left: 2px solid var(--accent); background: var(--glass-2); border-radius: 0 8px 8px 0; }
+.qa-quote blockquote { margin: 0 0 8px; font-family: var(--serif); font-style: italic; font-size: 13.5px; line-height: 1.5; }
 .qa-quote footer { display: flex; gap: 8px; flex-wrap: wrap; }
-.ask-row { display: flex; gap: 10px; align-items: flex-end; }
-.ask-row textarea { flex: 1; resize: vertical; min-height: 44px; padding: 10px 12px; border-radius: 9px; border: 0.5px solid var(--hairline-strong); background: rgba(0, 0, 0, 0.22); color: var(--text); font: inherit; font-size: 14px; line-height: 1.45; user-select: text; }
-.ask-row textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px hsl(var(--hue) 100% 64% / 0.35); }
-.ask .problem { margin-top: 12px; }
+.chat .problem { margin: 8px 0; }
+.chat-input { display: flex; gap: 8px; align-items: flex-end; padding: 12px 14px; border-top: 0.5px solid var(--hairline); }
+.chat-input textarea { flex: 1; resize: none; min-height: 40px; max-height: 140px; padding: 9px 11px; border-radius: 9px; border: 0.5px solid var(--hairline-strong); background: rgba(0, 0, 0, 0.22); color: var(--text); font: inherit; font-size: 13.5px; line-height: 1.45; user-select: text; }
+.chat-input textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px hsl(var(--hue) 100% 64% / 0.35); }
+.chat-fab { position: fixed; right: 22px; bottom: 22px; z-index: 20; display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 999px; border: 0.5px solid var(--hairline-strong); background: var(--accent-strong); color: var(--on-accent); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; box-shadow: 0 8px 24px -8px hsl(var(--hue) 90% 50% / 0.7); transition: transform 0.15s var(--ease); }
+.chat-fab:hover { transform: translateY(-1px); }
+.chat-fab:active { transform: scale(0.97); }
+@media (max-width: 980px) {
+  .lesson-layout { grid-template-columns: 1fr !important; }
+  .chat, .source { position: fixed; top: 52px; right: 0; bottom: 0; width: min(400px, 100%); z-index: 30; backdrop-filter: blur(30px); background: rgba(28, 28, 34, 0.92); }
+}

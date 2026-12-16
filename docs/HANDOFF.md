@@ -13,6 +13,12 @@ Date: 2026-12-14T22:30Z. Phase: milestone 0.1 owner-accepted/closed; milestone 0
 - Progress: per-book setting `progress:{book}` with last position, finished
   concepts and quiz picks. No streaks or scores. The UI hook queues changes
   until saved progress loads, so an early write never replaces it.
+- Completion: a concept is complete (green check) only when read to the end
+  and every quiz is answered with 80%+ right on the first try (`passed` in
+  progress). Read without passing shows a yellow "!". The end of the lesson
+  says what's left and offers Retake, which clears that lesson's picks.
+- Ask the book is a collapsible side chat (button bottom right), open state
+  remembered in localStorage.
 - EPUB: import accepts .epub; spine files are split into page-sized sections
   (teaching::paginate_epub) so chapters, lessons, quotes and the source drawer
   work unchanged. The UI says "section" instead of "page" for EPUBs.

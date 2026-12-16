@@ -308,8 +308,11 @@ function BookView({
     if (target !== undefined && target !== chapter) onChapter(target);
   }, [outline, progress, chapter, onChapter]);
 
-  const isDone = (k: number) => progress?.done.includes(`${chapter}/${k}`) ?? false;
-  const doneIn = (c: number) => progress?.done.filter((d) => d.startsWith(`${c}/`)).length ?? 0;
+  // Complete (green) = quizzes passed; read but not passed = yellow, work left.
+  const isDone = (k: number) => progress?.passed.includes(`${chapter}/${k}`) ?? false;
+  const isRead = (k: number) => progress?.done.includes(`${chapter}/${k}`) ?? false;
+  const doneIn = (c: number) => progress?.passed.filter((d) => d.startsWith(`${c}/`)).length ?? 0;
+  const readIn = (c: number) => progress?.done.filter((d) => d.startsWith(`${c}/`)).length ?? 0;
   const resume = progress?.last?.chapter === chapter ? progress.last.concept : null;
 
   const current = outline?.chapters[chapter];
@@ -337,7 +340,12 @@ function BookView({
           ),
         },
       );
-      if (regenerate) updateProgress((p) => ({ ...p, done: p.done.filter((d) => !d.startsWith(`${chapter}/`)) }));
+      if (regenerate)
+        updateProgress((p) => ({
+          ...p,
+          done: p.done.filter((d) => !d.startsWith(`${chapter}/`)),
+          passed: p.passed.filter((d) => !d.startsWith(`${chapter}/`)),
+        }));
     } catch (e) {
       if (mine === attempt.current) fail(e);
     } finally {
@@ -374,7 +382,14 @@ function BookView({
               <span className="chapter-num">{c.index + 1}</span>
               <span>{c.title}</span>
               {c.mapped && c.concepts > 0 ? (
-                <span className="chapter-progress" title={`${doneIn(c.index)} of ${c.concepts} concepts done`}>
+                <span
+                  className={`chapter-progress ${readIn(c.index) > doneIn(c.index) ? "pending" : ""}`}
+                  title={`${doneIn(c.index)} of ${c.concepts} concepts complete${
+                    readIn(c.index) > doneIn(c.index)
+                      ? `, ${readIn(c.index) - doneIn(c.index)} still need their quiz`
+                      : ""
+                  }`}
+                >
                   {doneIn(c.index)}/{c.concepts}
                 </span>
               ) : (
@@ -401,7 +416,7 @@ function BookView({
                     resume !== null && resume < plan.concepts.length && !isDone(resume)
                       ? resume
                       : firstUndone;
-                  const fresh = resume === null && doneIn(chapter) === 0;
+                  const fresh = resume === null && readIn(chapter) === 0;
                   return (
                     <button className="btn primary" onClick={() => onLesson(Math.max(0, target), outline.format)}>
                       {target === -1
@@ -434,12 +449,16 @@ function BookView({
             {plan.concepts.map((c, i) => (
               <button
                 key={i}
-                className={`concept ${isDone(i) ? "done" : ""}`}
+                className={`concept ${isDone(i) ? "done" : isRead(i) ? "pending" : ""}`}
                 style={{ animationDelay: `${i * 70}ms` }}
                 onClick={() => onLesson(i, outline.format)}
               >
-                <span className="concept-orb" aria-label={isDone(i) ? "Done" : undefined}>
-                  {isDone(i) ? "✓" : i + 1}
+                <span
+                  className="concept-orb"
+                  aria-label={isDone(i) ? "Complete" : isRead(i) ? "Read, quiz not passed yet" : undefined}
+                  title={isRead(i) && !isDone(i) ? "Read, but the quiz isn't passed yet" : undefined}
+                >
+                  {isDone(i) ? "✓" : isRead(i) ? "!" : i + 1}
                 </span>
                 <span>
                   <h3>{c.title}</h3>

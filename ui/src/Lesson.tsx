@@ -3,6 +3,7 @@ import {
   api,
   errorText,
   pageWord,
+  quizStatus,
   useProgress,
   type BookFormat,
   type QaRecord,
@@ -50,6 +51,12 @@ export function LessonView({
   const [failed, setFailed] = useState(false);
   const [source, setSource] = useState<SourcePage[] | null>(null);
   const [showSource, setShowSource] = useState(false);
+  // The chat panel remembers whether the learner keeps it open.
+  const [showChat, setShowChatState] = useState(() => localStorage.getItem("askOpen") === "1");
+  const setShowChat = (open: boolean) => {
+    localStorage.setItem("askOpen", open ? "1" : "0");
+    setShowChatState(open);
+  };
   const [focusPage, setFocusPage] = useState<number | null>(null);
   const [progress, setProgress] = useState(0);
   const scroller = useRef<HTMLDivElement>(null);
@@ -93,6 +100,36 @@ export function LessonView({
     io.observe(el);
     return () => io.disconnect();
   }, [shown, doneKey, updateProgress]);
+
+  // Complete = every quiz answered and 80%+ right on the first try. Kept in
+  // sync with the saved picks, so a retake or a regenerated lesson updates it.
+  const status = shown && learnt ? quizStatus(shown.blocks, learnt.quiz, doneKey) : null;
+  const read = learnt?.done.includes(doneKey) ?? false;
+  const complete = read && !!status?.passed;
+  useEffect(() => {
+    if (!learnt || status === null) return;
+    const listed = learnt.passed.includes(doneKey);
+    if (complete !== listed)
+      updateProgress((p) => ({
+        ...p,
+        passed: complete ? [...p.passed, doneKey] : p.passed.filter((k) => k !== doneKey),
+      }));
+  }, [complete, learnt, status, doneKey, updateProgress]);
+
+  // Retake: forget this lesson's quiz picks and remount the quizzes.
+  const [round, setRound] = useState(0);
+  const retake = () => {
+    updateProgress((p) => ({
+      ...p,
+      quiz: Object.fromEntries(Object.entries(p.quiz).filter(([k]) => !k.startsWith(`${doneKey}/`))),
+    }));
+    setRound((r) => r + 1);
+    scroller.current?.querySelector(".quiz")?.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
+  const toFirstOpenQuiz = () =>
+    scroller.current
+      ?.querySelector(".quiz:not(.solved)")
+      ?.scrollIntoView({ behavior: "smooth", block: "center" });
 
   const quizMemory = useMemo(
     () => ({
@@ -161,7 +198,14 @@ export function LessonView({
   return (
     <Unit.Provider value={pageWord(format)}>
     <QuizMemory.Provider value={quizMemory}>
-    <div className={`lesson-layout ${showSource ? "with-source" : ""}`}>
+    <div
+      className={`lesson-layout ${showSource ? "with-source" : ""} ${showChat ? "with-chat" : ""}`}
+      style={{
+        gridTemplateColumns: ["1fr", showSource && "400px", showChat && "380px"]
+          .filter(Boolean)
+          .join(" "),
+      }}
+    >
       <div className="lesson-scroll" ref={scroller} onScroll={onScroll}>
         <div className="progress" aria-hidden>
           <div style={{ width: `${progress * 100}%` }} />
@@ -183,25 +227,54 @@ export function LessonView({
           </div>
 
           {lesson.blocks.map((block, i) => (
-            <section className="block" key={i}>
+            <section className="block" key={`${round}-${i}`}>
               <BlockView block={block} onSource={openSource} />
             </section>
           ))}
 
-          <section className="block">
-            <AskBox bookId={bookId} chapter={chapter} concept={concept} onSource={openSource} />
-          </section>
-
           <section className="block finish" ref={finish}>
-            <h2>{next !== null ? "Nice work. Keep going?" : "Chapter complete ✦"}</h2>
-            <p>
-              {next !== null
-                ? `Next up: ${plan?.concepts[next].title}`
-                : "You've been through every concept in this chapter."}
-            </p>
+            {status && status.answered < status.total ? (
+              <>
+                <h2 className="pending">Almost there</h2>
+                <p>
+                  Answer the {status.total - status.answered === 1 ? "quiz" : `${status.total - status.answered} quizzes`} above
+                  to complete this concept. {status.answered} of {status.total} done.
+                </p>
+              </>
+            ) : status && !status.passed ? (
+              <>
+                <h2 className="pending">Worth another look</h2>
+                <p>
+                  {status.firstTry} of {status.total} right on the first try. Complete needs{" "}
+                  {Math.ceil(status.total * 0.8)}. Reread the parts you missed, then retake the quiz.
+                </p>
+              </>
+            ) : (
+              <>
+                <h2>{next !== null ? "Concept complete. Keep going?" : "Chapter complete ✦"}</h2>
+                <p>
+                  {next !== null
+                    ? `Next up: ${plan?.concepts[next].title}`
+                    : "You've been through every concept in this chapter."}
+                </p>
+              </>
+            )}
             <div className="row">
+              {status && status.answered < status.total && (
+                <button className="btn primary" onClick={toFirstOpenQuiz}>
+                  Go to the quiz
+                </button>
+              )}
+              {status && status.answered === status.total && !status.passed && (
+                <button className="btn primary" onClick={retake}>
+                  ↻ Retake the quiz
+                </button>
+              )}
               {next !== null && (
-                <button className="btn primary" onClick={() => onNext(next)}>
+                <button
+                  className={`btn ${status?.passed ? "primary" : ""}`}
+                  onClick={() => onNext(next)}
+                >
                   Next concept →
                 </button>
               )}
@@ -216,89 +289,148 @@ export function LessonView({
       {showSource && (
         <SourceDrawer pages={source} focus={focusPage} onClose={() => setShowSource(false)} />
       )}
+      {showChat ? (
+        <ChatPanel
+          bookId={bookId}
+          chapter={chapter}
+          concept={concept}
+          onSource={openSource}
+          onClose={() => setShowChat(false)}
+        />
+      ) : (
+        <button
+          className="chat-fab"
+          style={showSource ? { right: 422 } : undefined}
+          onClick={() => setShowChat(true)}
+          aria-expanded={false}
+        >
+          <ChatIcon />
+          Ask the book
+        </button>
+      )}
     </div>
     </QuizMemory.Provider>
     </Unit.Provider>
   );
 }
 
-/** Questions about this concept, answered only from the chapter. */
-function AskBox({
+function ChatIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+      <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />
+    </svg>
+  );
+}
+
+/** Side chat: questions about this concept, answered only from the chapter. */
+function ChatPanel({
   bookId,
   chapter,
   concept,
   onSource,
+  onClose,
 }: {
   bookId: string;
   chapter: number;
   concept: number;
   onSource: (page?: number | null) => void;
+  onClose: () => void;
 }) {
   const unit = useContext(Unit);
   const [history, setHistory] = useState<QaRecord[]>([]);
   const [question, setQuestion] = useState("");
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
+    setHistory([]);
     api.questions(bookId, chapter, concept).then(setHistory, () => {});
   }, [bookId, chapter, concept]);
+  useEffect(() => input.current?.focus(), []);
+  // Keep the newest message in view.
+  useEffect(() => {
+    body.current?.scrollTo({ top: body.current.scrollHeight, behavior: "smooth" });
+  }, [history, asking]);
 
   const ask = async () => {
     const q = question.trim();
     if (!q || asking) return;
-    setAsking(true);
+    setAsking(q);
     setProblem(null);
+    setQuestion("");
     try {
       const qa = await api.ask(bookId, chapter, concept, q);
       setHistory((h) => [...h, qa]);
-      // Keep anything typed while waiting.
-      setQuestion((current) => (current.trim() === q ? "" : current));
     } catch (e) {
       setProblem(errorText(e));
+      // Give the question back so it can be retried.
+      setQuestion((current) => current || q);
     } finally {
-      setAsking(false);
+      setAsking(null);
     }
   };
 
   return (
-    <div className="card ask">
-      <div className="kicker">Ask the book</div>
-      <h3>Something unclear? Ask about it.</h3>
-      <p className="ask-sub">Answers come only from this chapter, with the passages they rely on.</p>
-      {history.map((qa, i) => (
-        <div className="qa" key={i}>
-          <p className="qa-q">{qa.question}</p>
-          <div className={`qa-a ${qa.answer.answered ? "" : "abstain"}`}>
-            {qa.answer.paragraphs.map((p, j) => (
-              <p key={j}>{p}</p>
-            ))}
-            {qa.answer.quotes.map((q, j) => (
-              <figure className="qa-quote" key={j}>
-                <blockquote>{q.text}</blockquote>
-                <footer>
-                  {q.verified ? (
-                    <span className="badge good">✓ Found in the book</span>
-                  ) : (
-                    <span className="badge warn">⚠ Not found word-for-word</span>
-                  )}
-                  {q.page != null && (
-                    <button className="badge link" onClick={() => onSource(q.page)}>
-                      {Cap(unit)} {q.page} →
-                    </button>
-                  )}
-                </footer>
-              </figure>
-            ))}
+    <aside className="chat" aria-label="Ask the book">
+      <div className="source-head">
+        <h3>Ask the book</h3>
+        <button className="btn ghost icon-btn" aria-label="Collapse chat" title="Collapse" onClick={onClose}>
+          »
+        </button>
+      </div>
+      <div className="chat-body" ref={body}>
+        {history.length === 0 && !asking && (
+          <p className="chat-empty">
+            Something unclear? Ask about it. Answers come only from this chapter, with the passages
+            they rely on.
+          </p>
+        )}
+        {history.map((qa, i) => (
+          <div className="qa" key={i}>
+            <p className="qa-q">{qa.question}</p>
+            <div className={`qa-a ${qa.answer.answered ? "" : "abstain"}`}>
+              {qa.answer.paragraphs.map((p, j) => (
+                <p key={j}>{p}</p>
+              ))}
+              {qa.answer.quotes.map((q, j) => (
+                <figure className="qa-quote" key={j}>
+                  <blockquote>{q.text}</blockquote>
+                  <footer>
+                    {q.verified ? (
+                      <span className="badge good">✓ Found in the book</span>
+                    ) : (
+                      <span className="badge warn">⚠ Not found word-for-word</span>
+                    )}
+                    {q.page != null && (
+                      <button className="badge link" onClick={() => onSource(q.page)}>
+                        {Cap(unit)} {q.page} →
+                      </button>
+                    )}
+                  </footer>
+                </figure>
+              ))}
+            </div>
           </div>
-        </div>
-      ))}
-      <div className="ask-row">
+        ))}
+        {asking && (
+          <div className="qa">
+            <p className="qa-q">{asking}</p>
+            <div className="qa-a typing" role="status">
+              Reading the chapter…
+            </div>
+          </div>
+        )}
+        {problem && <p className="problem">{problem}</p>}
+      </div>
+      <div className="chat-input">
         <textarea
+          ref={input}
           value={question}
           rows={2}
           maxLength={1000}
-          placeholder="e.g. Why does the author say this matters more than profit?"
+          placeholder="Ask about this concept…"
           onChange={(e) => setQuestion(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {
@@ -307,12 +439,11 @@ function AskBox({
             }
           }}
         />
-        <button className="btn primary" disabled={asking || !question.trim()} onClick={ask}>
-          {asking ? "Reading…" : "Ask"}
+        <button className="btn primary" disabled={!!asking || !question.trim()} onClick={ask}>
+          Ask
         </button>
       </div>
-      {problem && <p className="problem">{problem}</p>}
-    </div>
+    </aside>
   );
 }
 
@@ -632,7 +763,7 @@ function Quiz({ question, options, answer, explanation }: { question: string; op
   const [tries, setTries] = useState<number[]>(saved.filter((o) => o !== answer));
   const solved = picked === answer;
   return (
-    <div className="card quiz">
+    <div className={`card quiz ${solved ? "solved" : ""}`}>
       <div className="kicker">Check yourself</div>
       <h3>{question}</h3>
       <div className="options">
