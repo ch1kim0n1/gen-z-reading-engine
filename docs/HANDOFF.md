@@ -2,6 +2,16 @@
 
 Date: 2026-12-14T22:30Z. Phase: milestone 0.1 owner-accepted/closed; milestone 0.2 intelligent library in progress (L01 slices 1–3 merged, issue #17 open with documented gaps).
 
+## 2026-12-15: Lesson depth (agent, branch agent/lesson-depth)
+
+Owner feedback after the MVP merge: content is correct but feels cut. Lessons
+were about 370 words for a concept the book spends about 1,500 on, and concept
+maps could stop at 3 concepts. Lesson prompt now asks for the author's full
+argument (9 to 11 blocks: three explain sections, two quotes, practice, quiz,
+diagram last); the concept map asks for every major idea (usually 5 to 10).
+Local Qwen3-14B on Zero to One ch. 8: 13 blocks, about 1,160 words; map went
+from 5 to 8 concepts. Existing cached lessons stay short until regenerated.
+
 ## 2026-12-15: MVP teaching slice (agent, PR #96, ADR 0006)
 
 Owner re-scoped to an MVP: PDF → chapters → AI concept map → interactive
