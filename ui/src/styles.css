@@ -960,3 +960,25 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: -0.0
 .search-snippet { font-family: var(--serif); font-size: 14.5px; line-height: 1.55; }
 .search-snippet mark, .reader-text mark.found { background: hsl(var(--hue) 90% 60% / 0.32); color: inherit; border-radius: 3px; }
 .search-foot { font-size: 12px; margin: 8px 0 0; }
+
+/* ---- across your books */
+.across section { margin: 22px 0; display: grid; gap: 10px; }
+.across .idea { padding: 16px 18px; display: grid; gap: 10px; }
+.across .idea h3 { margin: 0; font-size: 17px; }
+.idea-member { display: grid; gap: 4px; padding: 10px 0 0; border-top: 0.5px solid var(--hairline); }
+.across-concept { display: grid; gap: 2px; }
+.across-concept .muted { font-size: 12.5px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.take { margin: 0; font-family: var(--serif); font-size: 15px; line-height: 1.55; color: var(--text); }
+.btn.small { height: 26px; font-size: 12px; justify-self: start; }
+.across-link { display: grid; grid-template-columns: 1fr auto 1fr auto; gap: 8px 14px; align-items: center; padding: 14px 16px; }
+.across-link .take { grid-column: 1 / 4; font-size: 14px; }
+.across-link.kind-disagrees { border-color: color-mix(in srgb, var(--bad) 55%, transparent); }
+.across-kind { display: flex; gap: 6px; align-items: center; }
+.across select, .across input { height: 30px; padding: 0 8px; border-radius: 8px; border: 0.5px solid var(--hairline-strong); background: var(--glass); color: var(--text); }
+.add-link { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 14px 16px; }
+.add-link h3 { width: 100%; margin: 0 0 4px; font-size: 14px; }
+.add-link select { max-width: 260px; }
+.add-link input { flex: 1; min-width: 180px; }
+.history summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.history ul { list-style: none; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+@media (max-width: 720px) { .across-link { grid-template-columns: 1fr; } .across-link .take { grid-column: auto; } }

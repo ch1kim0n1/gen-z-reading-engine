@@ -1,6 +1,17 @@
 # Current agent handoff
 
-Date: 2026-12-14T22:30Z. Phase: milestone 0.1 owner-accepted/closed; milestone 0.2 intelligent library in progress (L01 slices 1–3 merged, issue #17 open with documented gaps).
+Date: 2026-12-16. Phase: milestone 0.2 intelligent library: all six work packages (L01 to L06) built into the desktop app (PRs #109 to #112); gate #2 waits for owner acceptance.
+
+
+## 2026-12-16: milestone 0.2 completed in the desktop app (agent)
+
+L01 to L04 had been built for the old egui app; these PRs bring them, and L05/L06, to the Tauri app.
+- #109 L01: on-device OCR on Windows (Windows.Media.Ocr), scanned books read in the background with progress, duplicate import notice.
+- #110 L02: collections, tags, AI label suggestions, editions, library filters, safe removal (keep notes or remove everything).
+- L03: highlights and notes were already in the app (encrypted, jump to the page); no new code.
+- #111 L04: search of pages and notes, background incremental index, optional on-device meaning search (Nomic Embed v1.5), recall 14/20 words only, 20/20 words and meaning.
+- #112 L05+L06: "Across books" page in `crates/desktop/src/graph.rs`: AI finds shared ideas (each book's own take kept) and agree/disagree/builds on/example of links with evidence pages; stable ids; reader edits (add, relabel, remove, split a false merge, rename) stick across AI runs; change history; collections act as workspaces.
+Not verified live: the AI comparison against a real model (the stand-in was used); the test library had no mapped chapters.
 
 ## 2026-12-16: Galaxy star systems and the Stats page (agent, branch agent/galaxy-systems)
 

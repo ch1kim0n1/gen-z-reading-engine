@@ -40,6 +40,32 @@ export type SearchResults = {
   /** Search by meaning ran too. */
   meaning: boolean;
 };
+export type LinkKind = "agrees" | "disagrees" | "builds_on" | "example_of";
+export type ConceptRef = {
+  id: string;
+  book_id: string;
+  book_title: string;
+  chapter: number;
+  concept: number;
+  chapter_title: string;
+  title: string;
+  why: string;
+  /** The chapter's pages, 1-based. */
+  pages: [number, number];
+};
+export type GraphView = {
+  books: [string, string][];
+  ideas: { id: string; name: string; members: [ConceptRef, string][] }[];
+  links: { id: string; from: ConceptRef; to: ConceptRef; kind: LinkKind; why: string; by: "ai" | "you"; at: string }[];
+  concepts: ConceptRef[];
+  history: { at: string; by: "ai" | "you"; what: string }[];
+};
+export type GraphEdit =
+  | { op: "add_link"; from: string; to: string; kind: LinkKind; why: string }
+  | { op: "edit_link"; id: string; kind: LinkKind; why: string }
+  | { op: "remove_link"; id: string }
+  | { op: "split"; idea: string; concept: string }
+  | { op: "rename"; idea: string; name: string };
 export type RemovalPreview = { lessons: number; highlights: number; questions: number; passed: number; editions: number };
 export type ChapterView = {
   index: number;
@@ -229,6 +255,9 @@ export const api = {
     invoke<{ collections: string[]; tags: string[] }>("suggest_labels", { bookId }),
   removalPreview: (bookId: string) => invoke<RemovalPreview>("removal_preview", { bookId }),
   removeBook: (bookId: string, keep: boolean) => invoke<void>("remove_book", { bookId, keep }),
+  graphView: (collection: string | null) => invoke<GraphView>("graph_view", { collection }),
+  compareBooks: (collection: string | null) => invoke<void>("compare_books", { collection }),
+  graphEdit: (edit: GraphEdit) => invoke<void>("graph_edit", { edit }),
   search: (query: string, bookId: string | null, collection: string | null) =>
     invoke<SearchResults>("search", { query, bookId, collection }),
   outline: (bookId: string) => invoke<Outline>("outline", { bookId }),

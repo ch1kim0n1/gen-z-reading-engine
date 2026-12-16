@@ -3,6 +3,7 @@
 //! call and validation lives here.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod graph;
 mod models;
 mod voice;
 
@@ -587,6 +588,7 @@ fn remove(storage: &mut Storage, assets: &AssetStore, book_id: &str, keep: bool)
     };
     gzre_library::remove_book(storage, assets, book_id, policy).map_err(err)?;
     if !keep {
+        graph::forget_book(storage, book_id)?;
         gzre_retrieval::drop_book_from_index(storage, book_id).map_err(err)?;
         for key in [
             format!("search-index:{book_id}"),
@@ -2807,6 +2809,9 @@ fn main() {
             removal_preview,
             remove_book,
             search,
+            graph::graph_view,
+            graph::compare_books,
+            graph::graph_edit,
             read_pages,
             page_concepts,
             book_map,

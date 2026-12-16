@@ -22,6 +22,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import BookSheet from "./BookSheet";
 import Search from "./Search";
+import Across from "./Across";
 import {
   ArrowLeft,
   AudioLines,
@@ -34,6 +35,7 @@ import {
   Laptop,
   Volume2,
   ChartNoAxesColumn,
+  GitCompareArrows,
   Sparkles,
   BookOpen,
   Check,
@@ -71,6 +73,7 @@ type Route =
   | { view: "review" }
   | { view: "stats" }
   | { view: "galaxy"; focus?: string }
+  | { view: "across" }
   | { view: "book"; id: string; chapter: number }
   | { view: "map"; id: string; chapter: number }
   | { view: "recap"; id: string; chapter: number }
@@ -89,6 +92,7 @@ function routeKey(r: Route): string {
     case "review":
     case "stats":
     case "galaxy":
+    case "across":
       return r.view;
     default:
       return `${r.view}/${r.id}`;
@@ -219,6 +223,7 @@ export default function App() {
               <Library
                 onReview={() => setRoute({ view: "review" })}
                 onGalaxy={() => setRoute({ view: "galaxy" })}
+                onAcross={() => setRoute({ view: "across" })}
                 onOpen={(book) => {
                   setHue(bookHue(book.title));
                   setRoute({ view: "book", id: book.id, chapter: 0 });
@@ -267,6 +272,16 @@ export default function App() {
                 onFullLesson={() => setRoute({ ...route, readFirst: false })}
                 onRead={() => setRoute({ ...route, view: "reader", back: route })}
                 fail={failOrSetup}
+              />
+            )}
+            {route.view === "across" && (
+              <Across
+                fail={failOrSetup}
+                onRead={(id, title, page) => {
+                  touchBook(id);
+                  setHue(bookHue(title));
+                  setRoute({ view: "reader", id, chapter: 0, concept: null, page, back: route });
+                }}
               />
             )}
             {route.view === "stats" && (
@@ -463,6 +478,7 @@ function Library({
   onOpen,
   onReview,
   onGalaxy,
+  onAcross,
   onHue,
   notify,
   fail,
@@ -470,6 +486,7 @@ function Library({
   onOpen: (b: BookCard) => void;
   onReview: () => void;
   onGalaxy: () => void;
+  onAcross: () => void;
   onHue: () => void;
   notify: (text: string) => void;
   fail: (e: unknown) => void;
@@ -588,6 +605,9 @@ function Library({
         <div className="hero-actions">
           <button className="btn" onClick={onGalaxy}>
             <Sparkles size={14} /> Book galaxy
+          </button>
+          <button className="btn" onClick={onAcross}>
+            <GitCompareArrows size={14} /> Across books
           </button>
           <button className="btn primary" onClick={add}>
             + Add a book <span className="add-sub-inline">PDF or EPUB</span>
