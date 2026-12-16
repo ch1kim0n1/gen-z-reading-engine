@@ -140,20 +140,21 @@ export default function App() {
         )}
         <button className="brand btn ghost" onClick={() => setRoute({ view: "library" })}>
           <span className="brand-mark" />
-          Reading Engine
+          <span className="label">Reading Engine</span>
         </button>
         <div className="spacer" data-tauri-drag-region />
         <button
           className={`btn ghost ${route.view === "stats" ? "on" : ""}`}
           aria-current={route.view === "stats" ? "page" : undefined}
+          aria-label="Stats"
           onClick={() => setRoute({ view: "stats" })}
         >
           <ChartNoAxesColumn size={15} />
-          Stats
+          <span className="label">Stats</span>
         </button>
-        <button className="btn ghost" onClick={() => setSettingsReason("")}>
+        <button className="btn ghost" aria-label="Settings" onClick={() => setSettingsReason("")}>
           <Settings size={15} />
-          Settings
+          <span className="label">Settings</span>
         </button>
         {IS_WINDOWS && <WindowControls />}
       </header>

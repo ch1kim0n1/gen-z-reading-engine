@@ -14,6 +14,7 @@ Date: 2026-12-14T22:30Z. Phase: milestone 0.1 owner-accepted/closed; milestone 0
 - **Home**: "Reading now" shows covers of up to 7 books with at least one completed concept, last opened first (order kept in localStorage). Every other book stands as a spine on a shelf at the foot of the page (28 fit; it fills as the library grows). Hover lifts the shelf, click opens all books.
 - **Settings** is one window with sections: AI provider and Voice (read aloud on or off, voice, speed, test; "Answer by voice" shown as coming soon). Voice choices live in localStorage (`ui/src/voice.ts`).
 - **Your notes** on a lesson have a Remove button.
+- **Layout at any width**: the home shelf is in the page flow (never pinned over the books); the hero, settings window, galaxy card and top bar wrap or stack under 760 px / 600 px. Checked for overlaps from 340 px phones to 1440 px desktops, including short windows.
 - **Listen**: reads the lesson aloud with the system's built-in voices (no download) and marks the block being read. Voice answers (speech to text) are not built yet: they need a local model, see the PR for the suggestion.
 
 ## 2026-12-16: Printed pages, lesson notes, go deeper, concept passages, covers (agent, branch fix/printed-pages)
