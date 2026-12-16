@@ -559,6 +559,9 @@ pub enum Block {
         /// The phrase the learner asked about, when they added this block.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         asked: Option<String>,
+        /// The learner's chat question, when this block is an accepted chat answer.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        question: Option<String>,
     },
     KeyIdea {
         text: String,
@@ -1150,6 +1153,7 @@ pub fn parse_expansion(model_output: &str, phrase: &str, source: &str) -> Teachi
             .take(4)
             .collect(),
         asked: Some(phrase.to_string()),
+        question: None,
     };
     if !sanitize_block(&mut block, &normalize(source)) {
         return Err(TeachingError::Invalid(
@@ -1530,6 +1534,7 @@ mod tests {
                 title,
                 paragraphs,
                 asked,
+                ..
             } => {
                 assert_eq!(title, "Why monopoly");
                 assert_eq!(paragraphs, vec!["One, two.".to_string()]);
@@ -1769,12 +1774,14 @@ mod tests {
             title: "Kept".into(),
             paragraphs: vec!["An original paragraph, long enough for both parts.".into()],
             asked: None,
+            question: None,
         };
         let long = r#"{"paragraphs":["One. Two. Three. Four. Five! Six? Seven, e.g. eight."]}"#;
         let short = Block::Explain {
             title: "T".into(),
             paragraphs: vec!["Tiny.".into()],
             asked: None,
+            question: None,
         };
         match parse_rewrite(long, &short, source).unwrap() {
             Block::Explain { paragraphs, .. } => {

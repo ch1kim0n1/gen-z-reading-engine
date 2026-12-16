@@ -4,6 +4,8 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleDashed,
+  CircleHelp,
+  Plus,
   Copy,
   Highlighter,
   StickyNote,
@@ -44,6 +46,9 @@ import { Thinking } from "./App";
 /** "page" or "section" for the current book, for every page link. */
 const Unit = createContext("page");
 const Cap = (w: string) => w[0].toUpperCase() + w.slice(1);
+
+/** A question for the chat; `send` asks it right away. */
+type ChatSeed = { text: string; send?: boolean; phrase?: string; after?: number };
 
 /** Wraps lesson text so the learner's annotations show as marks. */
 const Marks = createContext<(text: string) => ReactNode>((t) => t);
@@ -100,7 +105,16 @@ export function LessonView({
   // The chat panel remembers whether the learner keeps it open.
   const [showChat, setShowChatState] = useState(() => localStorage.getItem("askOpen") === "1");
   // A question to put in the chat box, e.g. from a highlight.
-  const [chatSeed, setChatSeed] = useState<{ text: string } | null>(null);
+  // A question for the chat box. With `send`, it is asked right away ("I don't get it").
+  const [chatSeed, setChatSeed] = useState<ChatSeed | null>(null);
+  const dontGet = (phrase: string, after: number) => {
+    setChatSeed({ text: `I don't get this part: "${phrase}". Can you explain it in simpler words?`, send: true, phrase, after });
+    setShowChat(true);
+  };
+  const amend = (question: string, phrase: string | null, after: number | null) =>
+    api
+      .amendLesson(bookId, chapter, concept, question, phrase, after ?? lesson?.blocks.length ?? 0, readFirst)
+      .then(setLesson);
   const askAbout = (passage: string) => {
     setChatSeed({ text: `What does the author mean here: "${passage}"?` });
     setShowChat(true);
@@ -480,8 +494,11 @@ export function LessonView({
           <button role="menuitem" onClick={startNote}>
             <StickyNote size={13} /> Add note
           </button>
-          <button role="menuitem" onClick={() => (askAbout(selection.text), setSelection(null))}>
-            <MessageCircle size={13} /> Ask about this
+          <button
+            role="menuitem"
+            onClick={() => (dontGet(selection.text, selection.block), window.getSelection()?.removeAllRanges(), setSelection(null))}
+          >
+            <CircleHelp size={13} /> I don't get it
           </button>
           <button
             role="menuitem"
@@ -527,6 +544,7 @@ export function LessonView({
           chapter={chapter}
           concept={concept}
           seed={chatSeed}
+          onAmend={amend}
           onSource={openSource}
           onClose={() => setShowChat(false)}
         />
@@ -554,13 +572,16 @@ function ChatPanel({
   chapter,
   concept,
   seed,
+  onAmend,
   onSource,
   onClose,
 }: {
   bookId: string;
   chapter: number;
   concept: number;
-  seed: { text: string } | null;
+  seed: ChatSeed | null;
+  /** Add an answer to the lesson; `after` null means at the end. */
+  onAmend: (question: string, phrase: string | null, after: number | null) => Promise<void>;
   onSource: (page?: number | null) => void;
   onClose: () => void;
 }) {
@@ -569,6 +590,16 @@ function ChatPanel({
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  // Where an "I don't get it" question came from, and answers already added.
+  const [origin, setOrigin] = useState<Record<string, { phrase: string; after: number }>>({});
+  const [added, setAdded] = useState<Set<string>>(new Set());
+  const [adding, setAdding] = useState<string | null>(null);
+  const add = (q: string) => {
+    setAdding(q);
+    onAmend(q, origin[q]?.phrase ?? null, origin[q]?.after ?? null)
+      .then(() => setAdded((s) => new Set(s).add(q)), (e) => setProblem(errorText(e)))
+      .finally(() => setAdding(null));
+  };
   const body = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
 
@@ -579,20 +610,26 @@ function ChatPanel({
   useEffect(() => input.current?.focus(), []);
   useEffect(() => {
     if (!seed) return;
-    setQuestion(seed.text);
-    input.current?.focus();
+    if (seed.send) {
+      if (seed.phrase !== undefined) setOrigin((o) => ({ ...o, [seed.text]: { phrase: seed.phrase!, after: seed.after ?? 0 } }));
+      ask(seed.text);
+    } else {
+      setQuestion(seed.text);
+      input.current?.focus();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seed]);
   // Keep the newest message in view.
   useEffect(() => {
     body.current?.scrollTo({ top: body.current.scrollHeight, behavior: "smooth" });
   }, [history, asking]);
 
-  const ask = async () => {
-    const q = question.trim();
+  const ask = async (text?: string) => {
+    const q = (text ?? question).trim();
     if (!q || asking) return;
     setAsking(q);
     setProblem(null);
-    setQuestion("");
+    if (text === undefined) setQuestion("");
     try {
       const qa = await api.ask(bookId, chapter, concept, q);
       setHistory((h) => [...h, qa]);
@@ -645,6 +682,19 @@ function ChatPanel({
                 </figure>
               ))}
             </div>
+            {qa.answer.answered && (
+              <div className="qa-add">
+                {added.has(qa.question) ? (
+                  <span className="muted">
+                    <Check size={12} strokeWidth={3} /> Added to the lesson
+                  </span>
+                ) : (
+                  <button className="btn" disabled={adding !== null} onClick={() => add(qa.question)}>
+                    <Plus size={13} /> {adding === qa.question ? "Adding…" : "Add to lesson"}
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         ))}
         {asking && (
@@ -672,7 +722,7 @@ function ChatPanel({
             }
           }}
         />
-        <button className="btn primary" disabled={!!asking || !question.trim()} onClick={ask}>
+        <button className="btn primary" disabled={!!asking || !question.trim()} onClick={() => ask()}>
           Ask
         </button>
       </div>
@@ -736,7 +786,15 @@ function BlockView({ block, onSource }: { block: Block; onSource: (page?: number
     case "explain":
       return (
         <div className={`explain ${block.asked ? "added" : ""}`}>
-          {block.asked && (
+          {block.question ? (
+            <div className="amend-head">
+              <div className="kicker">
+                Your amendment <span className="badge ai"><Sparkles size={11} /> From the chat</span>
+              </div>
+              {block.asked && <blockquote className="amend-orig">{block.asked}</blockquote>}
+              <p className="amend-q">{block.question}</p>
+            </div>
+          ) : block.asked && (
             <div className="kicker">
               You asked to go deeper on “{block.asked.length > 80 ? `${block.asked.slice(0, 80)}…` : block.asked}”{" "}
               <span className="badge ai">

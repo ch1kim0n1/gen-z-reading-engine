@@ -13,6 +13,10 @@ export type BookCard = {
   finished: boolean;
   /** Share of concepts complete, 0 to 1. */
   progress: number;
+  /** Concepts complete, and in the book (estimated while chapters are unmapped; 0 = none mapped). */
+  passed: number;
+  concepts: number;
+  estimated: boolean;
 };
 export type ChapterView = {
   index: number;
@@ -37,7 +41,7 @@ export type ChapterPlan = { summary: string; concepts: Concept[] };
 export type DiagramNode = { id: string; label: string; detail: string };
 export type DiagramEdge = { from: string; to: string; label: string };
 export type Block =
-  | { type: "explain"; title: string; paragraphs: string[]; /** Added when the learner asked to go deeper on this phrase. */ asked?: string | null }
+  | { type: "explain"; title: string; paragraphs: string[]; /** The phrase the learner went deeper on or didn't get. */ asked?: string | null; /** Set when this is an accepted chat answer. */ question?: string | null }
   | { type: "key_idea"; text: string }
   | { type: "analogy"; text: string }
   | { type: "diagram"; title: string; nodes: DiagramNode[]; edges: DiagramEdge[] }
@@ -150,6 +154,8 @@ export const api = {
   pageImage: (bookId: string, page: number) => invoke<ArrayBuffer>("page_image", { bookId, page }),
   rewriteBlock: (bookId: string, chapter: number, concept: number, index: number, deeper: boolean, readFirst = false) =>
     invoke<Lesson>("rewrite_block", { bookId, chapter, concept, index, deeper, readFirst }),
+  amendLesson: (bookId: string, chapter: number, concept: number, question: string, phrase: string | null, after: number, readFirst = false) =>
+    invoke<Lesson>("amend_lesson", { bookId, chapter, concept, question, phrase, after, readFirst }),
   expandPhrase: (bookId: string, chapter: number, concept: number, phrase: string, after: number, readFirst = false) =>
     invoke<Lesson>("expand_phrase", { bookId, chapter, concept, phrase, after, readFirst }),
   bookMap: (bookId: string, build: boolean) => invoke<BookMap>("book_map", { bookId, build }),
