@@ -2067,12 +2067,29 @@ fn lesson_blocking(
 
 #[derive(Serialize, Deserialize, Clone)]
 struct QaRecord {
+    /// Stable id; older records without one use their `asked_at`.
+    #[serde(default)]
+    id: String,
     book_id: String,
     chapter: usize,
     concept: Option<usize>,
     question: String,
     answer: Answer,
     asked_at: String,
+    /// The question this one follows up on: threads branch from any answer.
+    #[serde(default)]
+    parent: Option<String>,
+    /// The lesson passage the question is about, anchored by its text so
+    /// it survives blocks being added or moved.
+    #[serde(default)]
+    anchor: Option<String>,
+}
+
+fn with_id(mut qa: QaRecord) -> QaRecord {
+    if qa.id.is_empty() {
+        qa.id = qa.asked_at.clone();
+    }
+    qa
 }
 
 /// Questions already asked about this chapter (and concept), oldest first.
@@ -2084,9 +2101,40 @@ fn questions(
     concept: Option<usize>,
 ) -> CmdResult<Vec<QaRecord>> {
     let storage = state.storage()?;
-    cached::<QaRecord>(&storage, QA_KIND, |r| {
+    Ok(cached::<QaRecord>(&storage, QA_KIND, |r| {
         r.book_id == book_id && r.chapter == chapter && r.concept == concept
-    })
+    })?
+    .into_iter()
+    .map(with_id)
+    .collect())
+}
+
+/// The earlier questions and answers a follow-up continues, oldest first.
+// ponytail: the nearest 4 ancestors; summarize older ones if threads run deep.
+fn thread_context(earlier: &[QaRecord], parent: &str) -> String {
+    let mut chain = Vec::new();
+    let mut at = Some(parent.to_string());
+    while let Some(id) = at {
+        let Some(qa) = earlier.iter().find(|q| q.id == id) else {
+            break;
+        };
+        if chain.len() == 4 || chain.iter().any(|c: &&QaRecord| c.id == qa.id) {
+            break;
+        }
+        chain.push(qa);
+        at = qa.parent.clone();
+    }
+    chain
+        .iter()
+        .rev()
+        .map(|qa| {
+            let answer: String = qa.answer.paragraphs.join(" ").chars().take(1_200).collect();
+            format!(
+                "Earlier question: {}\nEarlier answer: {answer}\n",
+                qa.question
+            )
+        })
+        .collect()
 }
 
 /// Answer a question from this chapter only, with verified quotes.
@@ -2097,15 +2145,21 @@ async fn ask(
     chapter: usize,
     concept: Option<usize>,
     question: String,
+    parent: Option<String>,
+    anchor: Option<String>,
 ) -> CmdResult<QaRecord> {
     let question = question.trim().to_string();
+    let anchor = anchor
+        .map(|a| a.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|a| !a.is_empty())
+        .map(|a| a.chars().take(MAX_HIGHLIGHT_CHARS).collect::<String>());
     if question.is_empty() {
         return Err("Type a question first.".to_string());
     }
     if question.chars().count() > MAX_QUESTION_CHARS {
         return Err("Keep the question under 1,000 characters.".to_string());
     }
-    let (record, ch, concept_title) = {
+    let (record, ch, concept_title, thread) = {
         let storage = state.storage()?;
         let record = load(&storage, &book_id)?;
         let ch = chapter_of(&record, chapter)?;
@@ -2117,10 +2171,34 @@ async fn ask(
             .and_then(|r| r.plan.concepts.get(k).map(|c| c.title.clone())),
             None => None,
         };
-        (record, ch, concept_title)
+        let thread = match &parent {
+            Some(p) => {
+                let earlier: Vec<QaRecord> = cached::<QaRecord>(&storage, QA_KIND, |r| {
+                    r.book_id == book_id && r.chapter == chapter && r.concept == concept
+                })?
+                .into_iter()
+                .map(with_id)
+                .collect();
+                if !earlier.iter().any(|q| &q.id == p) {
+                    return Err("The question this follows up on wasn't found.".to_string());
+                }
+                thread_context(&earlier, p)
+            }
+            None => String::new(),
+        };
+        (record, ch, concept_title, thread)
     };
     let source = chapter_text(&record.units, &ch);
     let book_title = gzre_teaching::clean_title(&record.title);
+    // The model sees the thread and the passage; the record keeps the
+    // learner's own words.
+    let mut asked = question.clone();
+    if let Some(a) = &anchor {
+        asked = format!("{asked}\n(About this passage of the lesson: \"{a}\")");
+    }
+    if !thread.is_empty() {
+        asked = format!("{thread}\nFollow-up question: {asked}");
+    }
     let probe = gzre_teaching::Concept {
         title: question.clone(),
         why: concept_title.clone().unwrap_or_default(),
@@ -2131,7 +2209,7 @@ async fn ask(
         &book_title,
         &ch.title,
         concept_title.as_deref(),
-        &question,
+        &asked,
         &focused,
     );
     let shared = Arc::clone(state.inner());
@@ -2143,13 +2221,20 @@ async fn ask(
     })
     .await
     .map_err(err)??;
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or_default();
     let qa = QaRecord {
+        id: format!("qa-{nanos}"),
         book_id,
         chapter,
         concept,
         question,
         answer,
         asked_at: utc_now_iso(),
+        parent,
+        anchor,
     };
     state.storage()?.put_record(QA_KIND, &qa).map_err(err)?;
     Ok(qa)
@@ -2399,6 +2484,51 @@ fn correct_claim(
         "Corrected a claim",
     )?;
     Ok(lesson)
+}
+
+/// Move a part of the lesson up or down, or remove it. Each change is a new
+/// version, so a removed part comes back from the history.
+#[tauri::command]
+fn edit_lesson_block(
+    state: State<'_, Shared>,
+    book_id: String,
+    chapter: usize,
+    concept: usize,
+    index: usize,
+    op: String,
+    read_first: Option<bool>,
+) -> CmdResult<Lesson> {
+    let read_first = read_first.unwrap_or(false);
+    let mut storage = state.storage()?;
+    let (_, _, _, lesson) = concept_context(&storage, &book_id, chapter, concept, read_first)?;
+    let mut lesson = lesson.ok_or("Open the lesson first.")?;
+    let change = edit_blocks(&mut lesson.blocks, index, &op)?;
+    save_lesson(
+        &mut storage,
+        &book_id,
+        chapter,
+        concept,
+        read_first,
+        &lesson,
+        change,
+    )?;
+    Ok(lesson)
+}
+
+fn edit_blocks<T>(blocks: &mut Vec<T>, index: usize, op: &str) -> CmdResult<&'static str> {
+    let n = blocks.len();
+    match op {
+        "up" if index > 0 && index < n => blocks.swap(index - 1, index),
+        "down" if index + 1 < n => blocks.swap(index, index + 1),
+        "remove" if index < n && n > 1 => {
+            blocks.remove(index);
+        }
+        _ => return Err("That part can't be moved or removed.".to_string()),
+    }
+    Ok(match op {
+        "remove" => "Removed a part",
+        _ => "Moved a part",
+    })
 }
 
 #[derive(Serialize)]
@@ -2755,6 +2885,9 @@ fn review_answer(
 struct Position {
     chapter: usize,
     concept: Option<usize>,
+    /// The part of the lesson the learner was on, to resume there.
+    #[serde(default)]
+    block: Option<usize>,
 }
 
 /// Per-book learning progress. Plain record of what the learner did; no
@@ -2994,6 +3127,7 @@ fn main() {
             expand_phrase,
             amend_lesson,
             correct_claim,
+            edit_lesson_block,
             lesson_history,
             restore_lesson,
             chapter_coverage,
@@ -3251,6 +3385,69 @@ mod tests {
         assert_eq!(after.last().unwrap().lesson.hook, "first");
         drop(storage);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn follow_ups_thread_back_to_their_question_and_parts_move_safely() {
+        let qa = |id: &str, parent: Option<&str>, q: &str| QaRecord {
+            id: id.into(),
+            book_id: "b".into(),
+            chapter: 0,
+            concept: Some(0),
+            question: q.into(),
+            answer: Answer {
+                answered: true,
+                paragraphs: vec![format!("answer to {q}")],
+                quotes: vec![],
+            },
+            asked_at: "t".into(),
+            parent: parent.map(str::to_string),
+            anchor: None,
+        };
+        let all = vec![
+            qa("a", None, "first"),
+            qa("b", Some("a"), "second"),
+            qa("c", None, "other branch"),
+            qa("d", Some("b"), "third"),
+        ];
+        let ctx = thread_context(&all, "d");
+        let (first, third) = (ctx.find("first").unwrap(), ctx.find("third").unwrap());
+        assert!(first < ctx.find("second").unwrap() && ctx.find("second").unwrap() < third);
+        assert!(
+            !ctx.contains("other branch"),
+            "a sibling branch is not context"
+        );
+        // A loop in stored parents ends instead of hanging.
+        let looped = vec![qa("x", Some("y"), "x?"), qa("y", Some("x"), "y?")];
+        assert_eq!(
+            thread_context(&looped, "x")
+                .matches("Earlier question")
+                .count(),
+            2
+        );
+        // Old records get a stable id from their time.
+        let old: QaRecord = serde_json::from_value(serde_json::json!({
+            "book_id": "b", "chapter": 0, "concept": null, "question": "q",
+            "answer": {"answered": false, "paragraphs": [], "quotes": []}, "asked_at": "2026-01-01T00:00:00Z"
+        }))
+        .unwrap();
+        assert_eq!(with_id(old).id, "2026-01-01T00:00:00Z");
+
+        let mut blocks = vec![1, 2, 3];
+        assert_eq!(edit_blocks(&mut blocks, 2, "up").unwrap(), "Moved a part");
+        assert_eq!(blocks, [1, 3, 2]);
+        edit_blocks(&mut blocks, 0, "down").unwrap();
+        assert_eq!(blocks, [3, 1, 2]);
+        assert!(edit_blocks(&mut blocks, 0, "up").is_err());
+        assert!(edit_blocks(&mut blocks, 2, "down").is_err());
+        assert!(edit_blocks(&mut blocks, 9, "remove").is_err());
+        assert!(edit_blocks(&mut blocks, 0, "explode").is_err());
+        edit_blocks(&mut blocks, 1, "remove").unwrap();
+        edit_blocks(&mut blocks, 1, "remove").unwrap();
+        assert!(
+            edit_blocks(&mut blocks, 0, "remove").is_err(),
+            "the last part stays"
+        );
     }
 
     #[test]

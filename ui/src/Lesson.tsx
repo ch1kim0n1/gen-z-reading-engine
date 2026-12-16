@@ -1,6 +1,10 @@
 import { play } from "./sound";
 import {
   ArrowRight,
+  ArrowUp,
+  ArrowDown,
+  EyeOff,
+  CornerDownRight,
   BookOpen,
   History,
   PenLine,
@@ -126,6 +130,8 @@ export function LessonView({
   // The claim being corrected, and the draft.
   const [correcting, setCorrecting] = useState<{ index: number; text: string } | null>(null);
   const [showHistory, setShowHistory] = useState(false);
+  const editPart = (index: number, op: "up" | "down" | "remove") =>
+    api.editLessonBlock(bookId, chapter, concept, index, op, readFirst).then((l) => (setLesson(l), setShowHistory(false)), fail);
   const saveCorrection = () => {
     if (!correcting) return;
     api
@@ -293,6 +299,8 @@ export function LessonView({
   const [focusText, setFocusText] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
   const scroller = useRef<HTMLDivElement>(null);
+  // The part to scroll back to when the lesson opens (resume).
+  const resumeAt = useRef<number | null>(null);
   // The lesson is on screen once both it and the saved progress are loaded.
   const shown = lesson !== null && learnt !== null ? lesson : null;
 
@@ -309,7 +317,11 @@ export function LessonView({
   useEffect(() => {
     load(false);
     api.chapterPlan(bookId, chapter).then(setPlan, () => {});
-    updateProgress((p) => ({ ...p, last: { chapter, concept } }));
+    updateProgress((p) => {
+      const same = p.last?.chapter === chapter && p.last?.concept === concept;
+      resumeAt.current = same ? (p.last?.block ?? null) : null;
+      return { ...p, last: same ? p.last : { chapter, concept } };
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bookId, chapter, concept]);
 
@@ -361,6 +373,7 @@ export function LessonView({
 
   // Retake: forget this lesson's quiz picks and remount the quizzes.
   const [round, setRound] = useState(0);
+  const saveSpot = useRef<number | undefined>(undefined);
   const retake = () => {
     updateProgress((p) => ({
       ...p,
@@ -405,6 +418,16 @@ export function LessonView({
     if (!source) api.chapterSource(bookId, chapter).then(setSource, fail);
   };
 
+  // Resume at the part the learner was on.
+  useEffect(() => {
+    const at = resumeAt.current;
+    if (!shown || !at) return;
+    resumeAt.current = null;
+    requestAnimationFrame(() =>
+      scroller.current?.querySelector(`[data-block="${at}"]`)?.scrollIntoView({ block: "start" }),
+    );
+  }, [shown]);
+
   // Reveal blocks as they scroll into view.
   useEffect(() => {
     const root = scroller.current;
@@ -422,10 +445,22 @@ export function LessonView({
 
   const onScroll = () => {
     const el = scroller.current;
-    if (el)
-      setProgress(
-        el.scrollTop / Math.max(1, el.scrollHeight - el.clientHeight),
+    if (!el) return;
+    setProgress(el.scrollTop / Math.max(1, el.scrollHeight - el.clientHeight));
+    // Remember the part on screen, to resume there next time.
+    clearTimeout(saveSpot.current);
+    saveSpot.current = window.setTimeout(() => {
+      const top = el.getBoundingClientRect().top + 80;
+      const at = [...el.querySelectorAll<HTMLElement>("[data-block]")].find(
+        (b) => b.getBoundingClientRect().bottom > top,
       );
+      const block = at ? Number(at.dataset.block) : null;
+      updateProgress((p) =>
+        p.last?.chapter === chapter && p.last?.concept === concept && p.last.block !== block
+          ? { ...p, last: { chapter, concept, block } }
+          : p,
+      );
+    }, 700);
   };
 
   const total = plan?.concepts.length ?? 0;
@@ -570,12 +605,24 @@ export function LessonView({
                           <span className="muted">The earlier version stays in History.</span>
                         </div>
                       </div>
-                    ) : REWRITABLE.includes(block.type) && (
+                    ) : (
                       <div className="block-tools">
                         {rewriting === i ? (
                           <span className="rewriting-note">Rewriting…</span>
                         ) : (
                           <>
+                            <span className="part-tools">
+                              <button className="btn ghost icon-btn" aria-label="Move this part up" title="Move up" disabled={i === 0} onClick={() => editPart(i, "up")}>
+                                <ArrowUp size={12} />
+                              </button>
+                              <button className="btn ghost icon-btn" aria-label="Move this part down" title="Move down" disabled={i === lesson.blocks.length - 1} onClick={() => editPart(i, "down")}>
+                                <ArrowDown size={12} />
+                              </button>
+                              <button className="btn ghost icon-btn" aria-label="Remove this part (it stays in History)" title="Remove (kept in History)" disabled={lesson.blocks.length < 2} onClick={() => editPart(i, "remove")}>
+                                <EyeOff size={12} />
+                              </button>
+                            </span>
+                            {REWRITABLE.includes(block.type) && (<>
                             <button
                               className="btn ghost"
                               disabled={rewriting !== null}
@@ -604,6 +651,7 @@ export function LessonView({
                                 <PenLine size={12} /> Correct
                               </button>
                             )}
+                            </>)}
                           </>
                         )}
                       </div>
@@ -873,6 +921,9 @@ function ChatPanel({
   const unit = useContext(Unit);
   const [history, setHistory] = useState<QaRecord[]>([]);
   const [question, setQuestion] = useState("");
+  // The answer the next question follows up on, and the passage it's about.
+  const [replyTo, setReplyTo] = useState<QaRecord | null>(null);
+  const [anchor, setAnchor] = useState<string | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   // Where an "I don't get it" question came from, and answers already added.
@@ -906,7 +957,7 @@ function ChatPanel({
           ...o,
           [seed.text]: { phrase: seed.phrase!, after: seed.after ?? 0 },
         }));
-      ask(seed.text);
+      ask(seed.text, seed.phrase ?? null);
     } else {
       setQuestion(seed.text);
       input.current?.focus();
@@ -921,15 +972,17 @@ function ChatPanel({
     });
   }, [history, asking]);
 
-  const ask = async (text?: string) => {
+  const ask = async (text?: string, about: string | null = anchor) => {
     const q = (text ?? question).trim();
     if (!q || asking) return;
     setAsking(q);
     setProblem(null);
     if (text === undefined) setQuestion("");
     try {
-      const qa = await api.ask(bookId, chapter, concept, q);
+      const qa = await api.ask(bookId, chapter, concept, q, text === undefined ? (replyTo?.id ?? null) : null, about);
       setHistory((h) => [...h, qa]);
+      setReplyTo(null);
+      setAnchor(null);
     } catch (e) {
       setProblem(errorText(e));
       // Give the question back so it can be retried.
@@ -938,6 +991,13 @@ function ChatPanel({
       setAsking(null);
     }
   };
+
+  // Threads: answers branch into follow-ups; a missing parent makes a root.
+  const ids = new Set(history.map((q) => q.id));
+  const roots = history.filter((q) => !q.parent || !ids.has(q.parent));
+  const children = new Map<string, QaRecord[]>();
+  for (const q of history)
+    if (q.parent && ids.has(q.parent)) children.set(q.parent, [...(children.get(q.parent) ?? []), q]);
 
   return (
     <aside className="chat" aria-label="Ask the book">
@@ -959,8 +1019,11 @@ function ChatPanel({
             chapter, with the passages they rely on.
           </p>
         )}
-        {history.map((qa, i) => (
-          <div className="qa" key={i}>
+        {roots.map((root) => (function thread(qa: QaRecord, depth: number): ReactNode {
+          return (
+          <div key={qa.id} className={depth ? "qa-branch" : undefined}>
+<div className="qa">
+            {qa.anchor && <blockquote className="qa-anchor">{qa.anchor}</blockquote>}
             <p className="qa-q">{qa.question}</p>
             <div className={`qa-a ${qa.answer.answered ? "" : "abstain"}`}>
               {qa.answer.paragraphs.map((p, j) => (
@@ -1011,8 +1074,16 @@ function ChatPanel({
                 )}
               </div>
             )}
+                      <div className="qa-follow">
+              <button className="link-btn" onClick={() => (setReplyTo(qa), input.current?.focus())}>
+                <CornerDownRight size={12} /> Follow up
+              </button>
+            </div>
           </div>
-        ))}
+          {(children.get(qa.id) ?? []).map((c) => thread(c, depth + 1))}
+          </div>
+          );
+        })(root, 0))}
         {asking && (
           <div className="qa">
             <p className="qa-q">{asking}</p>
@@ -1023,6 +1094,15 @@ function ChatPanel({
         )}
         {problem && <p className="problem">{problem}</p>}
       </div>
+      {(replyTo || anchor) && (
+        <div className="reply-to">
+          <CornerDownRight size={12} aria-hidden />
+          <span>{replyTo ? `Following up on: ${replyTo.question}` : `About: “${anchor}”`}</span>
+          <button className="btn ghost icon-btn" aria-label="Ask a new question instead" onClick={() => (setReplyTo(null), setAnchor(null))}>
+            ×
+          </button>
+        </div>
+      )}
       <div className="chat-input">
         <textarea
           ref={input}

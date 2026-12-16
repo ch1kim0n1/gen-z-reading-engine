@@ -185,6 +185,11 @@ export type Answer = {
   quotes: { text: string; page: number | null; verified: boolean }[];
 };
 export type QaRecord = {
+  id: string;
+  /** The question this follows up on. */
+  parent?: string | null;
+  /** The lesson passage it is about. */
+  anchor?: string | null;
   chapter: number;
   concept: number | null;
   question: string;
@@ -193,7 +198,8 @@ export type QaRecord = {
 };
 
 export type Progress = {
-  last: { chapter: number; concept: number | null } | null;
+  /** Where the learner was: chapter, concept and the part of the lesson. */
+  last: { chapter: number; concept: number | null; block?: number | null } | null;
   /** Concepts read to the end, as "chapter/concept". */
   done: string[];
   /** Concepts complete: every quiz answered, 80%+ right on the first try. */
@@ -271,8 +277,10 @@ export const api = {
     invoke<Lesson>("lesson", { bookId, chapter, concept, regenerate, readFirst }),
   questions: (bookId: string, chapter: number, concept: number | null) =>
     invoke<QaRecord[]>("questions", { bookId, chapter, concept }),
-  ask: (bookId: string, chapter: number, concept: number | null, question: string) =>
-    invoke<QaRecord>("ask", { bookId, chapter, concept, question }),
+  ask: (bookId: string, chapter: number, concept: number | null, question: string, parent: string | null = null, anchor: string | null = null) =>
+    invoke<QaRecord>("ask", { bookId, chapter, concept, question, parent, anchor }),
+  editLessonBlock: (bookId: string, chapter: number, concept: number, index: number, op: "up" | "down" | "remove", readFirst = false) =>
+    invoke<Lesson>("edit_lesson_block", { bookId, chapter, concept, index, op, readFirst }),
   readPages: (bookId: string, start: number, end: number) =>
     invoke<SourcePage[]>("read_pages", { bookId, start, end }),
   conceptPages: (bookId: string, chapter: number, concept: number) =>
@@ -373,6 +381,7 @@ export function useProgress(bookId: string): [Progress | null, (change: (p: Prog
         return;
       }
       const next = change(latest.current);
+      if (next === latest.current) return;
       latest.current = next;
       setProgress(next);
       if (writable.current) api.saveProgress(bookId, next).catch(() => {});
