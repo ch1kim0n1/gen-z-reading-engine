@@ -618,14 +618,49 @@ pub struct ScenarioChoice {
     pub best: bool,
 }
 
+/// `after_reading`: the learner has just read these pages themselves, so the
+/// lesson skips the retelling and works on understanding.
 pub fn lesson_prompt(
     book_title: &str,
     chapter_title: &str,
     concept: &Concept,
     source: &str,
+    after_reading: bool,
 ) -> String {
+    let purpose = if after_reading {
+        "The learner has JUST READ these pages of the book themselves. Do not retell the chapter. Name the core idea once, then work on understanding: what is easy to miss on a first reading, how the parts of the argument connect, where the idea applies or breaks down, and checking that it landed."
+    } else {
+        "The lesson replaces reading this part of the book, so it must carry the author's full argument: every step of the reasoning, the author's own examples, names, numbers and stories, and the conclusions drawn from them. Do not compress the idea into a slogan."
+    };
+    let order = if after_reading {
+        "Write 8 to 10 blocks in this order:
+1. key_idea
+2. explain: what is easy to miss on a first reading, 2-3 paragraphs
+3. quote (the passage that carries the core idea)
+4. compare or steps: how the parts of the argument connect
+5. counterpoint: the author's claim against the best case against it
+6. scenario
+7. quiz
+8. quiz on a different point
+9. flashcards
+10. diagram (always last)"
+    } else {
+        "Write 10 to 12 blocks in this order:
+1. explain: the intuition, 2-3 paragraphs
+2. key_idea
+3. explain: how the author argues it, 3-5 paragraphs walking through the reasoning with the author's own examples, names and numbers
+4. quote
+5. analogy, steps, compare or timeline (whichever fits the concept best)
+6. explain: what follows from it and where it applies or breaks down, 2-3 paragraphs
+7. quote (a second passage that supports a different point)
+8. counterpoint: the author's claim against the best case against it
+9. scenario or flashcards
+10. quiz
+11. (optional) a second quiz on a different point
+12. diagram (always last)"
+    };
     format!(
-        r#"You are a brilliant, warm teacher who makes ideas click. Teach ONE concept from this book chapter as an interactive, visual lesson for a curious adult learner. The lesson replaces reading this part of the book, so it must carry the author's full argument: every step of the reasoning, the author's own examples, names, numbers and stories, and the conclusions drawn from them. Do not compress the idea into a slogan. Stay faithful to the source: do not invent claims the author does not make; if you add your own example, it must be clearly an illustration.
+        r#"You are a brilliant, warm teacher who makes ideas click. Teach ONE concept from this book chapter as an interactive, visual lesson for a curious adult learner. {purpose} Stay faithful to the source: do not invent claims the author does not make; if you add your own example, it must be clearly an illustration.
 
 Book: {book_title}
 Chapter: {chapter_title}
@@ -648,19 +683,7 @@ Block types (use a varied mix; at least one diagram, one quiz and one quote):
 {{"type":"scenario","situation":"a realistic situation where the concept applies","choices":[{{"label":"...","outcome":"what happens","best":true}}]}}
 {{"type":"counterpoint","claim":"the author's central claim on this concept, in plain words","page":12,"counter":"the strongest argument against the claim, 2-3 sentences: the evidence or reasoning a thoughtful critic would give, not a description of who disagrees; do not answer it for the author"}}
 
-Put all blocks inside the ONE "blocks" array. Write 10 to 12 blocks in this order:
-1. explain: the intuition, 2-3 paragraphs
-2. key_idea
-3. explain: how the author argues it, 3-5 paragraphs walking through the reasoning with the author's own examples, names and numbers
-4. quote
-5. analogy, steps, compare or timeline (whichever fits the concept best)
-6. explain: what follows from it and where it applies or breaks down, 2-3 paragraphs
-7. quote (a second passage that supports a different point)
-8. counterpoint: the author's claim against the best case against it
-9. scenario or flashcards
-10. quiz
-11. (optional) a second quiz on a different point
-12. diagram (always last)
+Put all blocks inside the ONE "blocks" array. {order}
 Paragraphs are 2-4 sentences each. A lesson without the quotes, the practice block and the quiz is incomplete. Quotes must be copied word for word from the chapter text below, with the page number from its [p. N] marker.
 
 {writing}
@@ -692,7 +715,8 @@ pub fn is_complete(lesson: &Lesson) -> bool {
 /// are dropped where safe (dangling diagram edges, empty blocks); a quiz with
 /// an impossible answer is dropped rather than shown with a wrong key.
 pub fn parse_lesson(model_output: &str, source: &str) -> TeachingResult<Lesson> {
-    let json = extract_json(model_output)?;
+    let repaired = merge_repeated_arrays(model_output);
+    let json = extract_json(&repaired)?;
     // Models sometimes split blocks over duplicate "blocks" keys or leave them
     // outside the array; the salvage scan finds every block object anywhere.
     let mut lesson: Lesson = match (lenient::<Lesson>(json), salvage_lesson(json)) {
@@ -716,6 +740,43 @@ pub fn parse_lesson(model_output: &str, source: &str) -> TeachingResult<Lesson> 
         )));
     }
     Ok(strip_lesson_dashes(lesson))
+}
+
+/// Local models sometimes split one array over repeated keys:
+/// `"paragraphs":["a"],"paragraphs":["b"]`. Merge them into `["a","b"]`.
+/// Only `] , "key" : [` with the same key on both sides is touched.
+fn merge_repeated_arrays(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(i) = rest.find(']') {
+        out.push_str(&rest[..i]);
+        let after = &rest[i + 1..];
+        let t = after.trim_start();
+        let merged = t.strip_prefix(',').and_then(|t| {
+            let t = t.trim_start().strip_prefix('"')?;
+            let end = t.find('"')?;
+            let key = &t[..end];
+            let t = t[end + 1..].trim_start().strip_prefix(':')?;
+            let t = t.trim_start().strip_prefix('[')?;
+            // The array being closed must belong to the same key.
+            let opened = format!("\"{key}\"");
+            let last_key = out.rfind(&opened)?;
+            let between = &out[last_key..];
+            (!key.is_empty() && !between.contains(']')).then_some(t)
+        });
+        match merged {
+            Some(t) => {
+                out.push(',');
+                rest = t;
+            }
+            None => {
+                out.push(']');
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 /// Recover a lesson from almost-valid JSON (a stray quote or bracket in one
@@ -840,6 +901,13 @@ fn sanitize_block(block: &mut Block, normalized_source: &str) -> bool {
             !claim.trim().is_empty() && !counter.trim().is_empty()
         }
     }
+}
+
+/// Whether `needle` occurs in `haystack`, ignoring case, spacing, quote and
+/// dash styles and hyphenated line breaks.
+pub fn contains_text(haystack: &str, needle: &str) -> bool {
+    let needle = normalize(needle);
+    !needle.is_empty() && normalize(haystack).contains(&needle)
 }
 
 /// Lowercase, collapse whitespace, unify quote/dash punctuation, and drop
@@ -1409,7 +1477,8 @@ mod tests {
                     why: "w".into(),
                     difficulty: 1
                 },
-                "x"
+                "x",
+                true
             )
             .contains("No em dashes")
         );
@@ -1526,6 +1595,17 @@ mod tests {
             vec![true, false]
         );
         assert!(parse_feedback(r#"{"verdict":"great","got":["a"]}"#, source).is_err());
+    }
+
+    #[test]
+    fn repeated_array_keys_are_merged() {
+        let broken = r#"{"blocks":[{"type":"explain","title":"T","paragraphs":["a"],"paragraphs":["b"], "paragraphs" : ["c"]},{"type":"key_idea","text":"k"}],"x":[1],"y":[2]}"#;
+        let fixed = merge_repeated_arrays(broken);
+        assert!(fixed.contains(r#""paragraphs":["a","b","c"]"#), "{fixed}");
+        assert!(
+            fixed.contains(r#""x":[1],"y":[2]"#),
+            "different keys stay apart"
+        );
     }
 
     #[test]

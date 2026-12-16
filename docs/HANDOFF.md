@@ -2,6 +2,24 @@
 
 Date: 2026-12-14T22:30Z. Phase: milestone 0.1 owner-accepted/closed; milestone 0.2 intelligent library in progress (L01 slices 1–3 merged, issue #17 open with documented gaps).
 
+## 2026-12-15: Reading features (agent, branch agent/reading-features)
+
+- Highlights and notes: select text in the reader's Text view and choose
+  Highlight. Stored per book (settings key `highlights:{book}`); the backend
+  only accepts text found on that page (teaching::contains_text). Click a
+  highlight to add a note or delete it; a Highlights panel lists them all.
+  Highlights on a concept's pages show in its lesson with "Ask about this",
+  which puts a question in the side chat.
+- Read first: "Read pages" on the chapter map, then "Done reading: start the
+  lesson", opens an after-reading lesson (lesson_prompt(.., after_reading);
+  cached separately via LessonRecord.read_first) that skips the retelling and
+  works on what is easy to miss, connections and checks. "Show the full
+  lesson" switches back.
+- Linked pages: command page_concepts gives every mapped concept's page span;
+  the reader shows "This page teaches" chips that open those lessons.
+- Lesson parsing merges arrays split over repeated keys
+  (`"paragraphs":[..],"paragraphs":[..]`), a common local-model failure.
+
 ## 2026-12-15: Learning mechanics (agent, branch agent/learning-mechanics)
 
 - Review: a quiz question missed on the first try is scheduled (settings key

@@ -340,16 +340,165 @@ fn concept_pages(
     let target = plan.concepts.get(concept).ok_or("Concept not found.")?;
     let record = load(&storage, &book_id)?;
     let ch = chapter_of(&record, chapter)?;
-    let source = chapter_text(&record.units, &ch);
-    let focused = gzre_teaching::focus_source(&source, target, MAX_SOURCE_CHARS);
+    Ok(concept_span(&chapter_text(&record.units, &ch), &ch, target))
+}
+
+fn concept_span(source: &str, ch: &Chapter, target: &gzre_teaching::Concept) -> PageSpan {
+    let focused = gzre_teaching::focus_source(source, target, MAX_SOURCE_CHARS);
     let pages = gzre_teaching::page_numbers(&focused);
     match (pages.iter().min(), pages.iter().max()) {
-        (Some(&start), Some(&end)) => Ok(PageSpan { start, end }),
-        _ => Ok(PageSpan {
+        (Some(&start), Some(&end)) => PageSpan { start, end },
+        _ => PageSpan {
             start: ch.start_page + 1,
             end: ch.end_page.max(ch.start_page + 1),
-        }),
+        },
     }
+}
+
+#[derive(Serialize)]
+struct ConceptLink {
+    chapter: usize,
+    concept: usize,
+    title: String,
+    start: usize,
+    end: usize,
+}
+
+/// Every mapped concept with the pages it is taught from, so the reader can
+/// link a page to its lessons.
+#[tauri::command]
+fn page_concepts(state: State<'_, Shared>, book_id: String) -> CmdResult<Vec<ConceptLink>> {
+    let storage = state.storage()?;
+    let record = load(&storage, &book_id)?;
+    let plans: BTreeMap<usize, ChapterPlan> =
+        cached::<PlanRecord>(&storage, PLAN_KIND, |r| r.book_id == book_id)?
+            .into_iter()
+            .map(|r| (r.chapter, r.plan))
+            .collect();
+    let mut links = Vec::new();
+    for ch in chapters(&record.toc, record.page_or_chapter_count) {
+        let Some(plan) = plans.get(&ch.index) else {
+            continue;
+        };
+        let source = chapter_text(&record.units, &ch);
+        for (k, concept) in plan.concepts.iter().enumerate() {
+            let span = concept_span(&source, &ch, concept);
+            links.push(ConceptLink {
+                chapter: ch.index,
+                concept: k,
+                title: concept.title.clone(),
+                start: span.start,
+                end: span.end,
+            });
+        }
+    }
+    Ok(links)
+}
+
+// ---------------------------------------------------------------- highlights
+
+const MAX_HIGHLIGHTS: usize = 5_000;
+const MAX_HIGHLIGHT_CHARS: usize = 2_000;
+const MAX_NOTE_CHARS: usize = 5_000;
+
+#[derive(Serialize, Deserialize, Clone)]
+struct Highlight {
+    id: String,
+    /// 1-based page (or EPUB section).
+    page: usize,
+    /// Exact text from the page.
+    text: String,
+    #[serde(default)]
+    note: String,
+    created_at: String,
+}
+
+fn highlights_key(book_id: &str) -> String {
+    format!("highlights:{book_id}")
+}
+
+fn load_highlights(storage: &Storage, book_id: &str) -> CmdResult<Vec<Highlight>> {
+    Ok(storage
+        .setting(&highlights_key(book_id))
+        .map_err(err)?
+        .unwrap_or_default())
+}
+
+#[tauri::command]
+fn highlights(state: State<'_, Shared>, book_id: String) -> CmdResult<Vec<Highlight>> {
+    load_highlights(&*state.storage()?, &book_id)
+}
+
+/// Save a passage the learner selected. It must be text from that page.
+#[tauri::command]
+fn add_highlight(
+    state: State<'_, Shared>,
+    book_id: String,
+    page: usize,
+    text: String,
+) -> CmdResult<Highlight> {
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if text.chars().count() < 3 {
+        return Err("Select a few words to highlight.".to_string());
+    }
+    if text.chars().count() > MAX_HIGHLIGHT_CHARS {
+        return Err("Highlights can be up to 2,000 characters.".to_string());
+    }
+    let mut storage = state.storage()?;
+    let record = load(&storage, &book_id)?;
+    let on_page = record.units.iter().any(|u| {
+        u.anchor.parse::<usize>().ok() == Some(page.wrapping_sub(1))
+            && gzre_teaching::contains_text(&u.text, &text)
+    });
+    if !on_page {
+        return Err("Highlight text from a single page.".to_string());
+    }
+    let mut all = load_highlights(&storage, &book_id)?;
+    if all.len() >= MAX_HIGHLIGHTS {
+        return Err("This book has too many highlights.".to_string());
+    }
+    let created_at = utc_now_iso();
+    let highlight = Highlight {
+        id: format!("{:x}{}", now_secs(), all.len()),
+        page,
+        text,
+        note: String::new(),
+        created_at,
+    };
+    all.push(highlight.clone());
+    storage
+        .set_setting(&highlights_key(&book_id), &all)
+        .map_err(err)?;
+    Ok(highlight)
+}
+
+/// Change a highlight's note, or delete it with `delete`.
+#[tauri::command]
+fn edit_highlight(
+    state: State<'_, Shared>,
+    book_id: String,
+    id: String,
+    note: Option<String>,
+    delete: Option<bool>,
+) -> CmdResult<Vec<Highlight>> {
+    let mut storage = state.storage()?;
+    let mut all = load_highlights(&storage, &book_id)?;
+    if delete == Some(true) {
+        all.retain(|h| h.id != id);
+    } else if let Some(note) = note {
+        if note.chars().count() > MAX_NOTE_CHARS {
+            return Err("Notes can be up to 5,000 characters.".to_string());
+        }
+        let h = all
+            .iter_mut()
+            .find(|h| h.id == id)
+            .ok_or("Highlight not found.")?;
+        h.note = note.trim().to_string();
+    }
+    storage
+        .set_setting(&highlights_key(&book_id), &all)
+        .map_err(err)?;
+    Ok(all)
 }
 
 /// One PDF page as the printed page looks (PNG bytes), 1-based.
@@ -407,6 +556,9 @@ struct LessonRecord {
     chapter: usize,
     concept: usize,
     lesson: Lesson,
+    /// Written for a learner who has just read the pages ("read first").
+    #[serde(default)]
+    read_first: bool,
 }
 
 /// All cached generations matching `keep`, oldest first. Regeneration appends a
@@ -535,10 +687,12 @@ async fn lesson(
     chapter: usize,
     concept: usize,
     regenerate: bool,
+    read_first: Option<bool>,
 ) -> CmdResult<Lesson> {
     let shared = Arc::clone(state.inner());
+    let read_first = read_first.unwrap_or(false);
     tauri::async_runtime::spawn_blocking(move || {
-        lesson_blocking(&shared, &book_id, chapter, concept, regenerate)
+        lesson_blocking(&shared, &book_id, chapter, concept, regenerate, read_first)
     })
     .await
     .map_err(err)?
@@ -553,11 +707,15 @@ fn lesson_blocking(
     chapter: usize,
     concept: usize,
     regenerate: bool,
+    read_first: bool,
 ) -> CmdResult<Lesson> {
     let cached_lesson = || -> CmdResult<Option<Lesson>> {
         let storage = state.storage()?;
         Ok(cached::<LessonRecord>(&storage, LESSON_KIND, |r| {
-            r.book_id == book_id && r.chapter == chapter && r.concept == concept
+            r.book_id == book_id
+                && r.chapter == chapter
+                && r.concept == concept
+                && r.read_first == read_first
         })?
         .pop()
         .map(|r| r.lesson))
@@ -565,7 +723,7 @@ fn lesson_blocking(
     if !regenerate && let Some(hit) = cached_lesson()? {
         return Ok(hit);
     }
-    let key = format!("{book_id}/{chapter}/{concept}");
+    let key = format!("{book_id}/{chapter}/{concept}/{read_first}");
     let _claim = loop {
         if let Some(claim) = InFlight::claim(state, &key)? {
             break claim;
@@ -593,7 +751,7 @@ fn lesson_blocking(
     // The prompt gets the pages most relevant to this concept; quotes are still
     // verified against the whole chapter.
     let focused = gzre_teaching::focus_source(&source, target, MAX_SOURCE_CHARS);
-    let prompt = gzre_teaching::lesson_prompt(&book_title, &ch.title, target, &focused);
+    let prompt = gzre_teaching::lesson_prompt(&book_title, &ch.title, target, &focused, read_first);
     let attempt = || -> CmdResult<Lesson> {
         let output = generate(state, "lesson", prompt.clone(), LESSON_MAX_TOKENS)?;
         gzre_teaching::parse_lesson(&output, &source).map_err(err)
@@ -616,6 +774,7 @@ fn lesson_blocking(
                 chapter,
                 concept,
                 lesson: lesson.clone(),
+                read_first,
             },
         )
         .map_err(err)?;
@@ -728,6 +887,7 @@ fn concept_context(
     book_id: &str,
     chapter: usize,
     concept: usize,
+    read_first: bool,
 ) -> CmdResult<(BookRecord, Chapter, gzre_teaching::Concept, Option<Lesson>)> {
     let plan = cached::<PlanRecord>(storage, PLAN_KIND, |r| {
         r.book_id == book_id && r.chapter == chapter
@@ -743,7 +903,10 @@ fn concept_context(
     let record = load(storage, book_id)?;
     let ch = chapter_of(&record, chapter)?;
     let lesson = cached::<LessonRecord>(storage, LESSON_KIND, |r| {
-        r.book_id == book_id && r.chapter == chapter && r.concept == concept
+        r.book_id == book_id
+            && r.chapter == chapter
+            && r.concept == concept
+            && r.read_first == read_first
     })?
     .pop()
     .map(|r| r.lesson);
@@ -759,9 +922,11 @@ async fn rewrite_block(
     concept: usize,
     index: usize,
     deeper: bool,
+    read_first: Option<bool>,
 ) -> CmdResult<Lesson> {
+    let read_first = read_first.unwrap_or(false);
     let (record, ch, target, lesson) =
-        concept_context(&*state.storage()?, &book_id, chapter, concept)?;
+        concept_context(&*state.storage()?, &book_id, chapter, concept, read_first)?;
     let mut lesson = lesson.ok_or("Open the lesson first.")?;
     let original = lesson
         .blocks
@@ -800,6 +965,7 @@ async fn rewrite_block(
                 chapter,
                 concept,
                 lesson: lesson.clone(),
+                read_first,
             },
         )
         .map_err(err)?;
@@ -845,7 +1011,8 @@ async fn explain_back(
     if explanation.chars().count() > MAX_EXPLANATION_CHARS {
         return Err("Keep it under 3,000 characters.".to_string());
     }
-    let (record, ch, target, _) = concept_context(&*state.storage()?, &book_id, chapter, concept)?;
+    let (record, ch, target, _) =
+        concept_context(&*state.storage()?, &book_id, chapter, concept, false)?;
     let source = chapter_text(&record.units, &ch);
     let focused = gzre_teaching::focus_source(&source, &target, MAX_SOURCE_CHARS);
     let prompt = gzre_teaching::explain_back_prompt(
@@ -965,21 +1132,29 @@ fn review_due(state: State<'_, Shared>) -> CmdResult<ReviewQueue> {
         if cards.len() == REVIEW_BATCH {
             break;
         }
-        let Ok((_, _, concept, Some(lesson))) =
-            concept_context(&storage, &book_id, item.chapter, item.concept)
+        let Ok((_, _, concept, _)) =
+            concept_context(&storage, &book_id, item.chapter, item.concept, false)
         else {
             continue;
         };
-        // The lesson may have been regenerated since; skip questions that are gone.
-        let quiz = lesson.blocks.into_iter().find_map(|b| match b {
-            gzre_teaching::Block::Quiz {
-                question,
-                options,
-                answer,
-                explanation,
-            } if question == item.question => Some((options, answer, explanation)),
-            _ => None,
-        });
+        // Either lesson version may hold the question (newest first); skip
+        // questions no lesson has any more.
+        let lessons = cached::<LessonRecord>(&storage, LESSON_KIND, |r| {
+            r.book_id == book_id && r.chapter == item.chapter && r.concept == item.concept
+        })?;
+        let quiz = lessons
+            .into_iter()
+            .rev()
+            .flat_map(|r| r.lesson.blocks)
+            .find_map(|b| match b {
+                gzre_teaching::Block::Quiz {
+                    question,
+                    options,
+                    answer,
+                    explanation,
+                } if question == item.question => Some((options, answer, explanation)),
+                _ => None,
+            });
         if let Some((options, answer, explanation)) = quiz {
             cards.push(ReviewCard {
                 book_id,
@@ -1209,6 +1384,10 @@ fn main() {
             books,
             import_book_file,
             read_pages,
+            page_concepts,
+            highlights,
+            add_highlight,
+            edit_highlight,
             rewrite_block,
             explanations,
             explain_back,
