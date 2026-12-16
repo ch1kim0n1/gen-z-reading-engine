@@ -1,3 +1,5 @@
+import * as ToggleGroup from "@radix-ui/react-toggle-group";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, errorText, pageWord, type Outline } from "./api";
 
@@ -124,14 +126,16 @@ export function Reader({
         </div>
         <div className="reader-tools">
           {outline.format === "pdf" && (
-            <div className="seg" role="group" aria-label="View">
-              <button className={printed ? "on" : ""} onClick={() => setPrinted(true)}>
-                Printed {word}
-              </button>
-              <button className={printed ? "" : "on"} onClick={() => setPrinted(false)}>
-                Text
-              </button>
-            </div>
+            <ToggleGroup.Root
+              className="seg"
+              type="single"
+              aria-label="View"
+              value={printed ? "printed" : "text"}
+              onValueChange={(v) => v && setPrinted(v === "printed")}
+            >
+              <ToggleGroup.Item value="printed">Printed {word}</ToggleGroup.Item>
+              <ToggleGroup.Item value="text">Text</ToggleGroup.Item>
+            </ToggleGroup.Root>
           )}
           {concept !== null && (
             <button className="btn ghost" onClick={() => onFullBook(chapterHere?.index ?? chapter, page)}>
@@ -159,7 +163,7 @@ export function Reader({
 
       <div className="reader-nav">
         <button className="btn" disabled={page <= span.start} onClick={() => go((p) => p - 1)} aria-label="Previous">
-          ←
+          <ChevronLeft size={16} />
         </button>
         <label>
           {word[0].toUpperCase() + word.slice(1)}{" "}
@@ -173,7 +177,7 @@ export function Reader({
           of {span.start === 1 ? span.end : `${span.start}–${span.end}`}
         </label>
         <button className="btn" disabled={page >= span.end} onClick={() => go((p) => p + 1)} aria-label="Next">
-          →
+          <ChevronRight size={16} />
         </button>
         {chapterHere && <span className="reader-chapter">{chapterHere.title}</span>}
       </div>

@@ -433,7 +433,7 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: -0.0
 .read-book { margin: 0 12px 14px; justify-content: center; }
 .concept-wrap { position: relative; }
 .concept-wrap .concept { width: 100%; padding-right: 130px; }
-.read-pages { position: absolute; right: 44px; top: 50%; transform: translateY(-50%); font-size: 12px; opacity: 0.55; }
+.read-pages { position: absolute; right: 48px; top: 50%; transform: translateY(-50%); font-size: 12px; opacity: 0.55; }
 .concept-wrap:hover .read-pages, .read-pages:focus-visible { opacity: 1; }
 .reader { display: grid; grid-template-rows: auto 1fr auto; height: 100%; min-height: 0; }
 .reader-bar { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; padding: 18px 28px 12px; border-bottom: 0.5px solid var(--hairline); }
@@ -441,7 +441,7 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: -0.0
 .reader-tools { display: flex; gap: 8px; align-items: center; }
 .seg { display: inline-flex; padding: 2px; border-radius: 9px; background: rgba(0, 0, 0, 0.25); border: 0.5px solid var(--hairline); }
 .seg button { border: 0; background: none; color: var(--muted); font: inherit; font-size: 12.5px; padding: 5px 11px; border-radius: 7px; cursor: pointer; }
-.seg button.on { background: var(--glass-2); color: var(--text); }
+.seg button[data-state="on"] { background: var(--glass-2); color: var(--text); }
 .reader-page { overflow: auto; min-height: 0; display: flex; justify-content: center; padding: 24px; }
 .reader-page img { max-width: min(100%, 860px); height: fit-content; border-radius: 4px; box-shadow: 0 18px 50px -18px rgba(0, 0, 0, 0.8); background: #fff; }
 .reader-text { max-width: 680px; white-space: pre-wrap; font-family: var(--serif); font-size: 17px; line-height: 1.75; color: rgba(255, 255, 255, 0.86); user-select: text; }
@@ -450,3 +450,11 @@ h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: -0.0
 .reader-nav input { width: 64px; padding: 4px 6px; border-radius: 6px; border: 0.5px solid var(--hairline-strong); background: rgba(0, 0, 0, 0.22); color: var(--text); font: inherit; text-align: center; }
 .reader-chapter { position: absolute; right: 24px; max-width: 30%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--faint); font-size: 12px; }
 .muted { color: var(--muted); }
+
+/* ---- tooltips and icons */
+.tip { z-index: 50; max-width: 260px; padding: 6px 10px; border-radius: 8px; background: rgba(30, 30, 36, 0.96); border: 0.5px solid var(--hairline-strong); color: var(--text); font-size: 12px; line-height: 1.4; box-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.6); animation: fadein 0.15s; }
+.btn svg, .badge svg, .link-btn svg, .saved svg { flex: none; }
+.saved { display: inline-flex; align-items: center; gap: 3px; }
+.concept .go { flex: none; }
+.concept-wrap .concept .go { position: absolute; right: 18px; top: 50%; margin: -9px 0 0; }
+.concept-wrap .concept:hover .go { transform: translateX(3px); }

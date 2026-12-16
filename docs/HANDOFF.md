@@ -25,6 +25,9 @@ Date: 2026-12-14T22:30Z. Phase: milestone 0.1 owner-accepted/closed; milestone 0
   sidebar opens the whole book at the current chapter. PDFs show the printed
   page rendered by pdfium (command page_image, PNG bytes, rendered per page),
   with a Text toggle; EPUBs show section text.
+- UI libraries (MIT/ISC, pinned exact): Radix primitives for the settings
+  dialog, the Advanced section, the reader's view switch and tooltips (ui/src/
+  Tip.tsx); Lucide for all icons. Styling stays ours; no full UI kit.
 - EPUB: import accepts .epub; spine files are split into page-sized sections
   (teaching::paginate_epub) so chapters, lessons, quotes and the source drawer
   work unchanged. The UI says "section" instead of "page" for EPUBs.

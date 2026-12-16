@@ -1,3 +1,14 @@
+import {
+  ArrowRight,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Lightbulb,
+  MessageCircle,
+  PanelRightClose,
+  RefreshCw,
+  TriangleAlert,
+} from "lucide-react";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
   api,
@@ -14,6 +25,7 @@ import {
   type Lesson,
   type SourcePage,
 } from "./api";
+import { Tip } from "./Tip";
 import { Thinking } from "./App";
 
 /** "page" or "section" for the current book, for every page link. */
@@ -182,7 +194,7 @@ export function LessonView({
         <p className="tip">The AI's answer couldn't be used. Trying again usually works.</p>
         <div className="row" style={{ display: "flex", gap: 10 }}>
           <button className="btn primary" onClick={() => load(true)}>
-            ↻ Try again
+            <RefreshCw size={13} /> Try again
           </button>
           <button className="btn ghost" onClick={onBack}>
             Back to chapter
@@ -228,7 +240,7 @@ export function LessonView({
               Read the pages myself
             </button>
             <button className="btn ghost" onClick={() => load(true)}>
-              ↻ Regenerate
+              <RefreshCw size={13} /> Regenerate
             </button>
           </div>
 
@@ -257,7 +269,7 @@ export function LessonView({
               </>
             ) : (
               <>
-                <h2>{next !== null ? "Concept complete. Keep going?" : "Chapter complete ✦"}</h2>
+                <h2>{next !== null ? "Concept complete. Keep going?" : "Chapter complete"}</h2>
                 <p>
                   {next !== null
                     ? `Next up: ${plan?.concepts[next].title}`
@@ -273,7 +285,7 @@ export function LessonView({
               )}
               {status && status.answered === status.total && !status.passed && (
                 <button className="btn primary" onClick={retake}>
-                  ↻ Retake the quiz
+                  <RefreshCw size={13} /> Retake the quiz
                 </button>
               )}
               {next !== null && (
@@ -281,7 +293,7 @@ export function LessonView({
                   className={`btn ${status?.passed ? "primary" : ""}`}
                   onClick={() => onNext(next)}
                 >
-                  Next concept →
+                  Next concept <ArrowRight size={14} />
                 </button>
               )}
               <button className="btn" onClick={onBack}>
@@ -310,21 +322,13 @@ export function LessonView({
           onClick={() => setShowChat(true)}
           aria-expanded={false}
         >
-          <ChatIcon />
+          <MessageCircle size={15} />
           Ask the book
         </button>
       )}
     </div>
     </QuizMemory.Provider>
     </Unit.Provider>
-  );
-}
-
-function ChatIcon() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
-      <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />
-    </svg>
   );
 }
 
@@ -383,7 +387,7 @@ function ChatPanel({
       <div className="source-head">
         <h3>Ask the book</h3>
         <button className="btn ghost icon-btn" aria-label="Collapse chat" title="Collapse" onClick={onClose}>
-          »
+          <PanelRightClose size={16} />
         </button>
       </div>
       <div className="chat-body" ref={body}>
@@ -405,13 +409,13 @@ function ChatPanel({
                   <blockquote>{q.text}</blockquote>
                   <footer>
                     {q.verified ? (
-                      <span className="badge good">✓ Found in the book</span>
+                      <span className="badge good"><Check size={12} strokeWidth={3} /> Found in the book</span>
                     ) : (
-                      <span className="badge warn">⚠ Not found word-for-word</span>
+                      <Tip text="The exact wording wasn't found in the chapter text. Treat it as a paraphrase."><span className="badge warn" tabIndex={0}><TriangleAlert size={12} /> Not found word-for-word</span></Tip>
                     )}
                     {q.page != null && (
                       <button className="badge link" onClick={() => onSource(q.page)}>
-                        {Cap(unit)} {q.page} →
+                        {Cap(unit)} {q.page} <ArrowRight size={12} />
                       </button>
                     )}
                   </footer>
@@ -525,9 +529,7 @@ function BlockView({ block, onSource }: { block: Block; onSource: (page?: number
       return (
         <div className="card analogy">
           <div className="bulb" aria-hidden>
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z" />
-            </svg>
+            <Lightbulb size={22} />
           </div>
           <div>
             <div className="kicker">Think of it like this</div>
@@ -590,15 +592,17 @@ function BlockView({ block, onSource }: { block: Block; onSource: (page?: number
           <blockquote>{block.text}</blockquote>
           <footer>
             {block.verified ? (
-              <span className="badge good">✓ Found in the book</span>
+              <span className="badge good"><Check size={12} strokeWidth={3} /> Found in the book</span>
             ) : (
-              <span className="badge warn" title="The exact wording wasn't found in the chapter text. Treat as a paraphrase.">
-                ⚠ Not found word-for-word
-              </span>
+              <Tip text="The exact wording wasn't found in the chapter text. Treat it as a paraphrase.">
+                <span className="badge warn" tabIndex={0}>
+                  <TriangleAlert size={12} /> Not found word-for-word
+                </span>
+              </Tip>
             )}
             {block.page != null && (
               <button className="badge link" onClick={() => onSource(block.page)}>
-                {Cap(unit)} {block.page} →
+                {Cap(unit)} {block.page} <ArrowRight size={12} />
               </button>
             )}
           </footer>
@@ -748,13 +752,13 @@ function Steps({ title, steps }: { title: string; steps: { title: string; detail
       </div>
       <div className="step-nav">
         <button className="btn ghost" disabled={i === 0} onClick={() => setI(i - 1)}>
-          ← Back
+          <ChevronLeft size={14} /> Back
         </button>
         <span>
           {i + 1} / {steps.length}
         </span>
         <button className="btn" disabled={i === steps.length - 1} onClick={() => setI(i + 1)}>
-          Next →
+          Next <ChevronRight size={14} />
         </button>
       </div>
     </div>
@@ -825,14 +829,14 @@ function Flashcards({ cards }: { cards: { front: string; back: string }[] }) {
         </button>
       </div>
       <div className="deck-nav">
-        <button className="btn ghost" onClick={() => go(i - 1)}>
-          ←
+        <button className="btn ghost" onClick={() => go(i - 1)} aria-label="Previous card">
+          <ChevronLeft size={16} />
         </button>
         <span>
           Card {i + 1} of {cards.length} · click to flip
         </span>
-        <button className="btn ghost" onClick={() => go(i + 1)}>
-          →
+        <button className="btn ghost" onClick={() => go(i + 1)} aria-label="Next card">
+          <ChevronRight size={16} />
         </button>
       </div>
     </div>
