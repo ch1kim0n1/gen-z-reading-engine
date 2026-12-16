@@ -13,13 +13,19 @@ import {
   type Outline,
   type Settings as SettingsData,
   type ReviewQueue,
+  type ModelProgress,
+  type VoiceModel,
 } from "./api";
+import { listen } from "@tauri-apps/api/event";
 import * as Collapsible from "@radix-ui/react-collapsible";
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import {
   ArrowLeft,
   AudioLines,
+  Download,
+  HardDrive,
+  Trash2,
   Cpu,
   Volume2,
   ChartNoAxesColumn,
@@ -974,7 +980,7 @@ function SettingsModal({
   const [key, setKey] = useState("");
   const [saving, setSaving] = useState(false);
   const [advanced, setAdvanced] = useState(false);
-  const [tab, setTab] = useState<"ai" | "voice">("ai");
+  const [tab, setTab] = useState<"ai" | "voice" | "models">("ai");
 
   useEffect(() => {
     api.getSettings().then((loaded) => {
@@ -1054,10 +1060,15 @@ function SettingsModal({
               <button className={tab === "voice" ? "on" : ""} aria-current={tab === "voice"} onClick={() => setTab("voice")}>
                 <AudioLines size={15} /> Voice
               </button>
+              <button className={tab === "models" ? "on" : ""} aria-current={tab === "models"} onClick={() => setTab("models")}>
+                <HardDrive size={15} /> Models
+              </button>
             </nav>
             <div className="settings-pane">
             {tab === "voice" ? (
               <VoiceSettings />
+            ) : tab === "models" ? (
+              <ModelsSettings />
             ) : (
             <>
             <h3>AI provider</h3>
@@ -1124,7 +1135,7 @@ function SettingsModal({
             </p>
             </>
             )}
-            {tab === "voice" ? (
+            {tab !== "ai" ? (
               <div className="modal-actions">
                 <Dialog.Close className="btn primary">Done</Dialog.Close>
               </div>
@@ -1216,13 +1227,126 @@ function VoiceSettings() {
           <span>
             <strong>Answer by voice</strong>
             <span className="muted">
-              Speak instead of typing in the chat and quizzes. Needs a small speech model that runs on
-              your computer (about 118 MB, downloaded once). Coming soon.
+              Speak instead of typing in the chat and quizzes, using a speech-to-text model from
+              Models. Coming soon.
             </span>
           </span>
           <input type="checkbox" role="switch" className="switch" checked={false} disabled readOnly />
         </label>
       </section>
+    </>
+  );
+}
+
+const mb = (bytes: number) => (bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : `${Math.round(bytes / 1024 ** 2)} MB`);
+
+function Rating({ label, value }: { label: string; value: number }) {
+  return (
+    <span className="rating" aria-label={`${label} ${value} of 5`} title={`${label} ${value} of 5`}>
+      <span className="rating-label">{label}</span>
+      <span className="dots" aria-hidden>
+        {[1, 2, 3, 4, 5].map((i) => (
+          <i key={i} className={i <= value ? "on" : ""} />
+        ))}
+      </span>
+    </span>
+  );
+}
+
+/** Local voice models: compare, download into the app's folder, delete. */
+function ModelsSettings() {
+  const [models, setModels] = useState<VoiceModel[] | null>(null);
+  const [progress, setProgress] = useState<Record<string, ModelProgress>>({});
+  const [busy, setBusy] = useState<Record<string, boolean>>({});
+  const [problem, setProblem] = useState<Record<string, string>>({});
+  const [folder, setFolder] = useState("");
+  const refresh = useCallback(() => api.voiceModels().then(setModels, () => setModels([])), []);
+  useEffect(() => {
+    refresh();
+    api.modelsFolder().then(setFolder, () => {});
+    const off = listen<ModelProgress>("model-progress", (e) => setProgress((p) => ({ ...p, [e.payload.id]: e.payload })));
+    return () => {
+      off.then((f) => f());
+    };
+  }, [refresh]);
+  const run = async (id: string, job: () => Promise<void>) => {
+    setBusy((b) => ({ ...b, [id]: true }));
+    setProblem((p) => ({ ...p, [id]: "" }));
+    try {
+      await job();
+    } catch (e) {
+      const text = errorText(e);
+      if (!/cancelled/i.test(text)) setProblem((p) => ({ ...p, [id]: text }));
+    } finally {
+      setBusy((b) => ({ ...b, [id]: false }));
+      setProgress((p) => ({ ...p, [id]: undefined as unknown as ModelProgress }));
+      refresh();
+    }
+  };
+  if (!models) return null;
+  const group = (kind: "stt" | "tts", title: string, sub: string) => (
+    <section className="setting">
+      <h4>{title}</h4>
+      <p className="muted small">{sub}</p>
+      <div className="model-list">
+        {models
+          .filter((m) => m.kind === kind)
+          .map((m) => {
+            const p = progress[m.id];
+            const share = p ? Math.min(1, p.done / (p.total || m.download)) : 0;
+            return (
+              <div key={m.id} className={`model ${m.installed ? "installed" : ""}`}>
+                <div className="model-main">
+                  <div className="model-name">
+                    <strong>{m.name}</strong>
+                    <span className="muted"> · {m.by}</span>
+                    {m.installed && <span className="badge good"><Check size={11} strokeWidth={3} /> Installed</span>}
+                  </div>
+                  <div className="muted small">{m.languages}. {m.blurb}</div>
+                  <div className="model-meta">
+                    <Rating label="Quality" value={m.quality} />
+                    <Rating label="Speed" value={m.speed} />
+                    <span className="model-size">{m.installed ? `${mb(m.on_disk)} on disk` : `${mb(m.download)} download`}</span>
+                  </div>
+                  {busy[m.id] && (
+                    <div className="model-progress" role="progressbar" aria-valuenow={Math.round(share * 100)} aria-label={`Downloading ${m.name}`}>
+                      <div style={{ width: `${p?.stage === "unpack" ? 100 : share * 100}%` }} />
+                      <span>{p?.stage === "unpack" ? "Unpacking…" : p ? `${mb(p.done)} of ${mb(p.total)}` : "Starting…"}</span>
+                    </div>
+                  )}
+                  {problem[m.id] && <p className="problem small" role="alert">{problem[m.id]}</p>}
+                </div>
+                <div className="model-actions">
+                  {busy[m.id] ? (
+                    <button className="btn ghost" disabled={p?.stage === "unpack"} onClick={() => api.cancelModelDownload(m.id)}>
+                      Cancel
+                    </button>
+                  ) : m.installed ? (
+                    <button className="btn ghost danger" onClick={() => run(m.id, () => api.deleteModel(m.id))}>
+                      <Trash2 size={13} /> Delete
+                    </button>
+                  ) : (
+                    <button className="btn" onClick={() => run(m.id, () => api.downloadModel(m.id))}>
+                      <Download size={13} /> Download
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+      </div>
+    </section>
+  );
+  return (
+    <>
+      <h3>Models</h3>
+      <p className="sub">
+        Open models that run on your computer. Pick by size and quality; you can delete one any time to
+        free the space. Ratings are a rough guide from published results.
+      </p>
+      {group("stt", "Speech to text", "Turns your voice into text, for answering by voice.")}
+      {group("tts", "Text to speech", "Reads lessons aloud with a more natural voice than the system one.")}
+      {folder && <p className="muted small models-folder">Saved in the app's own folder: {folder}</p>}
     </>
   );
 }
