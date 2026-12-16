@@ -18,6 +18,8 @@ import {
   RefreshCw,
   Sparkles,
   TriangleAlert,
+  Volume2,
+  Square,
 } from "lucide-react";
 import { createContext, type ReactNode, type SyntheticEvent, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -374,6 +376,7 @@ export function LessonView({
               Read the pages myself
             </button>
             <ComfortButton />
+            <ListenButton round={round} />
             <button className="btn ghost" onClick={() => load(true)}>
               <RefreshCw size={13} /> Regenerate
             </button>
@@ -1354,5 +1357,49 @@ function MyHighlights({
         ))}
       </div>
     </section>
+  );
+}
+
+// Read the lesson aloud with the voices built into the system: local, no download.
+// ponytail: system voices only; a downloadable neural voice can replace speak() later.
+function ListenButton({ round }: { round: number }) {
+  const [on, setOn] = useState(false);
+  const stop = () => {
+    speechSynthesis.cancel();
+    document.querySelectorAll(".speaking").forEach((el) => el.classList.remove("speaking"));
+    setOn(false);
+  };
+  useEffect(() => stop, [round]);
+  if (!("speechSynthesis" in window)) return null;
+  const start = () => {
+    const parts: [HTMLElement | null, string][] = [[null, document.querySelector(".lesson-title")?.textContent ?? ""]];
+    parts.push([null, document.querySelector(".hook")?.textContent ?? ""]);
+    document.querySelectorAll<HTMLElement>("[data-block]").forEach((el) => {
+      const text = [...el.children]
+        .filter((c) => !c.classList.contains("block-tools"))
+        .map((c) => (c as HTMLElement).innerText)
+        .join("\n");
+      parts.push([el, text]);
+    });
+    speechSynthesis.cancel();
+    setOn(true);
+    parts.forEach(([el, text], i) => {
+      const u = new SpeechSynthesisUtterance(text);
+      u.rate = 1.02;
+      u.onstart = () => {
+        document.querySelectorAll(".speaking").forEach((x) => x.classList.remove("speaking"));
+        if (el) {
+          el.classList.add("speaking");
+          el.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+      };
+      if (i === parts.length - 1) u.onend = stop;
+      speechSynthesis.speak(u);
+    });
+  };
+  return (
+    <button className="btn ghost" onClick={on ? stop : start} aria-pressed={on}>
+      {on ? <Square size={12} /> : <Volume2 size={13} />} {on ? "Stop" : "Listen"}
+    </button>
   );
 }
