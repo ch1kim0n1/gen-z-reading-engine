@@ -1207,6 +1207,17 @@
    "title": "Support, contribution and transparent roadmap",
    "status": "backlog",
    "evidence": []
+  },
+  {
+   "id": "X01",
+   "issue": 122,
+   "milestone": "ecosystem",
+   "dependencies": [
+    "P03"
+   ],
+   "title": "Mobile companion app with desktop sync (post-MVP)",
+   "status": "backlog",
+   "evidence": []
   }
  ],
  "owner_decisions": [

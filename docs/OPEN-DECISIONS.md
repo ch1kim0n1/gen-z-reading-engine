@@ -7,7 +7,7 @@ The 134 selections in DECISIONS.md are approved. Items below are proposals/engin
 |---|---|---|
 | O01 | Final project/product name | Repository slug gen-z-reading-engine; consumer name not chosen |
 | O02 | Exact copyleft license | Compare GPL-3.0 and AGPL-3.0 and dependency/store compatibility |
-| O03 | Public release boundary | All initial features before public macOS 1.0; explicitly eventual Windows/hosted/mobile/publisher partnerships/educator and marketplace ecosystem separate; needs approval |
+| O03 | Public release boundary | All initial features before public macOS 1.0; explicitly eventual Windows/hosted/mobile/publisher partnerships/educator and marketplace ecosystem separate; needs approval. Mobile decided 2026-12-16: post-MVP companion with desktop sync (X01, #122) |
 | O04 | TOC absent/unreadable | Authoritative original TOC; AI suggests boundaries only with user correction/approval |
 | O05 | UI/storage/inference libraries | Benchmark candidates before committing |
 | O06 | Educational targets | Approve benchmark methodology and thresholds in EVALUATION |
