@@ -24,7 +24,8 @@ type Route =
 export default function App() {
   const [route, setRoute] = useState<Route>({ view: "library" });
   const [error, setError] = useState<string | null>(null);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  // null = closed; "" = opened by the user; text = opened because a request failed.
+  const [settingsReason, setSettingsReason] = useState<string | null>(null);
   const [hue, setHue] = useState(258);
   const fail = useCallback((e: unknown) => setError(errorText(e)), []);
   const resetHue = useCallback(() => setHue(258), []);
@@ -32,8 +33,11 @@ export default function App() {
   // Provider errors are most often "not configured": open settings directly.
   const failOrSetup = useCallback((e: unknown) => {
     const text = errorText(e);
-    if (/Settings|not authorized|BYOK secret|budget/i.test(text)) setSettingsOpen(true);
-    setError(text);
+    if (/Settings|not authorized|BYOK secret|budget|API key|HTTP 40[13]/i.test(text)) {
+      setSettingsReason(text);
+    } else {
+      setError(text);
+    }
   }, []);
 
   return (
@@ -63,7 +67,7 @@ export default function App() {
           Reading Engine
         </button>
         <div className="spacer" data-tauri-drag-region />
-        <button className="btn ghost" onClick={() => setSettingsOpen(true)}>
+        <button className="btn ghost" onClick={() => setSettingsReason("")}>
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
             <circle cx="12" cy="12" r="3" />
             <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
@@ -110,7 +114,9 @@ export default function App() {
         )}
       </main>
 
-      {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} fail={fail} />}
+      {settingsReason !== null && (
+        <SettingsModal reason={settingsReason} onClose={() => setSettingsReason(null)} fail={fail} />
+      )}
       {error && (
         <div className="toast" role="alert">
           <span>{error}</span>
@@ -439,7 +445,16 @@ const PRESETS: Preset[] = [
 ];
 const DEFAULT_BUDGET_USD = 5;
 
-function SettingsModal({ onClose, fail }: { onClose: () => void; fail: (e: unknown) => void }) {
+function SettingsModal({
+  reason,
+  onClose,
+  fail,
+}: {
+  reason: string;
+  onClose: () => void;
+  fail: (e: unknown) => void;
+}) {
+  const [problem, setProblem] = useState(reason);
   const [s, setS] = useState<SettingsData | null>(null);
   const [key, setKey] = useState("");
   const [saving, setSaving] = useState(false);
@@ -487,7 +502,7 @@ function SettingsModal({ onClose, fail }: { onClose: () => void; fail: (e: unkno
       });
       onClose();
     } catch (e) {
-      fail(e);
+      setProblem(errorText(e));
     } finally {
       setSaving(false);
     }
@@ -507,6 +522,11 @@ function SettingsModal({ onClose, fail }: { onClose: () => void; fail: (e: unkno
           Pick your provider and paste its API key. The key stays in your system keychain, and
           nothing is sent until you start a lesson.
         </p>
+        {problem && (
+          <p className="problem" role="alert">
+            {problem}
+          </p>
+        )}
         <div className="presets">
           {PRESETS.map((p) => (
             <button key={p.name} className={`chip ${s.base_url === p.url ? "on" : ""}`} onClick={() => choose(p)}>
@@ -516,12 +536,14 @@ function SettingsModal({ onClose, fail }: { onClose: () => void; fail: (e: unkno
           {!preset && <span className="chip on">Custom</span>}
         </div>
         <label className="field">
-          <span>API key {s.has_key && "(saved, leave empty to keep it)"}</span>
+          <span>API key {s.has_key && <b className="saved">✓ saved</b>}</span>
           <input
             type="password"
             value={key}
             autoFocus
-            placeholder={s.has_key ? "••••••••••••" : `paste your ${preset?.name ?? ""} key`}
+            placeholder={
+              s.has_key ? "Key saved. Paste a new one only to replace it" : `Paste your ${preset?.name ?? ""} API key`
+            }
             onChange={(e) => pasteKey(e.target.value)}
           />
         </label>
@@ -563,7 +585,7 @@ function SettingsModal({ onClose, fail }: { onClose: () => void; fail: (e: unkno
             Cancel
           </button>
           <button className="btn primary" disabled={saving} onClick={save}>
-            Save
+            {saving ? (key.trim() ? "Checking key…" : "Saving…") : "Save"}
           </button>
         </div>
       </div>

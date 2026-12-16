@@ -488,7 +488,22 @@ fn get_settings(state: State<'_, Shared>) -> CmdResult<SettingsView> {
 }
 
 #[tauri::command]
-fn save_settings(state: State<'_, Shared>, input: SettingsInput) -> CmdResult<()> {
+async fn save_settings(state: State<'_, Shared>, input: SettingsInput) -> CmdResult<()> {
+    // Check a new key with the provider first (network, so off the UI thread).
+    let key = input.api_key.trim().to_string();
+    if !key.is_empty() {
+        let base_url = input.base_url.trim().to_string();
+        tauri::async_runtime::spawn_blocking(move || {
+            gzre_inference::check_cloud_key(&base_url, &key)
+        })
+        .await
+        .map_err(err)?
+        .map_err(|_| {
+            "This provider didn't accept that key. Check that you picked the provider the \
+             key is from, and that the whole key was pasted."
+                .to_string()
+        })?;
+    }
     let provider = ProviderId::openai_compatible();
     let settings = FoundationInferenceSettings {
         active_provider: CLOUD_PROVIDER.to_string(),

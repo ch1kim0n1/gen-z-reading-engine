@@ -534,6 +534,36 @@ fn validate_cloud_settings(settings: &FoundationInferenceSettings) -> InferenceR
     Ok(())
 }
 
+/// Check an API key with the provider's free `GET /models` before saving it.
+/// Only a 401/403 counts as a rejected key: some providers have no `/models`
+/// route, and an outage shouldn't block saving.
+pub fn check_cloud_key(base_url: &str, key: &str) -> InferenceResult<()> {
+    validate_cloud_base_url(base_url)?;
+    let endpoint = format!("{}/models", base_url.trim_end_matches('/'));
+    let agent = ureq::Agent::new_with_config(
+        ureq::Agent::config_builder()
+            .timeout_global(Some(Duration::from_secs(15)))
+            .http_status_as_error(false)
+            .build(),
+    );
+    // Anthropic's model list wants `x-api-key`; OpenAI-style APIs want Bearer.
+    let Ok(response) = agent
+        .get(&endpoint)
+        .header("Authorization", &format!("Bearer {key}"))
+        .header("x-api-key", key)
+        .header("anthropic-version", "2023-06-01")
+        .call()
+    else {
+        return Ok(());
+    };
+    match response.status().as_u16() {
+        401 | 403 => Err(InferenceError::InvalidCloudConfig(
+            "the provider rejected this API key".to_string(),
+        )),
+        _ => Ok(()),
+    }
+}
+
 fn validate_cloud_base_url(value: &str) -> InferenceResult<()> {
     let url = Url::parse(value).map_err(|error| {
         InferenceError::InvalidCloudConfig(format!("base URL cannot be parsed: {error}"))
