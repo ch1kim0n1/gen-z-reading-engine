@@ -3008,13 +3008,16 @@ fn review_answer(
 
 // ---------------------------------------------------------------- progress
 
-#[derive(Serialize, Deserialize, Default)]
+#[derive(Serialize, Deserialize, Default, PartialEq, Clone)]
 struct Position {
     chapter: usize,
     concept: Option<usize>,
     /// The part of the lesson the learner was on, to resume there.
     #[serde(default)]
     block: Option<usize>,
+    /// When the learner was last here; set by the app, not the page.
+    #[serde(default)]
+    at: String,
 }
 
 /// Per-book learning progress. Plain record of what the learner did; no
@@ -3051,14 +3054,115 @@ fn get_progress(state: State<'_, Shared>, book_id: String) -> CmdResult<Progress
 }
 
 #[tauri::command]
-fn save_progress(state: State<'_, Shared>, book_id: String, progress: Progress) -> CmdResult<()> {
+fn save_progress(
+    state: State<'_, Shared>,
+    book_id: String,
+    mut progress: Progress,
+) -> CmdResult<()> {
     if progress.done.len() + progress.passed.len() + progress.quiz.len() > MAX_PROGRESS_ENTRIES {
         return Err("Progress record is too large.".to_string());
     }
-    state
-        .storage()?
+    let mut storage = state.storage()?;
+    let before: Option<Progress> = storage.setting(&progress_key(&book_id)).map_err(err)?;
+    stamp(
+        before.and_then(|p| p.last).as_ref(),
+        &mut progress.last,
+        utc_now_iso(),
+    );
+    storage
         .set_setting(&progress_key(&book_id), &progress)
         .map_err(err)
+}
+
+/// Time-stamp the position when the learner moved; keep the old time otherwise.
+fn stamp(before: Option<&Position>, last: &mut Option<Position>, now: String) {
+    if let Some(l) = last {
+        let moved = before
+            .is_none_or(|b| (b.chapter, b.concept, b.block) != (l.chapter, l.concept, l.block));
+        l.at = if moved {
+            now
+        } else {
+            before.map(|b| b.at.clone()).unwrap_or_default()
+        };
+    }
+}
+
+#[derive(Serialize)]
+struct ContinueItem {
+    book_id: String,
+    title: String,
+    format: &'static str,
+    chapter: usize,
+    chapter_title: String,
+    concept: usize,
+    concept_title: String,
+    /// Concepts read in that chapter, of how many.
+    done: usize,
+    total: usize,
+    at: String,
+}
+
+/// Where to pick up: the books with a lesson in progress, most recent first.
+#[tauri::command]
+fn continue_learning(state: State<'_, Shared>) -> CmdResult<Vec<ContinueItem>> {
+    let storage = state.storage()?;
+    let mut items = Vec::new();
+    for entry in list_books(&storage).map_err(err)? {
+        let id = entry.record_id;
+        let Some(progress) = storage
+            .setting::<Progress>(&progress_key(&id))
+            .ok()
+            .flatten()
+        else {
+            continue;
+        };
+        let Some(Position {
+            chapter,
+            concept: Some(concept),
+            at,
+            ..
+        }) = progress.last
+        else {
+            continue;
+        };
+        let Some(plan) = cached::<PlanRecord>(&storage, PLAN_KIND, |r| {
+            r.book_id == id && r.chapter == chapter
+        })?
+        .pop() else {
+            continue;
+        };
+        let Some(c) = plan.plan.concepts.get(concept) else {
+            continue;
+        };
+        let chapter_title = load(&storage, &id)
+            .ok()
+            .and_then(|r| {
+                chapters(&r.toc, r.page_or_chapter_count)
+                    .get(chapter)
+                    .map(|c| c.title.clone())
+            })
+            .unwrap_or_default();
+        let prefix = format!("{chapter}/");
+        items.push(ContinueItem {
+            title: entry.title,
+            format: format_name(entry.format),
+            chapter,
+            chapter_title,
+            concept,
+            concept_title: c.title.clone(),
+            done: progress
+                .done
+                .iter()
+                .filter(|d| d.starts_with(&prefix))
+                .count(),
+            total: plan.plan.concepts.len(),
+            at,
+            book_id: id,
+        });
+    }
+    items.sort_by(|a, b| b.at.cmp(&a.at));
+    items.truncate(3);
+    Ok(items)
 }
 
 // ---------------------------------------------------------------- settings
@@ -3254,6 +3358,7 @@ fn main() {
             expand_phrase,
             amend_lesson,
             correct_claim,
+            continue_learning,
             edit_lesson_block,
             diagnose,
             profile::get_profile,
@@ -3581,6 +3686,30 @@ mod tests {
             edit_blocks(&mut blocks, 0, "remove").is_err(),
             "the last part stays"
         );
+    }
+
+    #[test]
+    fn the_position_is_stamped_only_when_the_learner_moves() {
+        let at = |c: usize, block: Option<usize>, at: &str| Position {
+            chapter: 0,
+            concept: Some(c),
+            block,
+            at: at.into(),
+        };
+        let mut last = Some(at(1, Some(2), ""));
+        stamp(None, &mut last, "t1".into());
+        assert_eq!(last.as_ref().unwrap().at, "t1");
+        let before = last.clone();
+        // Same place, the page sent no time: the old time stays.
+        let mut same = Some(at(1, Some(2), ""));
+        stamp(before.as_ref(), &mut same, "t2".into());
+        assert_eq!(same.unwrap().at, "t1");
+        let mut moved = Some(at(1, Some(3), "forged"));
+        stamp(before.as_ref(), &mut moved, "t3".into());
+        assert_eq!(moved.unwrap().at, "t3");
+        let mut none = None;
+        stamp(before.as_ref(), &mut none, "t4".into());
+        assert!(none.is_none());
     }
 
     #[test]

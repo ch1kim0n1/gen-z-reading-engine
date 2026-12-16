@@ -1,6 +1,16 @@
 # Current agent handoff
 
-Date: 2026-12-16. Phase: milestone 0.2 intelligent library signed off by the owner (gate #2 closed); open acceptance runs and VD01 carried to #116.
+Date: 2026-12-16. Phase: milestone 0.3 adaptive personal university built (E01 to E06 closed); gate #3 waits for the owner's sign-off run. Milestone 0.2 signed off (gate #2 closed); open items in #116.
+
+
+## 2026-12-16: milestone 0.3 built in the desktop app (agent)
+
+- #118 E03, E05: explain and key idea blocks carry `evidence`, kept only when the words are in the chapter, with the page they really sit on (quotes too). No evidence: "Interpretation"; analogies: "Illustration". Unknown or broken parts are dropped or shown as a placeholder. Correct a claim; practice that tests it is flagged stale. Every lesson change is a version (`LessonRecord.change`, `at`), restorable from History. Coverage of the chapter's pages under each lesson.
+- #119 E04: follow-up threads (`QaRecord.id`, `parent`, `anchor`), move and remove parts, resume at the part you were on (`Position.block`).
+- #120 E01, E02: `profile.rs` (setting `learner.profile`): goals, level, depth, minutes, interests, formats, voice, per-collection overrides, opt-in observation (off by default, deletable, off forgets). `Learner` and `learner_section` in teaching adapt presentation only. Objectives need a verified passage; prerequisites must be earlier concept titles; depth override on Regenerate; "Why was that wrong?" diagnosis re-teaches after a wrong quiz pick.
+- E06: "Pick up where you left off" on the library (`continue_learning`, `Position.at` stamped by the backend).
+- Live checks used a local qwen3 14B through Ollama on public-domain books (no API key). The demo library in the agent scratchpad has The Art of War, chapter "Laying Plans", mapped with 3 lessons from that model.
+- Not done: VD01 visual contract items (cosmic onboarding, split views, audio state); they stay with #116.
 
 
 ## 2026-12-16: milestone 0.2 completed in the desktop app (agent)

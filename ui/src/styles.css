@@ -1051,3 +1051,12 @@ mark.cited { background: hsl(var(--hue) 100% 64% / 0.28); color: inherit; border
 .regen select { height: 28px; border-radius: 8px; border: 0.5px solid var(--hairline); background: var(--glass-2); color: var(--text); font: inherit; font-size: 12.5px; padding: 0 6px; }
 .feedback .link-btn { display: block; margin-top: 6px; }
 .diagnosis { margin: 10px 0 0; font-size: 14px; line-height: 1.5; }
+
+/* Continue learning (E06) */
+.continue-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.continue-card { display: flex; align-items: center; gap: 14px; padding: 12px 14px; text-align: left; border-radius: 16px; color: var(--text); cursor: pointer; border: 0.5px solid var(--hairline); }
+.continue-card:hover { background: var(--glass-3); }
+.continue-card .cover { flex: none; font-size: 7px; }
+.continue-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.continue-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.continue-text .muted { font-size: 12.5px; }

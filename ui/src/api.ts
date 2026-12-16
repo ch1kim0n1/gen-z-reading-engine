@@ -304,6 +304,9 @@ export const api = {
     invoke<QaRecord[]>("questions", { bookId, chapter, concept }),
   ask: (bookId: string, chapter: number, concept: number | null, question: string, parent: string | null = null, anchor: string | null = null) =>
     invoke<QaRecord>("ask", { bookId, chapter, concept, question, parent, anchor }),
+  /** Lessons in progress, most recent first (at most 3). */
+  continueLearning: () =>
+    invoke<{ book_id: string; title: string; format: BookFormat; chapter: number; chapter_title: string; concept: number; concept_title: string; done: number; total: number; at: string }[]>("continue_learning"),
   getProfile: () => invoke<Profile>("get_profile"),
   saveProfile: (profile: Profile) => invoke<Profile>("save_profile", { profile }),
   deleteProfile: () => invoke<Profile>("delete_profile"),
