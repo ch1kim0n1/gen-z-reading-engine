@@ -12,12 +12,26 @@ import {
   type ChapterPlan,
   type Outline,
   type Settings as SettingsData,
+  type ReviewQueue,
 } from "./api";
 import * as Collapsible from "@radix-ui/react-collapsible";
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Tooltip from "@radix-ui/react-tooltip";
-import { ArrowLeft, BookOpen, Check, ChevronRight, Minus, RefreshCw, Settings, Square, X } from "lucide-react";
+import {
+  ArrowLeft,
+  BookOpen,
+  Check,
+  ChevronRight,
+  History,
+  Library as LibraryIcon,
+  Minus,
+  RefreshCw,
+  Settings,
+  Square,
+  X,
+} from "lucide-react";
 import { Reader } from "./Reader";
+import { Review } from "./Review";
 import { Tip } from "./Tip";
 import { LessonView } from "./Lesson";
 
@@ -27,6 +41,7 @@ const IS_WINDOWS = navigator.userAgent.includes("Windows");
 
 type Route =
   | { view: "library" }
+  | { view: "review" }
   | { view: "book"; id: string; chapter: number }
   | { view: "lesson"; id: string; chapter: number; concept: number; format?: BookFormat }
   | { view: "reader"; id: string; chapter: number; concept: number | null; page?: number; back: Route };
@@ -90,6 +105,7 @@ export default function App() {
       <main className="scroll" style={{ overflow: route.view === "library" ? "auto" : "hidden" }}>
         {route.view === "library" && (
           <Library
+            onReview={() => setRoute({ view: "review" })}
             onOpen={(book) => {
               setHue(bookHue(book.title));
               setRoute({ view: "book", id: book.id, chapter: 0 });
@@ -127,6 +143,7 @@ export default function App() {
             fail={failOrSetup}
           />
         )}
+        {route.view === "review" && <Review onDone={() => setRoute({ view: "library" })} fail={fail} />}
         {route.view === "reader" && (
           <Reader
             key={`${route.id}/${route.chapter}/${route.concept}`}
@@ -186,19 +203,23 @@ function Cover({ title, author, style }: { title: string; author?: string; style
 
 function Library({
   onOpen,
+  onReview,
   onHue,
   fail,
 }: {
   onOpen: (b: BookCard) => void;
+  onReview: () => void;
   onHue: () => void;
   fail: (e: unknown) => void;
 }) {
   const [books, setBooks] = useState<BookCard[] | null>(null);
   const [importing, setImporting] = useState(false);
+  const [review, setReview] = useState<ReviewQueue | null>(null);
 
   useEffect(() => {
     onHue();
     api.books().then(setBooks, fail);
+    api.reviewDue().then(setReview, () => {});
   }, [onHue, fail]);
 
   const add = async () => {
@@ -229,7 +250,9 @@ function Library({
     return (
       <div className="page">
         <div className="empty glass">
-          <div className="icon" aria-hidden>📚</div>
+          <div className="icon" aria-hidden>
+            <LibraryIcon size={36} />
+          </div>
           <h2>Your library is a blank universe</h2>
           <p>
             Add a nonfiction book as a PDF or EPUB. We'll find its chapters, break them into
@@ -249,6 +272,20 @@ function Library({
         <h1>Your library</h1>
         <p>Pick a book to explore its chapters, or add a new one.</p>
       </div>
+      {review && review.due > 0 && (
+        <button className="review-card glass" onClick={onReview}>
+          <span className="review-icon" aria-hidden>
+            <History size={20} />
+          </span>
+          <span>
+            <strong>
+              {review.due} question{review.due === 1 ? "" : "s"} to review
+            </strong>
+            <span className="muted">Ones you missed earlier, back at the right time so they stick.</span>
+          </span>
+          <ChevronRight size={18} />
+        </button>
+      )}
       <div className="shelf">
         <button className="add-book" onClick={add}>
           <span className="plus">+</span>

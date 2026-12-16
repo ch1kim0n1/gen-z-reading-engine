@@ -20,7 +20,7 @@ use gzre_storage::{
     KeyringSecretStore, ProviderPolicy, SecretStore, Storage, StorageKey, default_data_dir,
 };
 use gzre_teaching::{
-    Answer, Chapter, ChapterPlan, Lesson, MAX_SOURCE_CHARS, chapter_text, chapters,
+    Answer, Chapter, ChapterPlan, Lesson, MAX_SOURCE_CHARS, ReviewItem, chapter_text, chapters,
 };
 use serde::{Deserialize, Serialize};
 use tauri::State;
@@ -714,6 +714,320 @@ async fn ask(
     Ok(qa)
 }
 
+// ---------------------------------------------------------------- learning mechanics
+
+const EXPLAIN_KIND: &str = "teaching-explain";
+const REWRITE_MAX_TOKENS: u32 = 3072;
+const FEEDBACK_MAX_TOKENS: u32 = 2048;
+const MAX_EXPLANATION_CHARS: usize = 3_000;
+const REVIEW_BATCH: usize = 10;
+
+/// The book, chapter, concept and the newest lesson for one concept.
+fn concept_context(
+    storage: &Storage,
+    book_id: &str,
+    chapter: usize,
+    concept: usize,
+) -> CmdResult<(BookRecord, Chapter, gzre_teaching::Concept, Option<Lesson>)> {
+    let plan = cached::<PlanRecord>(storage, PLAN_KIND, |r| {
+        r.book_id == book_id && r.chapter == chapter
+    })?
+    .pop()
+    .ok_or("Map the chapter's concepts first.")?
+    .plan;
+    let target = plan
+        .concepts
+        .get(concept)
+        .cloned()
+        .ok_or("Concept not found.")?;
+    let record = load(storage, book_id)?;
+    let ch = chapter_of(&record, chapter)?;
+    let lesson = cached::<LessonRecord>(storage, LESSON_KIND, |r| {
+        r.book_id == book_id && r.chapter == chapter && r.concept == concept
+    })?
+    .pop()
+    .map(|r| r.lesson);
+    Ok((record, ch, target, lesson))
+}
+
+/// Rewrite one block of a lesson simpler or deeper, and keep the new version.
+#[tauri::command]
+async fn rewrite_block(
+    state: State<'_, Shared>,
+    book_id: String,
+    chapter: usize,
+    concept: usize,
+    index: usize,
+    deeper: bool,
+) -> CmdResult<Lesson> {
+    let (record, ch, target, lesson) =
+        concept_context(&*state.storage()?, &book_id, chapter, concept)?;
+    let mut lesson = lesson.ok_or("Open the lesson first.")?;
+    let original = lesson
+        .blocks
+        .get(index)
+        .cloned()
+        .ok_or("Block not found.")?;
+    if !gzre_teaching::is_rewritable(&original) {
+        return Err("This part of the lesson can't be rewritten.".to_string());
+    }
+    let source = chapter_text(&record.units, &ch);
+    let focused = gzre_teaching::focus_source(&source, &target, MAX_SOURCE_CHARS);
+    let prompt = gzre_teaching::rewrite_prompt(
+        &gzre_teaching::clean_title(&record.title),
+        &ch.title,
+        &target,
+        &original,
+        deeper,
+        &focused,
+    );
+    let shared = Arc::clone(state.inner());
+    let block = tauri::async_runtime::spawn_blocking(move || {
+        retry_once(|| {
+            let output = generate(&shared, "rewrite", prompt.clone(), REWRITE_MAX_TOKENS)?;
+            gzre_teaching::parse_rewrite(&output, &original, &source).map_err(err)
+        })
+    })
+    .await
+    .map_err(err)??;
+    lesson.blocks[index] = block;
+    state
+        .storage()?
+        .put_record(
+            LESSON_KIND,
+            &LessonRecord {
+                book_id,
+                chapter,
+                concept,
+                lesson: lesson.clone(),
+            },
+        )
+        .map_err(err)?;
+    Ok(lesson)
+}
+
+#[derive(Serialize, Deserialize)]
+struct ExplainRecord {
+    book_id: String,
+    chapter: usize,
+    concept: usize,
+    explanation: String,
+    feedback: gzre_teaching::Feedback,
+    at: String,
+}
+
+/// The learner's earlier explanations of a concept, oldest first.
+#[tauri::command]
+fn explanations(
+    state: State<'_, Shared>,
+    book_id: String,
+    chapter: usize,
+    concept: usize,
+) -> CmdResult<Vec<ExplainRecord>> {
+    cached::<ExplainRecord>(&*state.storage()?, EXPLAIN_KIND, |r| {
+        r.book_id == book_id && r.chapter == chapter && r.concept == concept
+    })
+}
+
+/// Check the learner's own explanation against the chapter.
+#[tauri::command]
+async fn explain_back(
+    state: State<'_, Shared>,
+    book_id: String,
+    chapter: usize,
+    concept: usize,
+    explanation: String,
+) -> CmdResult<ExplainRecord> {
+    let explanation = explanation.trim().to_string();
+    if explanation.split_whitespace().count() < 8 {
+        return Err("Write at least a sentence or two in your own words.".to_string());
+    }
+    if explanation.chars().count() > MAX_EXPLANATION_CHARS {
+        return Err("Keep it under 3,000 characters.".to_string());
+    }
+    let (record, ch, target, _) = concept_context(&*state.storage()?, &book_id, chapter, concept)?;
+    let source = chapter_text(&record.units, &ch);
+    let focused = gzre_teaching::focus_source(&source, &target, MAX_SOURCE_CHARS);
+    let prompt = gzre_teaching::explain_back_prompt(
+        &gzre_teaching::clean_title(&record.title),
+        &ch.title,
+        &target,
+        &explanation,
+        &focused,
+    );
+    let shared = Arc::clone(state.inner());
+    let feedback = tauri::async_runtime::spawn_blocking(move || {
+        retry_once(|| {
+            let output = generate(&shared, "explain-back", prompt.clone(), FEEDBACK_MAX_TOKENS)?;
+            gzre_teaching::parse_feedback(&output, &source).map_err(err)
+        })
+    })
+    .await
+    .map_err(err)??;
+    let saved = ExplainRecord {
+        book_id,
+        chapter,
+        concept,
+        explanation,
+        feedback,
+        at: utc_now_iso(),
+    };
+    state
+        .storage()?
+        .put_record(EXPLAIN_KIND, &saved)
+        .map_err(err)?;
+    Ok(saved)
+}
+
+fn now_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or_default()
+}
+
+fn review_key(book_id: &str) -> String {
+    format!("review:{book_id}")
+}
+
+fn review_items(storage: &Storage, book_id: &str) -> CmdResult<Vec<ReviewItem>> {
+    Ok(storage
+        .setting(&review_key(book_id))
+        .map_err(err)?
+        .unwrap_or_default())
+}
+
+/// A quiz question was missed on the first try: schedule it for review.
+#[tauri::command]
+fn review_missed(
+    state: State<'_, Shared>,
+    book_id: String,
+    chapter: usize,
+    concept: usize,
+    question: String,
+) -> CmdResult<()> {
+    let mut storage = state.storage()?;
+    let mut items = review_items(&storage, &book_id)?;
+    let known = items
+        .iter()
+        .any(|i| i.chapter == chapter && i.concept == concept && i.question == question);
+    if !known && items.len() < MAX_PROGRESS_ENTRIES {
+        items.push(ReviewItem::missed(chapter, concept, question, now_secs()));
+        storage
+            .set_setting(&review_key(&book_id), &items)
+            .map_err(err)?;
+    }
+    Ok(())
+}
+
+#[derive(Serialize)]
+struct ReviewCard {
+    book_id: String,
+    book_title: String,
+    chapter: usize,
+    concept: usize,
+    concept_title: String,
+    question: String,
+    options: Vec<String>,
+    answer: usize,
+    explanation: String,
+}
+
+#[derive(Serialize)]
+struct ReviewQueue {
+    cards: Vec<ReviewCard>,
+    /// Due now, including any beyond this batch.
+    due: usize,
+    /// Scheduled for later.
+    upcoming: usize,
+}
+
+/// Questions due for review across the library, oldest due first.
+#[tauri::command]
+fn review_due(state: State<'_, Shared>) -> CmdResult<ReviewQueue> {
+    let storage = state.storage()?;
+    let now = now_secs();
+    let mut due = Vec::new();
+    let mut upcoming = 0;
+    for book in list_books(&storage).map_err(err)? {
+        for item in review_items(&storage, &book.record_id)? {
+            if item.due <= now {
+                due.push((book.record_id.clone(), book.title.clone(), item));
+            } else {
+                upcoming += 1;
+            }
+        }
+    }
+    due.sort_by_key(|(_, _, i)| i.due);
+    let total = due.len();
+    let mut cards = Vec::new();
+    for (book_id, title, item) in due {
+        if cards.len() == REVIEW_BATCH {
+            break;
+        }
+        let Ok((_, _, concept, Some(lesson))) =
+            concept_context(&storage, &book_id, item.chapter, item.concept)
+        else {
+            continue;
+        };
+        // The lesson may have been regenerated since; skip questions that are gone.
+        let quiz = lesson.blocks.into_iter().find_map(|b| match b {
+            gzre_teaching::Block::Quiz {
+                question,
+                options,
+                answer,
+                explanation,
+            } if question == item.question => Some((options, answer, explanation)),
+            _ => None,
+        });
+        if let Some((options, answer, explanation)) = quiz {
+            cards.push(ReviewCard {
+                book_id,
+                book_title: gzre_teaching::clean_title(&title),
+                chapter: item.chapter,
+                concept: item.concept,
+                concept_title: concept.title,
+                question: item.question,
+                options,
+                answer,
+                explanation,
+            });
+        }
+    }
+    Ok(ReviewQueue {
+        cards,
+        due: total,
+        upcoming,
+    })
+}
+
+/// Record a review answer and move the question along its schedule.
+#[tauri::command]
+fn review_answer(
+    state: State<'_, Shared>,
+    book_id: String,
+    chapter: usize,
+    concept: usize,
+    question: String,
+    correct: bool,
+) -> CmdResult<()> {
+    let mut storage = state.storage()?;
+    let now = now_secs();
+    let items: Vec<ReviewItem> = review_items(&storage, &book_id)?
+        .into_iter()
+        .filter_map(|i| {
+            if i.chapter == chapter && i.concept == concept && i.question == question {
+                i.after(correct, now)
+            } else {
+                Some(i)
+            }
+        })
+        .collect();
+    storage
+        .set_setting(&review_key(&book_id), &items)
+        .map_err(err)
+}
+
 // ---------------------------------------------------------------- progress
 
 #[derive(Serialize, Deserialize, Default)]
@@ -895,6 +1209,12 @@ fn main() {
             books,
             import_book_file,
             read_pages,
+            rewrite_block,
+            explanations,
+            explain_back,
+            review_missed,
+            review_due,
+            review_answer,
             concept_pages,
             page_image,
             outline,

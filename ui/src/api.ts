@@ -37,7 +37,33 @@ export type Block =
   | { type: "quote"; text: string; page: number | null; verified: boolean }
   | { type: "quiz"; question: string; options: string[]; answer: number; explanation: string }
   | { type: "flashcards"; cards: { front: string; back: string }[] }
-  | { type: "scenario"; situation: string; choices: { label: string; outcome: string; best: boolean }[] };
+  | { type: "scenario"; situation: string; choices: { label: string; outcome: string; best: boolean }[] }
+  | { type: "counterpoint"; claim: string; page: number | null; counter: string };
+
+/** Blocks the learner can ask to make simpler or go deeper. */
+export const REWRITABLE = ["explain", "key_idea", "analogy", "steps", "compare"];
+
+export type Quote = { text: string; page: number | null; verified: boolean };
+export type Feedback = {
+  verdict: "solid" | "partial" | "off";
+  got: string[];
+  missed: string[];
+  wrong: string[];
+  quotes: Quote[];
+};
+export type ExplainRecord = { explanation: string; feedback: Feedback; at: string };
+export type ReviewCard = {
+  book_id: string;
+  book_title: string;
+  chapter: number;
+  concept: number;
+  concept_title: string;
+  question: string;
+  options: string[];
+  answer: number;
+  explanation: string;
+};
+export type ReviewQueue = { cards: ReviewCard[]; due: number; upcoming: number };
 export type Lesson = { concept: string; hook: string; blocks: Block[] };
 
 export type Answer = {
@@ -94,6 +120,17 @@ export const api = {
     invoke<{ start: number; end: number }>("concept_pages", { bookId, chapter, concept }),
   /** The printed page as a PNG (PDF only). */
   pageImage: (bookId: string, page: number) => invoke<ArrayBuffer>("page_image", { bookId, page }),
+  rewriteBlock: (bookId: string, chapter: number, concept: number, index: number, deeper: boolean) =>
+    invoke<Lesson>("rewrite_block", { bookId, chapter, concept, index, deeper }),
+  explanations: (bookId: string, chapter: number, concept: number) =>
+    invoke<ExplainRecord[]>("explanations", { bookId, chapter, concept }),
+  explainBack: (bookId: string, chapter: number, concept: number, explanation: string) =>
+    invoke<ExplainRecord>("explain_back", { bookId, chapter, concept, explanation }),
+  reviewMissed: (bookId: string, chapter: number, concept: number, question: string) =>
+    invoke<void>("review_missed", { bookId, chapter, concept, question }),
+  reviewDue: () => invoke<ReviewQueue>("review_due"),
+  reviewAnswer: (bookId: string, chapter: number, concept: number, question: string, correct: boolean) =>
+    invoke<void>("review_answer", { bookId, chapter, concept, question, correct }),
   getProgress: (bookId: string) => invoke<Progress>("get_progress", { bookId }),
   saveProgress: (bookId: string, progress: Progress) =>
     invoke<void>("save_progress", { bookId, progress }),

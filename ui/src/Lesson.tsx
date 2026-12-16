@@ -3,10 +3,14 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  CircleDashed,
   Lightbulb,
   MessageCircle,
   PanelRightClose,
+  Maximize2,
+  Minimize2,
   RefreshCw,
+  Sparkles,
   TriangleAlert,
 } from "lucide-react";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -15,6 +19,8 @@ import {
   errorText,
   pageWord,
   quizStatus,
+  REWRITABLE,
+  type ExplainRecord,
   useProgress,
   type BookFormat,
   type QaRecord,
@@ -33,9 +39,9 @@ const Unit = createContext("page");
 const Cap = (w: string) => w[0].toUpperCase() + w.slice(1);
 
 /** Saved quiz picks for this lesson, and a way to record a new pick. */
-const QuizMemory = createContext<{
+export const QuizMemory = createContext<{
   picks: (question: string) => number[];
-  pick: (question: string, option: number) => void;
+  pick: (question: string, option: number, answer: number) => void;
 }>({ picks: () => [], pick: () => {} });
 
 export function LessonView({
@@ -62,6 +68,15 @@ export function LessonView({
   const finish = useRef<HTMLElement>(null);
   const doneKey = `${chapter}/${concept}`;
   const [lesson, setLesson] = useState<Lesson | null>(null);
+  // Index of the block being rewritten simpler or deeper.
+  const [rewriting, setRewriting] = useState<number | null>(null);
+  const rewrite = (index: number, deeper: boolean) => {
+    setRewriting(index);
+    api
+      .rewriteBlock(bookId, chapter, concept, index, deeper)
+      .then(setLesson, fail)
+      .finally(() => setRewriting(null));
+  };
   const [plan, setPlan] = useState<ChapterPlan | null>(null);
   const [failed, setFailed] = useState(false);
   const [source, setSource] = useState<SourcePage[] | null>(null);
@@ -149,13 +164,17 @@ export function LessonView({
   const quizMemory = useMemo(
     () => ({
       picks: (q: string) => learnt?.quiz[`${doneKey}/${q}`] ?? [],
-      pick: (q: string, option: number) =>
+      pick: (q: string, option: number, answer: number) => {
+        // A miss on the first try comes back later in review.
+        const first = (learnt?.quiz[`${doneKey}/${q}`] ?? []).length === 0;
+        if (first && option !== answer) api.reviewMissed(bookId, chapter, concept, q).catch(() => {});
         updateProgress((p) => {
           const key = `${doneKey}/${q}`;
           return { ...p, quiz: { ...p.quiz, [key]: [...(p.quiz[key] ?? []), option] } };
-        }),
+        });
+      },
     }),
-    [learnt, doneKey, updateProgress],
+    [learnt, doneKey, updateProgress, bookId, chapter, concept],
   );
 
   const openSource = (page?: number | null) => {
@@ -245,10 +264,34 @@ export function LessonView({
           </div>
 
           {lesson.blocks.map((block, i) => (
-            <section className="block" key={`${round}-${i}`}>
+            <section
+              className={`block ${rewriting === i ? "rewriting" : ""}`}
+              key={`${round}-${i}`}
+              aria-busy={rewriting === i}
+            >
               <BlockView block={block} onSource={openSource} />
+              {REWRITABLE.includes(block.type) && (
+                <div className="block-tools">
+                  {rewriting === i ? (
+                    <span className="rewriting-note">Rewriting…</span>
+                  ) : (
+                    <>
+                      <button className="btn ghost" disabled={rewriting !== null} onClick={() => rewrite(i, false)}>
+                        <Minimize2 size={12} /> Simpler
+                      </button>
+                      <button className="btn ghost" disabled={rewriting !== null} onClick={() => rewrite(i, true)}>
+                        <Maximize2 size={12} /> Deeper
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
             </section>
           ))}
+
+          <section className="block">
+            <ExplainBack bookId={bookId} chapter={chapter} concept={concept} onSource={openSource} />
+          </section>
 
           <section className="block finish" ref={finish}>
             {status && status.answered < status.total ? (
@@ -614,6 +657,31 @@ function BlockView({ block, onSource }: { block: Block; onSource: (page?: number
       return <Flashcards cards={block.cards} />;
     case "scenario":
       return <Scenario situation={block.situation} choices={block.choices} />;
+    case "counterpoint":
+      return (
+        <div className="card counterpoint">
+          <div className="side author">
+            <div className="kicker">The author argues</div>
+            <p>{block.claim}</p>
+            {block.page != null && (
+              <button className="badge link" onClick={() => onSource(block.page)}>
+                {Cap(unit)} {block.page} <ArrowRight size={12} />
+              </button>
+            )}
+          </div>
+          <div className="side critic">
+            <div className="kicker">
+              The strongest objection{" "}
+              <Tip text="Written by the AI to test the argument. It is not in the book.">
+                <span className="badge ai" tabIndex={0}>
+                  <Sparkles size={11} /> AI, not the book
+                </span>
+              </Tip>
+            </div>
+            <p>{block.counter}</p>
+          </div>
+        </div>
+      );
   }
 }
 
@@ -765,7 +833,7 @@ function Steps({ title, steps }: { title: string; steps: { title: string; detail
   );
 }
 
-function Quiz({ question, options, answer, explanation }: { question: string; options: string[]; answer: number; explanation: string }) {
+export function Quiz({ question, options, answer, explanation }: { question: string; options: string[]; answer: number; explanation: string }) {
   // Earlier picks for this question come back when the lesson is reopened.
   const memory = useContext(QuizMemory);
   const saved = memory.picks(question);
@@ -787,7 +855,7 @@ function Quiz({ question, options, answer, explanation }: { question: string; op
               onClick={() => {
                 setPicked(i);
                 if (i !== answer) setTries([...tries, i]);
-                memory.pick(question, i);
+                memory.pick(question, i, answer);
               }}
             >
               <span className="letter">{String.fromCharCode(65 + i)}</span>
@@ -864,6 +932,123 @@ function Scenario({ situation, choices }: { situation: string; choices: { label:
             </button>
           );
         })}
+      </div>
+    </div>
+  );
+}
+
+/** The learner explains the concept in their own words; the AI checks it against the chapter. */
+function ExplainBack({
+  bookId,
+  chapter,
+  concept,
+  onSource,
+}: {
+  bookId: string;
+  chapter: number;
+  concept: number;
+  onSource: (page?: number | null) => void;
+}) {
+  const unit = useContext(Unit);
+  const [last, setLast] = useState<ExplainRecord | null>(null);
+  const [text, setText] = useState("");
+  const [checking, setChecking] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  useEffect(() => {
+    api.explanations(bookId, chapter, concept).then((all) => setLast(all[all.length - 1] ?? null), () => {});
+  }, [bookId, chapter, concept]);
+
+  const check = async () => {
+    setChecking(true);
+    setProblem(null);
+    try {
+      setLast(await api.explainBack(bookId, chapter, concept, text));
+      setText("");
+    } catch (e) {
+      setProblem(errorText(e));
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  const verdict = {
+    solid: "You've got it",
+    partial: "Mostly there",
+    off: "Not quite yet",
+  };
+  const f = last?.feedback;
+  return (
+    <div className="card explain-back">
+      <div className="kicker">Explain it back</div>
+      <h3>Say it in your own words</h3>
+      <p className="muted">
+        Two or three sentences, as if telling a friend. The AI compares it with the chapter and shows
+        what you missed.
+      </p>
+      {f && (
+        <div className={`eb-result ${f.verdict}`} role="status">
+          <div className="eb-verdict">{verdict[f.verdict]}</div>
+          <blockquote className="eb-yours">{last.explanation}</blockquote>
+          {f.got.length > 0 && (
+            <div className="eb-list good">
+              <h4>
+                <Check size={13} strokeWidth={3} /> You got
+              </h4>
+              <ul>{f.got.map((x, i) => <li key={i}>{x}</li>)}</ul>
+            </div>
+          )}
+          {f.missed.length > 0 && (
+            <div className="eb-list missed">
+              <h4>
+                <CircleDashed size={13} /> You left out
+              </h4>
+              <ul>{f.missed.map((x, i) => <li key={i}>{x}</li>)}</ul>
+            </div>
+          )}
+          {f.wrong.length > 0 && (
+            <div className="eb-list wrong">
+              <h4>
+                <TriangleAlert size={13} /> Doesn't match the chapter
+              </h4>
+              <ul>{f.wrong.map((x, i) => <li key={i}>{x}</li>)}</ul>
+            </div>
+          )}
+          {f.quotes.map((q, i) => (
+            <figure className="qa-quote" key={i}>
+              <blockquote>{q.text}</blockquote>
+              <footer>
+                {q.verified ? (
+                  <span className="badge good">
+                    <Check size={12} strokeWidth={3} /> Found in the book
+                  </span>
+                ) : (
+                  <span className="badge warn">
+                    <TriangleAlert size={12} /> Not found word-for-word
+                  </span>
+                )}
+                {q.page != null && (
+                  <button className="badge link" onClick={() => onSource(q.page)}>
+                    {Cap(unit)} {q.page} <ArrowRight size={12} />
+                  </button>
+                )}
+              </footer>
+            </figure>
+          ))}
+        </div>
+      )}
+      <textarea
+        value={text}
+        rows={4}
+        maxLength={3000}
+        placeholder={f ? "Try again with what you missed…" : "In my own words, the idea is…"}
+        onChange={(e) => setText(e.target.value)}
+      />
+      {problem && <p className="problem">{problem}</p>}
+      <div className="row">
+        <button className="btn primary" disabled={checking || text.trim().split(/\s+/).length < 8} onClick={check}>
+          {checking ? "Checking against the chapter…" : "Check my explanation"}
+        </button>
       </div>
     </div>
   );
