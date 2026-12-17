@@ -939,8 +939,13 @@
      "result": "all passed at merge (per PR #125)"
     },
     {
+     "type": "branch",
+     "name": "agent/M02-reminders",
+     "note": "Live M-01 check 2026-12-17, local Qwen3 4B, The Art of War: reading alone shows 'Explored, not checked'; a 3-question check (explain, apply, scenario) graded 7 of 7 points against page-linked rubric points moved 'Seven Criteria for Victory' to Demonstrated (docs/screenshots/m01-check.jpg). The check panel uses the book's theme; no points, streaks or badges"
+    },
+    {
      "type": "open",
-     "note": "live model check and demo evidence not recorded; VD01 checklist item not done"
+     "note": "owner acceptance of M-01 and the VD01 item; the VD01 visual signoff needs the owner's Figma files"
     }
    ],
    "visual_direction": [
@@ -971,8 +976,13 @@
      "note": "review answers and diagnoses stored as evidence per concept; retest with new questions"
     },
     {
+     "type": "branch",
+     "name": "agent/M02-reminders",
+     "note": "Opt-in review reminders: profile switch 'Remind me to review', off by default; a system notification when missed questions are due, at most once per 20 hours, only while the app runs (remind.rs, test reminders_are_opt_in_and_rate_limited). Live M-02 check 2026-12-17: wrong pick, 'Why was that wrong?' gave a mix-up and an added part, the missed question was queued, the reminder fired once and not again on a second trigger, the retest was right and the concept evidence shows 'last review right' (docs/screenshots/m02-*.jpg)"
+    },
+    {
      "type": "open",
-     "note": "opt-in reminders not built; acceptance tests and demo evidence not recorded"
+     "note": "owner acceptance of M-02; the 4B model's diagnosis named the wrong option, so diagnosis quality with small local models is weak"
     }
    ]
   },
