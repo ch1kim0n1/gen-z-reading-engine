@@ -997,7 +997,7 @@
     {
      "type": "branch",
      "name": "agent/M03-learning-paths",
-     "note": "Paths page and path.rs: build from an objective, reorder, skip and restore, remove, branch, reset, mastery per step, resume. Unit tests pass; live model run and M-03 hands-on case not run yet"
+     "note": "Paths page and path.rs: build from an objective, reorder, skip and restore, remove, branch, reset, mastery per step, resume. Unit tests pass. Live check 2026-12-17 with local Qwen3 4B on The Art of War: path built, prerequisite placed first, reorder warning, skip, branch, reset, resume and restart persistence seen (docs/screenshots/m03-paths-live.jpg). Owner M-03 acceptance not given"
     }
    ],
    "visual_direction": [
