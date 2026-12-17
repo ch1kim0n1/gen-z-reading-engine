@@ -1119,3 +1119,54 @@ mark.cited { background: hsl(var(--hue) 100% 64% / 0.28); color: inherit; border
 .gap-dot.g-weakness { background: var(--warn); }
 .gap-dot.g-prerequisite { background: var(--accent); }
 .gap-dot.g-unassessed { border: 1.5px solid var(--accent); background: none; }
+
+/* Interactive concept figures: flat fills from the book's hue, a light ink outline. */
+.figure > svg { width: 100%; height: auto; display: block; overflow: visible; margin: 4px 0 6px; }
+.figure > svg text { font-family: var(--sans); }
+.figure { --side-l: hsl(var(--hue) 80% 62%); --side-r: hsl(calc(var(--hue) + 170) 65% 60%); --ink: rgba(255, 255, 255, 0.78); }
+.fig-ink { stroke: var(--ink); stroke-width: 1.5; }
+.fig-ink.thin { stroke-width: 1.2; }
+.fig-solid { fill: rgba(255, 255, 255, 0.13); stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; }
+.fig-hole { fill: rgba(20, 20, 26, 0.9); stroke: var(--ink); stroke-width: 1.5; }
+.fig-move { transition: transform 0.7s cubic-bezier(0.34, 1.4, 0.5, 1); }
+.fig-stone { stroke: var(--ink); stroke-width: 1.5; }
+.fig-stone.s-left { fill: var(--side-l); }
+.fig-stone.s-right { fill: var(--side-r); }
+.fig-stone-n { fill: rgba(10, 10, 14, 0.9); font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; pointer-events: none; }
+.fig-verdict { fill: var(--text); font-size: 21px; font-weight: 650; }
+.fig-verdict.s-left, .fig-label.s-left { fill: var(--side-l); }
+.fig-verdict.s-right, .fig-label.s-right { fill: var(--side-r); }
+.fig-sub { fill: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+.fig-label { font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.fig-rows { margin-top: 4px; }
+.fig-row { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 8px 0; border-top: 0.5px solid var(--hairline); }
+.fig-row .n { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.fig-row .q { font-size: 14.5px; line-height: 1.35; }
+.fig-was { display: block; font-size: 12px; color: var(--muted); }
+.seg { display: inline-flex; border: 0.5px solid var(--hairline-strong); border-radius: 8px; overflow: hidden; }
+.seg button { font: 500 12.5px var(--sans); background: none; border: 0; padding: 6px 11px; color: var(--muted); cursor: pointer; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seg button + button { border-left: 0.5px solid var(--hairline-strong); }
+.seg button:hover { color: var(--text); }
+.seg button:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
+.seg button[aria-pressed="true"] { color: rgba(10, 10, 14, 0.92); background: rgba(255, 255, 255, 0.7); }
+.seg button[aria-pressed="true"].s-left { background: var(--side-l); }
+.seg button[aria-pressed="true"].s-right { background: var(--side-r); }
+.fig-link { margin-top: 10px; padding: 0; border: 0; background: none; font: 13px var(--sans); color: var(--muted); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.fig-link:hover { color: var(--text); }
+.fig-stage path { fill: var(--side-l); stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; }
+.fig-stage-name { fill: var(--muted); font-size: 14px; }
+.fig-stage.on .fig-stage-name { fill: var(--text); font-weight: 650; }
+.fig-needle { fill: var(--text); stroke: rgba(10, 10, 14, 0.6); stroke-width: 1; }
+.fig-detail { min-height: 3em; margin: 0 0 14px; text-align: center; font-family: var(--serif); font-size: 17px; line-height: 1.55; color: rgba(255, 255, 255, 0.86); }
+.fig-dial { display: block; max-width: 520px; margin: 0 auto; }
+.fig-input { display: block; text-align: center; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+.fig-dial input { width: 100%; accent-color: var(--side-l); }
+.fig-ends { display: flex; justify-content: space-between; gap: 16px; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+@media (max-width: 640px) { .fig-row { grid-template-columns: 22px minmax(0, 1fr); } .fig-row .seg { grid-column: 2; } }
+.paper :is(.lesson-scroll, .reader-page) .figure { --side-l: hsl(var(--hue) 60% 42%); --side-r: hsl(calc(var(--hue) + 170) 55% 38%); --ink: #2f261c; }
+.paper .figure :is(.fig-solid) { fill: rgba(90, 60, 30, 0.1); }
+.paper .figure .fig-hole { fill: #f4ecdb; }
+.paper .figure :is(.fig-stone-n, .seg button[aria-pressed="true"]) { fill: #fff; color: #fff; }
+.paper .figure .seg button[aria-pressed="true"]:not(.s-left):not(.s-right) { background: rgba(60, 45, 30, 0.7); }
+.paper .figure .fig-detail { color: var(--text); }
+.paper .figure .fig-needle { fill: #2f261c; stroke: none; }

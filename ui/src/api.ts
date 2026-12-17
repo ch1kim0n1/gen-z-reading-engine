@@ -138,11 +138,14 @@ export type PathEdit =
   | { kind: "rename"; name: string }
   | { kind: "open"; concept: string }
   | { kind: "delete" };
+export type Side = "left" | "even" | "right";
 export type Block =
   | { type: "explain"; title: string; paragraphs: string[]; /** The phrase the learner went deeper on or didn't get. */ asked?: string | null; /** Set when this is an accepted chat answer. */ question?: string | null; evidence?: Evidence[]; corrected?: boolean }
   | { type: "key_idea"; text: string; evidence?: Evidence[]; corrected?: boolean }
   | { type: "analogy"; text: string }
   | { type: "diagram"; title: string; nodes: DiagramNode[]; edges: DiagramEdge[] }
+  | { type: "balance"; title: string; left: string; right: string; factors: { label: string; side: Side }[] }
+  | { type: "dial"; title: string; input: string; low: string; high: string; stages: { label: string; detail: string }[] }
   | { type: "steps"; title: string; steps: { title: string; detail: string }[] }
   | { type: "compare"; title: string; columns: string[]; rows: { label: string; cells: string[] }[] }
   | { type: "timeline"; title: string; events: { when: string; what: string }[] }

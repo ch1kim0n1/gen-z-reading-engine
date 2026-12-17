@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prototype: Seven Criteria for Victory</title>
+<!--
+  Exploratory prototype for docs/design/DESIGN-DIRECTION-PROPOSAL.md.
+  Not an approved design. Palette, sizes and type are starting points for review.
+  Source text: The Art of War, Lionel Giles translation (public domain).
+-->
+<style>
+  :root {
+    --paper: #f3eee4;
+    --ink: #2a2520;
+    --muted: #776d62;
+    --hair: #d8cfc1;
+    --ours: #3e5f86;      /* our side */
+    --theirs: #b8442e;    /* the enemy */
+    --even: #b08d3c;      /* even, neither side */
+    --serif: "Iowan Old Style", "New York", ui-serif, Georgia, serif;
+    --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--paper); }
+  body { margin: 0; color: var(--ink); font-family: var(--serif); -webkit-font-smoothing: antialiased; }
+
+  .bar { font-family: var(--sans); font-size: 13px; color: var(--muted); display: flex; gap: 18px; align-items: center;
+         max-width: 1040px; margin: 0 auto; padding: 22px 28px; }
+  .bar a { color: inherit; text-decoration: none; }
+  .bar a:hover { color: var(--ink); }
+  .bar .sep { flex: 1; }
+
+  main { max-width: 1040px; margin: 0 auto; padding: 40px 28px 120px; }
+  .col { max-width: 660px; margin: 0 auto; position: relative; }
+  .kicker { font-family: var(--sans); font-size: 13px; letter-spacing: 0.02em; color: var(--muted); margin: 0 0 14px; }
+  h1 { font-size: 48px; line-height: 1.08; font-weight: 600; letter-spacing: -0.01em; margin: 0 0 18px; }
+  .stand { font-size: 23px; line-height: 1.45; color: var(--muted); margin: 0 0 46px; }
+  p { font-size: 20px; line-height: 1.62; margin: 0 0 22px; }
+  h2 { font-family: var(--sans); font-size: 15px; font-weight: 600; letter-spacing: 0.01em; margin: 56px 0 14px; }
+
+  /* Evidence: the book's own words, with the page in the margin. */
+  .source { margin: 0 0 40px; padding: 2px 0 2px 22px; border-left: 2px solid var(--ink); font-size: 22px; line-height: 1.5; font-style: italic; position: relative; }
+  .pg { position: absolute; left: -84px; top: 6px; width: 56px; text-align: right; font-family: var(--sans); font-style: normal;
+        font-size: 12px; color: var(--muted); text-decoration: none; }
+  .pg:hover { color: var(--ink); }
+  .pg::before { content: "p. "; }
+
+  /* Color is vocabulary: the same color in prose, figure, controls and quiz. */
+  .ours { color: var(--ours); font-weight: 600; }
+  .theirs { color: var(--theirs); font-weight: 600; }
+  .even { color: var(--even); font-weight: 600; }
+
+  /* The figure sits on the paper. No card. */
+  figure { margin: 34px -110px 46px; }
+  svg { display: block; width: 100%; height: auto; overflow: visible; }
+  svg text { font-family: var(--sans); }
+  .num { font-variant-numeric: tabular-nums; }
+  #beam, .pan { transition: transform 0.7s cubic-bezier(0.34, 1.4, 0.5, 1); }
+  @media (prefers-reduced-motion: reduce) { #beam, .pan { transition: none; } }
+
+  .criteria { max-width: 660px; margin: 8px auto 0; font-family: var(--sans); }
+  .row { display: grid; grid-template-columns: 26px 1fr auto; gap: 12px; align-items: center; padding: 9px 0; border-top: 1px solid var(--hair); }
+  .row:last-child { border-bottom: 1px solid var(--hair); }
+  .row .n { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .row .q { font-size: 15px; line-height: 1.35; }
+  .seg { display: inline-flex; border: 1px solid var(--hair); border-radius: 7px; overflow: hidden; }
+  .seg button { font: 500 12.5px var(--sans); background: none; border: 0; padding: 6px 11px; color: var(--muted); cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--hair); }
+  .seg button:hover { color: var(--ink); }
+  .seg button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+  .seg button[aria-pressed="true"].o { background: var(--ours); color: #fff; }
+  .seg button[aria-pressed="true"].e { background: var(--even); color: #fff; }
+  .seg button[aria-pressed="true"].t { background: var(--theirs); color: #fff; }
+  .figtools { max-width: 660px; margin: 14px auto 0; display: flex; gap: 18px; font-family: var(--sans); font-size: 13px; }
+  .figtools button { font: inherit; background: none; border: 0; padding: 0; color: var(--muted); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--hair); }
+  .figtools button:hover { color: var(--ink); }
+
+  /* What would you do: plain rows, marked with a symbol and words, not only color. */
+  .choice { display: grid; grid-template-columns: 28px 1fr; gap: 10px; width: 100%; text-align: left; background: none; border: 0;
+            border-top: 1px solid var(--hair); padding: 14px 0; font: 19px/1.45 var(--serif); color: var(--ink); cursor: pointer; }
+  .choice:last-of-type { border-bottom: 1px solid var(--hair); }
+  .choice .l { font: 600 13px var(--sans); color: var(--muted); padding-top: 4px; }
+  .choice:hover .l, .choice:focus-visible .l { color: var(--ink); }
+  .choice:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .choice.right .l::after { content: " ✓"; color: var(--ours); }
+  .choice.wrong .l::after { content: " ✕"; color: var(--theirs); }
+  .verdict { font-family: var(--sans); font-size: 14.5px; line-height: 1.5; color: var(--muted); min-height: 1.5em; margin: 14px 0 0; }
+
+  .next { margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--ink); font-family: var(--sans); font-size: 14px; display: flex; justify-content: space-between; color: var(--muted); }
+  .next a { color: var(--ink); text-decoration: none; font-weight: 600; }
+
+  @media (max-width: 900px) { figure { margin-left: 0; margin-right: 0; } .pg { position: static; display: block; text-align: left; margin-top: 8px; } }
+</style>
+</head>
+<body>
+  <nav class="bar" aria-label="Book">
+    <a href="#">← Library</a>
+    <span>The Art of War</span>
+    <span>Chapter I · Laying Plans</span>
+    <span class="sep"></span>
+    <a href="#">Original pages</a>
+    <a href="#">Ask the book <span aria-hidden="true">⌘K</span></a>
+  </nav>
+
+  <main>
+    <article class="col">
+      <p class="kicker">Concept 2 of 8 · Prototype</p>
+      <h1>Seven Criteria for Victory</h1>
+      <p class="stand">Sun Tzu claims he can tell who will win a war before it starts. Not by counting soldiers alone, but by asking seven questions.</p>
+
+      <blockquote class="source">
+        <a class="pg" href="#" title="Open the original page">37</a>
+        By means of these seven considerations I can forecast victory or defeat.
+      </blockquote>
+
+      <p>The questions compare <span class="ours">your side</span> with <span class="theirs">the enemy</span>, one factor at a time: whose ruler has the people behind him, whose general is abler, who holds the advantages of weather and ground, whose discipline is stricter, whose army is stronger, whose troops are better trained, and whose rewards and punishments are more consistent.</p>
+      <p>Each answer is a weight. Put each one on a side, or call it <span class="even">even</span>, and watch where the balance settles.</p>
+    </article>
+
+    <figure aria-labelledby="fig-cap">
+      <svg id="fig" viewBox="0 0 880 400" role="img" aria-labelledby="fig-cap">
+        <!-- ground line and fulcrum -->
+        <line x1="250" y1="378" x2="630" y2="378" stroke="#2a2520" stroke-width="1.5" />
+        <path d="M440 132 L490 378 L390 378 Z" fill="#e4d9c6" stroke="#2a2520" stroke-width="1.5" stroke-linejoin="round" />
+        <g id="beam">
+          <rect x="190" y="122" width="500" height="14" rx="7" fill="#cdbb9b" stroke="#2a2520" stroke-width="1.5" />
+          <circle cx="440" cy="129" r="9" fill="#f3eee4" stroke="#2a2520" stroke-width="1.5" />
+          <circle cx="440" cy="129" r="2.5" fill="#2a2520" />
+        </g>
+        <g class="pan" id="panL"></g>
+        <g class="pan" id="panR"></g>
+        <text id="forecast" x="440" y="40" text-anchor="middle" font-size="20" font-weight="600" fill="#2a2520"></text>
+        <text id="forecast2" x="440" y="64" text-anchor="middle" font-size="14" fill="#776d62"></text>
+      </svg>
+      <figcaption id="fig-cap" class="criteria" style="font-size:13px;color:var(--muted);margin-bottom:6px">
+        The balance tips toward the side that wins more of the seven comparisons. Even answers weigh nothing.
+      </figcaption>
+      <div class="criteria" id="rows"></div>
+      <div class="figtools">
+        <button id="reset" type="button">Start even</button>
+        <button id="wu" type="button">Try a smaller army that prepared better</button>
+      </div>
+    </figure>
+
+    <article class="col">
+      <p>Notice what the figure does not count: the size of an army is only one of the seven. A smaller force that wins on <span class="ours">discipline</span>, <span class="ours">training</span> and <span class="ours">its ruler's support</span> still tips the balance. That is the point of the passage. Victory is decided by preparation you can see in advance, which is why Sun Tzu says the general who wins makes many calculations before the battle.</p>
+
+      <h2>What would you do?</h2>
+      <p style="font-size:19px">Your army is half the enemy's size. Your officers are better trained, your rules are applied to everyone, and the season favors you. The enemy's general is famous. Do you fight?</p>
+      <div role="group" aria-label="Choices">
+        <button class="choice" data-ok="0"><span class="l">A</span><span>No. The enemy is twice as large, and size decides battles.</span></button>
+        <button class="choice" data-ok="1"><span class="l">B</span><span>Weigh it first: you win on training, discipline and Heaven. Count the rest before deciding.</span></button>
+        <button class="choice" data-ok="0"><span class="l">C</span><span>No. A famous general always wins.</span></button>
+      </div>
+      <p class="verdict" id="verdict" aria-live="polite"></p>
+
+      <div class="next"><span>Read to the end · not checked yet</span><a href="#">Next: Deception →</a></div>
+    </article>
+  </main>
+
+<script>
+const CRITERIA = [
+  "Which ruler has the Moral Law, the people behind him?",
+  "Which general has more ability?",
+  "Who holds the advantages of Heaven and Earth?",
+  "Where is discipline more strictly enforced?",
+  "Which army is stronger?",
+  "Whose officers and men are better trained?",
+  "Where are reward and punishment more consistent?",
+];
+const C = { o: "#3e5f86", t: "#b8442e", e: "#b08d3c", ink: "#2a2520", paper: "#f3eee4" };
+const state = CRITERIA.map(() => "e");
+const NS = "http://www.w3.org/2000/svg";
+const el = (n, a, p) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); p && p.appendChild(e); return e; };
+
+// Rows: one three-way control per question.
+const rows = document.getElementById("rows");
+CRITERIA.forEach((q, i) => {
+  const r = document.createElement("div");
+  r.className = "row";
+  r.innerHTML = `<span class="n">${i + 1}</span><span class="q">${q}</span>
+    <span class="seg" role="group" aria-label="Question ${i + 1}">
+      <button class="o" type="button">Your side</button><button class="e" type="button">Even</button><button class="t" type="button">Enemy</button>
+    </span>`;
+  r.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { state[i] = b.className; draw(); }));
+  rows.appendChild(r);
+});
+
+const PIVOT = { x: 440, y: 129 }, ARM = 230, HANG = 120;
+function pan(g, side, ids) {
+  g.replaceChildren();
+  // strings and dish, drawn around (0,0) = hook point on the beam
+  el("line", { x1: 0, y1: 0, x2: -62, y2: HANG, stroke: C.ink, "stroke-width": 1.2 }, g);
+  el("line", { x1: 0, y1: 0, x2: 62, y2: HANG, stroke: C.ink, "stroke-width": 1.2 }, g);
+  el("path", { d: `M-78 ${HANG} Q0 ${HANG + 34} 78 ${HANG} Z`, fill: "#e4d9c6", stroke: C.ink, "stroke-width": 1.5, "stroke-linejoin": "round" }, g);
+  el("circle", { cx: 0, cy: 0, r: 4, fill: C.paper, stroke: C.ink, "stroke-width": 1.5 }, g);
+  // weights: one numbered stone per criterion won, stacked in the dish
+  ids.forEach((id, k) => {
+    const col = k % 4, row = Math.floor(k / 4);
+    const x = -51 + col * 34 + (row ? 17 : 0), y = HANG - 15 - row * 26;
+    el("rect", { x: x - 14, y: y - 11, width: 28, height: 24, rx: 9, fill: side === "o" ? C.o : C.t, stroke: C.ink, "stroke-width": 1.5 }, g);
+    const t = el("text", { x, y: y + 5, "text-anchor": "middle", "font-size": 12.5, "font-weight": 600, fill: "#fff", class: "num" }, g);
+    t.textContent = id + 1;
+  });
+  const label = el("text", { x: 0, y: HANG + 54, "text-anchor": "middle", "font-size": 14.5, "font-weight": 600, fill: side === "o" ? C.o : C.t }, g);
+  label.textContent = (side === "o" ? "Your side " : "Enemy ") + ids.length;
+}
+
+function draw() {
+  const ours = state.flatMap((s, i) => (s === "o" ? [i] : []));
+  const theirs = state.flatMap((s, i) => (s === "t" ? [i] : []));
+  const diff = ours.length - theirs.length;
+  const deg = Math.max(-10, Math.min(10, -diff * 2.5)); // heavier side goes down
+  document.getElementById("beam").style.transform = `rotate(${deg}deg)`;
+  document.getElementById("beam").style.transformOrigin = `${PIVOT.x}px ${PIVOT.y}px`;
+  const r = (deg * Math.PI) / 180;
+  for (const [id, dir, ids, side] of [["panL", -1, ours, "o"], ["panR", 1, theirs, "t"]]) {
+    const g = document.getElementById(id);
+    pan(g, side, ids);
+    g.style.transform = `translate(${PIVOT.x + dir * ARM * Math.cos(r)}px, ${PIVOT.y + dir * ARM * Math.sin(r)}px)`;
+  }
+  const f = document.getElementById("forecast"), f2 = document.getElementById("forecast2");
+  const even = 7 - ours.length - theirs.length;
+  if (diff > 0) { f.textContent = "Forecast: victory"; f.setAttribute("fill", C.o); }
+  else if (diff < 0) { f.textContent = "Forecast: defeat"; f.setAttribute("fill", C.t); }
+  else { f.textContent = ours.length ? "Forecast: too close to call" : "Weigh the seven questions"; f.setAttribute("fill", C.ink); }
+  f2.textContent = `${ours.length} for your side, ${theirs.length} for the enemy, ${even} even`;
+  document.querySelectorAll("#rows .row").forEach((row, i) =>
+    row.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.className === state[i]))));
+  document.getElementById("fig").setAttribute("aria-label", `Balance: ${f.textContent}. ${f2.textContent}.`);
+}
+
+document.getElementById("reset").onclick = () => { state.fill("e"); draw(); };
+// Illustration only: a made-up case, not a claim from the text.
+document.getElementById("wu").onclick = () => { ["o", "o", "e", "o", "t", "o", "o"].forEach((s, i) => (state[i] = s)); draw(); };
+
+document.querySelectorAll(".choice").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll(".choice").forEach((c) => c.classList.remove("right", "wrong"));
+  const ok = b.dataset.ok === "1";
+  b.classList.add(ok ? "right" : "wrong");
+  document.getElementById("verdict").textContent = ok
+    ? "Right. Size is one question out of seven. Put the rest on the balance before you decide."
+    : "Not quite. Sun Tzu weighs seven factors, and size or fame is only one of them.";
+}));
+draw();
+</script>
+</body>
+</html>

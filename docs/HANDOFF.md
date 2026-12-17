@@ -3,6 +3,17 @@
 Date: 2026-12-17. Phase: milestone 0.4 learning intelligence in progress. Milestones 0.1 to 0.3 signed off (gates #1 to #3 closed); 0.2 open items in #116.
 
 
+## 2026-12-17: interactive concept figures (agent, branch agent/concept-figures)
+
+- Owner asked for a visual upgrade modelled on ciechanow.ski. Research and a full proposal are in `docs/design/DESIGN-DIRECTION-PROPOSAL.md` with a prototype in `docs/design/prototypes/seven-criteria.html`. The owner accepted only the interactive figures; the rest of the proposal was not adopted.
+- Two new lesson blocks (`crates/teaching/src/lib.rs`, `ui/src/Figures.tsx`): **Balance** (factors weighed between two rivals; the learner moves each factor between sides and the scale tips, with a verdict, counts, the book's original side and "Back to the book's view") and **Dial** (one quantity dragged from low to high through the author's stages; gauge, needle, stage name and description).
+- The model only fills parameters; the drawing is ours (VD01: no model-generated CSS or code). Validation drops a balance without both side names or with fewer than 2 factors, and a dial with fewer than 2 stages; unknown sides count as even. Each figure carries an "AI figure" badge. Colors come from the book hue, with paper-mode colors. Keyboard and screen reader labels on every control; reduced motion turns the animation off.
+- The lesson prompt asks for one balance or dial per lesson, before the diagram, and says the two sides are rivals, not categories.
+- Checks: `cargo fmt --check`, `cargo clippy --workspace --all-targets -D warnings`, `cargo test --workspace` (new: `figures_parse_and_broken_ones_are_dropped`), `npm --prefix ui run build`. All pass.
+- Live check (2026-12-17), local Qwen3 4B on 127.0.0.1 only (provider switched to Custom local before any generation; llama-server log showed the requests), The Art of War: "Victory Through Preparation and Adaptation" got a Dial with three stages; dragging moved the needle and changed stage and text (`docs/screenshots/figure-dial-low.jpg`, `figure-dial-high.jpg`). A regenerated "Seven Criteria for Victory" got a Balance; moving a factor tipped the scale, changed the verdict and showed the book's side (`figure-balance.jpg`, `figure-balance-even.jpg`). That balance framed its sides as categories ("Moral Law and Commander" against "Heaven and Earth"), which led to the prompt fix; the fix was not re-run live.
+- Found and fixed during the check: the figure style sized every svg in the card, which blew up the badge icon.
+- Test data dir: the provider is left on the local model, not DeepSeek.
+
 ## 2026-12-17: M04 knowledge gaps (agent, branch agent/M04-gaps)
 
 - Each learning path now has a **Gaps** section (`ui/src/Paths.tsx`), built by `find_gaps` from #125 over the path's live steps (`crates/desktop/src/path.rs`, `PathView.gaps`). Four groups, most urgent first: "Not solid yet" (weakness: quiz, check, review or mix-up evidence), "Needed for later steps" (a prerequisite placed before a step that needs it and not demonstrated), "Read, not checked" (read to the end, no evidence either way), "Not covered by your books" (missing source, with the AI's book suggestions marked as not checked). Each gap shows its evidence and why closing it helps; concept gaps have a button that opens the lesson. Skipped and removed steps raise no gaps.

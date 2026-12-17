@@ -625,6 +625,23 @@ pub enum Block {
         nodes: Vec<DiagramNode>,
         edges: Vec<DiagramEdge>,
     },
+    /// Interactive figure: factors weighed between two sides. The learner
+    /// moves each factor and sees which way the balance tips.
+    Balance {
+        title: String,
+        left: String,
+        right: String,
+        factors: Vec<Factor>,
+    },
+    /// Interactive figure: one quantity the learner drags from `low` to
+    /// `high`, passing through the stages the author describes.
+    Dial {
+        title: String,
+        input: String,
+        low: String,
+        high: String,
+        stages: Vec<Stage>,
+    },
     Steps {
         title: String,
         steps: Vec<Step>,
@@ -691,6 +708,31 @@ pub struct DiagramEdge {
     pub to: String,
     #[serde(default)]
     pub label: String,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Side {
+    Left,
+    Right,
+    #[default]
+    #[serde(other)]
+    Even,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Factor {
+    pub label: String,
+    /// The side the chapter gives it; the learner can move it.
+    #[serde(default)]
+    pub side: Side,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Stage {
+    pub label: String,
+    #[serde(default)]
+    pub detail: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -824,7 +866,7 @@ pub fn lesson_prompt(
         "The lesson replaces reading this part of the book, so it must carry the author's full argument: every step of the reasoning, the author's own examples, names, numbers and stories, and the conclusions drawn from them. Do not compress the idea into a slogan."
     };
     let order = if after_reading {
-        "Write 8 to 10 blocks in this order:
+        "Wri...9 to 13 blocks... this order:
 1. key_idea
 2. explain: what is easy to miss on a first reading, 2-3 paragraphs
 3. quote (the passage that carries the core idea)
@@ -834,9 +876,10 @@ pub fn lesson_prompt(
 7. quiz
 8. quiz on a different point
 9. flashcards
-10. diagram (always last)"
+10. balance or dial, whichever shows how the concept works
+11. diagram (always last)"
     } else {
-        "Write 10 to 12 blocks in this order:
+        "Write 11 to 13 blocks in this order:
 1. explain: the intuition, 2-3 paragraphs
 2. key_idea
 3. explain: how the author argues it, 3-5 paragraphs walking through the reasoning with the author's own examples, names and numbers
@@ -848,7 +891,8 @@ pub fn lesson_prompt(
 9. scenario or flashcards
 10. quiz
 11. (optional) a second quiz on a different point
-12. diagram (always last)"
+12. balance or dial, whichever shows how the concept works
+13. diagram (always last)"
     };
     format!(
         r#"You are a brilliant, warm teacher who makes ideas click. Teach ONE concept from this book chapter as an interactive, visual lesson for a curious adult learner. {purpose} Stay faithful to the source: do not invent claims the author does not make; if you add your own example, it must be clearly an illustration.
@@ -858,14 +902,16 @@ Chapter: {chapter_title}
 Concept: {concept_title}. {concept_why}
 
 Reply with JSON only, no prose, exactly this shape:
-{{"concept": "{concept_title}", "hook": "one curiosity-sparking sentence", "objectives": [{{"text": "what the learner will be able to explain or do after this lesson", "sources": [{{"text": "exact words from the chapter this rests on", "page": 12}}]}}], "prerequisites": ["exact title of an earlier concept this one needs"], "blocks": [ ...9 to 11 blocks... ]}}
+{{"concept": "{concept_title}", "hook": "one curiosity-sparking sentence", "objectives": [{{"text": "what the learner will be able to explain or do after this lesson", "sources": [{{"text": "exact words from the chapter this rests on", "page": 12}}]}}], "prerequisites": ["exact title of an earlier concept this one needs"], "blocks": [ ...9 to 13 blocks... ]}}
 Give 2 or 3 objectives, each backed by a passage copied word for word. For prerequisites, use only titles from this list of the chapter's earlier concepts, and only those the learner truly needs first: {earlier_list}. Use [] when none apply.
 
-Block types (use a varied mix; at least one diagram, one quiz and one quote):
+Block types (use a varied mix; at least one figure (balance or dial), one diagram, one quiz and one quote):
 {{"type":"explain","title":"...","paragraphs":["...","..."],"sources":[{{"text":"3 to 15 words copied exactly from the chapter that support this block","page":12}}]}}
 {{"type":"key_idea","text":"the single most important takeaway","sources":[{{"text":"exact words from the chapter","page":12}}]}}
 {{"type":"analogy","text":"everyday analogy"}}
 {{"type":"diagram","title":"...","nodes":[{{"id":"a","label":"short label","detail":"1 sentence"}}],"edges":[{{"from":"a","to":"b","label":"causes"}}]}}  (3-7 nodes)
+{{"type":"balance","title":"...","left":"one side","right":"the other side","factors":[{{"label":"a factor the author weighs","side":"left"}}]}}  (left and right are two rivals or two options being compared, such as two armies or two strategies, never two categories; factors are what decides between them; 3-8 factors; side is "left", "right" or "even" as the chapter judges it; use when the concept weighs factors to choose between two sides)
+{{"type":"dial","title":"...","input":"the quantity that changes","low":"what little of it looks like","high":"what a lot of it looks like","stages":[{{"label":"short stage name","detail":"1 sentence: what happens at this point, as the author describes it"}}]}}  (2-5 stages in order from low to high; use when more or less of something changes the outcome)
 {{"type":"steps","title":"...","steps":[{{"title":"...","detail":"..."}}]}}
 {{"type":"compare","title":"...","columns":["A","B"],"rows":[{{"label":"aspect","cells":["...","..."]}}]}}
 {{"type":"timeline","title":"...","events":[{{"when":"...","what":"..."}}]}}  (only if the source has a sequence in time)
@@ -1087,6 +1133,21 @@ fn sanitize_block(block: &mut Block, normalized_source: &str) -> bool {
             edges.retain(|e| ids.contains(&e.from.as_str()) && ids.contains(&e.to.as_str()));
             edges.truncate(MAX_ITEMS * 2);
             nodes.len() >= 2
+        }
+        Block::Balance {
+            left,
+            right,
+            factors,
+            ..
+        } => {
+            factors.retain(|f| !f.label.trim().is_empty());
+            factors.truncate(9);
+            !left.trim().is_empty() && !right.trim().is_empty() && factors.len() >= 2
+        }
+        Block::Dial { input, stages, .. } => {
+            stages.retain(|s| !s.label.trim().is_empty());
+            stages.truncate(5);
+            !input.trim().is_empty() && stages.len() >= 2
         }
         Block::Steps { steps, .. } => {
             steps.truncate(MAX_ITEMS);
@@ -2233,6 +2294,39 @@ mod tests {
             "a chat answer is the learner's own"
         );
         assert!(correct_claim(&mut lesson, 0, "  ").is_err());
+    }
+
+    #[test]
+    fn figures_parse_and_broken_ones_are_dropped() {
+        let out = r#"{"concept":"c","hook":"h","blocks":[
+          {"type":"key_idea","text":"K"},
+          {"type":"balance","title":"Who wins","left":"Us","right":"Them","factors":[
+            {"label":"Discipline","side":"left"},{"label":"Numbers","side":"right"},
+            {"label":"Weather","side":"sideways"},{"label":"  "},{"label":"Training"}]},
+          {"type":"dial","title":"Time in the field","input":"Days away","low":"a week","high":"a year","stages":[
+            {"label":"Supplies hold","detail":"The army eats well."},{"label":"Treasury strains"},{"label":""}]},
+          {"type":"balance","title":"One-sided","left":"Us","right":"","factors":[{"label":"a"},{"label":"b"}]},
+          {"type":"dial","title":"Flat","input":"x","low":"","high":"","stages":[{"label":"only"}]}
+        ]}"#;
+        let lesson = parse_lesson(out, "source").unwrap();
+        assert_eq!(
+            lesson.blocks.len(),
+            3,
+            "a balance without a side and a one-stage dial are dropped"
+        );
+        let Block::Balance { factors, .. } = &lesson.blocks[1] else {
+            panic!("{:?}", lesson.blocks[1]);
+        };
+        let sides: Vec<Side> = factors.iter().map(|f| f.side).collect();
+        assert_eq!(
+            sides,
+            [Side::Left, Side::Right, Side::Even, Side::Even],
+            "unknown or missing sides count as even; blank factors go"
+        );
+        let Block::Dial { stages, .. } = &lesson.blocks[2] else {
+            panic!("{:?}", lesson.blocks[2]);
+        };
+        assert_eq!(stages.len(), 2);
     }
 
     #[test]
