@@ -16,7 +16,7 @@ const MAX_PROMPT_CONCEPTS: usize = 400;
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub(crate) struct LearningPath {
     id: String,
-    name: String,
+    pub(crate) name: String,
     objective: String,
     /// The path this one was branched from.
     #[serde(default)]
@@ -25,7 +25,7 @@ pub(crate) struct LearningPath {
     /// The order as first built, for "Reset to suggested order".
     suggested: Vec<PathStep>,
     #[serde(default)]
-    missing: Vec<MissingTopic>,
+    pub(crate) missing: Vec<MissingTopic>,
     /// The step opened last, to resume there.
     #[serde(default)]
     current: Option<String>,
@@ -135,30 +135,31 @@ fn apply(paths: &mut Vec<LearningPath>, id: &str, edit: PathEdit) -> CmdResult<(
     Ok(())
 }
 
-fn load_paths(storage: &Storage) -> CmdResult<Vec<LearningPath>> {
+pub(crate) fn load_paths(storage: &Storage) -> CmdResult<Vec<LearningPath>> {
     Ok(storage.setting(PATHS_KEY).map_err(err)?.unwrap_or_default())
 }
 
 /// A concept of the library: "book/chapter.concept" with its names.
-struct LibraryConcept {
-    book_id: String,
-    book_title: String,
-    chapter: usize,
-    concept: usize,
-    title: String,
-    why: String,
+pub(crate) struct LibraryConcept {
+    pub book_id: String,
+    pub book_title: String,
+    pub chapter: usize,
+    pub concept: usize,
+    pub title: String,
+    pub why: String,
+    pub difficulty: u8,
 }
 
-fn concept_id(book: &str, chapter: usize, concept: usize) -> String {
+pub(crate) fn concept_id(book: &str, chapter: usize, concept: usize) -> String {
     format!("{book}/{chapter}.{concept}")
 }
 
 /// Every mapped concept, and each one's prerequisites from its newest lesson
 /// (lessons name earlier concepts of the same chapter).
 /// Prerequisites by concept id.
-type Needs = BTreeMap<String, Vec<String>>;
+pub(crate) type Needs = BTreeMap<String, Vec<String>>;
 
-fn library(storage: &Storage) -> CmdResult<(BTreeMap<String, LibraryConcept>, Needs)> {
+pub(crate) fn library(storage: &Storage) -> CmdResult<(BTreeMap<String, LibraryConcept>, Needs)> {
     let mut concepts = BTreeMap::new();
     let mut needs = Needs::new();
     for entry in list_books(storage).map_err(err)? {
@@ -199,6 +200,7 @@ fn library(storage: &Storage) -> CmdResult<(BTreeMap<String, LibraryConcept>, Ne
                         concept: k,
                         title: c.title.clone(),
                         why: c.why.clone(),
+                        difficulty: c.difficulty,
                     },
                 );
             }
@@ -409,7 +411,7 @@ pub(crate) async fn create_path(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     fn path() -> LearningPath {
@@ -527,7 +529,7 @@ mod tests {
 
     /// A library with one book whose chapter 0 maps to Moral Law, Terrain
     /// and Spies. Returns the folder, storage and book id.
-    fn library_fixture(name: &str) -> (std::path::PathBuf, Storage, String) {
+    pub(crate) fn library_fixture(name: &str) -> (std::path::PathBuf, Storage, String) {
         let dir = std::env::temp_dir().join(format!("gzre-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();

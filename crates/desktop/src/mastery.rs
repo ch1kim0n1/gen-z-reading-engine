@@ -122,6 +122,8 @@ pub(crate) struct MasteryView {
     evidence: ConceptEvidence,
     /// Graded assessments, newest last, to show the rubric and judgements.
     assessments: Vec<EvidenceRecord>,
+    /// The lesson's side in the adaptive vs standard comparison, if any.
+    arm: Option<gzre_teaching::Arm>,
 }
 
 #[tauri::command]
@@ -141,6 +143,7 @@ pub(crate) fn concept_mastery(
     })?;
     Ok(MasteryView {
         state: gzre_teaching::mastery(&evidence),
+        arm: knowledge::arm_of(&storage, &book_id, chapter, concept)?,
         evidence,
         assessments,
     })

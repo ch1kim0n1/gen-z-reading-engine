@@ -38,6 +38,7 @@ import {
   Info,
   Laptop,
   Volume2,
+  Brain,
   ChartNoAxesColumn,
   Route as RouteIcon,
   GitCompareArrows,
@@ -62,6 +63,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { Galaxy } from "./Galaxy";
 import { Stats } from "./Stats";
 import { Paths } from "./Paths";
+import { Knowledge } from "./Knowledge";
 import { palette, type Palette } from "./palette";
 import { localVoices, saveVoicePrefs, say, voicePrefs, type VoicePrefs } from "./voice";
 import { Reader } from "./Reader";
@@ -79,6 +81,7 @@ type Route =
   | { view: "review" }
   | { view: "stats" }
   | { view: "paths" }
+  | { view: "knowledge" }
   | { view: "galaxy"; focus?: string }
   | { view: "across" }
   | { view: "book"; id: string; chapter: number }
@@ -99,6 +102,7 @@ function routeKey(r: Route): string {
     case "review":
     case "stats":
     case "paths":
+    case "knowledge":
     case "galaxy":
     case "across":
       return r.view;
@@ -212,6 +216,15 @@ export default function App() {
           <span className="label">Paths</span>
         </button>
         <button
+          className={`btn ghost ${route.view === "knowledge" ? "on" : ""}`}
+          aria-current={route.view === "knowledge" ? "page" : undefined}
+          aria-label="What you know"
+          onClick={() => setRoute({ view: "knowledge" })}
+        >
+          <Brain size={15} />
+          <span className="label">Knowledge</span>
+        </button>
+        <button
           className={`btn ghost ${route.view === "stats" ? "on" : ""}`}
           aria-current={route.view === "stats" ? "page" : undefined}
           aria-label="Stats"
@@ -317,6 +330,18 @@ export default function App() {
                 onHue={resetHue}
                 fail={fail}
                 failOrSetup={failOrSetup}
+              />
+            )}
+            {route.view === "knowledge" && (
+              <Knowledge
+                onOpen={(c) => {
+                  touchBook(c.book_id);
+                  setHue(bookHue(c.book_title));
+                  setRoute({ view: "lesson", id: c.book_id, chapter: c.chapter, concept: c.index });
+                }}
+                onReview={() => setRoute({ view: "review" })}
+                onProfile={() => (setSettingsTab("you"), setSettingsReason(""))}
+                fail={fail}
               />
             )}
             {route.view === "stats" && (
@@ -885,7 +910,7 @@ export function Thinking({ title, tip, onCancel }: { title: string; tip: string;
         <i />
       </div>
       <h3>{title}</h3>
-      <p className="tip">{tip}</p>
+      <p className="thinking-tip">{tip}</p>
       {onCancel && (
         <button className="btn" onClick={onCancel}>
           Cancel

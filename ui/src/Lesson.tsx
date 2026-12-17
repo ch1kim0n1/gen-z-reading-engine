@@ -54,6 +54,7 @@ import {
   type ExplainRecord,
   type ConceptEvidence,
   type Graded,
+  type Arm,
   type Mastery,
   type MasteryView,
   type RubricQuestion,
@@ -136,6 +137,11 @@ export function LessonView({
   const finish = useRef<HTMLElement>(null);
   const doneKey = `${chapter}/${concept}`;
   const [lesson, setLesson] = useState<Lesson | null>(null);
+  // The lesson's side in the opt-in adaptive vs standard comparison (M05).
+  const [arm, setArm] = useState<Arm | null>(null);
+  useEffect(() => {
+    if (lesson) api.conceptMastery(bookId, chapter, concept).then((v) => setArm(v.arm ?? null), () => {});
+  }, [lesson, bookId, chapter, concept]);
   // Index of the block being rewritten simpler or deeper.
   const [rewriting, setRewriting] = useState<number | null>(null);
   const rewrite = (index: number, deeper: boolean) => {
@@ -497,7 +503,7 @@ export function LessonView({
     return failed ? (
       <div className="thinking">
         <h3>That lesson didn't come together</h3>
-        <p className="tip">
+        <p className="thinking-tip">
           The AI's answer couldn't be used. Trying again usually works.
         </p>
         <div className="row" style={{ display: "flex", gap: 10 }}>
@@ -582,6 +588,15 @@ export function LessonView({
                         </span>
                       </Tip>
                     )}
+                  </p>
+                )}
+                {arm === "standard" && (
+                  <p className="lesson-arm">
+                    <Tip text="You turned on the lesson comparison in Settings > You. This concept got the lesson anyone would get, without your profile, so adaptive and standard lessons can be compared on the same kind of check. Turn it off there to get adaptive lessons again.">
+                      <span className="badge" tabIndex={0}>
+                        Standard lesson, for the comparison
+                      </span>
+                    </Tip>
                   </p>
                 )}
                 {(lesson.prerequisites?.length ?? 0) > 0 && (

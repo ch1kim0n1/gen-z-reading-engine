@@ -1,6 +1,6 @@
 import { ArrowRight } from "lucide-react";
 import { useEffect, useState } from "react";
-import { api, type BookCard, type Galaxy, type Progress } from "./api";
+import { api, type BookCard, type EvaluationView, type Galaxy, type Progress } from "./api";
 
 /*
  * What you have read and what you have shown you understand, from data the app
@@ -9,7 +9,7 @@ import { api, type BookCard, type Galaxy, type Progress } from "./api";
  * ponytail: no reading time; nothing records it yet.
  */
 
-type Data = { books: BookCard[]; galaxy: Galaxy; progress: Map<string, Progress>; due: number };
+type Data = { books: BookCard[]; galaxy: Galaxy; progress: Map<string, Progress>; due: number; evaluation: EvaluationView };
 
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
 
@@ -17,9 +17,9 @@ export function Stats({ onBook, fail }: { onBook: (id: string, title: string) =>
   const [d, setD] = useState<Data | null>(null);
   useEffect(() => {
     (async () => {
-      const [books, galaxy, review] = await Promise.all([api.books(), api.galaxy(), api.reviewDue()]);
+      const [books, galaxy, review, evaluation] = await Promise.all([api.books(), api.galaxy(), api.reviewDue(), api.lessonEvaluation()]);
       const progress = new Map(await Promise.all(books.map(async (b) => [b.id, await api.getProgress(b.id)] as const)));
-      setD({ books, galaxy, progress, due: review.due });
+      setD({ books, galaxy, progress, due: review.due, evaluation });
     })().catch(fail);
   }, [fail]);
   if (!d) return <div className="reader-loading">Counting…</div>;
@@ -115,6 +115,8 @@ export function Stats({ onBook, fail }: { onBook: (id: string, title: string) =>
           })}
       </section>
 
+      <Comparison view={d.evaluation} />
+
       {facts.length > 0 && (
         <section className="stats-block">
           <h2>Worth knowing</h2>
@@ -136,5 +138,49 @@ function Tile({ value, label, sub }: { value: number | string; label: string; su
       <span>{label}</span>
       <span className="muted">{sub}</span>
     </div>
+  );
+}
+
+/** M05: adaptive vs standard lessons, scored on checks written from the book. */
+function Comparison({ view }: { view: EvaluationView }) {
+  const { adaptive, standard, verdict } = view.evaluation;
+  if (!view.on && adaptive.concepts + standard.concepts === 0) return null;
+  const share = (x: number | null) => (x === null ? "No checks yet" : `${Math.round(x * 100)}% of rubric points`);
+  const row = (name: string, a: typeof adaptive) => (
+    <tr>
+      <th scope="row">{name}</th>
+      <td>{a.concepts}</td>
+      <td>{a.read}</td>
+      <td>
+        {a.checked} · {share(a.check_share)}
+      </td>
+      <td>{a.reviews[1] ? `${a.reviews[0]} of ${a.reviews[1]}` : "None yet"}</td>
+    </tr>
+  );
+  return (
+    <section className="stats-block">
+      <h2>Adaptive vs standard lessons</h2>
+      <p className="muted small">
+        {view.on ? "Comparing is on." : "Comparing is off; earlier results are kept."} The checks are written from the book, not from
+        either lesson, so both kinds are scored the same way. Review answers come from each lesson's own quizzes, so they are a
+        weaker signal.
+      </p>
+      <table className="compare-table">
+        <thead>
+          <tr>
+            <th scope="col">Lesson</th>
+            <th scope="col">Concepts</th>
+            <th scope="col">Read</th>
+            <th scope="col">Checked · score</th>
+            <th scope="col">Reviews right</th>
+          </tr>
+        </thead>
+        <tbody>
+          {row("Adaptive", adaptive)}
+          {row("Standard", standard)}
+        </tbody>
+      </table>
+      <p>{verdict}</p>
+    </section>
   );
 }

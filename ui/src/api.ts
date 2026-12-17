@@ -95,7 +95,19 @@ export type Mastery = "unseen" | "explored" | "developing" | "demonstrated" | "r
 export type RubricQuestion = { kind: "explain" | "apply" | "scenario"; question: string; rubric: { point: string; evidence: Evidence[] }[] };
 export type Judgement = { met: boolean; why: string };
 export type ConceptEvidence = { read: boolean; quizzes: number; first_try: number; assessments: [number, number][]; teach_backs: string[]; reviews: boolean[]; misconceptions: string[] };
-export type MasteryView = { state: Mastery; evidence: ConceptEvidence; assessments: { at: string; item: { kind: "assessment"; questions: RubricQuestion[]; answers: string[]; judgements: Judgement[][] } }[] };
+export type Arm = "adaptive" | "standard";
+export type ConceptState = { id: string; book_id: string; book_title: string; chapter: number; index: number; title: string; mastery: Mastery };
+export type KnowledgeView = {
+  concepts: ConceptState[];
+  missing: { topic: string; why: string; path: string }[];
+  next: { concept: ConceptState; reasons: string[] }[];
+};
+export type ArmSummary = { concepts: number; read: number; checked: number; check_share: number | null; reviews: [number, number] };
+export type EvaluationView = {
+  on: boolean;
+  evaluation: { adaptive: ArmSummary; standard: ArmSummary; difference: number | null; margin: number | null; verdict: string };
+};
+export type MasteryView = { state: Mastery; arm?: Arm | null; evidence: ConceptEvidence; assessments: { at: string; item: { kind: "assessment"; questions: RubricQuestion[]; answers: string[]; judgements: Judgement[][] } }[] };
 export type Graded = { judgements: Judgement[][]; met: number; total: number; state: Mastery };
 export type PathStepView = {
   concept: string;
@@ -285,6 +297,7 @@ export type Profile = {
   observed: { simpler: number; deeper: number; questions: number; corrections: number; confusions: string[] };
   /** Opt-in: a system notification when review questions are due. */
   remind: boolean;
+  compare: boolean;
 };
 
 export type Progress = {
@@ -424,6 +437,8 @@ export const api = {
   gradeAssessment: (bookId: string, chapter: number, concept: number, questions: RubricQuestion[], answers: string[]) =>
     invoke<Graded>("grade_assessment", { bookId, chapter, concept, questions, answers }),
   learningPaths: () => invoke<LearningPath[]>("learning_paths"),
+  knowledgeProfile: () => invoke<KnowledgeView>("knowledge_profile"),
+  lessonEvaluation: () => invoke<EvaluationView>("lesson_evaluation"),
   createPath: (objective: string) => invoke<LearningPath[]>("create_path", { objective }),
   editPath: (id: string, edit: PathEdit) => invoke<LearningPath[]>("edit_path", { id, edit }),
   explainBack: (bookId: string, chapter: number, concept: number, explanation: string) =>

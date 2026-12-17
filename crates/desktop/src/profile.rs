@@ -30,11 +30,23 @@ pub(crate) struct Profile {
     observed: Observed,
     /// Opt-in: a system notification when review questions are due. Off by default.
     remind: bool,
+    /// Opt-in: give some new concepts a standard lesson to compare against
+    /// adaptive ones (M05). Off by default.
+    compare: bool,
 }
 
 impl Profile {
     pub(crate) fn reminders(&self) -> bool {
         self.remind
+    }
+    pub(crate) fn comparing(&self) -> bool {
+        self.compare
+    }
+    pub(crate) fn interests(&self) -> &[String] {
+        &self.interests
+    }
+    pub(crate) fn level(&self) -> &str {
+        &self.level
     }
 }
 

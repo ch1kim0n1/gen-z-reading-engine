@@ -6,9 +6,11 @@
 pub mod formula;
 mod layout;
 mod learning;
+mod recommend;
 use gzre_ingestion::{TextUnit, TocEntry};
 pub use layout::*;
 pub use learning::*;
+pub use recommend::*;
 use serde::{Deserialize, Serialize};
 
 /// Source text per model request, well under the inference layer's
