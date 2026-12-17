@@ -1105,3 +1105,17 @@ mark.cited { background: hsl(var(--hue) 100% 64% / 0.28); color: inherit; border
   .path-step { grid-template-columns: auto minmax(0, 1fr) auto; }
   .path-state { display: none; }
 }
+.path-gaps { margin-top: 8px; }
+.path-gaps > p { margin: 0 0 14px; font-size: 13px; }
+.gap-group { margin-bottom: 18px; }
+.gap-group h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 2px; font-size: 14px; color: var(--text); }
+.gap-group > p { margin: 0 0 8px; font-size: 12.5px; }
+.gap-group ul { list-style: none; padding: 0; margin: 0; }
+.gap { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 8px 10px; border-radius: 12px; }
+.gap:hover { background: var(--glass-2); }
+.gap p { margin: 2px 0 0; font-size: 13px; }
+.gap .muted { font-size: 12.5px; }
+.gap-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--muted); }
+.gap-dot.g-weakness { background: var(--warn); }
+.gap-dot.g-prerequisite { background: var(--accent); }
+.gap-dot.g-unassessed { border: 1.5px solid var(--accent); background: none; }

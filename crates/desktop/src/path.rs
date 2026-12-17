@@ -4,7 +4,7 @@
 //! the step opened last.
 
 use super::*;
-use gzre_teaching::{Mastery, MissingTopic, PathStep};
+use gzre_teaching::{ConceptEvidence, Gap, Mastery, MissingTopic, PathStep};
 
 const PATHS_KEY: &str = "learning.paths";
 const PATH_MAX_TOKENS: u32 = 1024;
@@ -238,6 +238,9 @@ pub(crate) struct PathView {
     next: Option<String>,
     done: usize,
     active: usize,
+    /// M04: missing sources, prerequisite gaps, unassessed and weak concepts,
+    /// each with the evidence behind it and what closing it gives.
+    gaps: Vec<Gap>,
 }
 
 fn views(storage: &Storage) -> CmdResult<Vec<PathView>> {
@@ -252,19 +255,18 @@ fn views(storage: &Storage) -> CmdResult<Vec<PathView>> {
             .map(|c| c.title.clone())
             .unwrap_or_else(|| "a removed concept".into())
     };
-    let mut mastery: BTreeMap<String, Mastery> = BTreeMap::new();
+    let mut states: BTreeMap<String, (Mastery, ConceptEvidence)> = BTreeMap::new();
     let mut out = Vec::new();
     for p in paths {
         let mut steps = Vec::new();
         for s in &p.steps {
             let c = concepts.get(&s.concept);
-            let m = match (c, mastery.get(&s.concept)) {
-                (_, Some(m)) => *m,
+            let m = match (c, states.get(&s.concept)) {
+                (_, Some((m, _))) => *m,
                 (Some(c), None) => {
-                    let m = gzre_teaching::mastery(&mastery::evidence(
-                        storage, &c.book_id, c.chapter, c.concept,
-                    )?);
-                    mastery.insert(s.concept.clone(), m);
+                    let e = mastery::evidence(storage, &c.book_id, c.chapter, c.concept)?;
+                    let m = gzre_teaching::mastery(&e);
+                    states.insert(s.concept.clone(), (m, e));
                     m
                 }
                 (None, None) => Mastery::Unseen,
@@ -290,7 +292,16 @@ fn views(storage: &Storage) -> CmdResult<Vec<PathView>> {
             .and_then(|c| steps.iter().filter(pending).find(|s| &s.concept == c))
             .or_else(|| steps.iter().find(pending))
             .map(|s| s.concept.clone());
+        // Removed concepts are already flagged on their step; no gap for them.
+        let live: Vec<PathStep> = p
+            .steps
+            .iter()
+            .filter(|s| concepts.contains_key(&s.concept))
+            .cloned()
+            .collect();
+        let gaps = gzre_teaching::find_gaps(&live, &states, &needs, &p.missing, title);
         out.push(PathView {
+            gaps,
             problems: gzre_teaching::order_problems(&p.steps, &needs)
                 .into_iter()
                 .map(|(a, b)| (title(&a), title(&b)))
@@ -514,11 +525,10 @@ mod tests {
         assert_eq!(paths, before);
     }
 
-    /// Prerequisites come from the newest lesson and only name earlier
-    /// concepts of the same chapter.
-    #[test]
-    fn library_needs_come_from_newest_lesson() {
-        let dir = std::env::temp_dir().join(format!("gzre-path-{}", std::process::id()));
+    /// A library with one book whose chapter 0 maps to Moral Law, Terrain
+    /// and Spies. Returns the folder, storage and book id.
+    fn library_fixture(name: &str) -> (std::path::PathBuf, Storage, String) {
+        let dir = std::env::temp_dir().join(format!("gzre-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let mut storage = Storage::open(dir.join("db"), &StorageKey::generate()).unwrap();
@@ -548,14 +558,23 @@ mod tests {
                 },
             )
             .unwrap();
-        let lesson = |pre: &[&str]| {
-            let mut l: Lesson = serde_json::from_value(serde_json::json!({
-                "concept": "Spies", "hook": "", "blocks": []
-            }))
-            .unwrap();
-            l.prerequisites = pre.iter().map(|s| s.to_string()).collect();
-            l
-        };
+        (dir, storage, id)
+    }
+
+    fn lesson(pre: &[&str]) -> Lesson {
+        let mut l: Lesson = serde_json::from_value(serde_json::json!({
+            "concept": "Spies", "hook": "", "blocks": []
+        }))
+        .unwrap();
+        l.prerequisites = pre.iter().map(|s| s.to_string()).collect();
+        l
+    }
+
+    /// Prerequisites come from the newest lesson and only name earlier
+    /// concepts of the same chapter.
+    #[test]
+    fn library_needs_come_from_newest_lesson() {
+        let (dir, mut storage, id) = library_fixture("path");
         save_lesson(&mut storage, &id, 0, 2, false, &lesson(&["Terrain"]), "").unwrap();
         save_lesson(
             &mut storage,
@@ -573,6 +592,105 @@ mod tests {
             needs.get(&concept_id(&id, 0, 2)),
             Some(&vec![concept_id(&id, 0, 0)])
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// M-04: one missing topic, one unassessed concept, one weakness and one
+    /// prerequisite gap stay apart, each with its evidence and benefit.
+    #[test]
+    fn path_gaps_keep_the_kinds_apart() {
+        use gzre_teaching::GapKind;
+        let (dir, mut storage, id) = library_fixture("gaps");
+        // Spies needs Terrain.
+        save_lesson(&mut storage, &id, 0, 2, false, &lesson(&["Terrain"]), "").unwrap();
+        // Moral Law and Spies read to the end; Terrain not opened.
+        storage
+            .set_setting(
+                &progress_key(&id),
+                &serde_json::json!({ "done": ["0/0", "0/2"] }),
+            )
+            .unwrap();
+        // A diagnosed mix-up on Spies.
+        storage
+            .put_record(
+                mastery::EVIDENCE_KIND,
+                &mastery::EvidenceRecord {
+                    book_id: id.clone(),
+                    chapter: 0,
+                    concept: 2,
+                    at: String::new(),
+                    item: mastery::Item::Misconception {
+                        text: "thinks spies only report numbers".into(),
+                    },
+                },
+            )
+            .unwrap();
+        let step = |c: usize| PathStep {
+            concept: concept_id(&id, 0, c),
+            reason: String::new(),
+            skipped: false,
+        };
+        let steps = vec![step(0), step(1), step(2)];
+        let path = LearningPath {
+            id: "p".into(),
+            name: "Know the enemy".into(),
+            objective: "Know the enemy".into(),
+            parent: None,
+            suggested: steps.clone(),
+            steps,
+            missing: vec![MissingTopic {
+                topic: "Logistics".into(),
+                why: "Supply decides long campaigns.".into(),
+                books: vec![],
+            }],
+            current: None,
+            at: String::new(),
+        };
+        storage.set_setting(PATHS_KEY, &vec![path]).unwrap();
+
+        let view = views(&storage).unwrap().remove(0);
+        let got: Vec<(GapKind, &str)> = view
+            .gaps
+            .iter()
+            .map(|g| (g.kind, g.subject.as_str()))
+            .collect();
+        let (moral, terrain, spies) = (
+            concept_id(&id, 0, 0),
+            concept_id(&id, 0, 1),
+            concept_id(&id, 0, 2),
+        );
+        assert_eq!(
+            got,
+            [
+                (GapKind::MissingSource, "Logistics"),
+                (GapKind::Unassessed, moral.as_str()),
+                (GapKind::Prerequisite, terrain.as_str()),
+                (GapKind::Weakness, spies.as_str()),
+            ]
+        );
+        let why: Vec<&str> = view.gaps.iter().map(|g| g.why.as_str()).collect();
+        assert!(why[0].contains("Supply decides"));
+        assert!(why[1].starts_with("Moral Law: read, but not checked"));
+        assert!(why[2].contains("Spies"), "names what it blocks: {}", why[2]);
+        assert!(why[3].contains("thinks spies only report numbers"));
+        assert!(view.gaps.iter().all(|g| !g.benefit.is_empty()));
+
+        // Skipped steps raise no gaps.
+        let mut paths = load_paths(&storage).unwrap();
+        for c in [0, 1, 2] {
+            apply(
+                &mut paths,
+                "p",
+                PathEdit::Skip {
+                    concept: concept_id(&id, 0, c),
+                    skipped: true,
+                },
+            )
+            .unwrap();
+        }
+        storage.set_setting(PATHS_KEY, &paths).unwrap();
+        let view = views(&storage).unwrap().remove(0);
+        assert_eq!(view.gaps.len(), 1, "only the missing topic is left");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

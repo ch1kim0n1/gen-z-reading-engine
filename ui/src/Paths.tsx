@@ -1,7 +1,16 @@
 import { ArrowDown, ArrowUp, ArrowRight, Eye, EyeOff, GitBranch, RotateCcw, Sparkles, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { api, type LearningPath, type PathEdit, type PathStepView } from "./api";
+import { api, type GapKind, type LearningPath, type PathEdit, type PathStepView } from "./api";
 import { MASTERY_LABEL } from "./Lesson";
+
+/** Most urgent first: what evidence says is shaky, then what blocks later steps. */
+const GAP_ORDER: GapKind[] = ["weakness", "prerequisite", "unassessed", "missing_source"];
+const GAP_LABEL: Record<GapKind, [string, string]> = {
+  weakness: ["Not solid yet", "Your answers or checks show it hasn't settled."],
+  prerequisite: ["Needed for later steps", "Later steps build on these, and they aren't demonstrated yet."],
+  unassessed: ["Read, not checked", "No evidence either way until you take a short check."],
+  missing_source: ["Not covered by your books", "Your library has nothing on these, so the path can't teach them from a source."],
+};
 
 /*
  * Learning paths (M03): an objective becomes concepts from your books,
@@ -196,24 +205,49 @@ export function Paths({
             ))}
           </ol>
 
-          {path.missing.length > 0 && (
-            <>
-              <h2>Not covered by your books</h2>
-              <ul className="facts">
-                {path.missing.map((m) => (
-                  <li key={m.topic}>
-                    <strong>{m.topic}</strong>
-                    {m.why && `: ${m.why}`}
-                    {m.books.length > 0 && (
-                      <span className="muted">
-                        {" "}
-                        Suggested by the AI, not checked: {m.books.map((b) => (b.author ? `${b.title} (${b.author})` : b.title)).join(", ")}.
-                      </span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </>
+          {path.gaps.length > 0 && (
+            <section className="path-gaps" aria-labelledby="gaps-title">
+              <h2 id="gaps-title">Gaps</h2>
+              <p className="muted">What stands between you and this objective, from what you have read, answered and checked.</p>
+              {GAP_ORDER.map((kind) => {
+                const gaps = path.gaps.filter((g) => g.kind === kind);
+                if (!gaps.length) return null;
+                return (
+                  <div key={kind} className="gap-group">
+                    <h3>
+                      <span className={`gap-dot g-${kind}`} aria-hidden />
+                      {GAP_LABEL[kind][0]}
+                    </h3>
+                    <p className="muted">{GAP_LABEL[kind][1]}</p>
+                    <ul>
+                      {gaps.map((g) => {
+                        const step = path.steps.find((s) => s.concept === g.subject);
+                        const books = path.missing.find((m) => m.topic === g.subject)?.books ?? [];
+                        return (
+                          <li key={g.kind + g.subject} className="gap">
+                            <div>
+                              <strong>{step ? step.title : g.subject}</strong>
+                              <p>{g.why}</p>
+                              <p className="muted">Why it helps: {g.benefit}</p>
+                              {books.length > 0 && (
+                                <p className="muted">
+                                  Suggested by the AI, not checked: {books.map((b) => (b.author ? `${b.title} (${b.author})` : b.title)).join(", ")}.
+                                </p>
+                              )}
+                            </div>
+                            {step && (
+                              <button className="btn ghost" onClick={() => openStep(path, step)}>
+                                {kind === "unassessed" ? "Check it" : kind === "weakness" ? "Revisit" : "Learn it"}
+                              </button>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                );
+              })}
+            </section>
           )}
         </section>
       )}
