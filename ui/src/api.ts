@@ -260,6 +260,8 @@ export type Profile = {
   subjects: Record<string, { goals: string; level: string; depth: string }>;
   observe: boolean;
   observed: { simpler: number; deeper: number; questions: number; corrections: number; confusions: string[] };
+  /** Opt-in: a system notification when review questions are due. */
+  remind: boolean;
 };
 
 export type Progress = {

@@ -27,6 +27,7 @@ serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2", features = ["macos-private-api"] }
 tauri-plugin-dialog = "2"
+tauri-plugin-notification = "2"
 ureq.workspace = true
 # 1.13 is the last line with espeak built in; the published voice models need it (2.x wants a lexicon).
 sherpa-onnx = "=1.13.8"

@@ -8,6 +8,7 @@ mod mastery;
 mod models;
 mod path;
 mod profile;
+mod remind;
 mod voice;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -3346,7 +3347,12 @@ fn main() {
     state.start_indexer();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .manage(state)
+        .plugin(tauri_plugin_notification::init())
+        .manage(state.clone())
+        .setup(move |app| {
+            remind::start(app.handle().clone(), state);
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             models::voice_models,
             models::download_model,
