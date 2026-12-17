@@ -1044,8 +1044,13 @@
     },
     {
      "type": "merge",
-     "note": "Gaps section on each learning path (path.rs, Paths.tsx): four kinds kept apart (not solid yet, needed for later steps, read but not checked, not covered by your books), each with its evidence and why closing it helps; skipped and removed steps raise none. Test path_gaps_keep_the_kinds_apart covers the M-04 fixture (missing topic, unassessed, weakness, plus prerequisite). Live check 2026-12-17 on The Art of War: weakness, missing source and prerequisite gaps seen (docs/screenshots/m04-gaps-*.jpg); unassessed seen only in the test. Owner M-04 acceptance not given",
-     "pull_request": null
+     "note": "Gaps section on each learning path (path.rs, Paths.tsx): four kinds kept apart (not solid yet, needed for later steps, read but not checked, not covered by your books), each with its evidence and why closing it helps; skipped and removed steps raise none. Test path_gaps_keep_the_kinds_apart covers the M-04 fixture (missing topic, unassessed, weakness, plus prerequisite). Live check 2026-12-17 on The Art of War: weakness, missing source and prerequisite gaps seen (docs/screenshots/m04-gaps-*.jpg); unassessed seen only in the test",
+     "pull_request": 129
+    },
+    {
+     "type": "verification",
+     "date": "2026-12-17",
+     "note": "Owner accepted the M-04 case in chat after the live check (\"Accept M-04\"). Still open: the global knowledge profile page (VD01 item on #32)"
     }
    ],
    "visual_direction": [

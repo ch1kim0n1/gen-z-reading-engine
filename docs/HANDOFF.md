@@ -10,7 +10,7 @@ Date: 2026-12-17. Phase: milestone 0.4 learning intelligence in progress. Milest
 - Checks: `cargo fmt --check`, `cargo clippy --workspace --all-targets -D warnings`, `cargo test --workspace` (new: `path_gaps_keep_the_kinds_apart`, the M-04 fixture with one missing topic, one unassessed concept, one weakness and one prerequisite gap), `npm --prefix ui run build`. All pass.
 - Live check (2026-12-17), bundled debug app, isolated `GZRE_DATA_DIR`, The Art of War: a wrong first-try quiz pick on "Heaven and Earth" made it "Developing" and it showed under "Not solid yet" with "0 of 1 quizzes right on the first try"; three AI-named topics showed under "Not covered by your books" (`docs/screenshots/m04-gaps-weakness-missing.jpg`). On the Sun Tzu path, restoring "The Five Constant Factors" and moving it before "Seven Criteria for Victory" showed it under "Needed for later steps", naming the step it blocks (`docs/screenshots/m04-gaps-prerequisite.jpg`). The "Read, not checked" group was covered by the test only, not seen live.
 - Incident: while looking for an unassessed concept I opened a step with no lesson yet, which starts a lesson build through the configured provider. The test data dir's provider was the DeepSeek preset, so a request with public-domain chapter text may have gone out before I stopped the app a few seconds later. No user data was involved.
-- Not built: a separate global knowledge profile page (VD01 item on #32). Gaps live on each path. Owner M-04 acceptance not given.
+- Owner accepted the M-04 case on 2026-12-17. Not built: a separate global knowledge profile page (VD01 item on #32), so M04 stays open for it. Gaps live on each path.
 
 ## 2026-12-17: M01 and M02 open items (agent, branch agent/M02-reminders)
 
