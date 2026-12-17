@@ -3,6 +3,7 @@
 //! interactive lesson. The model never emits HTML/JS: it emits typed JSON
 //! blocks that the UI renders with its own trusted components (rules.md).
 
+pub mod formula;
 mod learning;
 use gzre_ingestion::{TextUnit, TocEntry};
 pub use learning::*;
@@ -642,6 +643,20 @@ pub enum Block {
         high: String,
         stages: Vec<Stage>,
     },
+    /// Interactive figure composed from parts: sliders, formulas over them,
+    /// and drawn marks (counted glyphs, meters, a plot) that follow the
+    /// formulas live. The model writes only this data; `formula` evaluates it.
+    Scene {
+        title: String,
+        #[serde(default)]
+        caption: String,
+        controls: Vec<SceneControl>,
+        #[serde(default)]
+        values: Vec<SceneValue>,
+        marks: Vec<Mark>,
+        #[serde(default)]
+        notes: Vec<SceneNote>,
+    },
     Steps {
         title: String,
         steps: Vec<Step>,
@@ -733,6 +748,229 @@ pub struct Stage {
     pub label: String,
     #[serde(default)]
     pub detail: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SceneControl {
+    pub id: String,
+    pub label: String,
+    pub min: f64,
+    pub max: f64,
+    /// Starting position; validation clamps it into range.
+    #[serde(default)]
+    pub value: Option<f64>,
+    #[serde(default)]
+    pub unit: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SceneValue {
+    pub id: String,
+    pub label: String,
+    /// Arithmetic over control ids and earlier value ids.
+    #[serde(alias = "formula")]
+    pub expr: String,
+    #[serde(default)]
+    pub unit: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MarkKind {
+    /// One drawn glyph per `per` units of the value.
+    Count,
+    /// A bar filled from 0 to `max`.
+    Meter,
+    /// The value drawn as a curve against the control `x`, with a dot at
+    /// the current position.
+    Plot,
+    /// Anything else the model invents; dropped by validation.
+    #[serde(other)]
+    Unknown,
+}
+
+/// Glyphs are drawn by the app; the model only names one.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Glyph {
+    Soldier,
+    Chariot,
+    Horse,
+    Coin,
+    Grain,
+    Cart,
+    Tent,
+    City,
+    Flag,
+    Person,
+    Building,
+    Book,
+    Idea,
+    Clock,
+    Heart,
+    Shield,
+    Tree,
+    Spark,
+    #[default]
+    #[serde(other)]
+    Dot,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Mark {
+    pub kind: MarkKind,
+    /// A control or value id.
+    pub value: String,
+    #[serde(default)]
+    pub label: String,
+    #[serde(default)]
+    pub glyph: Glyph,
+    /// Count: units per glyph. Filled in by validation when missing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub per: Option<f64>,
+    /// Meter and plot: the top of the scale. Filled in when missing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max: Option<f64>,
+    /// Plot: the control on the horizontal axis. Defaults to the first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x: Option<String>,
+}
+
+/// A sentence shown while a value is below or above a threshold.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SceneNote {
+    pub value: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub below: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub above: Option<f64>,
+    pub text: String,
+}
+
+const MAX_GLYPHS: f64 = 40.0;
+
+/// Validate a scene in place. Bad values, marks and notes are dropped; the
+/// scene survives with at least one control and one mark that can be drawn.
+fn sanitize_scene(
+    controls: &mut Vec<SceneControl>,
+    values: &mut Vec<SceneValue>,
+    marks: &mut Vec<Mark>,
+    notes: &mut Vec<SceneNote>,
+) -> bool {
+    use std::collections::{BTreeMap, BTreeSet};
+    let ident = |s: &str| {
+        s.chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+            && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+    };
+    let mut names = BTreeSet::new();
+    controls.retain_mut(|c| {
+        let ok = ident(&c.id)
+            && c.min.is_finite()
+            && c.max.is_finite()
+            && c.min < c.max
+            && names.insert(c.id.clone());
+        c.value = Some(c.value.unwrap_or(c.min).clamp(c.min, c.max));
+        ok
+    });
+    controls.truncate(3);
+    if controls.is_empty() {
+        return false;
+    }
+    // Sample the controls' ranges: every value must stay a number.
+    let steps = [0.0, 0.25, 0.5, 0.75, 1.0];
+    let mut samples: Vec<BTreeMap<String, f64>> = vec![BTreeMap::new()];
+    for c in controls.iter() {
+        samples = samples
+            .into_iter()
+            .flat_map(|env| {
+                steps.iter().map(move |t| {
+                    let mut e = env.clone();
+                    e.insert(c.id.clone(), c.min + (c.max - c.min) * t);
+                    e
+                })
+            })
+            .collect();
+    }
+    values.truncate(8);
+    values.retain(|v| {
+        let Ok(expr) = formula::parse(&v.expr) else {
+            return false;
+        };
+        let mut used = Vec::new();
+        expr.vars(&mut used);
+        if !ident(&v.id) || names.contains(&v.id) || !used.iter().all(|u| names.contains(u)) {
+            return false;
+        }
+        let results: Vec<f64> = samples.iter().map(|e| expr.eval(e)).collect();
+        if results.iter().any(|r| !r.is_finite()) {
+            return false;
+        }
+        for (env, r) in samples.iter_mut().zip(results) {
+            env.insert(v.id.clone(), r);
+        }
+        names.insert(v.id.clone());
+        true
+    });
+    let top = |id: &str| {
+        samples
+            .iter()
+            .filter_map(|e| e.get(id))
+            .fold(0.0f64, |m, v| m.max(v.abs()))
+    };
+    marks.truncate(6);
+    marks.retain_mut(|m| {
+        if !names.contains(&m.value) || m.kind == MarkKind::Unknown {
+            return false;
+        }
+        let high = top(&m.value);
+        match m.kind {
+            MarkKind::Count => {
+                let per = m.per.filter(|p| p.is_finite() && *p > 0.0);
+                // Never more than MAX_GLYPHS glyphs, whatever the model said.
+                let least = (high / MAX_GLYPHS).max(f64::MIN_POSITIVE);
+                m.per = Some(nice_step(per.unwrap_or(least).max(least)));
+            }
+            MarkKind::Meter | MarkKind::Plot | MarkKind::Unknown => {
+                let max = m.max.filter(|x| x.is_finite() && *x > 0.0);
+                m.max = Some(max.unwrap_or(if high > 0.0 { high } else { 1.0 }));
+            }
+        }
+        if m.kind == MarkKind::Plot {
+            let x = m.x.take().filter(|x| controls.iter().any(|c| &c.id == x));
+            m.x = Some(x.unwrap_or_else(|| controls[0].id.clone()));
+        }
+        true
+    });
+    notes.truncate(6);
+    notes.retain(|n| {
+        names.contains(&n.value)
+            && !n.text.trim().is_empty()
+            && (n.below.is_some_and(f64::is_finite) || n.above.is_some_and(f64::is_finite))
+    });
+    !marks.is_empty()
+}
+
+/// Round up to 1, 2 or 5 times a power of ten, so "one coin = 250 silver"
+/// reads cleanly.
+fn nice_step(x: f64) -> f64 {
+    if x <= 0.0 || !x.is_finite() {
+        return 1.0;
+    }
+    let p = 10f64.powf(x.log10().floor());
+    let f = x / p;
+    let n = if f <= 1.0 {
+        1.0
+    } else if f <= 2.0 {
+        2.0
+    } else if f <= 5.0 {
+        5.0
+    } else {
+        10.0
+    };
+    // Below one unit per glyph is noise for counted things.
+    (n * p).max(1.0)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -876,7 +1114,7 @@ pub fn lesson_prompt(
 7. quiz
 8. quiz on a different point
 9. flashcards
-10. balance or dial, whichever shows how the concept works
+10. scene (always; model the concept with the book's quantities or simple proportions)
 11. diagram (always last)"
     } else {
         "Write 11 to 13 blocks in this order:
@@ -891,7 +1129,7 @@ pub fn lesson_prompt(
 9. scenario or flashcards
 10. quiz
 11. (optional) a second quiz on a different point
-12. balance or dial, whichever shows how the concept works
+12. scene (always; model the concept with the book's quantities or simple proportions)
 13. diagram (always last)"
     };
     format!(
@@ -905,13 +1143,14 @@ Reply with JSON only, no prose, exactly this shape:
 {{"concept": "{concept_title}", "hook": "one curiosity-sparking sentence", "objectives": [{{"text": "what the learner will be able to explain or do after this lesson", "sources": [{{"text": "exact words from the chapter this rests on", "page": 12}}]}}], "prerequisites": ["exact title of an earlier concept this one needs"], "blocks": [ ...9 to 13 blocks... ]}}
 Give 2 or 3 objectives, each backed by a passage copied word for word. For prerequisites, use only titles from this list of the chapter's earlier concepts, and only those the learner truly needs first: {earlier_list}. Use [] when none apply.
 
-Block types (use a varied mix; at least one figure (balance or dial), one diagram, one quiz and one quote):
+Block types (use a varied mix; exactly one scene, one diagram, one quiz and one quote):
 {{"type":"explain","title":"...","paragraphs":["...","..."],"sources":[{{"text":"3 to 15 words copied exactly from the chapter that support this block","page":12}}]}}
 {{"type":"key_idea","text":"the single most important takeaway","sources":[{{"text":"exact words from the chapter","page":12}}]}}
 {{"type":"analogy","text":"everyday analogy"}}
 {{"type":"diagram","title":"...","nodes":[{{"id":"a","label":"short label","detail":"1 sentence"}}],"edges":[{{"from":"a","to":"b","label":"causes"}}]}}  (3-7 nodes)
-{{"type":"balance","title":"...","left":"one side","right":"the other side","factors":[{{"label":"a factor the author weighs","side":"left"}}]}}  (left and right are two rivals or two options being compared, such as two armies or two strategies, never two categories; factors are what decides between them; 3-8 factors; side is "left", "right" or "even" as the chapter judges it; use when the concept weighs factors to choose between two sides)
-{{"type":"dial","title":"...","input":"the quantity that changes","low":"what little of it looks like","high":"what a lot of it looks like","stages":[{{"label":"short stage name","detail":"1 sentence: what happens at this point, as the author describes it"}}]}}  (2-5 stages in order from low to high; use when more or less of something changes the outcome)
+{{"type":"balance","title":"...","left":"one side","right":"the other side","factors":[{{"label":"a factor the author weighs","side":"left"}}]}}  (left and right are two rivals or two options being compared, such as two armies or two strategies, never two categories; factors are what decides between them; 3-8 factors; side is "left", "right" or "even" as the chapter judges it; use when the concept weighs factors to choose between two sides; optional, in addition to the scene)
+{{"type":"dial","title":"...","input":"the quantity that changes","low":"what little of it looks like","high":"what a lot of it looks like","stages":[{{"label":"short stage name","detail":"1 sentence: what happens at this point, as the author describes it"}}]}}  (2-5 stages in order from low to high; use when more or less of something changes the outcome; optional, in addition to the scene)
+{{"type":"scene","title":"...","caption":"1 sentence: what to try","controls":[{{"id":"water","label":"Water per week","min":0,"max":10,"value":2,"unit":"litres"}}],"values":[{{"id":"leaves","label":"Leaves grown","expr":"min(30, water * 6)","unit":"leaves"}},{{"id":"rot","label":"Root rot risk","expr":"max(0, (water - 6) * 25)","unit":"%"}}],"marks":[{{"kind":"count","value":"leaves","glyph":"tree"}},{{"kind":"plot","value":"rot","x":"water"}}],"notes":[{{"value":"rot","above":50,"text":"Too much of a good thing drowns the roots."}}]}}  (a live model of the concept the learner drives: 1-3 controls are quantities the learner changes; values are arithmetic over control ids and earlier value ids (+ - * / ^, parentheses, min max round abs sqrt floor ceil only; no other functions, no text); marks draw values: "count" repeats a glyph so amounts are seen, "plot" draws a value as a curve over a control, "meter" is a bar; glyph is one of soldier chariot horse coin grain cart tent city flag person building book idea clock heart shield tree spark; notes show the author's point when a value crosses a threshold. The example above is about gardening only to show the format: never reuse its ids, labels or formulas; build the controls, values and glyphs from this chapter's own quantities. Use the book's own numbers where it gives them; never invent a precise figure the book does not support, use simple proportions instead.)
 {{"type":"steps","title":"...","steps":[{{"title":"...","detail":"..."}}]}}
 {{"type":"compare","title":"...","columns":["A","B"],"rows":[{{"label":"aspect","cells":["...","..."]}}]}}
 {{"type":"timeline","title":"...","events":[{{"when":"...","what":"..."}}]}}  (only if the source has a sequence in time)
@@ -1149,6 +1388,13 @@ fn sanitize_block(block: &mut Block, normalized_source: &str) -> bool {
             stages.truncate(5);
             !input.trim().is_empty() && stages.len() >= 2
         }
+        Block::Scene {
+            controls,
+            values,
+            marks,
+            notes,
+            ..
+        } => sanitize_scene(controls, values, marks, notes),
         Block::Steps { steps, .. } => {
             steps.truncate(MAX_ITEMS);
             !steps.is_empty()
@@ -2294,6 +2540,66 @@ mod tests {
             "a chat answer is the learner's own"
         );
         assert!(correct_claim(&mut lesson, 0, "  ").is_err());
+    }
+
+    #[test]
+    fn scenes_keep_what_can_be_drawn() {
+        let out = r#"{"concept":"c","hook":"h","blocks":[
+          {"type":"key_idea","text":"K"},
+          {"type":"analogy","text":"A"},
+          {"type":"scene","title":"Cost of a long war","caption":"c",
+            "controls":[{"id":"days","label":"Days","min":0,"max":300,"value":900},
+                        {"id":"bad id","label":"x","min":0,"max":1},
+                        {"id":"flat","label":"x","min":5,"max":5}],
+            "values":[{"id":"silver","label":"Silver spent","expr":"1000 * days"},
+                      {"id":"strength","label":"Strength","formula":"max(0, 100 - days / 3)"},
+                      {"id":"broken","label":"b","expr":"days +"},
+                      {"id":"ghost","label":"g","expr":"enemy * 2"},
+                      {"id":"split","label":"s","expr":"1 / (days - 150)"},
+                      {"id":"escape","label":"e","expr":"alert(1)"}],
+            "marks":[{"kind":"count","value":"silver","glyph":"coin","per":10},
+                     {"kind":"meter","value":"strength","glyph":"dragon"},
+                     {"kind":"plot","value":"strength","x":"nowhere"},
+                     {"kind":"count","value":"ghost"},
+                     {"kind":"sparkle","value":"days"}],
+            "notes":[{"value":"strength","below":30,"text":"Exhausted."},
+                     {"value":"strength","text":"No threshold."}]},
+          {"type":"scene","title":"Nothing to drive","controls":[],"marks":[{"kind":"meter","value":"x"}]}
+        ]}"#;
+        let lesson = parse_lesson(out, "source").unwrap();
+        assert_eq!(
+            lesson.blocks.len(),
+            3,
+            "a scene with no usable control is dropped"
+        );
+        let Block::Scene {
+            controls,
+            values,
+            marks,
+            notes,
+            ..
+        } = &lesson.blocks[2]
+        else {
+            panic!("{:?}", lesson.blocks[2]);
+        };
+        assert_eq!(controls.len(), 1);
+        assert_eq!(controls[0].value, Some(300.0), "start clamped into range");
+        let ids: Vec<&str> = values.iter().map(|v| v.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            ["silver", "strength"],
+            "broken, unknown-name, divide-by-zero and function-call formulas go"
+        );
+        assert_eq!(marks.len(), 3, "unknown names and kinds go");
+        assert_eq!(
+            marks[0].per,
+            Some(10_000.0),
+            "at most 40 coins for 300 000 silver"
+        );
+        assert_eq!(marks[1].glyph, Glyph::Dot);
+        assert_eq!(marks[1].max, Some(100.0));
+        assert_eq!(marks[2].x.as_deref(), Some("days"));
+        assert_eq!(notes.len(), 1);
     }
 
     #[test]

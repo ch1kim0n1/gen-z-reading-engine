@@ -1,5 +1,7 @@
 import { Sparkles } from "lucide-react";
-import { useId, useState } from "react";
+import { type ReactNode, useId, useMemo, useState } from "react";
+import { evaluate, parse } from "./formula";
+import { Glyph, type GlyphName } from "./Glyphs";
 import type { Side } from "./api";
 import { Tip } from "./Tip";
 
@@ -199,6 +201,228 @@ export function Dial({
           <span>{high}</span>
         </span>
       </label>
+    </div>
+  );
+}
+
+type Control = { id: string; label: string; min: number; max: number; value?: number | null; unit?: string };
+type Value = { id: string; label: string; expr: string; unit?: string };
+type Mark = { kind: "count" | "meter" | "plot"; value: string; label?: string; glyph?: GlyphName; per?: number; max?: number; x?: string };
+type Note = { value: string; below?: number; above?: number; text: string };
+
+const fmt = (n: number) =>
+  !Number.isFinite(n) ? "–" : Math.abs(n) >= 100 ? Math.round(n).toLocaleString("en-US") : (Math.round(n * 10) / 10).toLocaleString("en-US");
+
+/** A figure composed from sliders, formulas and drawn marks that follow them live. */
+export function Scene({
+  title,
+  caption,
+  controls,
+  values,
+  marks,
+  notes,
+}: {
+  title: string;
+  caption?: string;
+  controls: Control[];
+  values: Value[];
+  marks: Mark[];
+  notes: Note[];
+}) {
+  const formulas = useMemo(
+    () => values.flatMap((v) => {
+      const e = parse(v.expr);
+      return e ? [{ ...v, e }] : [];
+    }),
+    [values],
+  );
+  const [ctl, setCtl] = useState<Record<string, number>>(() =>
+    Object.fromEntries(controls.map((c) => [c.id, c.value ?? c.min])),
+  );
+  const run = (c: Record<string, number>) => {
+    const env = { ...c };
+    for (const f of formulas) env[f.id] = evaluate(f.e, env);
+    return env;
+  };
+  const env = run(ctl);
+  const meta = (id: string) => {
+    const v = values.find((x) => x.id === id);
+    if (v) return { label: v.label, unit: v.unit ?? "" };
+    const c = controls.find((x) => x.id === id);
+    return { label: c?.label ?? id, unit: c?.unit ?? "" };
+  };
+
+  // Highest each value gets across the controls' ranges, for empty slots.
+  const peaks = useMemo(() => {
+    let envs: Record<string, number>[] = [{}];
+    for (const c of controls)
+      envs = envs.flatMap((e) => [0, 0.25, 0.5, 0.75, 1].map((t) => ({ ...e, [c.id]: c.min + (c.max - c.min) * t })));
+    const top: Record<string, number> = {};
+    for (const e of envs) {
+      const r = { ...e };
+      for (const f of formulas) r[f.id] = evaluate(f.e, r);
+      for (const [k, v] of Object.entries(r)) if (Number.isFinite(v)) top[k] = Math.max(top[k] ?? 0, v);
+    }
+    return top;
+  }, [controls, formulas]);
+
+  const W = 880;
+  const counts = marks.filter((m) => m.kind === "count").slice(0, 3);
+  const meters = marks.filter((m) => m.kind === "meter");
+  const plot = marks.find((m) => m.kind === "plot");
+  const parts: ReactNode[] = [];
+  let y = 0;
+
+  if (counts.length) {
+    const gap = 28;
+    const fw = (W - gap * (counts.length - 1)) / counts.length;
+    const slotsOf = (m: Mark) => Math.min(40, Math.ceil((peaks[m.value] ?? 0) / (m.per && m.per > 0 ? m.per : 1)));
+    const most = Math.max(1, ...counts.map(slotsOf));
+    const cell = Math.min(52, Math.max(34, Math.floor(fw / Math.min(most, 10))));
+    const cols = Math.max(4, Math.floor(fw / cell));
+    const rows = Math.ceil(most / cols);
+    counts.forEach((m, i) => {
+      const x0 = i * (fw + gap);
+      const v = Math.max(0, env[m.value] ?? 0);
+      const per = m.per && m.per > 0 ? m.per : 1;
+      const n = Math.min(40, v / per);
+      const slots = Math.max(slotsOf(m), Math.ceil(n));
+      const whole = Math.floor(n);
+      const { label, unit } = meta(m.value);
+      parts.push(
+        <g key={`c${i}`} className={`mark c${(i % 3) + 1}`}>
+          <text x={x0} y={y + 16} className="fig-mark-label">{m.label || label}</text>
+          <text x={x0} y={y + 44} className="fig-mark-value">
+            {fmt(v)} <tspan className="fig-unit">{unit}</tspan>
+          </text>
+          {Array.from({ length: slots }, (_, k) => (
+            <circle
+              key={`s${k}`}
+              cx={x0 + (k % cols) * cell + (cell - 4) / 2}
+              cy={y + 58 + Math.floor(k / cols) * cell + (cell - 4) / 2}
+              r={(cell - 4) * 0.3}
+              className="fig-slot"
+            />
+          ))}
+          {Array.from({ length: Math.ceil(n) }, (_, k) => (
+            <Glyph
+              key={k}
+              name={m.glyph ?? "dot"}
+              x={x0 + (k % cols) * cell}
+              y={y + 58 + Math.floor(k / cols) * cell}
+              size={cell - 4}
+              style={{ opacity: k < whole ? 1 : Math.max(0.15, n - whole) }}
+            />
+          ))}
+          <text x={x0} y={y + 58 + rows * cell + 12} className="fig-legend">
+            each glyph = {fmt(per)} {unit}
+          </text>
+        </g>,
+      );
+    });
+    y += 58 + rows * cell + 64;
+  }
+
+  if (plot) {
+    const xs = controls.find((c) => c.id === plot.x) ?? controls[0];
+    const H = 200;
+    const L = 56;
+    const pw = W - L - 12;
+    const top = plot.max && plot.max > 0 ? plot.max : 1;
+    const N = 80;
+    const pts = Array.from({ length: N + 1 }, (_, i) => {
+      const xv = xs.min + ((xs.max - xs.min) * i) / N;
+      const yv = run({ ...ctl, [xs.id]: xv })[plot.value];
+      return [L + (pw * i) / N, y + H - (H * Math.max(0, Math.min(top, Number.isFinite(yv) ? yv : 0))) / top];
+    });
+    const line = pts.map(([px, py], i) => `${i ? "L" : "M"}${px.toFixed(1)} ${py.toFixed(1)}`).join(" ");
+    const cx = L + (pw * (ctl[xs.id] - xs.min)) / (xs.max - xs.min);
+    const cyv = env[plot.value];
+    const cy = y + H - (H * Math.max(0, Math.min(top, cyv))) / top;
+    const { label, unit } = meta(plot.value);
+    parts.push(
+      <g key="plot" className="mark c2">
+        <text x={L} y={y - 8} className="fig-mark-label">{plot.label || label}</text>
+        <path d={`${line} L${L + pw} ${y + H} L${L} ${y + H} Z`} className="fig-area" />
+        <path d={line} className="fig-curve" />
+        <line x1={L} y1={y + H} x2={L + pw} y2={y + H} className="fig-axis" />
+        <line x1={L} y1={y} x2={L} y2={y + H} className="fig-axis" />
+        <text x={L - 8} y={y + 4} textAnchor="end" className="fig-tick">{fmt(top)}</text>
+        <text x={L - 8} y={y + H} textAnchor="end" className="fig-tick">0</text>
+        <text x={L} y={y + H + 18} className="fig-tick">{fmt(xs.min)}</text>
+        <text x={L + pw} y={y + H + 18} textAnchor="end" className="fig-tick">{fmt(xs.max)} {xs.unit}</text>
+        <text x={L + pw / 2} y={y + H + 18} textAnchor="middle" className="fig-tick">{xs.label}</text>
+        <line x1={cx} y1={y} x2={cx} y2={y + H} className="fig-guide" />
+        <circle cx={cx} cy={cy} r="7" className="fig-dot" />
+        <text x={Math.min(cx + 12, L + pw - 4)} y={Math.max(y + 14, cy - 12)} textAnchor={cx > L + pw - 160 ? "end" : "start"} className="fig-mark-value small">
+          {fmt(cyv)} <tspan className="fig-unit">{unit}</tspan>
+        </text>
+      </g>,
+    );
+    y += H + 46;
+  }
+
+  meters.forEach((m, i) => {
+    const v = env[m.value];
+    const top = m.max && m.max > 0 ? m.max : 1;
+    const f = Math.max(0, Math.min(1, v / top));
+    const { label, unit } = meta(m.value);
+    parts.push(
+      <g key={`m${i}`} className={`mark c${((i + 2) % 3) + 1}`}>
+        {m.glyph && m.glyph !== "dot" && <Glyph name={m.glyph} x={0} y={y + 2} size={30} />}
+        <text x={m.glyph && m.glyph !== "dot" ? 40 : 0} y={y + 14} className="fig-mark-label">{m.label || label}</text>
+        <text x={W} y={y + 14} textAnchor="end" className="fig-mark-value small">
+          {fmt(v)} <tspan className="fig-unit">{unit}</tspan>
+        </text>
+        <rect x={m.glyph && m.glyph !== "dot" ? 40 : 0} y={y + 22} width={W - (m.glyph && m.glyph !== "dot" ? 40 : 0)} height="12" rx="6" className="fig-track" />
+        <rect x={m.glyph && m.glyph !== "dot" ? 40 : 0} y={y + 22} width={Math.max(12, f * (W - (m.glyph && m.glyph !== "dot" ? 40 : 0)))} height="12" rx="6" className="fig-fill fig-move" />
+      </g>,
+    );
+    y += 52;
+  });
+
+  const active = notes.filter((n) => {
+    const v = env[n.value];
+    return (n.below != null && v < n.below) || (n.above != null && v > n.above);
+  });
+  const summary = marks.map((m) => `${m.label || meta(m.value).label}: ${fmt(env[m.value])} ${meta(m.value).unit}`).join("; ");
+
+  return (
+    <div className="card figure scene">
+      <Kicker />
+      <h2 className="block-title">{title}</h2>
+      {caption && <p className="fig-caption">{caption}</p>}
+      <svg viewBox={`0 -24 ${W} ${y + 30}`} role="img" aria-label={summary}>
+        {parts}
+      </svg>
+      <p className="fig-notes" aria-live="polite">
+        {active.map((n) => n.text).join(" ")}
+      </p>
+      <div className="fig-controls">
+        {controls.map((c) => {
+          const range = c.max - c.min;
+          const step = range >= 20 && Number.isInteger(c.min) && Number.isInteger(c.max) ? 1 : range / 200;
+          return (
+            <label key={c.id} className="fig-control">
+              <span className="fig-control-head">
+                <span>{c.label}</span>
+                <span className="fig-control-value">
+                  {fmt(ctl[c.id])} {c.unit}
+                </span>
+              </span>
+              <input
+                type="range"
+                min={c.min}
+                max={c.max}
+                step={step}
+                value={ctl[c.id]}
+                aria-valuetext={`${fmt(ctl[c.id])} ${c.unit ?? ""}`}
+                onChange={(e) => setCtl((s) => ({ ...s, [c.id]: Number(e.target.value) }))}
+              />
+            </label>
+          );
+        })}
+      </div>
     </div>
   );
 }

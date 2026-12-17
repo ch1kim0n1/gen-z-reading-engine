@@ -146,6 +146,15 @@ export type Block =
   | { type: "diagram"; title: string; nodes: DiagramNode[]; edges: DiagramEdge[] }
   | { type: "balance"; title: string; left: string; right: string; factors: { label: string; side: Side }[] }
   | { type: "dial"; title: string; input: string; low: string; high: string; stages: { label: string; detail: string }[] }
+  | {
+      type: "scene";
+      title: string;
+      caption?: string;
+      controls: { id: string; label: string; min: number; max: number; value?: number | null; unit?: string }[];
+      values: { id: string; label: string; expr: string; unit?: string }[];
+      marks: { kind: "count" | "meter" | "plot"; value: string; label?: string; glyph?: import("./Glyphs").GlyphName; per?: number; max?: number; x?: string }[];
+      notes: { value: string; below?: number; above?: number; text: string }[];
+    }
   | { type: "steps"; title: string; steps: { title: string; detail: string }[] }
   | { type: "compare"; title: string; columns: string[]; rows: { label: string; cells: string[] }[] }
   | { type: "timeline"; title: string; events: { when: string; what: string }[] }

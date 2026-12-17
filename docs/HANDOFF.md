@@ -3,6 +3,21 @@
 Date: 2026-12-17. Phase: milestone 0.4 learning intelligence in progress. Milestones 0.1 to 0.3 signed off (gates #1 to #3 closed); 0.2 open items in #116.
 
 
+## 2026-12-17: scene figures, a composable visualization system (agent, branch agent/concept-figures)
+
+- Owner feedback on Balance and Dial: too close to the reference example, wanted something unique and visibly more capable. Added a third figure type, **Scene**, which the model composes from parts instead of filling a fixed template:
+  - controls: 1 to 3 sliders over quantities the learner changes;
+  - values: arithmetic formulas over the controls and earlier values;
+  - marks: `count` (a drawn glyph repeated per unit, with dashed empty slots showing the most the value can reach), `plot` (the value as a curve over a control, with a live dot and guide), `meter` (a bar);
+  - notes: the author's point, shown when a value crosses a threshold.
+- Formulas never run as code. `crates/teaching/src/formula.rs` parses a small grammar (numbers, names, `+ - * / ^`, parentheses, min max round abs sqrt floor ceil) into a tree; `ui/src/formula.ts` evaluates the same grammar. Validation samples every control's range and drops any formula that reads an unknown name, fails to parse or gives a non-number (for example divide by zero), any mark or note that points nowhere, and caps glyph counts at 40 by picking a round units-per-glyph.
+- 18 hand-drawn glyphs (`ui/src/Glyphs.tsx`: soldier, chariot, horse, coin, grain, cart, tent, city, flag, person, building, book, idea, clock, heart, shield, tree, spark). The model can only name one; unknown names fall back to a dot.
+- The prompt now prefers a scene and keeps balance or dial for concepts with nothing to count or measure. It tells the model to use the book's own numbers and simple proportions, not invented precision.
+- Tests: `formula::tests::arithmetic_follows_the_usual_rules`, `formula::tests::anything_but_arithmetic_is_refused`, `scenes_keep_what_can_be_drawn`.
+- Live check (2026-12-17), local Qwen3 4B only, The Art of War chapter II (Waging War), new chapter map: "Cost of war is immense" got a scene: days in the field drive silver spent (coins, 1,000 ounces a day as in the book) and army strength (plot and meter). Screenshots `docs/screenshots/figure-scene-*.jpg`.
+- "Forage on the enemy" first got a dial twice (the prompt then allowed either). With the scene required, the 4B model copied the prompt's example scene word for word, so the example was replaced with an unrelated gardening one marked format-only. After that the model built its own scene (enemy supplies taken against own supplies needed and silver saved; `figure-scene-forage.jpg`). The figure works, but the 4B model's modelling is weak: its numbers do not follow the book's one-for-twenty ratio. A larger model was not tested.
+- Test data dir: the provider is still the local model.
+
 ## 2026-12-17: interactive concept figures (agent, branch agent/concept-figures)
 
 - Owner asked for a visual upgrade modelled on ciechanow.ski. Research and a full proposal are in `docs/design/DESIGN-DIRECTION-PROPOSAL.md` with a prototype in `docs/design/prototypes/seven-criteria.html`. The owner accepted only the interactive figures; the rest of the proposal was not adopted.

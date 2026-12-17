@@ -1170,3 +1170,34 @@ mark.cited { background: hsl(var(--hue) 100% 64% / 0.28); color: inherit; border
 .paper .figure .seg button[aria-pressed="true"]:not(.s-left):not(.s-right) { background: rgba(60, 45, 30, 0.7); }
 .paper .figure .fig-detail { color: var(--text); }
 .paper .figure .fig-needle { fill: #2f261c; stroke: none; }
+
+/* Scene figures: glyphs, meters and plots driven by formulas. */
+.scene { --c1: hsl(var(--hue) 80% 62%); --c2: hsl(calc(var(--hue) + 170) 65% 60%); --c3: hsl(calc(var(--hue) + 55) 75% 62%); --g2: rgba(255, 255, 255, 0.88); }
+.scene .c1 { --g: var(--c1); } .scene .c2 { --g: var(--c2); } .scene .c3 { --g: var(--c3); }
+.glyph * { stroke: var(--ink); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; fill: none; }
+.glyph .a { fill: var(--g); }
+.glyph .b { fill: var(--g2); }
+.glyph { color: var(--ink); animation: glyph-in 0.35s cubic-bezier(0.34, 1.5, 0.5, 1) both; transform-box: fill-box; transform-origin: center; transition: opacity 0.2s; }
+@keyframes glyph-in { from { opacity: 0; transform: scale(0.4); } }
+.fig-caption { margin: -4px 0 8px; color: var(--muted); font-size: 14.5px; line-height: 1.5; }
+.fig-mark-label { fill: var(--muted); font-size: 14px; font-weight: 600; }
+.fig-mark-value { fill: var(--g); font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.fig-mark-value.small { font-size: 17px; }
+.fig-unit { fill: var(--muted); font-size: 13px; font-weight: 500; }
+.fig-legend, .fig-tick { fill: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.fig-axis { stroke: var(--ink); stroke-width: 1.2; opacity: 0.6; }
+.fig-guide { stroke: var(--g); stroke-width: 1; stroke-dasharray: 3 4; opacity: 0.7; }
+.fig-curve { fill: none; stroke: var(--g); stroke-width: 3; stroke-linejoin: round; }
+.fig-area { fill: var(--g); opacity: 0.14; }
+.fig-dot { fill: var(--g); stroke: var(--ink); stroke-width: 2; }
+.fig-track { fill: rgba(255, 255, 255, 0.08); stroke: var(--ink); stroke-width: 1; opacity: 0.8; }
+.fig-fill { fill: var(--g); stroke: var(--ink); stroke-width: 1.2; transition: width 0.25s ease-out; }
+.fig-notes { min-height: 1.6em; margin: 0 0 12px; font-family: var(--serif); font-size: 17px; line-height: 1.55; color: var(--text); }
+.fig-controls { display: grid; gap: 14px; }
+.fig-control { display: block; }
+.fig-control-head { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+.fig-control-value { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.fig-control input { width: 100%; accent-color: var(--c1); }
+.paper :is(.lesson-scroll, .reader-page) .scene { --c1: hsl(var(--hue) 60% 42%); --c2: hsl(calc(var(--hue) + 170) 55% 38%); --c3: hsl(calc(var(--hue) + 55) 65% 38%); --g2: #fffaf0; }
+.paper .scene .fig-track { fill: rgba(90, 60, 30, 0.08); }
+.fig-slot { fill: none; stroke: var(--g); stroke-width: 1.2; stroke-dasharray: 2 3; opacity: 0.35; }

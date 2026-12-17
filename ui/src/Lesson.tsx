@@ -1,5 +1,5 @@
 import { play } from "./sound";
-import { Balance, Dial } from "./Figures";
+import { Balance, Dial, Scene } from "./Figures";
 import {
   ArrowRight,
   ArrowUp,
@@ -1466,6 +1466,8 @@ function BlockView({
       return <Balance title={block.title} left={block.left} right={block.right} factors={block.factors} />;
     case "dial":
       return <Dial title={block.title} input={block.input} low={block.low} high={block.high} stages={block.stages} />;
+    case "scene":
+      return <Scene {...block} />;
     case "steps":
       return <Steps title={block.title} steps={block.steps} />;
     case "compare":
