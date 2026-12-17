@@ -50,11 +50,12 @@
     "E05",
     "E06"
    ],
-   "owner_accepted": false,
+   "owner_accepted": true,
    "visual_direction": [
     "VD01"
    ],
-   "note": "all packages merged; gate #3 waits for owner sign-off run"
+   "accepted_date": "2026-12-16",
+   "acceptance_note": "owner sign-off 2026-12-16; gate issue #3 closed"
   },
   {
    "version": "0.4",
@@ -924,8 +925,24 @@
     "E06"
    ],
    "title": "Adaptive assessments and mastery evidence",
-   "status": "backlog",
-   "evidence": [],
+   "status": "in_progress",
+   "evidence": [
+    {
+     "type": "merge",
+     "commit": "0138ffb08944d8664f0136caa89638eff76c92c6",
+     "pull_request": 125,
+     "note": "mastery states from evidence; optional rubric check (explain, apply, scenario) with source-verified rubric points; graded point by point"
+    },
+    {
+     "type": "verification",
+     "command": "cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo test --workspace; npm --prefix ui run build",
+     "result": "all passed at merge (per PR #125)"
+    },
+    {
+     "type": "open",
+     "note": "live model check and demo evidence not recorded; VD01 checklist item not done"
+    }
+   ],
    "visual_direction": [
     "VD01"
    ]
@@ -939,8 +956,25 @@
     "E02"
    ],
    "title": "Misconception diagnosis and revision",
-   "status": "backlog",
-   "evidence": []
+   "status": "in_progress",
+   "evidence": [
+    {
+     "type": "merge",
+     "commit": "86e6c4725621aaa3d2aec0631239a65862f38f8f",
+     "pull_request": 120,
+     "note": "'Why was that wrong?' diagnosis re-teaches after a wrong quiz pick"
+    },
+    {
+     "type": "merge",
+     "commit": "0138ffb08944d8664f0136caa89638eff76c92c6",
+     "pull_request": 125,
+     "note": "review answers and diagnoses stored as evidence per concept; retest with new questions"
+    },
+    {
+     "type": "open",
+     "note": "opt-in reminders not built; acceptance tests and demo evidence not recorded"
+    }
+   ]
   },
   {
    "id": "M03",
@@ -953,7 +987,14 @@
    ],
    "title": "Objective-based learning paths",
    "status": "backlog",
-   "evidence": [],
+   "evidence": [
+    {
+     "type": "merge",
+     "commit": "0138ffb08944d8664f0136caa89638eff76c92c6",
+     "pull_request": 125,
+     "note": "teaching core only: prerequisite-first path ordering, cycle safe; no UI"
+    }
+   ],
    "visual_direction": [
     "VD01"
    ]
@@ -968,7 +1009,14 @@
    ],
    "title": "Knowledge gaps and learning profile",
    "status": "backlog",
-   "evidence": [],
+   "evidence": [
+    {
+     "type": "merge",
+     "commit": "0138ffb08944d8664f0136caa89638eff76c92c6",
+     "pull_request": 125,
+     "note": "teaching core only: gap types (missing source, prerequisite, unassessed, weakness); no UI"
+    }
+   ],
    "visual_direction": [
     "VD01"
    ]
@@ -1511,6 +1559,6 @@
    59
   ]
  },
- "last_updated": "2026-12-16T21:00Z",
- "status_note": "0.1 and 0.2 owner-accepted (gates #1, #2 closed). 0.3 E01 to E06 merged and closed (#118 to #121); gate #3 waits for the owner sign-off run. 18/53 packages completed. Next: 0.4 M01 to M05 after sign-off. Open: #116, DEC01, DEC02, DEC03, DEC05. Post-MVP: X01 mobile companion (#122)."
+ "last_updated": "2026-12-17T12:00Z",
+ "status_note": "0.1, 0.2 and 0.3 owner-accepted (gates #1 to #3 closed). 0.4 in progress: M01 and M02 partly merged in #125 (open items on #29 and #30), M03 next. 18/53 packages completed. Open: #116, DEC01, DEC02, DEC03, DEC05. Post-MVP: X01 mobile companion (#122)."
 }
