@@ -76,7 +76,7 @@ pub fn parse_assessment(model_output: &str, source: &str) -> TeachingResult<Vec<
         questions: Vec<RubricQuestion>,
     }
     let reply: Reply = lenient(extract_json(model_output)?)?;
-    let haystack = normalize(source);
+    let haystack = haystack_of(source);
     let mut out = Vec::new();
     for mut q in reply.questions.into_iter().take(3) {
         q.question = strip_em_dashes(q.question.trim());

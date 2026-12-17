@@ -45,6 +45,7 @@ const MAX_QUESTION_CHARS: usize = 1_000;
 const PLAN_MAX_TOKENS: u32 = 2048;
 const NOTES_MAX_TOKENS: u32 = 1536;
 const LESSON_MAX_TOKENS: u32 = 8192;
+const SHAPE_MAX_TOKENS: u32 = 512;
 
 type CmdResult<T> = Result<T, String>;
 type Shared = Arc<AppState>;
@@ -2055,6 +2056,16 @@ fn lesson_with(
     // The prompt gets the pages most relevant to this concept; quotes are still
     // verified against the whole chapter.
     let focused = gzre_teaching::focus_source(&source, target, MAX_SOURCE_CHARS);
+    // Read what carries the concept first; the block plan follows from it.
+    // A failed or unproven analysis leaves the default plan.
+    let basis = generate(
+        state,
+        "lesson-shape",
+        gzre_teaching::shape_prompt(&book_title, &ch.title, target, &focused),
+        SHAPE_MAX_TOKENS,
+    )
+    .map(|out| gzre_teaching::parse_shape(&out, &source))
+    .unwrap_or_default();
     let prompt = gzre_teaching::lesson_prompt(
         &book_title,
         &ch.title,
@@ -2063,6 +2074,7 @@ fn lesson_with(
         read_first,
         &learner,
         &earlier,
+        &basis,
     );
     let attempt = || -> CmdResult<Lesson> {
         let output = generate(state, "lesson", prompt.clone(), LESSON_MAX_TOKENS)?;
@@ -2077,6 +2089,23 @@ fn lesson_with(
         },
         Err(_) => attempt()?,
     };
+    gzre_teaching::settle(&mut lesson, &basis, &source);
+    // The block that carries the shape is what makes the layout fit the
+    // concept, and the opening explain gives the intuition; when the model
+    // left either out, ask for that one block.
+    for kind in gzre_teaching::missing_blocks(&lesson) {
+        let prompt =
+            gzre_teaching::block_prompt(&book_title, &ch.title, target, kind, &basis, &focused);
+        if let Ok(block) = generate(state, "lesson-block", prompt, REWRITE_MAX_TOKENS)
+            .map_err(|e| e.to_string())
+            .and_then(|out| {
+                gzre_teaching::parse_block(&out, kind, &source).map_err(|e| e.to_string())
+            })
+        {
+            lesson.blocks.insert(1.min(lesson.blocks.len()), block);
+            gzre_teaching::settle(&mut lesson, &basis, &source);
+        }
+    }
     gzre_teaching::keep_prerequisites(&mut lesson, &earlier);
     let change = match &depth {
         Some(d) => format!("Generated ({d})"),
@@ -3587,6 +3616,8 @@ mod tests {
             hook: hook.into(),
             objectives: vec![],
             prerequisites: vec![],
+            shape: vec![],
+            basis: vec![],
             blocks: vec![],
         };
         save_lesson(

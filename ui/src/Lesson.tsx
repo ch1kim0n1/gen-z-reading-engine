@@ -1,4 +1,5 @@
 import { play } from "./sound";
+import { Balance, Dial, Scene } from "./Figures";
 import {
   ArrowRight,
   ArrowUp,
@@ -90,6 +91,15 @@ const Marks = createContext<(text: string) => ReactNode>((t) => t);
 /** Saved quiz picks for this lesson, and a way to record a new pick. */
 /** Explain a wrong quiz pick: returns the likely misunderstanding. Absent outside lessons. */
 const Diagnose = createContext<((question: string, picked: number) => Promise<string>) | null>(null);
+
+const SHAPE_WORDS: Record<string, string> = {
+  argument: "the author's argument",
+  quantity: "the numbers",
+  process: "the steps",
+  trade_off: "a trade-off",
+  spectrum: "a range from little to a lot",
+  story: "the story",
+};
 
 export const QuizMemory = createContext<{
   picks: (question: string) => number[];
@@ -556,6 +566,24 @@ export function LessonView({
                 </div>
                 <h1 className="lesson-title">{title ?? lesson.concept}</h1>
                 <p className="hook">{mark(lesson.hook)}</p>
+                {(lesson.shape?.length ?? 0) > 0 && (
+                  <p className="lesson-shape">
+                    Built around{" "}
+                    {lesson.shape!.map((s) => SHAPE_WORDS[s]).filter(Boolean).join(" and ")}
+                    {lesson.basis?.some((b) => b.evidence) && (
+                      <Tip
+                        text={`Laid out from the chapter: ${lesson.basis
+                          .filter((b) => b.evidence)
+                          .map((b) => `"${b.evidence!.text}"${b.evidence!.page ? ` (p. ${b.evidence!.page})` : ""}`)
+                          .join("; ")}`}
+                      >
+                        <span className="badge" tabIndex={0}>
+                          why
+                        </span>
+                      </Tip>
+                    )}
+                  </p>
+                )}
                 {(lesson.prerequisites?.length ?? 0) > 0 && (
                   <p className="builds-on">
                     Builds on{" "}
@@ -1461,6 +1489,12 @@ function BlockView({
       return (
         <Diagram title={block.title} nodes={block.nodes} edges={block.edges} />
       );
+    case "balance":
+      return <Balance title={block.title} left={block.left} right={block.right} factors={block.factors} />;
+    case "dial":
+      return <Dial title={block.title} input={block.input} low={block.low} high={block.high} stages={block.stages} />;
+    case "scene":
+      return <Scene {...block} />;
     case "steps":
       return <Steps title={block.title} steps={block.steps} />;
     case "compare":

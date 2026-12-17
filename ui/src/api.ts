@@ -138,11 +138,23 @@ export type PathEdit =
   | { kind: "rename"; name: string }
   | { kind: "open"; concept: string }
   | { kind: "delete" };
+export type Side = "left" | "even" | "right";
 export type Block =
   | { type: "explain"; title: string; paragraphs: string[]; /** The phrase the learner went deeper on or didn't get. */ asked?: string | null; /** Set when this is an accepted chat answer. */ question?: string | null; evidence?: Evidence[]; corrected?: boolean }
   | { type: "key_idea"; text: string; evidence?: Evidence[]; corrected?: boolean }
   | { type: "analogy"; text: string }
   | { type: "diagram"; title: string; nodes: DiagramNode[]; edges: DiagramEdge[] }
+  | { type: "balance"; title: string; left: string; right: string; factors: { label: string; side: Side }[] }
+  | { type: "dial"; title: string; input: string; low: string; high: string; stages: { label: string; detail: string }[] }
+  | {
+      type: "scene";
+      title: string;
+      caption?: string;
+      controls: { id: string; label: string; min: number; max: number; value?: number | null; unit?: string }[];
+      values: { id: string; label: string; expr: string; unit?: string }[];
+      marks: { kind: "count" | "meter" | "plot"; value: string; label?: string; glyph?: import("./Glyphs").GlyphName; per?: number; max?: number; x?: string }[];
+      notes: { value: string; below?: number; above?: number; text: string }[];
+    }
   | { type: "steps"; title: string; steps: { title: string; detail: string }[] }
   | { type: "compare"; title: string; columns: string[]; rows: { label: string; cells: string[] }[] }
   | { type: "timeline"; title: string; events: { when: string; what: string }[] }
@@ -231,8 +243,14 @@ export type Lesson = {
   objectives?: { text: string; evidence: Evidence[] }[];
   /** Titles of earlier concepts in the chapter this one builds on. */
   prerequisites?: string[];
+  /** What carries the concept, strongest first; the layout follows it. */
+  shape?: Shape[];
+  /** The chapter passages the shape was read from. */
+  basis?: { shape: Shape; evidence?: Evidence }[];
   blocks: Block[];
 };
+
+export type Shape = "argument" | "quantity" | "process" | "trade_off" | "spectrum" | "story";
 
 export type Answer = {
   answered: boolean;

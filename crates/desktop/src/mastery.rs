@@ -290,6 +290,8 @@ mod tests {
             hook: "h".into(),
             objectives: vec![],
             prerequisites: vec![],
+            shape: vec![],
+            basis: vec![],
             blocks: vec![quiz("q1"), quiz("q2"), quiz("q3")],
         };
         save_lesson(&mut storage, "b", 0, 2, false, &lesson, "Generated").unwrap();

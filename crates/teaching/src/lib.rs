@@ -3,8 +3,11 @@
 //! interactive lesson. The model never emits HTML/JS: it emits typed JSON
 //! blocks that the UI renders with its own trusted components (rules.md).
 
+pub mod formula;
+mod layout;
 mod learning;
 use gzre_ingestion::{TextUnit, TocEntry};
+pub use layout::*;
 pub use learning::*;
 use serde::{Deserialize, Serialize};
 
@@ -566,7 +569,105 @@ pub struct Lesson {
     /// Earlier concepts of the chapter this one builds on, by exact title.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub prerequisites: Vec<String>,
+    /// What carries this concept in the chapter, as the model read it. The
+    /// lesson's mix and order follow it; at most two, strongest first.
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "shape_list"
+    )]
+    pub shape: Vec<Shape>,
+    /// The chapter passages the shape was read from.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub basis: Vec<ShapeBasis>,
     pub blocks: Vec<Block>,
+}
+
+/// What a concept rests on in the chapter. Decides the lesson's layout.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Shape {
+    /// Carried by the author's words and reasoning.
+    Argument,
+    /// Numbers, amounts or proportions.
+    Quantity,
+    /// Steps or stages in order.
+    Process,
+    /// Two options or sides weighed against each other.
+    #[serde(alias = "trade-off", alias = "tradeoff")]
+    TradeOff,
+    /// More or less of something changes the outcome.
+    Spectrum,
+    /// A story, case or example the idea comes from.
+    Story,
+    #[serde(other)]
+    Unknown,
+}
+
+/// Accept `"quantity"` as well as `["quantity", "process"]`; anything else
+/// is no shape rather than a failed lesson.
+fn shapes(v: serde_json::Value) -> Option<Vec<Shape>> {
+    let list = match v {
+        serde_json::Value::Array(items) => items,
+        one => vec![one],
+    };
+    Some(
+        list.into_iter()
+            .filter_map(|x| serde_json::from_value(x).ok())
+            .collect(),
+    )
+}
+
+fn shape_list<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<Shape>, D::Error> {
+    Ok(shapes(serde::Deserialize::deserialize(d)?).unwrap_or_default())
+}
+
+fn is_figure(b: &Block) -> bool {
+    matches!(
+        b,
+        Block::Scene { .. } | Block::Balance { .. } | Block::Dial { .. }
+    )
+}
+
+/// Make the layout follow the concept's shape. The model proposes the mix;
+/// this keeps the parts that matter to the shape near the top and trims
+/// figures from concepts with nothing to count, weigh or measure. Order of
+/// everything else is the model's.
+fn arrange(lesson: &mut Lesson) {
+    let mut seen = Vec::new();
+    lesson.shape.retain(|s| {
+        *s != Shape::Unknown && !seen.contains(s) && {
+            seen.push(*s);
+            true
+        }
+    });
+    lesson.shape.truncate(2);
+    let Some(&lead) = lesson.shape.first() else {
+        return;
+    };
+    let has = |s: Shape| lesson.shape.contains(&s);
+    if !(has(Shape::Quantity) || has(Shape::Spectrum) || has(Shape::TradeOff)) {
+        // A figure needs something to drive; keep at most one.
+        let mut kept = false;
+        lesson
+            .blocks
+            .retain(|b| !is_figure(b) || !std::mem::replace(&mut kept, true));
+    }
+    // The block that carries the lead shape comes right after the opening.
+    let carrier = |b: &Block| match lead {
+        Shape::Argument | Shape::Story => matches!(b, Block::Quote { .. }),
+        Shape::Quantity => matches!(b, Block::Scene { .. }),
+        Shape::Spectrum => matches!(b, Block::Dial { .. } | Block::Scene { .. }),
+        Shape::TradeOff => matches!(b, Block::Balance { .. } | Block::Compare { .. }),
+        Shape::Process => matches!(b, Block::Steps { .. } | Block::Timeline { .. }),
+        Shape::Unknown => false,
+    };
+    if let Some(i) = lesson.blocks.iter().position(carrier)
+        && i > 2
+    {
+        let b = lesson.blocks.remove(i);
+        lesson.blocks.insert(1.min(lesson.blocks.len()), b);
+    }
 }
 
 /// A learning objective, kept only with a verified passage behind it.
@@ -624,6 +725,37 @@ pub enum Block {
         title: String,
         nodes: Vec<DiagramNode>,
         edges: Vec<DiagramEdge>,
+    },
+    /// Interactive figure: factors weighed between two sides. The learner
+    /// moves each factor and sees which way the balance tips.
+    Balance {
+        title: String,
+        left: String,
+        right: String,
+        factors: Vec<Factor>,
+    },
+    /// Interactive figure: one quantity the learner drags from `low` to
+    /// `high`, passing through the stages the author describes.
+    Dial {
+        title: String,
+        input: String,
+        low: String,
+        high: String,
+        stages: Vec<Stage>,
+    },
+    /// Interactive figure composed from parts: sliders, formulas over them,
+    /// and drawn marks (counted glyphs, meters, a plot) that follow the
+    /// formulas live. The model writes only this data; `formula` evaluates it.
+    Scene {
+        title: String,
+        #[serde(default)]
+        caption: String,
+        controls: Vec<SceneControl>,
+        #[serde(default)]
+        values: Vec<SceneValue>,
+        marks: Vec<Mark>,
+        #[serde(default)]
+        notes: Vec<SceneNote>,
     },
     Steps {
         title: String,
@@ -691,6 +823,254 @@ pub struct DiagramEdge {
     pub to: String,
     #[serde(default)]
     pub label: String,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Side {
+    Left,
+    Right,
+    #[default]
+    #[serde(other)]
+    Even,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Factor {
+    pub label: String,
+    /// The side the chapter gives it; the learner can move it.
+    #[serde(default)]
+    pub side: Side,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Stage {
+    pub label: String,
+    #[serde(default)]
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SceneControl {
+    pub id: String,
+    pub label: String,
+    pub min: f64,
+    pub max: f64,
+    /// Starting position; validation clamps it into range.
+    #[serde(default)]
+    pub value: Option<f64>,
+    #[serde(default)]
+    pub unit: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SceneValue {
+    pub id: String,
+    pub label: String,
+    /// Arithmetic over control ids and earlier value ids.
+    #[serde(alias = "formula")]
+    pub expr: String,
+    #[serde(default)]
+    pub unit: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MarkKind {
+    /// One drawn glyph per `per` units of the value.
+    Count,
+    /// A bar filled from 0 to `max`.
+    Meter,
+    /// The value drawn as a curve against the control `x`, with a dot at
+    /// the current position.
+    Plot,
+    /// Anything else the model invents; dropped by validation.
+    #[serde(other)]
+    Unknown,
+}
+
+/// Glyphs are drawn by the app; the model only names one.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Glyph {
+    Soldier,
+    Chariot,
+    Horse,
+    Coin,
+    Grain,
+    Cart,
+    Tent,
+    City,
+    Flag,
+    Person,
+    Building,
+    Book,
+    Idea,
+    Clock,
+    Heart,
+    Shield,
+    Tree,
+    Spark,
+    #[default]
+    #[serde(other)]
+    Dot,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Mark {
+    pub kind: MarkKind,
+    /// A control or value id.
+    pub value: String,
+    #[serde(default)]
+    pub label: String,
+    #[serde(default)]
+    pub glyph: Glyph,
+    /// Count: units per glyph. Filled in by validation when missing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub per: Option<f64>,
+    /// Meter and plot: the top of the scale. Filled in when missing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max: Option<f64>,
+    /// Plot: the control on the horizontal axis. Defaults to the first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x: Option<String>,
+}
+
+/// A sentence shown while a value is below or above a threshold.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SceneNote {
+    pub value: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub below: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub above: Option<f64>,
+    pub text: String,
+}
+
+const MAX_GLYPHS: f64 = 40.0;
+
+/// Validate a scene in place. Bad values, marks and notes are dropped; the
+/// scene survives with at least one control and one mark that can be drawn.
+fn sanitize_scene(
+    controls: &mut Vec<SceneControl>,
+    values: &mut Vec<SceneValue>,
+    marks: &mut Vec<Mark>,
+    notes: &mut Vec<SceneNote>,
+) -> bool {
+    use std::collections::{BTreeMap, BTreeSet};
+    let ident = |s: &str| {
+        s.chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+            && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+    };
+    let mut names = BTreeSet::new();
+    controls.retain_mut(|c| {
+        let ok = ident(&c.id)
+            && c.min.is_finite()
+            && c.max.is_finite()
+            && c.min < c.max
+            && names.insert(c.id.clone());
+        c.value = Some(c.value.unwrap_or(c.min).clamp(c.min, c.max));
+        ok
+    });
+    controls.truncate(3);
+    if controls.is_empty() {
+        return false;
+    }
+    // Sample the controls' ranges: every value must stay a number.
+    let steps = [0.0, 0.25, 0.5, 0.75, 1.0];
+    let mut samples: Vec<BTreeMap<String, f64>> = vec![BTreeMap::new()];
+    for c in controls.iter() {
+        samples = samples
+            .into_iter()
+            .flat_map(|env| {
+                steps.iter().map(move |t| {
+                    let mut e = env.clone();
+                    e.insert(c.id.clone(), c.min + (c.max - c.min) * t);
+                    e
+                })
+            })
+            .collect();
+    }
+    values.truncate(8);
+    values.retain(|v| {
+        let Ok(expr) = formula::parse(&v.expr) else {
+            return false;
+        };
+        let mut used = Vec::new();
+        expr.vars(&mut used);
+        if !ident(&v.id) || names.contains(&v.id) || !used.iter().all(|u| names.contains(u)) {
+            return false;
+        }
+        let results: Vec<f64> = samples.iter().map(|e| expr.eval(e)).collect();
+        if results.iter().any(|r| !r.is_finite()) {
+            return false;
+        }
+        for (env, r) in samples.iter_mut().zip(results) {
+            env.insert(v.id.clone(), r);
+        }
+        names.insert(v.id.clone());
+        true
+    });
+    let top = |id: &str| {
+        samples
+            .iter()
+            .filter_map(|e| e.get(id))
+            .fold(0.0f64, |m, v| m.max(v.abs()))
+    };
+    marks.truncate(6);
+    marks.retain_mut(|m| {
+        if !names.contains(&m.value) || m.kind == MarkKind::Unknown {
+            return false;
+        }
+        let high = top(&m.value);
+        match m.kind {
+            MarkKind::Count => {
+                let per = m.per.filter(|p| p.is_finite() && *p > 0.0);
+                // Never more than MAX_GLYPHS glyphs, whatever the model said.
+                let least = (high / MAX_GLYPHS).max(f64::MIN_POSITIVE);
+                m.per = Some(nice_step(per.unwrap_or(least).max(least)));
+            }
+            MarkKind::Meter | MarkKind::Plot | MarkKind::Unknown => {
+                let max = m.max.filter(|x| x.is_finite() && *x > 0.0);
+                m.max = Some(max.unwrap_or(if high > 0.0 { high } else { 1.0 }));
+            }
+        }
+        if m.kind == MarkKind::Plot {
+            let x = m.x.take().filter(|x| controls.iter().any(|c| &c.id == x));
+            m.x = Some(x.unwrap_or_else(|| controls[0].id.clone()));
+        }
+        true
+    });
+    notes.truncate(6);
+    notes.retain(|n| {
+        names.contains(&n.value)
+            && !n.text.trim().is_empty()
+            && (n.below.is_some_and(f64::is_finite) || n.above.is_some_and(f64::is_finite))
+    });
+    !marks.is_empty()
+}
+
+/// Round up to 1, 2 or 5 times a power of ten, so "one coin = 250 silver"
+/// reads cleanly.
+fn nice_step(x: f64) -> f64 {
+    if x <= 0.0 || !x.is_finite() {
+        return 1.0;
+    }
+    let p = 10f64.powf(x.log10().floor());
+    let f = x / p;
+    let n = if f <= 1.0 {
+        1.0
+    } else if f <= 2.0 {
+        2.0
+    } else if f <= 5.0 {
+        5.0
+    } else {
+        10.0
+    };
+    // Below one unit per glyph is noise for counted things.
+    (n * p).max(1.0)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -800,6 +1180,7 @@ pub fn learner_section(l: &Learner) -> String {
     )
 }
 
+#[allow(clippy::too_many_arguments)] // each argument is a separate input to the prompt
 pub fn lesson_prompt(
     book_title: &str,
     chapter_title: &str,
@@ -808,6 +1189,7 @@ pub fn lesson_prompt(
     after_reading: bool,
     learner: &Learner,
     earlier: &[String],
+    basis: &[ShapeBasis],
 ) -> String {
     let earlier_list = if earlier.is_empty() {
         "none".to_string()
@@ -823,33 +1205,7 @@ pub fn lesson_prompt(
     } else {
         "The lesson replaces reading this part of the book, so it must carry the author's full argument: every step of the reasoning, the author's own examples, names, numbers and stories, and the conclusions drawn from them. Do not compress the idea into a slogan."
     };
-    let order = if after_reading {
-        "Write 8 to 10 blocks in this order:
-1. key_idea
-2. explain: what is easy to miss on a first reading, 2-3 paragraphs
-3. quote (the passage that carries the core idea)
-4. compare or steps: how the parts of the argument connect
-5. counterpoint: the author's claim against the best case against it
-6. scenario
-7. quiz
-8. quiz on a different point
-9. flashcards
-10. diagram (always last)"
-    } else {
-        "Write 10 to 12 blocks in this order:
-1. explain: the intuition, 2-3 paragraphs
-2. key_idea
-3. explain: how the author argues it, 3-5 paragraphs walking through the reasoning with the author's own examples, names and numbers
-4. quote
-5. analogy, steps, compare or timeline (whichever fits the concept best)
-6. explain: what follows from it and where it applies or breaks down, 2-3 paragraphs
-7. quote (a second passage that supports a different point)
-8. counterpoint: the author's claim against the best case against it
-9. scenario or flashcards
-10. quiz
-11. (optional) a second quiz on a different point
-12. diagram (always last)"
-    };
+    let plan = plan_text(basis, after_reading);
     format!(
         r#"You are a brilliant, warm teacher who makes ideas click. Teach ONE concept from this book chapter as an interactive, visual lesson for a curious adult learner. {purpose} Stay faithful to the source: do not invent claims the author does not make; if you add your own example, it must be clearly an illustration.
 
@@ -858,24 +1214,15 @@ Chapter: {chapter_title}
 Concept: {concept_title}. {concept_why}
 
 Reply with JSON only, no prose, exactly this shape:
-{{"concept": "{concept_title}", "hook": "one curiosity-sparking sentence", "objectives": [{{"text": "what the learner will be able to explain or do after this lesson", "sources": [{{"text": "exact words from the chapter this rests on", "page": 12}}]}}], "prerequisites": ["exact title of an earlier concept this one needs"], "blocks": [ ...9 to 11 blocks... ]}}
+{{"concept": "{concept_title}", "hook": "one curiosity-sparking sentence", "objectives": [{{"text": "what the learner will be able to explain or do after this lesson", "sources": [{{"text": "exact words from the chapter this rests on", "page": 12}}]}}], "prerequisites": ["exact title of an earlier concept this one needs"], "blocks": [ ...the blocks... ]}}
 Give 2 or 3 objectives, each backed by a passage copied word for word. For prerequisites, use only titles from this list of the chapter's earlier concepts, and only those the learner truly needs first: {earlier_list}. Use [] when none apply.
 
-Block types (use a varied mix; at least one diagram, one quiz and one quote):
-{{"type":"explain","title":"...","paragraphs":["...","..."],"sources":[{{"text":"3 to 15 words copied exactly from the chapter that support this block","page":12}}]}}
-{{"type":"key_idea","text":"the single most important takeaway","sources":[{{"text":"exact words from the chapter","page":12}}]}}
-{{"type":"analogy","text":"everyday analogy"}}
-{{"type":"diagram","title":"...","nodes":[{{"id":"a","label":"short label","detail":"1 sentence"}}],"edges":[{{"from":"a","to":"b","label":"causes"}}]}}  (3-7 nodes)
-{{"type":"steps","title":"...","steps":[{{"title":"...","detail":"..."}}]}}
-{{"type":"compare","title":"...","columns":["A","B"],"rows":[{{"label":"aspect","cells":["...","..."]}}]}}
-{{"type":"timeline","title":"...","events":[{{"when":"...","what":"..."}}]}}  (only if the source has a sequence in time)
-{{"type":"quote","text":"EXACT words copied from the chapter text","page":12}}
-{{"type":"quiz","question":"...","options":["...","...","...","..."],"answer":0,"explanation":"why"}}  (answer = index of the correct option; test understanding, not trivia)
-{{"type":"flashcards","cards":[{{"front":"...","back":"..."}}]}}
-{{"type":"scenario","situation":"a realistic situation where the concept applies","choices":[{{"label":"...","outcome":"what happens","best":true}}]}}
-{{"type":"counterpoint","claim":"the author's central claim on this concept, in plain words","page":12,"counter":"the strongest argument against the claim, 2-3 sentences: the evidence or reasoning a thoughtful critic would give, not a description of who disagrees; do not answer it for the author"}}
+{plan}
 
-Put all blocks inside the ONE "blocks" array. {order}
+Block types:
+{catalogue}
+
+Put all blocks inside the ONE "blocks" array.
 Every explain and key_idea block lists 1 to 3 "sources": short passages copied word for word from the chapter that back its claims. If a block is your own interpretation with no passage behind it, give "sources": [] rather than inventing one.
 {learner}Paragraphs are 2-4 sentences each. A lesson without the quotes, the practice block and the quiz is incomplete. Quotes must be copied word for word from the chapter text below, with the page number from its [p. N] marker.
 
@@ -885,6 +1232,7 @@ CHAPTER TEXT:
 {source}"#,
         writing = writing_section(),
         learner = learner_section(learner),
+        catalogue = BLOCK_CATALOGUE,
         concept_title = concept.title,
         concept_why = concept.why,
         source = truncate_chars(source, MAX_SOURCE_CHARS)
@@ -921,7 +1269,7 @@ pub fn parse_lesson(model_output: &str, source: &str) -> TeachingResult<Lesson> 
         (Ok(strict), _) => strict,
         (Err(error), found) => found.ok_or(error)?,
     };
-    let haystack = normalize(source);
+    let haystack = haystack_of(source);
     lesson.blocks.truncate(MAX_BLOCKS);
     lesson
         .blocks
@@ -932,6 +1280,7 @@ pub fn parse_lesson(model_output: &str, source: &str) -> TeachingResult<Lesson> 
         !o.text.trim().is_empty() && !o.evidence.is_empty()
     });
     // Fewer blocks is a truncated or derailed answer; the caller retries.
+    arrange(&mut lesson);
     if lesson.blocks.len() < MIN_BLOCKS {
         return Err(TeachingError::Invalid(format!(
             "the lesson came back incomplete ({} usable blocks); try again",
@@ -1025,6 +1374,11 @@ fn salvage_lesson(json: &str) -> Option<Lesson> {
             .and_then(|v| serde_json::from_value(v.get("objectives")?.clone()).ok())
             .unwrap_or_default(),
         prerequisites: Vec::new(),
+        shape: serde_json::from_str::<serde_json::Value>(json)
+            .ok()
+            .and_then(|v| shapes(v.get("shape")?.clone()))
+            .unwrap_or_default(),
+        basis: Vec::new(),
         blocks,
     })
 }
@@ -1088,6 +1442,28 @@ fn sanitize_block(block: &mut Block, normalized_source: &str) -> bool {
             edges.truncate(MAX_ITEMS * 2);
             nodes.len() >= 2
         }
+        Block::Balance {
+            left,
+            right,
+            factors,
+            ..
+        } => {
+            factors.retain(|f| !f.label.trim().is_empty());
+            factors.truncate(9);
+            !left.trim().is_empty() && !right.trim().is_empty() && factors.len() >= 2
+        }
+        Block::Dial { input, stages, .. } => {
+            stages.retain(|s| !s.label.trim().is_empty());
+            stages.truncate(5);
+            !input.trim().is_empty() && stages.len() >= 2
+        }
+        Block::Scene {
+            controls,
+            values,
+            marks,
+            notes,
+            ..
+        } => sanitize_scene(controls, values, marks, notes),
         Block::Steps { steps, .. } => {
             steps.truncate(MAX_ITEMS);
             !steps.is_empty()
@@ -1236,9 +1612,14 @@ fn verify_evidence(evidence: &mut Vec<Evidence>, normalized_source: &str) {
 
 /// The `[p. N]` page a passage of normalized source text sits on.
 fn page_at(normalized_source: &str, needle: &str) -> Option<u32> {
-    let at = normalized_source.find(needle)?;
-    let marker = normalized_source[..at].rfind("[p. ")?;
-    let rest = &normalized_source[marker + 4..];
+    // A haystack holds several versions of the source; the page comes from
+    // the first one the passage is in.
+    let part = normalized_source
+        .split('\u{0}')
+        .find(|p| p.contains(needle))?;
+    let at = part.find(needle)?;
+    let marker = part[..at].rfind("[p. ")?;
+    let rest = &part[marker + 4..];
     rest[..rest.find(']')?].parse().ok()
 }
 
@@ -1247,6 +1628,67 @@ fn page_at(normalized_source: &str, needle: &str) -> Option<u32> {
 pub fn contains_text(haystack: &str, needle: &str) -> bool {
     let needle = normalize(needle);
     !needle.is_empty() && normalize(haystack).contains(&needle)
+}
+
+/// The normalized source that quotes and evidence are checked against: the
+/// text as it is, then the same text without bracketed asides (translator
+/// commentary, footnote marks; `[p. N]` page markers stay), so the author's
+/// own sentence still matches when a translation interrupts it with notes.
+/// A last version also drops the section markers, for a sentence that runs
+/// across a section break; a passage found only there has no section number.
+fn haystack_of(source: &str) -> String {
+    let plain = without_asides(source);
+    format!(
+        "{}\u{0}{}\u{0}{}",
+        normalize(source),
+        normalize(&plain),
+        normalize(&without_markers(&plain))
+    )
+}
+
+fn without_markers(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find("[p. ") {
+        out.push_str(&rest[..at]);
+        match rest[at..].find(']') {
+            Some(end) => rest = &rest[at + end + 1..],
+            None => {
+                rest = &rest[at..];
+                break;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn without_asides(source: &str) -> String {
+    let mut out = String::with_capacity(source.len());
+    let mut depth = 0usize;
+    let mut rest = source;
+    while let Some(ch) = rest.chars().next() {
+        let page_marker = ch == '['
+            && rest.starts_with("[p. ")
+            && rest[4..]
+                .find(']')
+                .is_some_and(|e| rest[4..4 + e].chars().all(|c| c.is_ascii_digit()));
+        if depth == 0 && page_marker {
+            let end = rest.find(']').unwrap_or(0) + 1;
+            out.push_str(&rest[..end]);
+            rest = &rest[end..];
+            continue;
+        }
+        match ch {
+            '[' => depth += 1,
+            // An unmatched closing bracket is a broken aside, never text.
+            ']' => depth = depth.saturating_sub(1),
+            c if depth == 0 => out.push(c),
+            _ => {}
+        }
+        rest = &rest[ch.len_utf8()..];
+    }
+    out
 }
 
 /// Lowercase, collapse whitespace, unify quote/dash punctuation, and drop
@@ -1371,7 +1813,7 @@ pub fn parse_answer(model_output: &str, source: &str) -> TeachingResult<Answer> 
     for p in &mut answer.paragraphs {
         *p = strip_em_dashes(p);
     }
-    let haystack = normalize(source);
+    let haystack = haystack_of(source);
     answer.quotes.retain(|q| !q.text.trim().is_empty());
     answer.quotes.truncate(3);
     for q in &mut answer.quotes {
@@ -1500,7 +1942,7 @@ pub fn parse_diagnosis(
         evidence: reply.sources,
         corrected: false,
     };
-    if !sanitize_block(&mut block, &normalize(source)) {
+    if !sanitize_block(&mut block, &haystack_of(source)) {
         return Err(TeachingError::Invalid(
             "the re-explanation came back empty".into(),
         ));
@@ -1535,7 +1977,7 @@ pub fn parse_expansion(model_output: &str, phrase: &str, source: &str) -> Teachi
         evidence: Vec::new(),
         corrected: false,
     };
-    if !sanitize_block(&mut block, &normalize(source)) {
+    if !sanitize_block(&mut block, &haystack_of(source)) {
         return Err(TeachingError::Invalid(
             "the explanation came back empty".into(),
         ));
@@ -1615,7 +2057,7 @@ pub fn parse_rewrite(model_output: &str, original: &Block, source: &str) -> Teac
             "the rewrite changed the block type".into(),
         ));
     }
-    if !sanitize_block(&mut block, &normalize(source)) {
+    if !sanitize_block(&mut block, &haystack_of(source)) {
         return Err(TeachingError::Invalid("the rewrite came back empty".into()));
     }
     if let (
@@ -1643,6 +2085,8 @@ pub fn parse_rewrite(model_output: &str, original: &Block, source: &str) -> Teac
         hook: String::new(),
         objectives: Vec::new(),
         prerequisites: Vec::new(),
+        shape: Vec::new(),
+        basis: Vec::new(),
         blocks: vec![block],
     });
     lesson
@@ -1821,7 +2265,7 @@ pub fn parse_feedback(model_output: &str, source: &str) -> TeachingResult<Feedba
     if f.got.is_empty() && f.missed.is_empty() && f.wrong.is_empty() {
         return Err(TeachingError::Invalid("empty feedback".into()));
     }
-    let haystack = normalize(source);
+    let haystack = haystack_of(source);
     f.quotes.retain(|q| !q.text.trim().is_empty());
     f.quotes.truncate(2);
     for q in &mut f.quotes {
@@ -2119,6 +2563,7 @@ mod tests {
             false,
             &Learner::default(),
             &["Moral Law".into()],
+            &[],
         );
         assert!(p.contains("\"Moral Law\""));
 
@@ -2164,6 +2609,7 @@ mod tests {
             false,
             &Learner::default(),
             &[],
+            &[],
         );
         assert!(!plain.contains("THE LEARNER"));
         let l = Learner {
@@ -2192,7 +2638,8 @@ mod tests {
             assert!(s.contains(want), "missing {want}");
         }
         assert!(
-            lesson_prompt("B", "Ch", &c, "[p. 1] text", false, &l, &[]).contains("THE LEARNER")
+            lesson_prompt("B", "Ch", &c, "[p. 1] text", false, &l, &[], &[])
+                .contains("THE LEARNER")
         );
         // Unknown values add nothing rather than odd instructions.
         let odd = Learner {
@@ -2233,6 +2680,154 @@ mod tests {
             "a chat answer is the learner's own"
         );
         assert!(correct_claim(&mut lesson, 0, "  ").is_err());
+    }
+
+    #[test]
+    fn the_layout_follows_the_concept_shape() {
+        let source = "[p. 3] All warfare is based on deception. Hence, when able to attack, we must seem unable.";
+        let explain = r#"{"type":"explain","title":"t","paragraphs":["p"]}"#;
+        let quiz =
+            r#"{"type":"quiz","question":"q","options":["a","b"],"answer":0,"explanation":"e"}"#;
+        let quote = r#"{"type":"quote","text":"All warfare is based on deception.","page":3}"#;
+        let scene = r#"{"type":"scene","title":"s","controls":[{"id":"x","label":"x","min":0,"max":10}],"values":[],"marks":[{"kind":"meter","value":"x"}]}"#;
+        let balance = r#"{"type":"balance","title":"b","left":"Us","right":"Them","factors":[{"label":"a","side":"left"},{"label":"b"}]}"#;
+        let kinds = |shape: &str, blocks: &[&str]| -> (Vec<Shape>, Vec<String>) {
+            let out = format!(
+                r#"{{"concept":"c","shape":{shape},"hook":"h","blocks":[{}]}}"#,
+                blocks.join(",")
+            );
+            let lesson = parse_lesson(&out, source).unwrap();
+            let names = lesson
+                .blocks
+                .iter()
+                .map(|b| {
+                    serde_json::to_value(b).unwrap()["type"]
+                        .as_str()
+                        .unwrap()
+                        .to_string()
+                })
+                .collect();
+            (lesson.shape, names)
+        };
+
+        // An argument leads with the author's words and keeps one figure.
+        let (shape, order) = kinds(
+            r#"["argument","unknown_kind","argument"]"#,
+            &[explain, explain, quiz, scene, balance, quote],
+        );
+        assert_eq!(shape, [Shape::Argument]);
+        assert_eq!(order, ["explain", "quote", "explain", "quiz", "scene"]);
+
+        // A quantity brings its scene to the top and keeps every figure.
+        let (shape, order) = kinds(
+            r#"["quantity","trade-off"]"#,
+            &[explain, quote, explain, quiz, balance, scene],
+        );
+        assert_eq!(shape, [Shape::Quantity, Shape::TradeOff]);
+        assert_eq!(
+            order,
+            ["explain", "scene", "quote", "explain", "quiz", "balance"]
+        );
+
+        // A single string is read as one shape; no shape leaves the order alone.
+        let (shape, _) = kinds(r#""process""#, &[explain, quote, quiz]);
+        assert_eq!(shape, [Shape::Process]);
+        let (shape, order) = kinds(r#"42"#, &[explain, quiz, scene, balance, quote]);
+        assert!(shape.is_empty());
+        assert_eq!(order, ["explain", "quiz", "scene", "balance", "quote"]);
+    }
+
+    #[test]
+    fn scenes_keep_what_can_be_drawn() {
+        let out = r#"{"concept":"c","hook":"h","blocks":[
+          {"type":"key_idea","text":"K"},
+          {"type":"analogy","text":"A"},
+          {"type":"scene","title":"Cost of a long war","caption":"c",
+            "controls":[{"id":"days","label":"Days","min":0,"max":300,"value":900},
+                        {"id":"bad id","label":"x","min":0,"max":1},
+                        {"id":"flat","label":"x","min":5,"max":5}],
+            "values":[{"id":"silver","label":"Silver spent","expr":"1000 * days"},
+                      {"id":"strength","label":"Strength","formula":"max(0, 100 - days / 3)"},
+                      {"id":"broken","label":"b","expr":"days +"},
+                      {"id":"ghost","label":"g","expr":"enemy * 2"},
+                      {"id":"split","label":"s","expr":"1 / (days - 150)"},
+                      {"id":"escape","label":"e","expr":"alert(1)"}],
+            "marks":[{"kind":"count","value":"silver","glyph":"coin","per":10},
+                     {"kind":"meter","value":"strength","glyph":"dragon"},
+                     {"kind":"plot","value":"strength","x":"nowhere"},
+                     {"kind":"count","value":"ghost"},
+                     {"kind":"sparkle","value":"days"}],
+            "notes":[{"value":"strength","below":30,"text":"Exhausted."},
+                     {"value":"strength","text":"No threshold."}]},
+          {"type":"scene","title":"Nothing to drive","controls":[],"marks":[{"kind":"meter","value":"x"}]}
+        ]}"#;
+        let lesson = parse_lesson(out, "source").unwrap();
+        assert_eq!(
+            lesson.blocks.len(),
+            3,
+            "a scene with no usable control is dropped"
+        );
+        let Block::Scene {
+            controls,
+            values,
+            marks,
+            notes,
+            ..
+        } = &lesson.blocks[2]
+        else {
+            panic!("{:?}", lesson.blocks[2]);
+        };
+        assert_eq!(controls.len(), 1);
+        assert_eq!(controls[0].value, Some(300.0), "start clamped into range");
+        let ids: Vec<&str> = values.iter().map(|v| v.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            ["silver", "strength"],
+            "broken, unknown-name, divide-by-zero and function-call formulas go"
+        );
+        assert_eq!(marks.len(), 3, "unknown names and kinds go");
+        assert_eq!(
+            marks[0].per,
+            Some(10_000.0),
+            "at most 40 coins for 300 000 silver"
+        );
+        assert_eq!(marks[1].glyph, Glyph::Dot);
+        assert_eq!(marks[1].max, Some(100.0));
+        assert_eq!(marks[2].x.as_deref(), Some("days"));
+        assert_eq!(notes.len(), 1);
+    }
+
+    #[test]
+    fn figures_parse_and_broken_ones_are_dropped() {
+        let out = r#"{"concept":"c","hook":"h","blocks":[
+          {"type":"key_idea","text":"K"},
+          {"type":"balance","title":"Who wins","left":"Us","right":"Them","factors":[
+            {"label":"Discipline","side":"left"},{"label":"Numbers","side":"right"},
+            {"label":"Weather","side":"sideways"},{"label":"  "},{"label":"Training"}]},
+          {"type":"dial","title":"Time in the field","input":"Days away","low":"a week","high":"a year","stages":[
+            {"label":"Supplies hold","detail":"The army eats well."},{"label":"Treasury strains"},{"label":""}]},
+          {"type":"balance","title":"One-sided","left":"Us","right":"","factors":[{"label":"a"},{"label":"b"}]},
+          {"type":"dial","title":"Flat","input":"x","low":"","high":"","stages":[{"label":"only"}]}
+        ]}"#;
+        let lesson = parse_lesson(out, "source").unwrap();
+        assert_eq!(
+            lesson.blocks.len(),
+            3,
+            "a balance without a side and a one-stage dial are dropped"
+        );
+        let Block::Balance { factors, .. } = &lesson.blocks[1] else {
+            panic!("{:?}", lesson.blocks[1]);
+        };
+        let sides: Vec<Side> = factors.iter().map(|f| f.side).collect();
+        assert_eq!(
+            sides,
+            [Side::Left, Side::Right, Side::Even, Side::Even],
+            "unknown or missing sides count as even; blank factors go"
+        );
+        let Block::Dial { stages, .. } = &lesson.blocks[2] else {
+            panic!("{:?}", lesson.blocks[2]);
+        };
+        assert_eq!(stages.len(), 2);
     }
 
     #[test]
@@ -2541,6 +3136,7 @@ mod tests {
                 "x",
                 true,
                 &Learner::default(),
+                &[],
                 &[]
             )
             .contains("No em dashes")
