@@ -245,6 +245,8 @@ export type Lesson = {
   prerequisites?: string[];
   /** What carries the concept, strongest first; the layout follows it. */
   shape?: Shape[];
+  /** The chapter passages the shape was read from. */
+  basis?: { shape: Shape; evidence?: Evidence }[];
   blocks: Block[];
 };
 

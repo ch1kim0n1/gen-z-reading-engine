@@ -1206,3 +1206,4 @@ mark.cited { background: hsl(var(--hue) 100% 64% / 0.28); color: inherit; border
 .hook:has(+ .lesson-shape) { margin-bottom: 12px; }
 .lesson-shape { margin: 0 0 40px; font-size: 13px; letter-spacing: 0.02em; color: var(--muted); }
 .lesson-shape::before { content: ""; display: inline-block; width: 18px; height: 1px; margin-right: 10px; vertical-align: middle; background: currentColor; opacity: 0.6; }
+.lesson-shape .badge { margin-left: 8px; cursor: help; }

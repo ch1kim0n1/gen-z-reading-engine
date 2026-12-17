@@ -4,8 +4,10 @@
 //! blocks that the UI renders with its own trusted components (rules.md).
 
 pub mod formula;
+mod layout;
 mod learning;
 use gzre_ingestion::{TextUnit, TocEntry};
+pub use layout::*;
 pub use learning::*;
 use serde::{Deserialize, Serialize};
 
@@ -575,6 +577,9 @@ pub struct Lesson {
         deserialize_with = "shape_list"
     )]
     pub shape: Vec<Shape>,
+    /// The chapter passages the shape was read from.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub basis: Vec<ShapeBasis>,
     pub blocks: Vec<Block>,
 }
 
@@ -1175,6 +1180,7 @@ pub fn learner_section(l: &Learner) -> String {
     )
 }
 
+#[allow(clippy::too_many_arguments)] // each argument is a separate input to the prompt
 pub fn lesson_prompt(
     book_title: &str,
     chapter_title: &str,
@@ -1183,6 +1189,7 @@ pub fn lesson_prompt(
     after_reading: bool,
     learner: &Learner,
     earlier: &[String],
+    basis: &[ShapeBasis],
 ) -> String {
     let earlier_list = if earlier.is_empty() {
         "none".to_string()
@@ -1198,11 +1205,7 @@ pub fn lesson_prompt(
     } else {
         "The lesson replaces reading this part of the book, so it must carry the author's full argument: every step of the reasoning, the author's own examples, names, numbers and stories, and the conclusions drawn from them. Do not compress the idea into a slogan."
     };
-    let order = if after_reading {
-        "The learner has read the pages: skip retelling. Write 7 to 11 blocks."
-    } else {
-        "The lesson replaces the reading: carry the author's full reasoning with their own examples, names and numbers. Write 9 to 13 blocks."
-    };
+    let plan = plan_text(basis, after_reading);
     format!(
         r#"You are a brilliant, warm teacher who makes ideas click. Teach ONE concept from this book chapter as an interactive, visual lesson for a curious adult learner. {purpose} Stay faithful to the source: do not invent claims the author does not make; if you add your own example, it must be clearly an illustration.
 
@@ -1211,38 +1214,15 @@ Chapter: {chapter_title}
 Concept: {concept_title}. {concept_why}
 
 Reply with JSON only, no prose, exactly this shape:
-{{"concept": "{concept_title}", "shape": ["the shape that carries this concept", "optional second shape"], "hook": "one curiosity-sparking sentence", "objectives": [{{"text": "what the learner will be able to explain or do after this lesson", "sources": [{{"text": "exact words from the chapter this rests on", "page": 12}}]}}], "prerequisites": ["exact title of an earlier concept this one needs"], "blocks": [ ...the blocks... ]}}
+{{"concept": "{concept_title}", "hook": "one curiosity-sparking sentence", "objectives": [{{"text": "what the learner will be able to explain or do after this lesson", "sources": [{{"text": "exact words from the chapter this rests on", "page": 12}}]}}], "prerequisites": ["exact title of an earlier concept this one needs"], "blocks": [ ...the blocks... ]}}
 Give 2 or 3 objectives, each backed by a passage copied word for word. For prerequisites, use only titles from this list of the chapter's earlier concepts, and only those the learner truly needs first: {earlier_list}. Use [] when none apply.
 
-First decide the concept's shape: what carries it in the chapter text. Pick one, or two when both matter, strongest first:
-- "argument": the author's words and reasoning carry it. Lead with quotes; use 2 or 3 quotes, explain blocks that walk the reasoning, and a counterpoint. At most one figure, and only if the chapter gives something to drive.
-- "quantity": numbers, amounts or proportions carry it. Lead with a scene built on those numbers; keep explanation short.
-- "process": steps or stages in order. Lead with steps (or timeline if the source dates them), then a diagram.
-- "trade_off": two options or sides weighed. Lead with a balance or compare.
-- "spectrum": more or less of something changes the outcome. Lead with a dial, or a scene when the chapter gives amounts.
-- "story": a story or case carries it. Lead with the story's quote, then a scenario.
-Judge from the chapter text, not from habit: two concepts of the same chapter can have different shapes, and the lessons must look different.
-
-Then choose the blocks the shape needs. Fixed for every lesson: open with an explain (the intuition) or a key_idea; include at least one quote and at least one quiz; finish with a quiz, flashcards or a diagram. Everything else (which blocks, how many of each, their order) follows the shape. Do not add a block type only to have it.
+{plan}
 
 Block types:
-{{"type":"explain","title":"...","paragraphs":["...","..."],"sources":[{{"text":"3 to 15 words copied exactly from the chapter that support this block","page":12}}]}}
-{{"type":"key_idea","text":"the single most important takeaway","sources":[{{"text":"exact words from the chapter","page":12}}]}}
-{{"type":"analogy","text":"everyday analogy"}}
-{{"type":"diagram","title":"...","nodes":[{{"id":"a","label":"short label","detail":"1 sentence"}}],"edges":[{{"from":"a","to":"b","label":"causes"}}]}}  (3-7 nodes)
-{{"type":"balance","title":"...","left":"one side","right":"the other side","factors":[{{"label":"a factor the author weighs","side":"left"}}]}}  (left and right are two rivals or two options being compared, such as two armies or two strategies, never two categories; factors are what decides between them; 3-8 factors; side is "left", "right" or "even" as the chapter judges it; use when the concept weighs factors to choose between two sides)
-{{"type":"dial","title":"...","input":"the quantity that changes","low":"what little of it looks like","high":"what a lot of it looks like","stages":[{{"label":"short stage name","detail":"1 sentence: what happens at this point, as the author describes it"}}]}}  (2-5 stages in order from low to high; use when more or less of something changes the outcome)
-{{"type":"scene","title":"...","caption":"1 sentence: what to try","controls":[{{"id":"water","label":"Water per week","min":0,"max":10,"value":2,"unit":"litres"}}],"values":[{{"id":"leaves","label":"Leaves grown","expr":"min(30, water * 6)","unit":"leaves"}},{{"id":"rot","label":"Root rot risk","expr":"max(0, (water - 6) * 25)","unit":"%"}}],"marks":[{{"kind":"count","value":"leaves","glyph":"tree"}},{{"kind":"plot","value":"rot","x":"water"}}],"notes":[{{"value":"rot","above":50,"text":"Too much of a good thing drowns the roots."}}]}}  (a live model of the concept the learner drives: 1-3 controls are quantities the learner changes; values are arithmetic over control ids and earlier value ids (+ - * / ^, parentheses, min max round abs sqrt floor ceil only; no other functions, no text); marks draw values: "count" repeats a glyph so amounts are seen, "plot" draws a value as a curve over a control, "meter" is a bar; glyph is one of soldier chariot horse coin grain cart tent city flag person building book idea clock heart shield tree spark; notes show the author's point when a value crosses a threshold. The example above is about gardening only to show the format: never reuse its ids, labels or formulas; build the controls, values and glyphs from this chapter's own quantities. Use the book's own numbers where it gives them; never invent a precise figure the book does not support, use simple proportions instead.)
-{{"type":"steps","title":"...","steps":[{{"title":"...","detail":"..."}}]}}
-{{"type":"compare","title":"...","columns":["A","B"],"rows":[{{"label":"aspect","cells":["...","..."]}}]}}
-{{"type":"timeline","title":"...","events":[{{"when":"...","what":"..."}}]}}  (only if the source has a sequence in time)
-{{"type":"quote","text":"EXACT words copied from the chapter text","page":12}}
-{{"type":"quiz","question":"...","options":["...","...","...","..."],"answer":0,"explanation":"why"}}  (answer = index of the correct option; test understanding, not trivia)
-{{"type":"flashcards","cards":[{{"front":"...","back":"..."}}]}}
-{{"type":"scenario","situation":"a realistic situation where the concept applies","choices":[{{"label":"...","outcome":"what happens","best":true}}]}}
-{{"type":"counterpoint","claim":"the author's central claim on this concept, in plain words","page":12,"counter":"the strongest argument against the claim, 2-3 sentences: the evidence or reasoning a thoughtful critic would give, not a description of who disagrees; do not answer it for the author"}}
+{catalogue}
 
-Put all blocks inside the ONE "blocks" array. {order}
+Put all blocks inside the ONE "blocks" array.
 Every explain and key_idea block lists 1 to 3 "sources": short passages copied word for word from the chapter that back its claims. If a block is your own interpretation with no passage behind it, give "sources": [] rather than inventing one.
 {learner}Paragraphs are 2-4 sentences each. A lesson without the quotes, the practice block and the quiz is incomplete. Quotes must be copied word for word from the chapter text below, with the page number from its [p. N] marker.
 
@@ -1252,6 +1232,7 @@ CHAPTER TEXT:
 {source}"#,
         writing = writing_section(),
         learner = learner_section(learner),
+        catalogue = BLOCK_CATALOGUE,
         concept_title = concept.title,
         concept_why = concept.why,
         source = truncate_chars(source, MAX_SOURCE_CHARS)
@@ -1397,6 +1378,7 @@ fn salvage_lesson(json: &str) -> Option<Lesson> {
             .ok()
             .and_then(|v| shapes(v.get("shape")?.clone()))
             .unwrap_or_default(),
+        basis: Vec::new(),
         blocks,
     })
 }
@@ -2038,6 +2020,7 @@ pub fn parse_rewrite(model_output: &str, original: &Block, source: &str) -> Teac
         objectives: Vec::new(),
         prerequisites: Vec::new(),
         shape: Vec::new(),
+        basis: Vec::new(),
         blocks: vec![block],
     });
     lesson
@@ -2514,6 +2497,7 @@ mod tests {
             false,
             &Learner::default(),
             &["Moral Law".into()],
+            &[],
         );
         assert!(p.contains("\"Moral Law\""));
 
@@ -2559,6 +2543,7 @@ mod tests {
             false,
             &Learner::default(),
             &[],
+            &[],
         );
         assert!(!plain.contains("THE LEARNER"));
         let l = Learner {
@@ -2587,7 +2572,8 @@ mod tests {
             assert!(s.contains(want), "missing {want}");
         }
         assert!(
-            lesson_prompt("B", "Ch", &c, "[p. 1] text", false, &l, &[]).contains("THE LEARNER")
+            lesson_prompt("B", "Ch", &c, "[p. 1] text", false, &l, &[], &[])
+                .contains("THE LEARNER")
         );
         // Unknown values add nothing rather than odd instructions.
         let odd = Learner {
@@ -3084,6 +3070,7 @@ mod tests {
                 "x",
                 true,
                 &Learner::default(),
+                &[],
                 &[]
             )
             .contains("No em dashes")

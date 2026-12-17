@@ -570,6 +570,18 @@ export function LessonView({
                   <p className="lesson-shape">
                     Built around{" "}
                     {lesson.shape!.map((s) => SHAPE_WORDS[s]).filter(Boolean).join(" and ")}
+                    {lesson.basis?.some((b) => b.evidence) && (
+                      <Tip
+                        text={`Laid out from the chapter: ${lesson.basis
+                          .filter((b) => b.evidence)
+                          .map((b) => `"${b.evidence!.text}"${b.evidence!.page ? ` (p. ${b.evidence!.page})` : ""}`)
+                          .join("; ")}`}
+                      >
+                        <span className="badge" tabIndex={0}>
+                          why
+                        </span>
+                      </Tip>
+                    )}
                   </p>
                 )}
                 {(lesson.prerequisites?.length ?? 0) > 0 && (
