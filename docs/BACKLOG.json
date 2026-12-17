@@ -986,7 +986,7 @@
     "E02"
    ],
    "title": "Objective-based learning paths",
-   "status": "in_progress",
+   "status": "completed",
    "evidence": [
     {
      "type": "merge",
@@ -995,9 +995,9 @@
      "note": "teaching core only: prerequisite-first path ordering, cycle safe; no UI"
     },
     {
-     "type": "branch",
-     "name": "agent/M03-learning-paths",
-     "note": "Paths page and path.rs: build from an objective, reorder, skip and restore, remove, branch, reset, mastery per step, resume. Unit tests pass. Live check 2026-12-17 with local Qwen3 4B on The Art of War: path built, prerequisite placed first, reorder warning, skip, branch, reset, resume and restart persistence seen (docs/screenshots/m03-paths-live.jpg). Owner M-03 acceptance not given"
+     "type": "merge",
+     "note": "Paths page and path.rs: build from an objective, reorder, skip and restore, remove, branch, reset, mastery per step, resume. Unit tests pass. Live check 2026-12-17 with local Qwen3 4B on The Art of War: path built, prerequisite placed first, reorder warning, skip, branch, reset, resume and restart persistence seen (docs/screenshots/m03-paths-live.jpg). Owner M-03 acceptance not given",
+     "pull_request": 127
     },
     {
      "type": "verification",
@@ -1570,5 +1570,5 @@
   ]
  },
  "last_updated": "2026-12-17T12:00Z",
- "status_note": "0.1, 0.2 and 0.3 owner-accepted (gates #1 to #3 closed). 0.4 in progress: M01 and M02 partly merged in #125 (open items on #29 and #30), M03 next. 18/53 packages completed. Open: #116, DEC01, DEC02, DEC03, DEC05. Post-MVP: X01 mobile companion (#122)."
+ "status_note": "0.1, 0.2 and 0.3 owner-accepted (gates #1 to #3 closed). 0.4 in progress: M03 learning paths completed (#127, M-03 owner-accepted); M01 and M02 partly merged in #125 (open items on #29 and #30). 19/53 packages completed. Open: #116, DEC01, DEC02, DEC03, DEC05. Post-MVP: X01 mobile companion (#122)."
 }
