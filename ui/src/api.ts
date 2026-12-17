@@ -123,7 +123,12 @@ export type LearningPath = {
   next: string | null;
   done: number;
   active: number;
+  /** M04: what stands between you and the objective, by kind, with the evidence. */
+  gaps: Gap[];
 };
+export type GapKind = "missing_source" | "prerequisite" | "unassessed" | "weakness";
+/** `subject` is a concept id, or the topic for a missing source. */
+export type Gap = { kind: GapKind; subject: string; why: string; benefit: string };
 export type PathEdit =
   | { kind: "order"; concepts: string[] }
   | { kind: "skip"; concept: string; skipped: boolean }
