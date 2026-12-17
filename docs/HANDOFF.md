@@ -3,6 +3,21 @@
 Date: 2026-12-17. Phase: milestone 0.4 learning intelligence in progress. Milestones 0.1 to 0.3 signed off (gates #1 to #3 closed); 0.2 open items in #116.
 
 
+## 2026-12-17: the other four shapes checked live (agent, branch agent/concept-figures)
+
+- Owner asked to check process, trade_off, story and spectrum. Local Qwen3 4B only. Each first failed for a reason in our code, not the model; the model named the right shape in direct calls every time.
+- Fixes in `crates/teaching`:
+  - Translator notes. The Giles translation puts bracketed commentary inside Sun Tzu's sentences, so a faithful quote of the author never matched. Quotes and evidence are now also checked against the source with bracketed asides removed (`[p. N]` markers kept; an unmatched `]` dropped), and against a version without section markers, for a sentence that runs across a section break. Page numbers come from the first version that holds the passage; a passage found only in the marker-free version gets the model's page. `haystack_of`, `without_asides`, `without_markers` in `lib.rs`; used everywhere quotes are verified.
+  - Long passages. The analysis copied 70+ words for trade_off and story, over the 60-word evidence limit. `parse_shape` now tries the whole passage, its first 40 words, then each sentence (6 words or more), and keeps the first piece that is in the chapter and fits the shape.
+  - Cut-off replies. For the story the model copied the whole episode and hit the 512-token limit, leaving broken JSON. `cut_reply` reads each shape and whatever part of its passage arrived.
+  - Trade_off wording. "Which of the two generals has most ability?" had no contrast word; the list gained two, side, sides, both, either, stronger, weaker, greater.
+  - Tests: `the_author_matches_through_translator_notes` (also a quote across a section break), and cases for a long passage and a cut-off reply in `a_shape_needs_a_real_passage_that_shows_it`.
+- Live results in the app:
+  - Process, "Five Methods of Fire Attacks" (chapter XII): built around the steps; explain, then the five methods as steps.
+  - Trade_off, "Seven Criteria for Victory" (chapter I): built around a trade-off; explain, then a balance of the seven points. Screenshot `docs/screenshots/layout-trade-off-seven-criteria.jpg`.
+  - Story, "Sun Tzu's experiment with women" (introduction): built around the story; explain, the story's quote, a timeline of the drill. The model merged two separate sayings into one quote and the app marks it "not found word for word", which is correct. Screenshot `docs/screenshots/layout-story-drill.jpg`.
+  - Spectrum: no mapped concept in the app carried it, so it was checked with the analysis call only, outside the app, on the book's real text. "Too frequent rewards ... too many punishments" (chapter IX) was named spectrum and passed the check twice, through a translator note. "Five dangerous faults" was named spectrum with a passage that has no more-or-less wording, and the check refused it, so it falls back to argument. A spectrum lesson was not generated in the app.
+
 ## 2026-12-17: shape analysis, code-built plans, floor and repair (agent, branch agent/concept-figures)
 
 - Closes the three gaps of the shape layout below: the 4B model labelled nearly every concept "argument", the floor was not enforced, and a missing lead block stayed missing.

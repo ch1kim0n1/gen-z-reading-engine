@@ -1269,7 +1269,7 @@ pub fn parse_lesson(model_output: &str, source: &str) -> TeachingResult<Lesson> 
         (Ok(strict), _) => strict,
         (Err(error), found) => found.ok_or(error)?,
     };
-    let haystack = normalize(source);
+    let haystack = haystack_of(source);
     lesson.blocks.truncate(MAX_BLOCKS);
     lesson
         .blocks
@@ -1612,9 +1612,14 @@ fn verify_evidence(evidence: &mut Vec<Evidence>, normalized_source: &str) {
 
 /// The `[p. N]` page a passage of normalized source text sits on.
 fn page_at(normalized_source: &str, needle: &str) -> Option<u32> {
-    let at = normalized_source.find(needle)?;
-    let marker = normalized_source[..at].rfind("[p. ")?;
-    let rest = &normalized_source[marker + 4..];
+    // A haystack holds several versions of the source; the page comes from
+    // the first one the passage is in.
+    let part = normalized_source
+        .split('\u{0}')
+        .find(|p| p.contains(needle))?;
+    let at = part.find(needle)?;
+    let marker = part[..at].rfind("[p. ")?;
+    let rest = &part[marker + 4..];
     rest[..rest.find(']')?].parse().ok()
 }
 
@@ -1623,6 +1628,67 @@ fn page_at(normalized_source: &str, needle: &str) -> Option<u32> {
 pub fn contains_text(haystack: &str, needle: &str) -> bool {
     let needle = normalize(needle);
     !needle.is_empty() && normalize(haystack).contains(&needle)
+}
+
+/// The normalized source that quotes and evidence are checked against: the
+/// text as it is, then the same text without bracketed asides (translator
+/// commentary, footnote marks; `[p. N]` page markers stay), so the author's
+/// own sentence still matches when a translation interrupts it with notes.
+/// A last version also drops the section markers, for a sentence that runs
+/// across a section break; a passage found only there has no section number.
+fn haystack_of(source: &str) -> String {
+    let plain = without_asides(source);
+    format!(
+        "{}\u{0}{}\u{0}{}",
+        normalize(source),
+        normalize(&plain),
+        normalize(&without_markers(&plain))
+    )
+}
+
+fn without_markers(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find("[p. ") {
+        out.push_str(&rest[..at]);
+        match rest[at..].find(']') {
+            Some(end) => rest = &rest[at + end + 1..],
+            None => {
+                rest = &rest[at..];
+                break;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn without_asides(source: &str) -> String {
+    let mut out = String::with_capacity(source.len());
+    let mut depth = 0usize;
+    let mut rest = source;
+    while let Some(ch) = rest.chars().next() {
+        let page_marker = ch == '['
+            && rest.starts_with("[p. ")
+            && rest[4..]
+                .find(']')
+                .is_some_and(|e| rest[4..4 + e].chars().all(|c| c.is_ascii_digit()));
+        if depth == 0 && page_marker {
+            let end = rest.find(']').unwrap_or(0) + 1;
+            out.push_str(&rest[..end]);
+            rest = &rest[end..];
+            continue;
+        }
+        match ch {
+            '[' => depth += 1,
+            // An unmatched closing bracket is a broken aside, never text.
+            ']' => depth = depth.saturating_sub(1),
+            c if depth == 0 => out.push(c),
+            _ => {}
+        }
+        rest = &rest[ch.len_utf8()..];
+    }
+    out
 }
 
 /// Lowercase, collapse whitespace, unify quote/dash punctuation, and drop
@@ -1747,7 +1813,7 @@ pub fn parse_answer(model_output: &str, source: &str) -> TeachingResult<Answer> 
     for p in &mut answer.paragraphs {
         *p = strip_em_dashes(p);
     }
-    let haystack = normalize(source);
+    let haystack = haystack_of(source);
     answer.quotes.retain(|q| !q.text.trim().is_empty());
     answer.quotes.truncate(3);
     for q in &mut answer.quotes {
@@ -1876,7 +1942,7 @@ pub fn parse_diagnosis(
         evidence: reply.sources,
         corrected: false,
     };
-    if !sanitize_block(&mut block, &normalize(source)) {
+    if !sanitize_block(&mut block, &haystack_of(source)) {
         return Err(TeachingError::Invalid(
             "the re-explanation came back empty".into(),
         ));
@@ -1911,7 +1977,7 @@ pub fn parse_expansion(model_output: &str, phrase: &str, source: &str) -> Teachi
         evidence: Vec::new(),
         corrected: false,
     };
-    if !sanitize_block(&mut block, &normalize(source)) {
+    if !sanitize_block(&mut block, &haystack_of(source)) {
         return Err(TeachingError::Invalid(
             "the explanation came back empty".into(),
         ));
@@ -1991,7 +2057,7 @@ pub fn parse_rewrite(model_output: &str, original: &Block, source: &str) -> Teac
             "the rewrite changed the block type".into(),
         ));
     }
-    if !sanitize_block(&mut block, &normalize(source)) {
+    if !sanitize_block(&mut block, &haystack_of(source)) {
         return Err(TeachingError::Invalid("the rewrite came back empty".into()));
     }
     if let (
@@ -2199,7 +2265,7 @@ pub fn parse_feedback(model_output: &str, source: &str) -> TeachingResult<Feedba
     if f.got.is_empty() && f.missed.is_empty() && f.wrong.is_empty() {
         return Err(TeachingError::Invalid("empty feedback".into()));
     }
-    let haystack = normalize(source);
+    let haystack = haystack_of(source);
     f.quotes.retain(|q| !q.text.trim().is_empty());
     f.quotes.truncate(2);
     for q in &mut f.quotes {

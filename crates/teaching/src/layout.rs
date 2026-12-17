@@ -99,6 +99,14 @@ const COUNT_WORDS: &[&str] = &[
     "steps", "ways", "kinds", "before",
 ];
 const CONTRAST_WORDS: &[&str] = &[
+    "side",
+    "sides",
+    "both",
+    "either",
+    "two",
+    "stronger",
+    "weaker",
+    "greater",
     "than",
     "whereas",
     "versus",
@@ -176,10 +184,10 @@ pub fn parse_shape(model_output: &str, source: &str) -> Vec<ShapeBasis> {
         #[serde(default, alias = "passage", alias = "quote")]
         evidence: String,
     }
-    let Ok(json) = extract_json(model_output) else {
-        return Vec::new();
-    };
-    let Ok(value) = lenient::<serde_json::Value>(json) else {
+    let parsed = extract_json(model_output)
+        .ok()
+        .and_then(|json| lenient::<serde_json::Value>(json).ok());
+    let Some(value) = parsed.or_else(|| cut_reply(model_output)) else {
         return Vec::new();
     };
     let list = match value {
@@ -189,7 +197,7 @@ pub fn parse_shape(model_output: &str, source: &str) -> Vec<ShapeBasis> {
             _ => vec![v],
         },
     };
-    let haystack = normalize(source);
+    let haystack = haystack_of(source);
     let mut out: Vec<ShapeBasis> = Vec::new();
     for item in list {
         let Ok(raw) = serde_json::from_value::<Raw>(item) else {
@@ -201,15 +209,30 @@ pub fn parse_shape(model_output: &str, source: &str) -> Vec<ShapeBasis> {
         if shape == Shape::Unknown || out.iter().any(|b| b.shape == shape) {
             continue;
         }
-        let mut evidence = vec![Evidence {
-            text: raw.evidence.trim().to_string(),
-            page: None,
-        }];
-        verify_evidence(&mut evidence, &haystack);
-        let Some(e) = evidence.pop() else { continue };
-        if !passage_shows(shape, &e.text) {
+        // Models often copy more than asked: try the whole passage, then its
+        // first 40 words, then each of its sentences, and keep the first
+        // piece that is in the chapter and shows the shape.
+        let text = raw.evidence.trim();
+        let words: Vec<&str> = text.split_whitespace().collect();
+        let mut pieces = vec![text.to_string(), words[..words.len().min(40)].join(" ")];
+        pieces.extend(
+            text.split_inclusive(['.', '?', '!', ';'])
+                .map(|p| p.trim().to_string()),
+        );
+        let Some(e) = pieces
+            .into_iter()
+            .filter(|p| p.split_whitespace().count() >= 6)
+            .find_map(|piece| {
+                let mut evidence = vec![Evidence {
+                    text: piece,
+                    page: None,
+                }];
+                verify_evidence(&mut evidence, &haystack);
+                evidence.pop().filter(|e| passage_shows(shape, &e.text))
+            })
+        else {
             continue;
-        }
+        };
         out.push(ShapeBasis {
             shape,
             evidence: Some(e),
@@ -219,6 +242,49 @@ pub fn parse_shape(model_output: &str, source: &str) -> Vec<ShapeBasis> {
         }
     }
     out
+}
+
+/// A reply cut off by the token limit, usually inside a long passage: read
+/// each shape and as much of its passage as arrived.
+fn cut_reply(text: &str) -> Option<serde_json::Value> {
+    let mut items = Vec::new();
+    let mut rest = text;
+    while let Some(at) = rest.find("\"shape\"") {
+        rest = &rest[at + 7..];
+        let Some(shape) = string_after_colon(rest) else {
+            break;
+        };
+        let evidence = rest
+            .find("\"evidence\"")
+            .and_then(|e| string_after_colon(&rest[e + 10..]))
+            .unwrap_or_default();
+        items.push(serde_json::json!({ "shape": shape, "evidence": evidence }));
+    }
+    (!items.is_empty()).then_some(serde_json::Value::Array(items))
+}
+
+/// The JSON string after `: "`, up to its closing quote or the end of text.
+fn string_after_colon(text: &str) -> Option<String> {
+    let text = text
+        .trim_start()
+        .strip_prefix(':')?
+        .trim_start()
+        .strip_prefix('"')?;
+    let mut end = text.len();
+    let mut escaped = false;
+    for (i, c) in text.char_indices() {
+        match c {
+            _ if escaped => escaped = false,
+            '\\' => escaped = true,
+            '"' => {
+                end = i;
+                break;
+            }
+            _ => {}
+        }
+    }
+    let raw = text[..end].trim_end_matches('\\');
+    serde_json::from_str(&format!("\"{raw}\"")).ok()
 }
 
 /// One line of a block plan: where it applies and what to write.
@@ -500,7 +566,7 @@ pub fn settle(lesson: &mut Lesson, basis: &[ShapeBasis], source: &str) {
         .iter()
         .any(|b| matches!(b, Block::Quote { verified: true, .. }));
     if !has_quote {
-        let haystack = normalize(source);
+        let haystack = haystack_of(source);
         let found = basis
             .iter()
             .filter_map(|b| b.evidence.clone())
@@ -608,7 +674,7 @@ pub fn parse_block(model_output: &str, kind: &str, source: &str) -> TeachingResu
     }
     let mut block: Block =
         serde_json::from_value(value).map_err(|e| TeachingError::Invalid(e.to_string()))?;
-    if block_type(&block) != kind || !sanitize_block(&mut block, &normalize(source)) {
+    if block_type(&block) != kind || !sanitize_block(&mut block, &haystack_of(source)) {
         return Err(TeachingError::Invalid(format!("no usable {kind} block")));
     }
     let lesson = strip_lesson_dashes(Lesson {
@@ -654,6 +720,28 @@ mod tests {
         );
         assert_eq!(process[0].shape, Shape::Process);
         assert!(parse_shape("not json", SOURCE).is_empty());
+        // A reply cut off inside its passage still counts.
+        let cut = parse_shape(
+            r#"{"shapes": [{"shape": "quantity", "evidence": "the expenditure at home and at the front will reach the total of a thousand ounces of silver per day. There are five ways of attacking with \"fi"#,
+            SOURCE,
+        );
+        assert_eq!(cut[0].shape, Shape::Quantity);
+        // A passage past the evidence limit is cut to a piece that verifies.
+        let long = format!(
+            r#"{{"shape":"quantity","evidence":"{} {}"}}"#,
+            "Sun Tzu said: In the operations of war, where there are in the field a thousand swift chariots, the expenditure at home and at the front will reach the total of a thousand ounces of silver per day.",
+            "There are five ways of attacking with fire. The first is to burn soldiers in their camp; the second is to burn stores. All warfare is based on deception."
+        );
+        let cut = parse_shape(&long, SOURCE);
+        assert_eq!(cut[0].shape, Shape::Quantity);
+        assert!(
+            cut[0]
+                .evidence
+                .as_ref()
+                .unwrap()
+                .text
+                .contains("thousand ounces")
+        );
         assert!(
             parse_shape(
                 r#"{"shapes":[{"shape":"quantity","evidence":"Sun Tzu said: In the operations"}]}"#,
@@ -782,5 +870,39 @@ mod tests {
         let wrong =
             r#"{"type":"quiz","question":"q","options":["a","b"],"answer":0,"explanation":"e"}"#;
         assert!(parse_block(wrong, "scene", SOURCE).is_err());
+    }
+}
+
+#[cfg(test)]
+mod aside_tests {
+    use super::*;
+
+    #[test]
+    fn the_author_matches_through_translator_notes() {
+        let source = "[p. 118] 2. The first is to burn soldiers in their camp; [So Tu Mu. Li says: \"Set fire [see XI. § 51] to the camp.\"] the second is to burn stores; [1] ] the third is to burn baggage-trains.";
+        let out = r#"{"shapes":[{"shape":"process","evidence":"The first is to burn soldiers in their camp; the second is to burn stores; the third is to burn baggage-trains"}]}"#;
+        let basis = parse_shape(out, source);
+        assert_eq!(basis.len(), 1);
+        assert_eq!(basis[0].shape, Shape::Process);
+        assert_eq!(basis[0].evidence.as_ref().unwrap().page, Some(118));
+        // A section break inside the sentence does not hide it either.
+        let split = source.replace("the second is", "[p. 119] the second is");
+        let out = r#"{"concept":"c","hook":"h","blocks":[{"type":"explain","title":"t","paragraphs":["p"]},{"type":"quote","text":"The first is to burn soldiers in their camp; the second is to burn stores"},{"type":"quiz","question":"q","options":["a","b"],"answer":0,"explanation":"e"}]}"#;
+        let lesson = parse_lesson(out, &split).unwrap();
+        assert!(
+            lesson
+                .blocks
+                .iter()
+                .any(|b| matches!(b, Block::Quote { verified: true, .. })),
+            "quote across a section break verifies"
+        );
+        // A sentence the commentary only seems to contain is still refused.
+        assert!(
+            parse_shape(
+                r#"{"shape":"process","evidence":"the camp. the second is to burn"}"#,
+                source
+            )
+            .is_empty()
+        );
     }
 }
