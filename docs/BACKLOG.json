@@ -986,13 +986,18 @@
     "E02"
    ],
    "title": "Objective-based learning paths",
-   "status": "backlog",
+   "status": "in_progress",
    "evidence": [
     {
      "type": "merge",
      "commit": "0138ffb08944d8664f0136caa89638eff76c92c6",
      "pull_request": 125,
      "note": "teaching core only: prerequisite-first path ordering, cycle safe; no UI"
+    },
+    {
+     "type": "branch",
+     "name": "agent/M03-learning-paths",
+     "note": "Paths page and path.rs: build from an objective, reorder, skip and restore, remove, branch, reset, mastery per step, resume. Unit tests pass; live model run and M-03 hands-on case not run yet"
     }
    ],
    "visual_direction": [

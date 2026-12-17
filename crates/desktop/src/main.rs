@@ -6,6 +6,7 @@
 mod graph;
 mod mastery;
 mod models;
+mod path;
 mod profile;
 mod voice;
 
@@ -3384,6 +3385,9 @@ fn main() {
             mastery::concept_mastery,
             mastery::start_assessment,
             mastery::grade_assessment,
+            path::learning_paths,
+            path::edit_path,
+            path::create_path,
             profile::save_profile,
             profile::delete_profile,
             lesson_history,

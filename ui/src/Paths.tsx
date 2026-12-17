@@ -1,0 +1,227 @@
+import { ArrowDown, ArrowUp, ArrowRight, Eye, EyeOff, GitBranch, RotateCcw, Sparkles, Trash2, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { api, type LearningPath, type PathEdit, type PathStepView } from "./api";
+import { MASTERY_LABEL } from "./Lesson";
+
+/*
+ * Learning paths (M03): an objective becomes concepts from your books,
+ * prerequisites first. Reorder, skip, remove, branch or reset; each step shows
+ * what the evidence says, and the path resumes where you left it. Global view,
+ * so it stays in the cosmic shell; opening a step enters that book's world.
+ */
+
+export function Paths({
+  onOpen,
+  onHue,
+  fail,
+  failOrSetup,
+}: {
+  onOpen: (step: PathStepView) => void;
+  onHue: () => void;
+  fail: (e: unknown) => void;
+  failOrSetup: (e: unknown) => void;
+}) {
+  const [paths, setPaths] = useState<LearningPath[] | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [objective, setObjective] = useState("");
+  const [building, setBuilding] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => {
+    onHue();
+    api.learningPaths().then(setPaths, fail);
+  }, [fail, onHue]);
+
+  const build = async () => {
+    setBuilding(true);
+    try {
+      const all = await api.createPath(objective);
+      setPaths(all);
+      setSelected(all[0]?.id ?? null);
+      setObjective("");
+    } catch (e) {
+      failOrSetup(e);
+    } finally {
+      setBuilding(false);
+    }
+  };
+
+  const edit = (id: string, e: PathEdit) =>
+    api.editPath(id, e).then((all) => {
+      setPaths(all);
+      if (e.kind === "branch") setSelected(all[all.findIndex((p) => p.id === id) + 1]?.id ?? id);
+      if (e.kind === "delete") setSelected(null);
+    }, fail);
+
+  if (!paths) return <div className="reader-loading">Loading paths…</div>;
+  const path = paths.find((p) => p.id === selected) ?? paths[0];
+
+  const move = (p: LearningPath, i: number, by: number) => {
+    const order = p.steps.map((s) => s.concept);
+    [order[i], order[i + by]] = [order[i + by], order[i]];
+    edit(p.id, { kind: "order", concepts: order });
+  };
+
+  return (
+    <section className="stats paths">
+      <h1>Learning paths</h1>
+      <p className="muted">
+        Say what you want to be able to do. The path picks concepts from your mapped chapters and puts what each one needs
+        first.
+      </p>
+
+      <form
+        className="path-new"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (objective.trim() && !building) build();
+        }}
+      >
+        <label htmlFor="path-objective" className="sr-only">
+          Your objective
+        </label>
+        <input
+          id="path-objective"
+          className="path-input"
+          placeholder="For example: negotiate without giving up what matters"
+          maxLength={300}
+          value={objective}
+          onChange={(e) => setObjective(e.target.value)}
+        />
+        <button className="btn primary" disabled={!objective.trim() || building}>
+          <Sparkles size={14} /> {building ? "Building…" : "Build path"}
+        </button>
+      </form>
+
+      {paths.length > 1 && (
+        <div className="chips" role="group" aria-label="Your paths">
+          {paths.map((p) => (
+            <button
+              key={p.id}
+              className={`chip${p.id === path?.id ? " on" : ""}`}
+              aria-pressed={p.id === path?.id}
+              onClick={() => (setSelected(p.id), setDeleting(false))}
+            >
+              {p.parent && <GitBranch size={12} />} {p.name}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {!path && <p className="muted">No paths yet. Map a few chapters, then build one from an objective.</p>}
+
+      {path && (
+        <section className="stats-block" aria-labelledby="path-title">
+          <div className="path-head">
+            <div>
+              <h2 id="path-title">{path.name}</h2>
+              <p className="muted">
+                {path.active ? `${path.done} of ${path.active} steps demonstrated` : "No steps on this path"}
+                {path.parent ? ` · branched from ${paths.find((p) => p.id === path.parent)?.name ?? "a deleted path"}` : ""}
+              </p>
+            </div>
+            <div className="path-actions">
+              {path.next && (
+                <button className="btn primary" onClick={() => openStep(path, path.steps.find((s) => s.concept === path.next)!)}>
+                  Continue <ArrowRight size={14} />
+                </button>
+              )}
+              <button className="btn ghost" onClick={() => edit(path.id, { kind: "branch" })}>
+                <GitBranch size={14} /> Branch
+              </button>
+              <button className="btn ghost" onClick={() => edit(path.id, { kind: "reset" })}>
+                <RotateCcw size={14} /> Reset to suggested order
+              </button>
+              {deleting ? (
+                <button className="btn danger" onClick={() => edit(path.id, { kind: "delete" })}>
+                  <Trash2 size={14} /> Delete this path
+                </button>
+              ) : (
+                <button className="btn ghost" aria-label="Delete path" onClick={() => setDeleting(true)}>
+                  <Trash2 size={14} />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {path.problems.length > 0 && (
+            <div className="path-warn" role="status">
+              {path.problems.map(([step, pre]) => (
+                <p key={step + pre}>
+                  "{step}" now comes before "{pre}", which it needs.
+                </p>
+              ))}
+            </div>
+          )}
+
+          <ol className="path-steps">
+            {path.steps.map((s, i) => (
+              <li key={s.concept} className={`path-step${s.skipped || s.gone ? " off" : ""}${s.concept === path.next ? " next" : ""}`}>
+                <span className={`path-mark m-${s.mastery}`} aria-hidden />
+                <button className="path-open" disabled={s.gone || s.skipped} onClick={() => openStep(path, s)}>
+                  <strong>{s.title}</strong>
+                  <span className="muted">
+                    {s.gone ? "No longer in your library" : `${s.book_title} · ${s.reason}`}
+                  </span>
+                </button>
+                <span className="path-state">{s.skipped ? "Skipped" : MASTERY_LABEL[s.mastery]}</span>
+                <span className="path-tools">
+                  <button className="btn ghost icon-btn" aria-label={`Move "${s.title}" up`} disabled={i === 0} onClick={() => move(path, i, -1)}>
+                    <ArrowUp size={14} />
+                  </button>
+                  <button
+                    className="btn ghost icon-btn"
+                    aria-label={`Move "${s.title}" down`}
+                    disabled={i === path.steps.length - 1}
+                    onClick={() => move(path, i, 1)}
+                  >
+                    <ArrowDown size={14} />
+                  </button>
+                  <button
+                    className="btn ghost icon-btn"
+                    aria-label={s.skipped ? `Restore "${s.title}"` : `Skip "${s.title}"`}
+                    onClick={() => edit(path.id, { kind: "skip", concept: s.concept, skipped: !s.skipped })}
+                  >
+                    {s.skipped ? <Eye size={14} /> : <EyeOff size={14} />}
+                  </button>
+                  <button
+                    className="btn ghost icon-btn"
+                    aria-label={`Remove "${s.title}" from this path`}
+                    onClick={() => edit(path.id, { kind: "remove", concept: s.concept })}
+                  >
+                    <X size={14} />
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ol>
+
+          {path.missing.length > 0 && (
+            <>
+              <h2>Not covered by your books</h2>
+              <ul className="facts">
+                {path.missing.map((m) => (
+                  <li key={m.topic}>
+                    <strong>{m.topic}</strong>
+                    {m.why && `: ${m.why}`}
+                    {m.books.length > 0 && (
+                      <span className="muted">
+                        {" "}
+                        Suggested by the AI, not checked: {m.books.map((b) => (b.author ? `${b.title} (${b.author})` : b.title)).join(", ")}.
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </section>
+      )}
+    </section>
+  );
+
+  function openStep(p: LearningPath, s: PathStepView) {
+    api.editPath(p.id, { kind: "open", concept: s.concept }).catch(() => {});
+    onOpen(s);
+  }
+}

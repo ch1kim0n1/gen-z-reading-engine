@@ -97,6 +97,42 @@ export type Judgement = { met: boolean; why: string };
 export type ConceptEvidence = { read: boolean; quizzes: number; first_try: number; assessments: [number, number][]; teach_backs: string[]; reviews: boolean[]; misconceptions: string[] };
 export type MasteryView = { state: Mastery; evidence: ConceptEvidence; assessments: { at: string; item: { kind: "assessment"; questions: RubricQuestion[]; answers: string[]; judgements: Judgement[][] } }[] };
 export type Graded = { judgements: Judgement[][]; met: number; total: number; state: Mastery };
+export type PathStepView = {
+  concept: string;
+  reason: string;
+  skipped: boolean;
+  /** No longer in the library (book or chapter map removed). */
+  gone: boolean;
+  book_id: string;
+  book_title: string;
+  chapter: number;
+  index: number;
+  title: string;
+  mastery: Mastery;
+};
+export type LearningPath = {
+  id: string;
+  name: string;
+  objective: string;
+  parent: string | null;
+  at: string;
+  missing: { topic: string; why: string; books: { title: string; author: string }[] }[];
+  steps: PathStepView[];
+  /** [step, prerequisite placed after it], by title. */
+  problems: [string, string][];
+  next: string | null;
+  done: number;
+  active: number;
+};
+export type PathEdit =
+  | { kind: "order"; concepts: string[] }
+  | { kind: "skip"; concept: string; skipped: boolean }
+  | { kind: "remove"; concept: string }
+  | { kind: "reset" }
+  | { kind: "branch" }
+  | { kind: "rename"; name: string }
+  | { kind: "open"; concept: string }
+  | { kind: "delete" };
 export type Block =
   | { type: "explain"; title: string; paragraphs: string[]; /** The phrase the learner went deeper on or didn't get. */ asked?: string | null; /** Set when this is an accepted chat answer. */ question?: string | null; evidence?: Evidence[]; corrected?: boolean }
   | { type: "key_idea"; text: string; evidence?: Evidence[]; corrected?: boolean }
@@ -362,6 +398,9 @@ export const api = {
     invoke<RubricQuestion[]>("start_assessment", { bookId, chapter, concept }),
   gradeAssessment: (bookId: string, chapter: number, concept: number, questions: RubricQuestion[], answers: string[]) =>
     invoke<Graded>("grade_assessment", { bookId, chapter, concept, questions, answers }),
+  learningPaths: () => invoke<LearningPath[]>("learning_paths"),
+  createPath: (objective: string) => invoke<LearningPath[]>("create_path", { objective }),
+  editPath: (id: string, edit: PathEdit) => invoke<LearningPath[]>("edit_path", { id, edit }),
   explainBack: (bookId: string, chapter: number, concept: number, explanation: string) =>
     invoke<ExplainRecord>("explain_back", { bookId, chapter, concept, explanation }),
   reviewMissed: (bookId: string, chapter: number, concept: number, question: string) =>

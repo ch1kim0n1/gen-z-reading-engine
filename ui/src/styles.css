@@ -1073,3 +1073,35 @@ mark.cited { background: hsl(var(--hue) 100% 64% / 0.28); color: inherit; border
 .rubric li.met svg { color: var(--good, #34c759); }
 .rubric li.unmet svg { color: var(--muted, #8e8e93); }
 .rubric .badge { margin-left: 0.4rem; }
+
+/* Learning paths (M03) */
+.path-new { display: flex; gap: 10px; margin: 18px 0 22px; }
+.path-input { flex: 1; min-width: 0; height: 34px; padding: 0 12px; border-radius: 8px; border: 0.5px solid var(--hairline-strong); background: rgba(0, 0, 0, 0.22); color: var(--text); font: inherit; font-size: 14px; }
+.path-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px hsl(var(--hue) 100% 64% / 0.35); }
+.paths .chips { margin-bottom: 22px; }
+.path-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; }
+.path-head h2 { color: var(--text); font-size: 18px; margin: 0 0 2px; }
+.path-head p { margin: 0; font-size: 13px; }
+.path-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.path-warn { padding: 10px 14px; margin-bottom: 12px; border-radius: 10px; background: rgba(255, 214, 10, 0.1); color: var(--text); font-size: 13px; }
+.path-warn p { margin: 2px 0; }
+.path-steps { list-style: none; padding: 0; margin: 0 0 28px; }
+.path-step { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 12px; }
+.path-step:hover { background: var(--glass-2); }
+.path-step.next { background: var(--glass-2); box-shadow: inset 2px 0 0 var(--accent); }
+.path-step.off .path-open { opacity: 0.5; }
+.path-open { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 0; border: none; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.path-open:disabled { cursor: default; }
+.path-open strong, .path-open .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.path-open .muted { font-size: 12.5px; }
+.path-state { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.path-tools { display: flex; gap: 2px; }
+.path-mark { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--muted); }
+.path-mark.m-explored { border-color: var(--accent); }
+.path-mark.m-developing, .path-mark.m-review_suggested { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 40%, transparent); }
+.path-mark.m-demonstrated { border-color: var(--good); background: var(--good); }
+@media (max-width: 600px) {
+  .path-new { flex-direction: column; }
+  .path-step { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .path-state { display: none; }
+}

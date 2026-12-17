@@ -13,6 +13,18 @@ Date: 2026-12-17. Phase: milestone 0.4 learning intelligence in progress. Milest
 - Next: M03 (#31) learning paths in the app.
 
 
+## 2026-12-17: M03 learning paths in the app (agent, branch agent/M03-learning-paths)
+
+- **Paths** in the top bar (`ui/src/Paths.tsx`). Type an objective, "Build path". The AI picks up to 12 mapped concepts from the whole library (`path_prompt`, `parse_path` from #125); `order_path` puts each concept's prerequisites right before it. Topics no book covers show under "Not covered by your books", with AI book suggestions marked as not checked.
+- Prerequisites come from each concept's newest lesson (`Lesson.prerequisites`, earlier concepts of the same chapter only). A concept without a lesson has no known prerequisites yet.
+- Edits (`edit_path`, `crates/desktop/src/path.rs`): move up and down, skip and restore, remove, reset to the suggested order, branch (a copy with `parent`; the original is untouched), rename, delete (two clicks). A reorder that puts a step before something it needs shows a warning instead of being refused.
+- Each step shows its mastery from evidence (M01). "Continue" opens the step opened last if it isn't demonstrated, otherwise the first step that isn't. Paths live in the setting `learning.paths`.
+- The Paths page is global, so it stays in the cosmic shell; opening a step enters that book's theme.
+- Checks: `cargo fmt --check`, `cargo clippy --workspace --all-targets -D warnings`, `cargo test --workspace` (new: `paths_edit_branch_reset_and_resume`, `bad_path_edits_change_nothing`, `library_needs_come_from_newest_lesson`), `npm --prefix ui run build`. App launched with an empty `GZRE_DATA_DIR`; the top bar shows Paths (`docs/screenshots/m03-paths-topbar.jpg`).
+- Not run: building a path against a real model, and the M-03 hands-on case. Both need a library with mapped chapters and lessons, plus a running model.
+- Limit: the prompt lists at most 400 concepts (`MAX_PROMPT_CONCEPTS`). Adding a concept by hand is not built; remove and reorder are.
+
+
 ## 2026-12-16: milestone 0.3 built in the desktop app (agent)
 
 - #118 E03, E05: explain and key idea blocks carry `evidence`, kept only when the words are in the chapter, with the page they really sit on (quotes too). No evidence: "Interpretation"; analogies: "Illustration". Unknown or broken parts are dropped or shown as a placeholder. Correct a claim; practice that tests it is flagged stale. Every lesson change is a version (`LessonRecord.change`, `at`), restorable from History. Coverage of the chapter's pages under each lesson.
