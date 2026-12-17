@@ -1056,6 +1056,12 @@
      "type": "pull_request",
      "branch": "agent/m05-recommendations",
      "note": "Global knowledge profile page (Knowledge.tsx, knowledge_profile): concepts grouped by evidence and topics not covered by your books, in the cosmic shell. Awaiting merge"
+    },
+    {
+     "type": "verification",
+     "date": "2026-12-17",
+     "note": "Knowledge page merged in PR #132 with owner acceptance; only the VD01 visual signoff remains (needs Figma)",
+     "pull_request": 132
     }
    ],
    "visual_direction": [
@@ -1071,12 +1077,18 @@
     "E05"
    ],
    "title": "Recommendation policy and learning evaluation",
-   "status": "in_progress",
+   "status": "completed",
    "evidence": [
     {
      "type": "pull_request",
      "branch": "agent/m05-recommendations",
      "note": "recommend, next_arm and evaluate in crates/teaching/src/recommend.rs; knowledge.rs commands; Knowledge page, comparison switch, Stats table, standard-lesson badge. Live check 2026-12-17 with the local model, screenshots docs/screenshots/knowledge-*.jpg and compare-*.jpg. Awaiting merge and owner acceptance (M-05, M-06, proposed M-07)"
+    },
+    {
+     "type": "verification",
+     "date": "2026-12-17",
+     "note": "Owner accepted M-05 and M-06 and approved M-07 in chat (\"Accept and merge\"); merged in PR #132",
+     "pull_request": 132
     }
    ]
   },
@@ -1607,5 +1619,5 @@
   ]
  },
  "last_updated": "2026-12-17T12:00Z",
- "status_note": "0.1, 0.2 and 0.3 owner-accepted (gates #1 to #3 closed). 0.4 in progress: M02 and M03 completed (#128, #127; M-02 and M-03 owner-accepted). M01: M-01 owner-accepted, only the VD01 visual signoff open (needs Figma). 20/53 packages completed. Open: #116, DEC01, DEC02, DEC03, DEC05. Post-MVP: X01 mobile companion (#122)."
+ "status_note": "0.1, 0.2 and 0.3 owner-accepted (gates #1 to #3 closed). 0.4 in progress: M02, M03 and M05 completed (#128, #127, #132; M-02, M-03, M-05, M-06 owner-accepted, M-07 approved). M04: only the VD01 visual signoff open. M01: M-01 owner-accepted, only the VD01 visual signoff open (needs Figma). 21/53 packages completed. Open: #116, DEC01, DEC02, DEC03, DEC05. Post-MVP: X01 mobile companion (#122)."
 }

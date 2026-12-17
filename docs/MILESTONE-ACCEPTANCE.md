@@ -45,7 +45,7 @@ Status: active. Milestone 0.1 cases F-01 through F-06 have one engineering execu
 | M-04 | Knowledge gaps | Use fixture with one missing library topic, one unassessed concept and one demonstrated weakness. | All 3 gap types differentiated; recommendations explain evidence and expected benefit. |
 | M-05 | Profile and revision | Edit/delete one preference and launch on-demand revision; change subject. | Profile reflects user override, unrelated history preserved, no forced daily lesson or notification. |
 | M-06 | Recommendation diversity | Inspect recommendation for a known disagreement and a missing topic. | At least one relevant contrary viewpoint and one gap-filling source shown with rationale/provenance. |
-| M-07 (proposed 2026-12-17, needs owner approval) | Adaptive vs standard evaluation | Turn on the lesson comparison, open new concepts, take the optional check on some of them. | Off by default; standard lessons are marked; both kinds scored on checks written from the book; no winner shown before 5 checked concepts per side or inside the chance range. |
+| M-07 (owner-approved 2026-12-17) | Adaptive vs standard evaluation | Turn on the lesson comparison, open new concepts, take the optional check on some of them. | Off by default; standard lessons are marked; both kinds scored on checks written from the book; no winner shown before 5 checked concepts per side or inside the chance range. |
 
 ## 0.5 — [Gate #5](https://github.com/ch1kim0n1/gen-z-reading-engine/issues/5)
 

@@ -17,6 +17,7 @@ Date: 2026-12-17. Phase: milestone 0.4 learning intelligence in progress. Milest
   - Knowledge page: suggestions mixed both books, with reasons such as "Agrees with ... in The Art of War, which you studied" from the across-books links; groups and the six "not covered" topics shown. Opening a concept whose new lesson named an unstarted prerequisite moved that prerequisite into the suggestions. Screenshots `docs/screenshots/knowledge-study-next.jpg`, `knowledge-groups.jpg`.
   - Comparison on: new lessons got arms, the standard ones showed the badge, Stats showed 2 adaptive and 2 standard and "Not enough checked concepts yet". Screenshots `compare-setting.jpg`, `compare-standard-badge.jpg`, `compare-stats.jpg`. No rubric check was taken during the run, so a difference was never computed live; the computation is covered by tests.
   - Loading text readable in a light book theme: `loading-text-light-theme.jpg`.
+- Owner accepted M-05 and M-06 and approved M-07 in chat on 2026-12-17 ("Accept and merge"); PR #132 merged. M05 completed; M04 open only for the VD01 visual signoff.
 - Not done: a live "disagrees" suggestion (no disagree link to an unstarted concept in this library; covered by a test). Acceptance: M-05 and M-06 in MILESTONE-ACCEPTANCE.md apply; M-07 (comparison) is added there as a proposal for the owner to approve.
 
 ## 2026-12-17: the other four shapes checked live (agent, branch agent/concept-figures)
