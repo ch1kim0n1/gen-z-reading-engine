@@ -1,6 +1,16 @@
 # Current agent handoff
 
-Date: 2026-12-16. Phase: milestone 0.3 adaptive personal university built (E01 to E06 closed); gate #3 waits for the owner's sign-off run. Milestone 0.2 signed off (gate #2 closed); open items in #116.
+Date: 2026-12-17. Phase: milestone 0.4 learning intelligence in progress. Milestones 0.1 to 0.3 signed off (gates #1 to #3 closed); 0.2 open items in #116.
+
+
+## 2026-12-17: tracking reconciled after #125 (agent)
+
+- Gate #3 was signed off by the owner on 2026-12-16. BACKLOG, PROGRESS and this file now say so.
+- #125 (0138ffb) is the first 0.4 slice. M01 and M02 are `in_progress`, not completed:
+  - M01 (#29): mastery states and the optional rubric check are built. Missing: a live model run and demo evidence, and the VD01 item.
+  - M02 (#30): diagnosis, re-teach and retest exist (#120, #125). Missing: opt-in reminders.
+- M03 and M04 have teaching-core code from #125 (`crates/teaching/src/learning.rs`) but no UI.
+- Next: M03 (#31) learning paths in the app.
 
 
 ## 2026-12-16: milestone 0.3 built in the desktop app (agent)
