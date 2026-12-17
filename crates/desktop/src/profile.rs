@@ -28,6 +28,14 @@ pub(crate) struct Profile {
     /// Opt-in: count what the learner does to adapt lessons. Off by default.
     observe: bool,
     observed: Observed,
+    /// Opt-in: a system notification when review questions are due. Off by default.
+    remind: bool,
+}
+
+impl Profile {
+    pub(crate) fn reminders(&self) -> bool {
+        self.remind
+    }
 }
 
 /// Empty fields inherit the main profile.
@@ -168,7 +176,11 @@ pub(crate) fn get_profile(state: State<'_, Shared>) -> CmdResult<Profile> {
 /// Save the profile as the learner edited it. Turning observation off also
 /// forgets what was observed.
 #[tauri::command]
-pub(crate) fn save_profile(state: State<'_, Shared>, mut profile: Profile) -> CmdResult<Profile> {
+pub(crate) fn save_profile(
+    app: tauri::AppHandle,
+    state: State<'_, Shared>,
+    mut profile: Profile,
+) -> CmdResult<Profile> {
     check(&profile)?;
     if !profile.observe {
         profile.observed = Observed::default();
@@ -177,6 +189,10 @@ pub(crate) fn save_profile(state: State<'_, Shared>, mut profile: Profile) -> Cm
         .storage()?
         .set_setting(PROFILE_KEY, &profile)
         .map_err(err)?;
+    if profile.remind {
+        let shared = state.inner().clone();
+        std::thread::spawn(move || crate::remind::check(&app, &shared));
+    }
     Ok(profile)
 }
 

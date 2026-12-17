@@ -3,6 +3,17 @@
 Date: 2026-12-17. Phase: milestone 0.4 learning intelligence in progress. Milestones 0.1 to 0.3 signed off (gates #1 to #3 closed); 0.2 open items in #116.
 
 
+## 2026-12-17: M01 and M02 open items (agent, branch agent/M02-reminders)
+
+- **M02 opt-in reminders** (owner chose a macOS notification): Settings > You and learning > "Remind me to review", off by default (`Profile.remind`). `crates/desktop/src/remind.rs` checks at start, every hour, and right after the switch is turned on. It sends one system notification when missed questions are due, at most once per 20 hours (`review.reminded_at`), only while the app runs. New dependency: `tauri-plugin-notification` 2.4 (Apache-2.0 OR MIT; pulls `notify-rust` and `mac-notification-sys`, MIT/Apache-2.0). Sent from Rust, so no webview capability was added.
+- Checks: `cargo fmt --check`, `cargo clippy --workspace --all-targets -D warnings`, `cargo test --workspace` (new: `reminders_are_opt_in_and_rate_limited`), `npm --prefix ui run build`.
+- Live check (local Qwen3 4B, bundled debug app, isolated `GZRE_DATA_DIR`, The Art of War):
+  - M-01: reading alone leaves a concept at "Explored, not checked". On "Seven Criteria for Victory" a 3-question check (explain, apply, scenario) was graded 7 of 7 points, each point linked to a page, and the state became Demonstrated (`docs/screenshots/m01-check.jpg`).
+  - M-02: a wrong quiz pick, then "Why was that wrong?", gave a "Likely mix-up" and an added part (`m02-diagnosis.jpg`). The missed question went to the review queue. Missed questions come due after 1 day, so a local helper (not committed) moved its due time to now. Turning the switch on fired the notification (`review.reminded_at` written); a second trigger did not. The retest was right and the evidence line reads "last review right" (`m02-evidence.jpg`, `m02-reminder-setting.jpg`).
+- Not seen by the agent: the notification banner itself (system UI outside the app window). Weak point: the 4B model's diagnosis described the wrong option.
+- VD01 (M01): the check sits in the book's theme, the review page in the global shell, and there are no points or badges. Visual signoff still waits on the owner's Figma files.
+- Owner accepted M-01 and M-02 on 2026-12-17. M02 is complete once PR #128 merges. M01 stays `in_progress` only for the VD01 visual signoff (needs the owner's Figma files).
+
 ## 2026-12-17: tracking reconciled after #125 (agent)
 
 - Gate #3 was signed off by the owner on 2026-12-16. BACKLOG, PROGRESS and this file now say so.

@@ -190,6 +190,19 @@ export function ProfileSettings() {
         )}
       </section>
 
+      <section className="setting">
+        <label className="switch-row">
+          <span>
+            <strong>Remind me to review</strong>
+            <span className="muted">
+              A system notification when questions you missed are due again, at most once a day and only while the app is
+              open. Off by default.
+            </span>
+          </span>
+          <input type="checkbox" role="switch" className="switch" checked={p.remind} onChange={(e) => save({ ...p, remind: e.target.checked })} />
+        </label>
+      </section>
+
       <div className="row settings-actions">
         <button className="btn primary" onClick={() => save()}>
           Save

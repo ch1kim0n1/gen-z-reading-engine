@@ -939,8 +939,18 @@
      "result": "all passed at merge (per PR #125)"
     },
     {
+     "type": "merge",
+     "note": "Live M-01 check 2026-12-17, local Qwen3 4B, The Art of War: reading alone shows 'Explored, not checked'; a 3-question check (explain, apply, scenario) graded 7 of 7 points against page-linked rubric points moved 'Seven Criteria for Victory' to Demonstrated (docs/screenshots/m01-check.jpg). The check panel uses the book's theme; no points, streaks or badges",
+     "pull_request": 128
+    },
+    {
+     "type": "verification",
+     "date": "2026-12-17",
+     "note": "Owner accepted the M-01 case in chat (\"Accept M-01 and M-02\")."
+    },
+    {
      "type": "open",
-     "note": "live model check and demo evidence not recorded; VD01 checklist item not done"
+     "note": "only the VD01 visual signoff remains; it needs the owner's Figma files"
     }
    ],
    "visual_direction": [
@@ -956,7 +966,7 @@
     "E02"
    ],
    "title": "Misconception diagnosis and revision",
-   "status": "in_progress",
+   "status": "completed",
    "evidence": [
     {
      "type": "merge",
@@ -971,8 +981,14 @@
      "note": "review answers and diagnoses stored as evidence per concept; retest with new questions"
     },
     {
-     "type": "open",
-     "note": "opt-in reminders not built; acceptance tests and demo evidence not recorded"
+     "type": "merge",
+     "note": "Opt-in review reminders: profile switch 'Remind me to review', off by default; a system notification when missed questions are due, at most once per 20 hours, only while the app runs (remind.rs, test reminders_are_opt_in_and_rate_limited). Live M-02 check 2026-12-17: wrong pick, 'Why was that wrong?' gave a mix-up and an added part, the missed question was queued, the reminder fired once and not again on a second trigger, the retest was right and the concept evidence shows 'last review right' (docs/screenshots/m02-*.jpg)",
+     "pull_request": 128
+    },
+    {
+     "type": "verification",
+     "date": "2026-12-17",
+     "note": "Owner accepted the M-02 case in chat (\"Accept M-01 and M-02\"). Complete on merge of PR #128. Known weak point: small local models can diagnose the wrong option"
     }
    ]
   },
@@ -1570,5 +1586,5 @@
   ]
  },
  "last_updated": "2026-12-17T12:00Z",
- "status_note": "0.1, 0.2 and 0.3 owner-accepted (gates #1 to #3 closed). 0.4 in progress: M03 learning paths completed (#127, M-03 owner-accepted); M01 and M02 partly merged in #125 (open items on #29 and #30). 19/53 packages completed. Open: #116, DEC01, DEC02, DEC03, DEC05. Post-MVP: X01 mobile companion (#122)."
+ "status_note": "0.1, 0.2 and 0.3 owner-accepted (gates #1 to #3 closed). 0.4 in progress: M02 and M03 completed (#128, #127; M-02 and M-03 owner-accepted). M01: M-01 owner-accepted, only the VD01 visual signoff open (needs Figma). 20/53 packages completed. Open: #116, DEC01, DEC02, DEC03, DEC05. Post-MVP: X01 mobile companion (#122)."
 }
