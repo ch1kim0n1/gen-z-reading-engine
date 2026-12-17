@@ -243,8 +243,12 @@ export type Lesson = {
   objectives?: { text: string; evidence: Evidence[] }[];
   /** Titles of earlier concepts in the chapter this one builds on. */
   prerequisites?: string[];
+  /** What carries the concept, strongest first; the layout follows it. */
+  shape?: Shape[];
   blocks: Block[];
 };
+
+export type Shape = "argument" | "quantity" | "process" | "trade_off" | "spectrum" | "story";
 
 export type Answer = {
   answered: boolean;

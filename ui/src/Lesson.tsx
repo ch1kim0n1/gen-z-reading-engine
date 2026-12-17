@@ -92,6 +92,15 @@ const Marks = createContext<(text: string) => ReactNode>((t) => t);
 /** Explain a wrong quiz pick: returns the likely misunderstanding. Absent outside lessons. */
 const Diagnose = createContext<((question: string, picked: number) => Promise<string>) | null>(null);
 
+const SHAPE_WORDS: Record<string, string> = {
+  argument: "the author's argument",
+  quantity: "the numbers",
+  process: "the steps",
+  trade_off: "a trade-off",
+  spectrum: "a range from little to a lot",
+  story: "the story",
+};
+
 export const QuizMemory = createContext<{
   picks: (question: string) => number[];
   pick: (question: string, option: number, answer: number) => void;
@@ -557,6 +566,12 @@ export function LessonView({
                 </div>
                 <h1 className="lesson-title">{title ?? lesson.concept}</h1>
                 <p className="hook">{mark(lesson.hook)}</p>
+                {(lesson.shape?.length ?? 0) > 0 && (
+                  <p className="lesson-shape">
+                    Built around{" "}
+                    {lesson.shape!.map((s) => SHAPE_WORDS[s]).filter(Boolean).join(" and ")}
+                  </p>
+                )}
                 {(lesson.prerequisites?.length ?? 0) > 0 && (
                   <p className="builds-on">
                     Builds on{" "}

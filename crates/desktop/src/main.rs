@@ -3587,6 +3587,7 @@ mod tests {
             hook: hook.into(),
             objectives: vec![],
             prerequisites: vec![],
+            shape: vec![],
             blocks: vec![],
         };
         save_lesson(

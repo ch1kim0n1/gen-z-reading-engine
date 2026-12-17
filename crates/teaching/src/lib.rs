@@ -567,7 +567,102 @@ pub struct Lesson {
     /// Earlier concepts of the chapter this one builds on, by exact title.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub prerequisites: Vec<String>,
+    /// What carries this concept in the chapter, as the model read it. The
+    /// lesson's mix and order follow it; at most two, strongest first.
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "shape_list"
+    )]
+    pub shape: Vec<Shape>,
     pub blocks: Vec<Block>,
+}
+
+/// What a concept rests on in the chapter. Decides the lesson's layout.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Shape {
+    /// Carried by the author's words and reasoning.
+    Argument,
+    /// Numbers, amounts or proportions.
+    Quantity,
+    /// Steps or stages in order.
+    Process,
+    /// Two options or sides weighed against each other.
+    #[serde(alias = "trade-off", alias = "tradeoff")]
+    TradeOff,
+    /// More or less of something changes the outcome.
+    Spectrum,
+    /// A story, case or example the idea comes from.
+    Story,
+    #[serde(other)]
+    Unknown,
+}
+
+/// Accept `"quantity"` as well as `["quantity", "process"]`; anything else
+/// is no shape rather than a failed lesson.
+fn shapes(v: serde_json::Value) -> Option<Vec<Shape>> {
+    let list = match v {
+        serde_json::Value::Array(items) => items,
+        one => vec![one],
+    };
+    Some(
+        list.into_iter()
+            .filter_map(|x| serde_json::from_value(x).ok())
+            .collect(),
+    )
+}
+
+fn shape_list<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<Shape>, D::Error> {
+    Ok(shapes(serde::Deserialize::deserialize(d)?).unwrap_or_default())
+}
+
+fn is_figure(b: &Block) -> bool {
+    matches!(
+        b,
+        Block::Scene { .. } | Block::Balance { .. } | Block::Dial { .. }
+    )
+}
+
+/// Make the layout follow the concept's shape. The model proposes the mix;
+/// this keeps the parts that matter to the shape near the top and trims
+/// figures from concepts with nothing to count, weigh or measure. Order of
+/// everything else is the model's.
+fn arrange(lesson: &mut Lesson) {
+    let mut seen = Vec::new();
+    lesson.shape.retain(|s| {
+        *s != Shape::Unknown && !seen.contains(s) && {
+            seen.push(*s);
+            true
+        }
+    });
+    lesson.shape.truncate(2);
+    let Some(&lead) = lesson.shape.first() else {
+        return;
+    };
+    let has = |s: Shape| lesson.shape.contains(&s);
+    if !(has(Shape::Quantity) || has(Shape::Spectrum) || has(Shape::TradeOff)) {
+        // A figure needs something to drive; keep at most one.
+        let mut kept = false;
+        lesson
+            .blocks
+            .retain(|b| !is_figure(b) || !std::mem::replace(&mut kept, true));
+    }
+    // The block that carries the lead shape comes right after the opening.
+    let carrier = |b: &Block| match lead {
+        Shape::Argument | Shape::Story => matches!(b, Block::Quote { .. }),
+        Shape::Quantity => matches!(b, Block::Scene { .. }),
+        Shape::Spectrum => matches!(b, Block::Dial { .. } | Block::Scene { .. }),
+        Shape::TradeOff => matches!(b, Block::Balance { .. } | Block::Compare { .. }),
+        Shape::Process => matches!(b, Block::Steps { .. } | Block::Timeline { .. }),
+        Shape::Unknown => false,
+    };
+    if let Some(i) = lesson.blocks.iter().position(carrier)
+        && i > 2
+    {
+        let b = lesson.blocks.remove(i);
+        lesson.blocks.insert(1.min(lesson.blocks.len()), b);
+    }
 }
 
 /// A learning objective, kept only with a verified passage behind it.
@@ -1104,33 +1199,9 @@ pub fn lesson_prompt(
         "The lesson replaces reading this part of the book, so it must carry the author's full argument: every step of the reasoning, the author's own examples, names, numbers and stories, and the conclusions drawn from them. Do not compress the idea into a slogan."
     };
     let order = if after_reading {
-        "Wri...9 to 13 blocks... this order:
-1. key_idea
-2. explain: what is easy to miss on a first reading, 2-3 paragraphs
-3. quote (the passage that carries the core idea)
-4. compare or steps: how the parts of the argument connect
-5. counterpoint: the author's claim against the best case against it
-6. scenario
-7. quiz
-8. quiz on a different point
-9. flashcards
-10. scene (always; model the concept with the book's quantities or simple proportions)
-11. diagram (always last)"
+        "The learner has read the pages: skip retelling. Write 7 to 11 blocks."
     } else {
-        "Write 11 to 13 blocks in this order:
-1. explain: the intuition, 2-3 paragraphs
-2. key_idea
-3. explain: how the author argues it, 3-5 paragraphs walking through the reasoning with the author's own examples, names and numbers
-4. quote
-5. analogy, steps, compare or timeline (whichever fits the concept best)
-6. explain: what follows from it and where it applies or breaks down, 2-3 paragraphs
-7. quote (a second passage that supports a different point)
-8. counterpoint: the author's claim against the best case against it
-9. scenario or flashcards
-10. quiz
-11. (optional) a second quiz on a different point
-12. scene (always; model the concept with the book's quantities or simple proportions)
-13. diagram (always last)"
+        "The lesson replaces the reading: carry the author's full reasoning with their own examples, names and numbers. Write 9 to 13 blocks."
     };
     format!(
         r#"You are a brilliant, warm teacher who makes ideas click. Teach ONE concept from this book chapter as an interactive, visual lesson for a curious adult learner. {purpose} Stay faithful to the source: do not invent claims the author does not make; if you add your own example, it must be clearly an illustration.
@@ -1140,16 +1211,27 @@ Chapter: {chapter_title}
 Concept: {concept_title}. {concept_why}
 
 Reply with JSON only, no prose, exactly this shape:
-{{"concept": "{concept_title}", "hook": "one curiosity-sparking sentence", "objectives": [{{"text": "what the learner will be able to explain or do after this lesson", "sources": [{{"text": "exact words from the chapter this rests on", "page": 12}}]}}], "prerequisites": ["exact title of an earlier concept this one needs"], "blocks": [ ...9 to 13 blocks... ]}}
+{{"concept": "{concept_title}", "shape": ["the shape that carries this concept", "optional second shape"], "hook": "one curiosity-sparking sentence", "objectives": [{{"text": "what the learner will be able to explain or do after this lesson", "sources": [{{"text": "exact words from the chapter this rests on", "page": 12}}]}}], "prerequisites": ["exact title of an earlier concept this one needs"], "blocks": [ ...the blocks... ]}}
 Give 2 or 3 objectives, each backed by a passage copied word for word. For prerequisites, use only titles from this list of the chapter's earlier concepts, and only those the learner truly needs first: {earlier_list}. Use [] when none apply.
 
-Block types (use a varied mix; exactly one scene, one diagram, one quiz and one quote):
+First decide the concept's shape: what carries it in the chapter text. Pick one, or two when both matter, strongest first:
+- "argument": the author's words and reasoning carry it. Lead with quotes; use 2 or 3 quotes, explain blocks that walk the reasoning, and a counterpoint. At most one figure, and only if the chapter gives something to drive.
+- "quantity": numbers, amounts or proportions carry it. Lead with a scene built on those numbers; keep explanation short.
+- "process": steps or stages in order. Lead with steps (or timeline if the source dates them), then a diagram.
+- "trade_off": two options or sides weighed. Lead with a balance or compare.
+- "spectrum": more or less of something changes the outcome. Lead with a dial, or a scene when the chapter gives amounts.
+- "story": a story or case carries it. Lead with the story's quote, then a scenario.
+Judge from the chapter text, not from habit: two concepts of the same chapter can have different shapes, and the lessons must look different.
+
+Then choose the blocks the shape needs. Fixed for every lesson: open with an explain (the intuition) or a key_idea; include at least one quote and at least one quiz; finish with a quiz, flashcards or a diagram. Everything else (which blocks, how many of each, their order) follows the shape. Do not add a block type only to have it.
+
+Block types:
 {{"type":"explain","title":"...","paragraphs":["...","..."],"sources":[{{"text":"3 to 15 words copied exactly from the chapter that support this block","page":12}}]}}
 {{"type":"key_idea","text":"the single most important takeaway","sources":[{{"text":"exact words from the chapter","page":12}}]}}
 {{"type":"analogy","text":"everyday analogy"}}
 {{"type":"diagram","title":"...","nodes":[{{"id":"a","label":"short label","detail":"1 sentence"}}],"edges":[{{"from":"a","to":"b","label":"causes"}}]}}  (3-7 nodes)
-{{"type":"balance","title":"...","left":"one side","right":"the other side","factors":[{{"label":"a factor the author weighs","side":"left"}}]}}  (left and right are two rivals or two options being compared, such as two armies or two strategies, never two categories; factors are what decides between them; 3-8 factors; side is "left", "right" or "even" as the chapter judges it; use when the concept weighs factors to choose between two sides; optional, in addition to the scene)
-{{"type":"dial","title":"...","input":"the quantity that changes","low":"what little of it looks like","high":"what a lot of it looks like","stages":[{{"label":"short stage name","detail":"1 sentence: what happens at this point, as the author describes it"}}]}}  (2-5 stages in order from low to high; use when more or less of something changes the outcome; optional, in addition to the scene)
+{{"type":"balance","title":"...","left":"one side","right":"the other side","factors":[{{"label":"a factor the author weighs","side":"left"}}]}}  (left and right are two rivals or two options being compared, such as two armies or two strategies, never two categories; factors are what decides between them; 3-8 factors; side is "left", "right" or "even" as the chapter judges it; use when the concept weighs factors to choose between two sides)
+{{"type":"dial","title":"...","input":"the quantity that changes","low":"what little of it looks like","high":"what a lot of it looks like","stages":[{{"label":"short stage name","detail":"1 sentence: what happens at this point, as the author describes it"}}]}}  (2-5 stages in order from low to high; use when more or less of something changes the outcome)
 {{"type":"scene","title":"...","caption":"1 sentence: what to try","controls":[{{"id":"water","label":"Water per week","min":0,"max":10,"value":2,"unit":"litres"}}],"values":[{{"id":"leaves","label":"Leaves grown","expr":"min(30, water * 6)","unit":"leaves"}},{{"id":"rot","label":"Root rot risk","expr":"max(0, (water - 6) * 25)","unit":"%"}}],"marks":[{{"kind":"count","value":"leaves","glyph":"tree"}},{{"kind":"plot","value":"rot","x":"water"}}],"notes":[{{"value":"rot","above":50,"text":"Too much of a good thing drowns the roots."}}]}}  (a live model of the concept the learner drives: 1-3 controls are quantities the learner changes; values are arithmetic over control ids and earlier value ids (+ - * / ^, parentheses, min max round abs sqrt floor ceil only; no other functions, no text); marks draw values: "count" repeats a glyph so amounts are seen, "plot" draws a value as a curve over a control, "meter" is a bar; glyph is one of soldier chariot horse coin grain cart tent city flag person building book idea clock heart shield tree spark; notes show the author's point when a value crosses a threshold. The example above is about gardening only to show the format: never reuse its ids, labels or formulas; build the controls, values and glyphs from this chapter's own quantities. Use the book's own numbers where it gives them; never invent a precise figure the book does not support, use simple proportions instead.)
 {{"type":"steps","title":"...","steps":[{{"title":"...","detail":"..."}}]}}
 {{"type":"compare","title":"...","columns":["A","B"],"rows":[{{"label":"aspect","cells":["...","..."]}}]}}
@@ -1217,6 +1299,7 @@ pub fn parse_lesson(model_output: &str, source: &str) -> TeachingResult<Lesson> 
         !o.text.trim().is_empty() && !o.evidence.is_empty()
     });
     // Fewer blocks is a truncated or derailed answer; the caller retries.
+    arrange(&mut lesson);
     if lesson.blocks.len() < MIN_BLOCKS {
         return Err(TeachingError::Invalid(format!(
             "the lesson came back incomplete ({} usable blocks); try again",
@@ -1310,6 +1393,10 @@ fn salvage_lesson(json: &str) -> Option<Lesson> {
             .and_then(|v| serde_json::from_value(v.get("objectives")?.clone()).ok())
             .unwrap_or_default(),
         prerequisites: Vec::new(),
+        shape: serde_json::from_str::<serde_json::Value>(json)
+            .ok()
+            .and_then(|v| shapes(v.get("shape")?.clone()))
+            .unwrap_or_default(),
         blocks,
     })
 }
@@ -1950,6 +2037,7 @@ pub fn parse_rewrite(model_output: &str, original: &Block, source: &str) -> Teac
         hook: String::new(),
         objectives: Vec::new(),
         prerequisites: Vec::new(),
+        shape: Vec::new(),
         blocks: vec![block],
     });
     lesson
@@ -2540,6 +2628,61 @@ mod tests {
             "a chat answer is the learner's own"
         );
         assert!(correct_claim(&mut lesson, 0, "  ").is_err());
+    }
+
+    #[test]
+    fn the_layout_follows_the_concept_shape() {
+        let source = "[p. 3] All warfare is based on deception. Hence, when able to attack, we must seem unable.";
+        let explain = r#"{"type":"explain","title":"t","paragraphs":["p"]}"#;
+        let quiz =
+            r#"{"type":"quiz","question":"q","options":["a","b"],"answer":0,"explanation":"e"}"#;
+        let quote = r#"{"type":"quote","text":"All warfare is based on deception.","page":3}"#;
+        let scene = r#"{"type":"scene","title":"s","controls":[{"id":"x","label":"x","min":0,"max":10}],"values":[],"marks":[{"kind":"meter","value":"x"}]}"#;
+        let balance = r#"{"type":"balance","title":"b","left":"Us","right":"Them","factors":[{"label":"a","side":"left"},{"label":"b"}]}"#;
+        let kinds = |shape: &str, blocks: &[&str]| -> (Vec<Shape>, Vec<String>) {
+            let out = format!(
+                r#"{{"concept":"c","shape":{shape},"hook":"h","blocks":[{}]}}"#,
+                blocks.join(",")
+            );
+            let lesson = parse_lesson(&out, source).unwrap();
+            let names = lesson
+                .blocks
+                .iter()
+                .map(|b| {
+                    serde_json::to_value(b).unwrap()["type"]
+                        .as_str()
+                        .unwrap()
+                        .to_string()
+                })
+                .collect();
+            (lesson.shape, names)
+        };
+
+        // An argument leads with the author's words and keeps one figure.
+        let (shape, order) = kinds(
+            r#"["argument","unknown_kind","argument"]"#,
+            &[explain, explain, quiz, scene, balance, quote],
+        );
+        assert_eq!(shape, [Shape::Argument]);
+        assert_eq!(order, ["explain", "quote", "explain", "quiz", "scene"]);
+
+        // A quantity brings its scene to the top and keeps every figure.
+        let (shape, order) = kinds(
+            r#"["quantity","trade-off"]"#,
+            &[explain, quote, explain, quiz, balance, scene],
+        );
+        assert_eq!(shape, [Shape::Quantity, Shape::TradeOff]);
+        assert_eq!(
+            order,
+            ["explain", "scene", "quote", "explain", "quiz", "balance"]
+        );
+
+        // A single string is read as one shape; no shape leaves the order alone.
+        let (shape, _) = kinds(r#""process""#, &[explain, quote, quiz]);
+        assert_eq!(shape, [Shape::Process]);
+        let (shape, order) = kinds(r#"42"#, &[explain, quiz, scene, balance, quote]);
+        assert!(shape.is_empty());
+        assert_eq!(order, ["explain", "quiz", "scene", "balance", "quote"]);
     }
 
     #[test]

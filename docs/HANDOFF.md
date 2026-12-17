@@ -3,6 +3,14 @@
 Date: 2026-12-17. Phase: milestone 0.4 learning intelligence in progress. Milestones 0.1 to 0.3 signed off (gates #1 to #3 closed); 0.2 open items in #116.
 
 
+## 2026-12-17: lesson layout follows the concept's shape (agent, branch agent/concept-figures)
+
+- Owner asked for layouts that follow the content (more quotes for some concepts, more visuals for others) instead of one fixed order. The lesson prompt no longer lists a fixed block order. The model first names the concept's shape, one or two of: argument, quantity, process, trade_off, spectrum, story, each with a recipe (for example argument leads with 2 or 3 quotes and a counterpoint and gets at most one figure; quantity leads with a scene). A small floor stays fixed: open with an explain or key_idea, at least one quote, at least one quiz, end with a quiz, flashcards or a diagram.
+- `Lesson.shape` (`crates/teaching/src/lib.rs`) is read leniently (a single string or a list; unknown values dropped; "trade-off" accepted). `arrange` runs after validation: concepts with nothing to count, weigh or measure keep at most one figure, and the block that carries the lead shape (quote, scene, dial, balance or compare, steps or timeline) moves up to right after the opening. Everything else keeps the model's order. Test: `the_layout_follows_the_concept_shape`.
+- The lesson header shows a quiet line such as "Built around the author's argument and the story".
+- The floor (quote, quiz) is asked for in the prompt but not enforced in code; `is_complete` still requires a quiz.
+- Live check (2026-12-17), local Qwen3 4B only, The Art of War chapter II, three lessons: "Speed beats delay in war" was labelled argument and story (quotes and a story card near the top, one scene); "Prolonged warfare weakens the state" was labelled argument (quotes, analogy, timeline, steps, a scene); a regenerated "Cost of war is immense" was labelled argument (analogy, diagram, compare table, no scene). The three layouts differ, but the 4B model leans to "argument": "Cost of war" is a numbers concept and should have been quantity. The "Cost of war" lesson also appears to have no quote; the floor is not enforced in code. A larger model was not tested. Screenshots `docs/screenshots/shape-*.jpg`.
+
 ## 2026-12-17: scene figures, a composable visualization system (agent, branch agent/concept-figures)
 
 - Owner feedback on Balance and Dial: too close to the reference example, wanted something unique and visibly more capable. Added a third figure type, **Scene**, which the model composes from parts instead of filling a fixed template:
