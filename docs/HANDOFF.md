@@ -12,7 +12,7 @@ Date: 2026-12-17. Phase: milestone 0.4 learning intelligence in progress. Milest
   - M-02: a wrong quiz pick, then "Why was that wrong?", gave a "Likely mix-up" and an added part (`m02-diagnosis.jpg`). The missed question went to the review queue. Missed questions come due after 1 day, so a local helper (not committed) moved its due time to now. Turning the switch on fired the notification (`review.reminded_at` written); a second trigger did not. The retest was right and the evidence line reads "last review right" (`m02-evidence.jpg`, `m02-reminder-setting.jpg`).
 - Not seen by the agent: the notification banner itself (system UI outside the app window). Weak point: the 4B model's diagnosis described the wrong option.
 - VD01 (M01): the check sits in the book's theme, the review page in the global shell, and there are no points or badges. Visual signoff still waits on the owner's Figma files.
-- Open: owner acceptance of M-01 and M-02.
+- Owner accepted M-01 and M-02 on 2026-12-17. M02 is complete once PR #128 merges. M01 stays `in_progress` only for the VD01 visual signoff (needs the owner's Figma files).
 
 ## 2026-12-17: tracking reconciled after #125 (agent)
 
