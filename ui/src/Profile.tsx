@@ -203,6 +203,19 @@ export function ProfileSettings() {
         </label>
       </section>
 
+      <section className="setting">
+        <label className="switch-row">
+          <span>
+            <strong>Compare adaptive and standard lessons</strong>
+            <span className="muted">
+              About half of the concepts you start from now get the lesson anyone would get, without your profile, marked on
+              the lesson. Checks written from the book then show which kind teaches you better, in Stats. Off by default.
+            </span>
+          </span>
+          <input type="checkbox" role="switch" className="switch" checked={p.compare} onChange={(e) => save({ ...p, compare: e.target.checked })} />
+        </label>
+      </section>
+
       <div className="row settings-actions">
         <button className="btn primary" onClick={() => save()}>
           Save

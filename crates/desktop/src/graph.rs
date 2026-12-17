@@ -336,6 +336,16 @@ pub(crate) fn forget_book(storage: &mut Storage, book_id: &str) -> CmdResult<()>
     storage.set_setting(GRAPH_KEY, &g).map_err(err)
 }
 
+/// Links the reader kept, as (from, to, kind) concept ids.
+pub(crate) fn live_links(storage: &Storage) -> CmdResult<Vec<(String, String, String)>> {
+    Ok(load_graph(storage)?
+        .links
+        .into_iter()
+        .filter(|l| !l.removed)
+        .map(|l| (l.from, l.to, l.kind))
+        .collect())
+}
+
 fn load_graph(storage: &Storage) -> CmdResult<Graph> {
     Ok(storage.setting(GRAPH_KEY).map_err(err)?.unwrap_or_default())
 }

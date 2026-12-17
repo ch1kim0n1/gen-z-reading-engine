@@ -4,6 +4,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod graph;
+mod knowledge;
 mod mastery;
 mod models;
 mod path;
@@ -2042,6 +2043,24 @@ fn lesson_with(
         let ch = chapter_of(&record, chapter)?;
         (record, ch, plan, profile::learner_for(&storage, book_id))
     };
+    // M05 comparison (opt-in): a concept in the standard arm gets the lesson
+    // anyone would get, without the learner profile.
+    let first_lesson = cached::<LessonRecord>(&*state.storage()?, LESSON_KIND, |r| {
+        r.book_id == book_id && r.chapter == chapter && r.concept == concept
+    })?
+    .is_empty();
+    let arm = knowledge::arm_for_lesson(
+        &mut *state.storage()?,
+        book_id,
+        chapter,
+        concept,
+        first_lesson,
+    )?;
+    let learner = if arm == Some(gzre_teaching::Arm::Standard) {
+        gzre_teaching::Learner::default()
+    } else {
+        learner
+    };
     let target = plan.concepts.get(concept).ok_or("Concept not found.")?;
     let earlier: Vec<String> = plan.concepts[..concept]
         .iter()
@@ -3383,6 +3402,8 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            knowledge::knowledge_profile,
+            knowledge::lesson_evaluation,
             models::voice_models,
             models::download_model,
             models::cancel_model_download,
