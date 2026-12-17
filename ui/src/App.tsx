@@ -39,6 +39,7 @@ import {
   Laptop,
   Volume2,
   ChartNoAxesColumn,
+  Route as RouteIcon,
   GitCompareArrows,
   Sparkles,
   BookOpen,
@@ -60,6 +61,7 @@ import {
 import { AnimatePresence, motion } from "motion/react";
 import { Galaxy } from "./Galaxy";
 import { Stats } from "./Stats";
+import { Paths } from "./Paths";
 import { palette, type Palette } from "./palette";
 import { localVoices, saveVoicePrefs, say, voicePrefs, type VoicePrefs } from "./voice";
 import { Reader } from "./Reader";
@@ -76,6 +78,7 @@ type Route =
   | { view: "library" }
   | { view: "review" }
   | { view: "stats" }
+  | { view: "paths" }
   | { view: "galaxy"; focus?: string }
   | { view: "across" }
   | { view: "book"; id: string; chapter: number }
@@ -95,6 +98,7 @@ function routeKey(r: Route): string {
     case "library":
     case "review":
     case "stats":
+    case "paths":
     case "galaxy":
     case "across":
       return r.view;
@@ -199,6 +203,15 @@ export default function App() {
           <span className="label">Search</span>
         </button>
         <button
+          className={`btn ghost ${route.view === "paths" ? "on" : ""}`}
+          aria-current={route.view === "paths" ? "page" : undefined}
+          aria-label="Learning paths"
+          onClick={() => setRoute({ view: "paths" })}
+        >
+          <RouteIcon size={15} />
+          <span className="label">Paths</span>
+        </button>
+        <button
           className={`btn ghost ${route.view === "stats" ? "on" : ""}`}
           aria-current={route.view === "stats" ? "page" : undefined}
           aria-label="Stats"
@@ -292,6 +305,18 @@ export default function App() {
                   setHue(bookHue(title));
                   setRoute({ view: "reader", id, chapter: 0, concept: null, page, back: route });
                 }}
+              />
+            )}
+            {route.view === "paths" && (
+              <Paths
+                onOpen={(s) => {
+                  touchBook(s.book_id);
+                  setHue(bookHue(s.book_title));
+                  setRoute({ view: "lesson", id: s.book_id, chapter: s.chapter, concept: s.index });
+                }}
+                onHue={resetHue}
+                fail={fail}
+                failOrSetup={failOrSetup}
               />
             )}
             {route.view === "stats" && (
