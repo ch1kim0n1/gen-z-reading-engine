@@ -96,6 +96,7 @@ h1 { letter-spacing: -0.02em; }
 .btn.ghost:hover { color: var(--fg); background: var(--surface-hover); }
 .btn:disabled { color: var(--fg-disabled); background: transparent; border-color: var(--line); }
 .btn.ghost:disabled { border-color: transparent; }
+.btn.primary:disabled { color: var(--fg-disabled); background: transparent; border-color: var(--line); }
 .icon-btn { width: 30px; padding: 0; justify-content: center; font-size: 15px; }
 
 .glass, .card, .key-idea, .concept, .map-cta, .finish {
@@ -1422,3 +1423,26 @@ a.gap-tile:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px;
 .export-form p { margin: 0; }
 .export-form .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .export-blocked { font-weight: 500; }
+
+/* V06: presentation mode */
+.present { position: fixed; inset: 0; z-index: 30; display: grid; grid-template-rows: auto 3px 1fr auto; background: var(--bg); color: var(--fg); outline: none; }
+.present-bar { display: flex; align-items: center; gap: 12px; padding: 14px 24px; border-bottom: 1px solid var(--line); }
+.present-title { margin: 0 auto 0 0; font-size: var(--text-md); font-weight: var(--weight-medium); }
+.present-depth { display: inline-flex; gap: 4px; }
+.present-depth .chip.on { background: var(--fill); color: var(--on-fill); border-color: transparent; }
+.present-progress { background: var(--line); }
+.present-progress span { display: block; height: 100%; background: var(--fill); transition: width var(--dur-slow) var(--ease-out); }
+.present-slide { overflow-y: auto; padding: 48px max(24px, calc((100vw - 860px) / 2)); font-size: calc(1.12rem * var(--read-scale, 1)); }
+.present-cover { display: grid; place-content: center; min-height: 60vh; text-align: center; gap: 12px; }
+.present-cover h2 { font-size: clamp(2rem, 4vw, 3.2rem); margin: 0; }
+.present-cover p { font-size: 1.25rem; opacity: 0.8; margin: 0; max-width: 40ch; }
+.present-nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 24px; border-top: 1px solid var(--line); }
+.present-nav [role=status] { color: var(--fg-2); font-size: var(--text-sm); }
+
+/* V06: translating a part */
+.translate-form { display: grid; gap: 10px; margin-top: 10px; padding: 12px 14px; border-radius: 12px; border: 0.5px solid var(--line); background: var(--glass-2); }
+.translate-form .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.translate-form select { font: inherit; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line-control); background: var(--surface); color: var(--fg); }
+.translation-label { margin: 0; font-size: var(--text-sm); display: flex; align-items: center; gap: 6px; }
+.translation-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 900px) { .translation-pair { grid-template-columns: 1fr; } }

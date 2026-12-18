@@ -2,6 +2,13 @@
 
 Date: 2026-12-17. Phase: milestone 0.4 learning intelligence in progress. Milestones 0.1 to 0.3 signed off (gates #1 to #3 closed); 0.2 open items in #116.
 
+## 2026-12-17: V06 presentation mode and translated parts (agent, branch agent/v06-present-translate)
+
+- Issue #39 claimed. Present (button or `P`): one part per slide inside the themed app, Overview or Full depth, an explanation revealed one paragraph at a time, arrows, Home, End, Esc, a slide status for screen readers, read aloud that moves on by itself. Slide logic in `ui/src/slides.ts`.
+- Translate one prose part into one of 12 languages with the configured model (`translate_prompt`, `parse_translation` in `crates/teaching/src/translate.rs`). Only text fields come from the model; type, ids, numbers and the `evidence` passages come from the original. Stored per part and language (`teaching-translation`), labeled "Translated by AI", shown alone or side by side.
+- Evidence: `docs/evidence/v06/README.md`. Checks pass; local model translations PASS for 5 parts in 4 languages; browser test page PASS. Fluency of the 4B model is uneven and not checked. Desktop run NOT RUN (keychain prompt). Run V-06 in the app before asking for acceptance.
+- Not done: whole-lesson translation (decision 74 mentions multilingual lessons); a narration script for presenting.
+
 ## 2026-12-17: V05 component editor and export (agent, branch agent/v05-components)
 
 - Issue #38 claimed. On top of the existing move, rewrite, correct and version restore: hide a part and show it again in place (`Lesson.hidden`, `hide_part`, `show_part`), regenerate one part through `block_prompt` and `parse_block`, export one part as a web page.

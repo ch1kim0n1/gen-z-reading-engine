@@ -57,7 +57,11 @@ export function say(
     texts.forEach((t, i) => {
       const u = utterance(t, p);
       u.onstart = () => onPart(i);
-      if (i === texts.length - 1) u.onend = () => onEnd();
+      if (i === texts.length - 1) {
+        u.onend = () => onEnd();
+        // cancel() reports "interrupted" or "canceled": that is a stop, not a failure.
+        u.onerror = (e) => e.error !== "interrupted" && e.error !== "canceled" && onEnd(e.error);
+      }
       speechSynthesis.speak(u);
     });
     return () => speechSynthesis.cancel();

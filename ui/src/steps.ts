@@ -23,7 +23,7 @@ export function walkOrder(nodes: { id: string; kind?: string | null }[], edges: 
   return order;
 }
 
-export type LessonAction = "next" | "prev" | "help" | "focus" | "exit";
+export type LessonAction = "next" | "prev" | "help" | "focus" | "present" | "exit";
 
 /** The lesson's keyboard shortcuts. Typing in a field and other modifiers never trigger one. */
 export function lessonKey(e: {
@@ -35,7 +35,7 @@ export function lessonKey(e: {
 }): LessonAction | null {
   if (e.field || e.ctrlKey || e.metaKey) return null;
   if (e.altKey) return e.key === "ArrowRight" ? "next" : e.key === "ArrowLeft" ? "prev" : null;
-  return ({ "]": "next", "[": "prev", "?": "help", f: "focus", Escape: "exit" } as Record<string, LessonAction>)[e.key] ?? null;
+  return ({ "]": "next", "[": "prev", "?": "help", f: "focus", p: "present", Escape: "exit" } as Record<string, LessonAction>)[e.key] ?? null;
 }
 
 if ((globalThis as { process?: { argv: string[] } }).process?.argv[1]?.endsWith("steps.ts")) {
@@ -70,5 +70,7 @@ if ((globalThis as { process?: { argv: string[] } }).process?.argv[1]?.endsWith(
   eq(lessonKey({ key: "f", field: true }), null, "typing");
   eq(lessonKey({ key: "f", metaKey: true }), null, "cmd f");
   eq(lessonKey({ key: "?" }), "help", "?");
+  eq(lessonKey({ key: "p" }), "present", "p");
+  eq(lessonKey({ key: "p", field: true }), null, "p while typing");
   console.log("steps ok");
 }

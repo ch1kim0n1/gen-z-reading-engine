@@ -274,6 +274,9 @@ export type Lesson = {
   hidden?: { at: number; block: Block }[];
 };
 
+/** V06: a lesson part translated by the model; its book passages stay in the book's language. */
+export type Translation = { language: string; name: string; block: Block; at: string };
+
 /** V05: what exporting one part would carry, and whether it may. */
 export type ExportRights = { allowed: boolean; kind: string; passages: number; quoted_words: number; reason: string };
 
@@ -425,6 +428,10 @@ export const api = {
     invoke<Lesson>("show_lesson_part", { bookId, chapter, concept, hidden, readFirst }),
   regenerateLessonPart: (bookId: string, chapter: number, concept: number, index: number, readFirst = false) =>
     invoke<Lesson>("regenerate_lesson_part", { bookId, chapter, concept, index, readFirst }),
+  partTranslation: (bookId: string, chapter: number, concept: number, index: number, language: string, readFirst = false) =>
+    invoke<Translation | null>("part_translation", { bookId, chapter, concept, index, language, readFirst }),
+  translatePart: (bookId: string, chapter: number, concept: number, index: number, language: string, readFirst = false) =>
+    invoke<Translation>("translate_part", { bookId, chapter, concept, index, language, readFirst }),
   partExportPreview: (bookId: string, chapter: number, concept: number, index: number, readFirst = false) =>
     invoke<ExportRights>("part_export_preview", { bookId, chapter, concept, index, readFirst }),
   /** Opens the save dialog in the app; resolves to the saved path, or null when cancelled. */

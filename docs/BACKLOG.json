@@ -1212,8 +1212,10 @@
         "V05"
       ],
       "title": "Presentation mode and multilingual learning",
-      "status": "backlog",
-      "evidence": [],
+      "status": "in_review",
+      "evidence": [
+        "docs/evidence/v06/README.md: presentation mode (one part per slide, Overview or Full depth, paragraph reveal, keys, read aloud with auto-advance) and translation of one part into 12 languages with the book's passages and pages kept in the original language and an AI label. Local model translations PASS for 5 parts in 4 languages; unit, storage-restart and browser-page checks pass; fluency not checked; desktop run NOT RUN (keychain prompt for the new build needs the owner)."
+      ],
       "visual_direction": [
         "VD01"
       ]

@@ -1,0 +1,290 @@
+{
+ "explain-Spanish": {
+  "original": {
+   "type": "explain",
+   "title": "Deception as strategy",
+   "paragraphs": [
+    "Sun Tzu says a general should hide his strength.",
+    "When ready to attack, he should look unready."
+   ],
+   "evidence": [
+    {
+     "text": "All warfare is based on deception",
+     "page": 18
+    }
+   ]
+  },
+  "translated": {
+   "type": "explain",
+   "title": "La engañar como estrategia",
+   "paragraphs": [
+    "Sun Tzu dice que un general debe ocultar su fuerza.",
+    "Cuando esté listo para atacar, debe parecer inadecuado."
+   ],
+   "evidence": [
+    {
+     "text": "All warfare is based on deception",
+     "page": 18
+    }
+   ]
+  }
+ },
+ "explain-Japanese": {
+  "original": {
+   "type": "explain",
+   "title": "Deception as strategy",
+   "paragraphs": [
+    "Sun Tzu says a general should hide his strength.",
+    "When ready to attack, he should look unready."
+   ],
+   "evidence": [
+    {
+     "text": "All warfare is based on deception",
+     "page": 18
+    }
+   ]
+  },
+  "translated": {
+   "type": "explain",
+   "title": "欺瞞を戦略として",
+   "paragraphs": [
+    "孫子は、将軍は自分の力を隠すべきであると言っている。",
+    "攻撃の準備ができたとき、無防備に見えるべきである。"
+   ],
+   "evidence": [
+    {
+     "text": "All warfare is based on deception",
+     "page": 18
+    }
+   ]
+  }
+ },
+ "steps-French": {
+  "original": {
+   "type": "steps",
+   "title": "Laying Plans: Deception as a Core Strategy",
+   "steps": [
+    {
+     "title": "All warfare is based on deception",
+     "detail": "When strong, appear weak. When active, seem inactive. When near, make the enemy believe you are far. When far, make them believe you are close."
+    },
+    {
+     "title": "Use deception to gain advantage",
+     "detail": "Offer bait to lure the enemy. Feign disorder and crush them when they are unprepared. If the opponent is aggressive, provoke them into arrogance by pretending to be weak."
+    },
+    {
+     "title": "Adapt to the enemy's state",
+     "detail": "If they are secure, prepare for them. If they are strong, evade. If they are relaxed, harass them. If their forces are united, split them apart."
+    },
+    {
+     "title": "Strike where unprepared",
+     "detail": "Attack when the enemy is unaware. Move where they do not expect you. Never reveal your plans before battle."
+    },
+    {
+     "title": "Pre-battle planning matters",
+     "detail": "Victorious generals calculate extensively in their tent before fighting. Defeated generals plan little. The more calculations, the greater the chance of success."
+    }
+   ]
+  },
+  "translated": {
+   "type": "steps",
+   "title": "Élaborer des plans : la tromperie comme stratégie fondamentale",
+   "steps": [
+    {
+     "title": "Tout combat repose sur la tromperie",
+     "detail": "Quand vous êtes fort, paraîtriez faible. Quand vous êtes actif, semblez inactif. Quand vous êtes proche, faites croire à l'adversaire que vous êtes éloigné. Quand vous êtes éloigné, faites croire qu'il est près de vous."
+    },
+    {
+     "title": "Utilisez la tromperie pour gagner un avantage",
+     "detail": "Offrez un piège pour attirer l'adversaire. Faites croire à l'adversaire à l'instabilité et écrasez-le quand il est inopiné. Si l'adversaire est agressif, provoquez son arrogance en feignant de être faible."
+    },
+    {
+     "title": "Adaptez-vous à l'état de l'adversaire",
+     "detail": "Si ils sont en sécurité, préparez-vous à eux. Si ils sont forts, évitez-les. Si ils sont détendus, harcèlez-les. Si leurs forces sont unies, les séparez."
+    },
+    {
+     "title": "Attaquez où ils ne sont pas prêts",
+     "detail": "Attaquez quand l'adversaire est ignorant. Déplacez-vous où ils ne vous attendent pas. Ne révalez jamais vos plans avant le combat."
+    },
+    {
+     "title": "Le plan avant le combat compte",
+     "detail": "Les généraux victorieux effectuent de nombreuses calculs dans leur tent avant de combattre. Les généraux perdus planifient peu. Plus les calculs sont nombreux, plus la probabilité de succès est grande."
+    }
+   ]
+  }
+ },
+ "quiz-German": {
+  "original": {
+   "type": "quiz",
+   "question": "According to Chapter I of The Art of War, what is the primary purpose of deception in warfare?",
+   "options": [
+    "To gain territory through direct conquest",
+    "To mislead the enemy about strength and position",
+    "To increase troop morale through visible readiness",
+    "To avoid battle by retreating to safer ground"
+   ],
+   "answer": 1,
+   "explanation": "The chapter explicitly states: 'All warfare is based on deception. When able to attack, we must seem unable; when using our forces, we must seem inactive; when we are near, we must make the enemy believe we are far away; when far away, we must make him believe we are near.' This directly supports the idea that deception is about misrepresenting one's strength and position to manipulate the enemy's perception, not about territory, morale, or retreat."
+  },
+  "translated": {
+   "type": "quiz",
+   "question": "Laut Kapitel I des Buches 'Die Kunst des Krieges' ist das Hauptziel der Täuschung im Krieg?",
+   "options": [
+    "Territorium durch direkten Angriff zu gewinnen",
+    "Den Feind über Stärke und Position hinaus zu täuschen",
+    "Die Morale der Truppen durch sichtbare Vorbereitung zu steigern",
+    "Den Kampf zu vermeiden, indem man in sicherere Gebiete zurückzieht"
+   ],
+   "answer": 1,
+   "explanation": "Das Kapitel stellt explizit fest: 'Alle Kriegsführung basiert auf Täuschung. Wenn man angreifen kann, muss man so wirken, als könnte man nicht; wenn man Truppen einsetzt, muss man so wirken, als sei man inaktiv; wenn man nahe ist, muss der Feind glauben, man sei fern; wenn man fern ist, muss er glauben, man sei nahe.' Dies unterstützt direkt die Idee, dass Täuschung darin besteht, die eigene Stärke und Position zu vermitteln, um die Wahrnehmung des Feindes zu manipulieren, nicht um Territorium, Morale oder Rückzug zu gewinnen."
+  }
+ },
+ "diagram-Spanish": {
+  "original": {
+   "type": "diagram",
+   "title": "Deception in Warfare: Appearing Weak When Strong",
+   "nodes": [
+    {
+     "id": "a",
+     "label": "All warfare is based on deception",
+     "detail": "Sun Tzŭ states deception is the foundation of military success."
+    },
+    {
+     "id": "b",
+     "label": "When strong, appear weak",
+     "detail": "Feigning weakness makes the enemy overconfident and vulnerable."
+    },
+    {
+     "id": "c",
+     "label": "When active, seem inactive",
+     "detail": "Inactivity misleads the enemy into underestimating your readiness."
+    },
+    {
+     "id": "d",
+     "label": "Hold out baits to entice enemy",
+     "detail": "Use deception to lure the enemy into a false position."
+    },
+    {
+     "id": "e",
+     "label": "Feign disorder to crush enemy",
+     "detail": "When the enemy is disorganized, strike decisively."
+    },
+    {
+     "id": "f",
+     "label": "If opponent is choleric, provoke arrogance",
+     "detail": "Pretend to be weak to make them act rashly."
+    },
+    {
+     "id": "g",
+     "label": "Attack where unprepared",
+     "detail": "Strike at moments of enemy vulnerability, not strength."
+    }
+   ],
+   "edges": [
+    {
+     "from": "a",
+     "to": "b",
+     "label": "leads to"
+    },
+    {
+     "from": "a",
+     "to": "c",
+     "label": "leads to"
+    },
+    {
+     "from": "a",
+     "to": "d",
+     "label": "leads to"
+    },
+    {
+     "from": "a",
+     "to": "e",
+     "label": "leads to"
+    },
+    {
+     "from": "a",
+     "to": "f",
+     "label": "leads to"
+    },
+    {
+     "from": "a",
+     "to": "g",
+     "label": "leads to"
+    }
+   ]
+  },
+  "translated": {
+   "type": "diagram",
+   "title": "La engañería en la guerra: Aparentar debilidad cuando eres fuerte",
+   "nodes": [
+    {
+     "id": "a",
+     "label": "Toda la guerra se basa en la engañería",
+     "detail": "Sun Tzŭ afirma que la engañería es la base del éxito militar."
+    },
+    {
+     "id": "b",
+     "label": "Cuando eres fuerte, aparenta debilidad",
+     "detail": "Aparentar debilidad hace que el enemigo se sienta demasiado seguro y vulnerable."
+    },
+    {
+     "id": "c",
+     "label": "Cuando estás activo, parece inactivo",
+     "detail": "La inactividad engaña al enemigo para que lo subestime."
+    },
+    {
+     "id": "d",
+     "label": "Ofrece tentaciones para atraer al enemigo",
+     "detail": "Usa la engañería para hacer que el enemigo se coloque en una posición falsa."
+    },
+    {
+     "id": "e",
+     "label": "Aparenta desorden para derrotar al enemigo",
+     "detail": "Cuando el enemigo está desorganizado, ataca con fuerza."
+    },
+    {
+     "id": "f",
+     "label": "Si el oponente es impulsivo, provoca la arrogancia",
+     "detail": "Pretende ser débil para que actúe de forma precipitada."
+    },
+    {
+     "id": "g",
+     "label": "Ataca donde no se prepare",
+     "detail": "Ataca en momentos de vulnerabilidad del enemigo, no en su fuerza."
+    }
+   ],
+   "edges": [
+    {
+     "from": "a",
+     "to": "b",
+     "label": "conduce a"
+    },
+    {
+     "from": "a",
+     "to": "c",
+     "label": "conduce a"
+    },
+    {
+     "from": "a",
+     "to": "d",
+     "label": "conduce a"
+    },
+    {
+     "from": "a",
+     "to": "e",
+     "label": "conduce a"
+    },
+    {
+     "from": "a",
+     "to": "f",
+     "label": "conduce a"
+    },
+    {
+     "from": "a",
+     "to": "g",
+     "label": "conduce a"
+    }
+   ]
+  }
+ }
+}

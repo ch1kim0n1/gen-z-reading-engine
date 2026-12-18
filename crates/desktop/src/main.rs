@@ -12,6 +12,7 @@ mod parts;
 mod path;
 mod profile;
 mod remind;
+mod translate;
 mod voice;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -3447,6 +3448,8 @@ fn main() {
             parts::regenerate_lesson_part,
             parts::part_export_preview,
             parts::export_lesson_part,
+            translate::part_translation,
+            translate::translate_part,
             comic::comic,
             comic::plan_comic,
             comic::approve_comic,
