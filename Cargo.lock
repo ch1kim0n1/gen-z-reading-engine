@@ -3023,6 +3023,7 @@ dependencies = [
 name = "gzre-desktop"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "gzre-assets",
  "gzre-domain",
  "gzre-inference",
@@ -3031,9 +3032,11 @@ dependencies = [
  "gzre-retrieval",
  "gzre-storage",
  "gzre-teaching",
+ "hex",
  "image",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "sherpa-onnx",
  "tauri",
  "tauri-build",

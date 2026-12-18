@@ -61,6 +61,7 @@ import {
   Square,
   SwatchBook,
   X,
+  Brush,
 } from "lucide-react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { useMotionSetting } from "./Play";
@@ -74,6 +75,7 @@ import { Reader } from "./Reader";
 import { Recap } from "./Recap";
 import { Review } from "./Review";
 import { Tip } from "./Tip";
+import { MangaSettingsPane } from "./Comic";
 import { LessonView } from "./Lesson";
 
 const IS_MAC = navigator.userAgent.includes("Mac");
@@ -170,6 +172,7 @@ export default function App() {
   const failOrSetup = useCallback((e: unknown) => {
     const text = errorText(e);
     if (/Settings|not authorized|BYOK secret|budget|API key|HTTP 40[13]/i.test(text)) {
+      if (/manga|image budget|OpenAI key|Codex/i.test(text)) setSettingsTab("manga");
       setSettingsReason(text);
     } else {
       setError(text);
@@ -1251,7 +1254,7 @@ const PRESETS: Preset[] = [
 ];
 const DEFAULT_BUDGET_USD = 5;
 
-type SettingsTab = "ai" | "you" | "voice" | "models";
+type SettingsTab = "ai" | "manga" | "you" | "voice" | "models";
 
 function SettingsModal({
   reason,
@@ -1355,6 +1358,9 @@ function SettingsModal({
               <button className={tab === "ai" ? "on" : ""} aria-current={tab === "ai"} onClick={() => setTab("ai")}>
                 <Cpu size={15} /> AI provider
               </button>
+              <button className={tab === "manga" ? "on" : ""} aria-current={tab === "manga"} onClick={() => setTab("manga")}>
+                <Brush size={15} /> Comic drawing
+              </button>
               <button className={tab === "you" ? "on" : ""} aria-current={tab === "you"} onClick={() => setTab("you")}>
                 <UserRound size={15} /> You and learning
               </button>
@@ -1369,7 +1375,9 @@ function SettingsModal({
               </button>
             </nav>
             <div className="settings-pane">
-            {tab === "you" ? (
+            {tab === "manga" ? (
+              <MangaSettingsPane reason={problem} />
+            ) : tab === "you" ? (
               <ProfileSettings />
             ) : tab === "voice" ? (
               <VoiceSettings onModels={() => setTab("models")} />

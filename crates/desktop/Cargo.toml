@@ -22,9 +22,12 @@ gzre-ingestion = { path = "../ingestion" }
 gzre-library = { path = "../library" }
 gzre-retrieval = { path = "../retrieval" }
 gzre-teaching = { path = "../teaching" }
+base64 = "=0.22.1"
+hex.workspace = true
 image = { version = "=0.25.10", default-features = false, features = ["png"] }
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 tauri = { version = "2", features = ["macos-private-api"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-notification = "2"

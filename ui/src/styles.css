@@ -1415,6 +1415,21 @@ a.gap-tile:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px;
 .storyboard .badge { margin-top: 4px; white-space: normal; text-align: left; }
 .comic-history { margin: 10px 0 0; padding-left: 20px; display: grid; gap: 6px; }
 .comic-history li { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+/* Manga pages (ADR 0008): the drawing is printed paper, so it keeps a paper
+   white in every book theme; the transcript under it is the book's own text. */
+.manga { display: grid; gap: 28px; }
+.manga-page { display: grid; gap: 10px; justify-items: center; }
+.manga-img { width: min(100%, 560px); aspect-ratio: 2 / 3; display: block; background: #fdfdfb;
+  border-radius: 3px; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.18), 0 12px 32px rgba(0, 0, 0, 0.28); }
+img.manga-img { height: auto; aspect-ratio: auto; }
+.manga-wait { display: grid; place-items: center; color: #6b6b6b; font-size: var(--text-sm); }
+.manga-page-bar:empty { display: none; }
+.comic-transcript { width: min(100%, 560px); display: grid; gap: 8px; }
+.comic-script { padding: 10px 12px; }
+.comic-script-head { display: flex; gap: 10px; align-items: baseline; margin: 0 0 4px; }
+.comic-script .comic-n { position: static; font-size: 11px; color: var(--fg-3); }
+.manga-draw { border: 1px dashed var(--line); border-radius: 10px; padding: 12px 14px; margin: 4px 0 14px; }
+.manga-draw p { margin: 0 0 8px; }
 
 /* V05: hidden parts and exporting one part */
 .hidden-parts ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }

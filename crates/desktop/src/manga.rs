@@ -1,0 +1,987 @@
+//! V04 manga pages (ADR 0008): an approved storyboard drawn as whole manga
+//! pages by OpenAI's image API, only on the learner's click, within the image
+//! budget set in Settings. A character sheet is drawn once per book and cast
+//! and passed with every page, so the cast looks the same throughout. The
+//! storyboard text stays the text of record; the page art is a drawing of it.
+
+use std::time::Duration;
+
+use base64::Engine as _;
+use gzre_storage::UsageRecord;
+use gzre_teaching::{Character, Comic, Extra, Hair, Panel, Setting};
+use sha2::{Digest, Sha256};
+
+use super::*;
+use crate::comic::{ComicRecord, latest};
+
+mod codex;
+
+const ART_KIND: &str = "comic-art";
+const SETTINGS_KEY: &str = "manga-settings";
+const API: &str = "https://api.openai.com/v1";
+const PROVIDER: &str = "openai-images";
+/// More than this and a page's panels get too small to read.
+const PANELS_PER_PAGE: usize = 6;
+/// OpenAI pricing page, 2026-12-17, gpt-image-2.x family: microUSD per million tokens.
+const TEXT_IN: i64 = 5_000_000;
+const IMAGE_IN: i64 = 8_000_000;
+const IMAGE_OUT: i64 = 30_000_000;
+/// A call is refused unless this much budget is left: above any medium or
+/// high page or sheet at the prices above.
+const CALL_MARGIN: i64 = 250_000;
+/// A high-quality page can take a couple of minutes.
+const TIMEOUT: Duration = Duration::from_secs(300);
+const QUALITIES: [&str; 3] = ["low", "medium", "high"];
+
+fn provider() -> ProviderId {
+    ProviderId::parse(PROVIDER).expect("constant provider id is valid")
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+struct MangaSettings {
+    /// "openai" (API key and budget) or "codex" (the learner's own Codex CLI,
+    /// billed to their ChatGPT plan).
+    #[serde(default = "openai")]
+    engine: String,
+    model: String,
+    quality: String,
+}
+
+fn openai() -> String {
+    "openai".into()
+}
+
+impl Default for MangaSettings {
+    fn default() -> Self {
+        Self {
+            engine: openai(),
+            model: "gpt-image-2.6-sunburst".into(),
+            quality: "medium".into(),
+        }
+    }
+}
+
+/// One drawing: a book's cast sheet (`slot` "cast") or one page of a comic
+/// (`slot` "page-1", ...). `hash` is the prompt it was drawn from.
+#[derive(Serialize, Deserialize, Clone)]
+struct ArtRecord {
+    book_id: String,
+    chapter: usize,
+    concept: usize,
+    slot: String,
+    hash: String,
+    digest: String,
+    at: String,
+}
+
+#[derive(Serialize)]
+pub(crate) struct PageView {
+    page: usize,
+    panels: Vec<String>,
+    /// The newest drawing of this page, if any.
+    digest: Option<String>,
+    /// False when the storyboard or cast changed since it was drawn.
+    current: bool,
+}
+
+#[derive(Serialize)]
+pub(crate) struct MangaView {
+    engine: String,
+    has_key: bool,
+    model: String,
+    quality: String,
+    budget_usd: f64,
+    spent_usd: f64,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct MangaInput {
+    engine: String,
+    api_key: String,
+    model: String,
+    quality: String,
+    budget_usd: f64,
+}
+
+/// Storyboard panels split evenly over as few pages as hold them.
+fn pages(n: usize) -> Vec<std::ops::Range<usize>> {
+    if n == 0 {
+        return vec![];
+    }
+    let count = n.div_ceil(PANELS_PER_PAGE);
+    let per = n.div_ceil(count);
+    (0..count)
+        .map(|k| k * per..((k + 1) * per).min(n))
+        .collect()
+}
+
+fn hash(text: &str) -> String {
+    hex::encode(Sha256::digest(text.as_bytes()))
+}
+
+fn hair(h: Hair) -> &'static str {
+    match h {
+        Hair::Long => "long straight hair",
+        Hair::Bun => "hair tied up in a bun",
+        Hair::None => "a shaved head",
+        Hair::Short => "short messy hair",
+    }
+}
+
+fn extra(e: Extra) -> &'static str {
+    match e {
+        Extra::Glasses => ", wearing glasses",
+        Extra::Hat => ", wearing a hat",
+        Extra::Scarf => ", wearing a scarf",
+        Extra::None => "",
+    }
+}
+
+/// Black-and-white stand-ins for the six clothing colors, so outfits differ.
+const OUTFIT: [&str; 6] = [
+    "a solid black outfit",
+    "a plain white outfit",
+    "a striped outfit",
+    "a checked outfit",
+    "a dark gray outfit with a light collar",
+    "a light gray outfit with dark trim",
+];
+
+fn setting(s: Setting) -> &'static str {
+    match s {
+        Setting::Office => "a cluttered office with desks and stacks of papers",
+        Setting::Field => "an open field with tall grass and distant hills",
+        Setting::Camp => "a camp with tents, banners and a campfire",
+        Setting::Road => "a long dusty road",
+        Setting::Hall => "a grand hall with tall pillars",
+        Setting::Market => "a busy market street with stalls",
+        Setting::Night => "outdoors at night under a dark starry sky",
+        Setting::Room => "a plain room",
+    }
+}
+
+fn person(c: &Character) -> String {
+    let role = if c.role.trim().is_empty() {
+        String::new()
+    } else {
+        format!(", {}", c.role.trim())
+    };
+    format!(
+        "{}{role}: {}, in {}{}",
+        c.name.trim(),
+        hair(c.look.hair),
+        OUTFIT[c.look.color as usize % OUTFIT.len()],
+        extra(c.look.extra)
+    )
+}
+
+const STYLE: &str = "Art style: a modern Japanese manga, black and white. Crisp black ink line \
+art with confident varied line weight on white paper. Gray screentone dots for shading, \
+gradients and backgrounds; solid black hair with white shine highlights and deep shadows. \
+Characters have clean anime proportions and expressive faces with large eyes, hatched blush \
+lines, sweat drops and emotion marks. Hatching, sparkle tone and speed lines for mood and \
+motion. It should look like a page scanned from a printed manga volume.";
+
+fn cast_prompt(cast: &[Character]) -> String {
+    let people: Vec<String> = cast
+        .iter()
+        .enumerate()
+        .map(|(i, c)| format!("{}. {}", i + 1, person(c)))
+        .collect();
+    format!(
+        "A black-and-white manga character model sheet on a plain white page.\n{STYLE}\n\n\
+         Each character is drawn full body from the front, with three head shots beside them: \
+         calm, smiling and surprised. Characters, left to right:\n{}\n\n\
+         Give each character a distinct face, build, hairstyle and outfit so they are easy to \
+         tell apart, and outfits that fit their role. Under each character, letter their name \
+         once in clean capital letters. No other text, no watermark, no signature.",
+        people.join("\n")
+    )
+}
+
+fn panel_text(n: usize, p: &Panel) -> String {
+    let mut who: Vec<&str> = Vec::new();
+    for l in &p.lines {
+        if !who.contains(&l.speaker.trim()) {
+            who.push(l.speaker.trim());
+        }
+    }
+    let mut out = format!("Panel {n}. Setting: {}.", setting(p.setting));
+    if !who.is_empty() {
+        out += &format!(" In the panel: {}.", who.join(", "));
+    }
+    if !p.caption.trim().is_empty() {
+        out += &format!(" Narration box: \"{}\"", p.caption.trim());
+    }
+    for l in &p.lines {
+        out += &format!(" {} says: \"{}\"", l.speaker.trim(), l.text.trim());
+    }
+    out
+}
+
+/// The prompt for one page. Only the storyboard goes in: never the chapter
+/// text or its evidence quotes.
+fn page_prompt(comic: &Comic, page: usize, of: usize, panels: &[Panel]) -> String {
+    let body: Vec<String> = panels
+        .iter()
+        .enumerate()
+        .map(|(i, p)| panel_text(i + 1, p))
+        .collect();
+    let part = if of > 1 {
+        format!(" (page {page} of {of})")
+    } else {
+        String::new()
+    };
+    format!(
+        "Image 1 is the character sheet. Draw every character exactly as on the sheet: the same \
+         face, hair, build, outfit and accessories.\n\n\
+         Draw one full page of a black-and-white manga titled \"{title}\"{part}. Portrait page, \
+         read left to right and top to bottom.\n{STYLE}\n\n\
+         Layout: {count} panels of different sizes and shapes, separated by white gutters, with \
+         thin black borders and some slanted dividers. Vary the shots: a wide shot that shows \
+         the place, dramatic close-ups of faces, eyes or hands, over-the-shoulder shots and \
+         medium shots of characters talking. Give the most dramatic moment the biggest panel \
+         and let that figure break out of its panel border, overlapping the panels next to it. \
+         Add big hand-drawn sound effects and speed lines where something moves or hits. \
+         Leave room for the balloons so they never cover a face.\n\n\
+         Panels in reading order:\n{body}\n\n\
+         Lettering: each line of dialogue in its own white speech balloon with a tail pointing \
+         to the speaker; narration in a white rectangular box at the top of its panel. Letter \
+         the words exactly as quoted, in clean hand-lettered comic capitals, large enough to \
+         read. Every balloon appears once. No page number, no watermark, no signature.",
+        title = comic.title.trim(),
+        count = panels.len(),
+        body = body.join("\n"),
+    )
+}
+
+#[derive(Debug, PartialEq, Default)]
+struct Usage {
+    text_in: i64,
+    image_in: i64,
+    out: i64,
+}
+
+impl Usage {
+    /// Rounded up to the next microdollar.
+    fn cost_microusd(&self) -> i64 {
+        let m = self.text_in * TEXT_IN + self.image_in * IMAGE_IN + self.out * IMAGE_OUT;
+        (m + 999_999) / 1_000_000
+    }
+}
+
+/// The image and usage from an Images API answer, or the API's own reason.
+fn parse_image(status: u16, body: &str) -> CmdResult<(Vec<u8>, Usage)> {
+    let v: serde_json::Value =
+        serde_json::from_str(body).map_err(|_| format!("OpenAI answered {status}."))?;
+    if !(200..300).contains(&status) {
+        let e = &v["error"];
+        let message = e["message"].as_str().unwrap_or("no reason given");
+        return Err(match (status, e["code"].as_str()) {
+            (_, Some("moderation_blocked")) => format!(
+                "OpenAI's safety check refused this drawing: {message} Edit the panels and draw again."
+            ),
+            (401 | 403, _) => "OpenAI refused the key. Check it in Settings.".to_string(),
+            (429, _) => format!("OpenAI is limiting requests: {message}"),
+            _ => format!("OpenAI could not draw this ({status}): {message}"),
+        });
+    }
+    let b64 = v["data"][0]["b64_json"]
+        .as_str()
+        .ok_or("OpenAI sent no image.")?;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(b64)
+        .map_err(|_| "OpenAI sent an image that could not be read.".to_string())?;
+    let u = &v["usage"];
+    let d = &u["input_tokens_details"];
+    let total_in = u["input_tokens"].as_i64().unwrap_or(0);
+    let image_in = d["image_tokens"].as_i64().unwrap_or(0);
+    let usage = Usage {
+        text_in: d["text_tokens"].as_i64().unwrap_or(total_in - image_in),
+        image_in,
+        out: u["output_tokens"].as_i64().unwrap_or(0),
+    };
+    Ok((bytes, usage))
+}
+
+fn multipart(boundary: &str, fields: &[(&str, &str)], image: &[u8]) -> Vec<u8> {
+    let mut body = Vec::new();
+    for (name, value) in fields {
+        body.extend_from_slice(
+            format!(
+                "--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n"
+            )
+            .as_bytes(),
+        );
+    }
+    body.extend_from_slice(
+        format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"image[]\"; filename=\"cast.webp\"\r\n\
+             Content-Type: image/webp\r\n\r\n"
+        )
+        .as_bytes(),
+    );
+    body.extend_from_slice(image);
+    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    body
+}
+
+/// One image from OpenAI: from the prompt alone, or with `reference` (the
+/// cast sheet) as input image.
+fn draw(
+    key: &str,
+    s: &MangaSettings,
+    prompt: &str,
+    size: &str,
+    reference: Option<&[u8]>,
+) -> CmdResult<(Vec<u8>, Usage)> {
+    let agent = ureq::Agent::new_with_config(
+        ureq::Agent::config_builder()
+            .timeout_global(Some(TIMEOUT))
+            .http_status_as_error(false)
+            .build(),
+    );
+    let auth = format!("Bearer {key}");
+    let sent = match reference {
+        None => agent
+            .post(format!("{API}/images/generations"))
+            .header("Authorization", &auth)
+            .send_json(serde_json::json!({
+                "model": s.model, "prompt": prompt, "size": size, "quality": s.quality,
+                "n": 1, "output_format": "webp", "output_compression": 90,
+            })),
+        Some(image) => {
+            let boundary = format!("gzre{}", &hash(prompt)[..24]);
+            let body = multipart(
+                &boundary,
+                &[
+                    ("model", &s.model),
+                    ("prompt", prompt),
+                    ("size", size),
+                    ("quality", &s.quality),
+                    ("output_format", "webp"),
+                    ("output_compression", "90"),
+                ],
+                image,
+            );
+            agent
+                .post(format!("{API}/images/edits"))
+                .header("Authorization", &auth)
+                .header(
+                    "Content-Type",
+                    &format!("multipart/form-data; boundary={boundary}"),
+                )
+                .send(&body[..])
+        }
+    };
+    let mut response = sent.map_err(|e| format!("Could not reach OpenAI: {e}"))?;
+    let status = response.status().as_u16();
+    let body = response
+        .body_mut()
+        .with_config()
+        .limit(64 * 1024 * 1024)
+        .read_to_string()
+        .map_err(|e| format!("OpenAI's answer was cut off: {e}"))?;
+    parse_image(status, &body)
+}
+
+/// Refuse a call that could go over the image budget the learner set.
+fn check_budget(storage: &Storage) -> CmdResult<()> {
+    let p = provider();
+    let policy = storage.provider_policy(&p).map_err(err)?;
+    let Some(policy) = policy.filter(|p| p.cloud_allowed) else {
+        return Err(
+            "Add an OpenAI key and an image budget in Settings to draw manga pages.".into(),
+        );
+    };
+    let spent = storage.spent_microusd(&p).map_err(err)?;
+    if spent + CALL_MARGIN > policy.budget_microusd {
+        return Err(format!(
+            "Drawing this could go over your image budget (${:.2} of ${:.2} spent). Raise it in Settings.",
+            spent as f64 / 1e6,
+            policy.budget_microusd as f64 / 1e6
+        ));
+    }
+    Ok(())
+}
+
+fn art_dir(state: &AppState) -> PathBuf {
+    state.assets.root().join("comic-art")
+}
+
+/// Keep an image and its record, and book what it cost.
+fn keep(
+    state: &AppState,
+    model: &str,
+    task: &str,
+    mut record: ArtRecord,
+    bytes: &[u8],
+    usage: Option<&Usage>,
+) -> CmdResult<ArtRecord> {
+    let digest = hex::encode(Sha256::digest(bytes));
+    let dir = art_dir(state);
+    std::fs::create_dir_all(&dir).map_err(err)?;
+    std::fs::write(dir.join(format!("{digest}.img")), bytes).map_err(err)?;
+    record.digest = digest.clone();
+    record.at = utc_now_iso();
+    let mut storage = state.storage()?;
+    // Codex runs bill the learner's ChatGPT plan, not this budget.
+    if let Some(usage) = usage {
+        storage
+            .record_usage(&UsageRecord {
+                id: format!("{task}-{digest}"),
+                provider_id: provider(),
+                model_id: model.to_string(),
+                task_kind: task.to_string(),
+                prompt_tokens: usage.text_in + usage.image_in,
+                completion_tokens: usage.out,
+                cost_microusd: usage.cost_microusd(),
+                request_hash: record.hash.clone(),
+                created_at: record.at.clone(),
+            })
+            .map_err(err)?;
+    }
+    storage.put_record(ART_KIND, &record).map_err(err)?;
+    storage
+        .audit(
+            "cloud",
+            &format!("{task} drawn with {model}; prompt and image omitted"),
+        )
+        .map_err(err)?;
+    Ok(record)
+}
+
+fn art(storage: &Storage, keep: impl Fn(&ArtRecord) -> bool) -> CmdResult<Option<ArtRecord>> {
+    Ok(cached::<ArtRecord>(storage, ART_KIND, keep)?.pop())
+}
+
+fn cast_sheet(storage: &Storage, book_id: &str, cast_hash: &str) -> CmdResult<Option<ArtRecord>> {
+    art(storage, |r| {
+        r.book_id == book_id && r.slot == "cast" && r.hash == cast_hash
+    })
+}
+
+fn page_hash(prompt: &str, cast_digest: &str) -> String {
+    hash(&format!("{cast_digest}\n{prompt}"))
+}
+
+fn approved(
+    storage: &Storage,
+    book_id: &str,
+    chapter: usize,
+    concept: usize,
+) -> CmdResult<ComicRecord> {
+    let record = latest(storage, book_id, chapter, concept)?;
+    if !record.approved {
+        return Err("Approve the storyboard before drawing it.".into());
+    }
+    Ok(record)
+}
+
+/// The comic's pages: which panels each holds and its newest drawing.
+#[tauri::command]
+pub(crate) fn comic_pages(
+    state: State<'_, Shared>,
+    book_id: String,
+    chapter: usize,
+    concept: usize,
+) -> CmdResult<Vec<PageView>> {
+    let storage = state.storage()?;
+    let Ok(record) = latest(&storage, &book_id, chapter, concept) else {
+        return Ok(vec![]);
+    };
+    let comic = &record.comic;
+    let sheet = cast_sheet(&storage, &book_id, &hash(&cast_prompt(&comic.cast)))?;
+    let split = pages(comic.panels.len());
+    let of = split.len();
+    split
+        .into_iter()
+        .enumerate()
+        .map(|(k, range)| {
+            let page = k + 1;
+            let slot = format!("page-{page}");
+            let drawn = art(&storage, |r| {
+                r.book_id == book_id
+                    && r.chapter == chapter
+                    && r.concept == concept
+                    && r.slot == slot
+            })?;
+            let panels = &comic.panels[range];
+            let expected = sheet
+                .as_ref()
+                .map(|s| page_hash(&page_prompt(comic, page, of, panels), &s.digest));
+            Ok(PageView {
+                page,
+                panels: panels.iter().map(|p| p.id.clone()).collect(),
+                current: drawn
+                    .as_ref()
+                    .is_some_and(|d| Some(&d.hash) == expected.as_ref()),
+                digest: drawn.map(|d| d.digest),
+            })
+        })
+        .collect()
+}
+
+enum Engine {
+    Api(String),
+    Codex(codex::Cli),
+}
+
+/// Draw one page (and the book's cast sheet first, if this cast has none).
+#[tauri::command]
+pub(crate) async fn draw_comic_page(
+    state: State<'_, Shared>,
+    book_id: String,
+    chapter: usize,
+    concept: usize,
+    page: usize,
+) -> CmdResult<()> {
+    let shared = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        draw_page(&shared, &book_id, chapter, concept, page)
+    })
+    .await
+    .map_err(err)?
+}
+
+fn draw_page(
+    state: &AppState,
+    book_id: &str,
+    chapter: usize,
+    concept: usize,
+    page: usize,
+) -> CmdResult<()> {
+    let (comic, settings, engine) = {
+        let storage = state.storage()?;
+        let record = approved(&storage, book_id, chapter, concept)?;
+        let settings: MangaSettings = storage
+            .setting(SETTINGS_KEY)
+            .map_err(err)?
+            .unwrap_or_default();
+        let engine = if settings.engine == "codex" {
+            Engine::Codex(codex::find().ok_or(
+                "Codex isn't installed on this computer any more. Pick another engine in Settings.",
+            )?)
+        } else {
+            check_budget(&storage)?;
+            Engine::Api(
+                state
+                    .secrets
+                    .provider_secret(&provider())
+                    .map_err(err)?
+                    .ok_or("Add an OpenAI key in Settings to draw manga pages.")?,
+            )
+        };
+        (record.comic, settings, engine)
+    };
+    let label = match &engine {
+        Engine::Codex(_) => "codex".to_string(),
+        Engine::Api(_) => settings.model.clone(),
+    };
+    let image = |prompt: &str,
+                 size: &str,
+                 reference: Option<&[u8]>|
+     -> CmdResult<(Vec<u8>, Option<Usage>)> {
+        match &engine {
+            Engine::Api(key) => {
+                draw(key, &settings, prompt, size, reference).map(|(b, u)| (b, Some(u)))
+            }
+            Engine::Codex(cli) => codex::draw(cli, prompt, size, reference).map(|b| (b, None)),
+        }
+    };
+    let split = pages(comic.panels.len());
+    let range = split
+        .get(page.wrapping_sub(1))
+        .cloned()
+        .ok_or("That page doesn't exist.")?;
+    let cast_text = cast_prompt(&comic.cast);
+    let cast_hash = hash(&cast_text);
+    let existing = cast_sheet(&*state.storage()?, book_id, &cast_hash)?;
+    let sheet = match existing {
+        Some(s) => s,
+        None => {
+            let (bytes, usage) = image(&cast_text, "1536x1024", None)?;
+            let record = ArtRecord {
+                book_id: book_id.to_string(),
+                chapter,
+                concept,
+                slot: "cast".into(),
+                hash: cast_hash,
+                digest: String::new(),
+                at: String::new(),
+            };
+            let kept = keep(state, &label, "comic-cast", record, &bytes, usage.as_ref())?;
+            if matches!(engine, Engine::Api(_)) {
+                // The page is a second call: check the budget again.
+                check_budget(&*state.storage()?)?;
+            }
+            kept
+        }
+    };
+    let reference = std::fs::read(art_dir(state).join(format!("{}.img", sheet.digest)))
+        .map_err(|_| "The cast sheet's image file is missing.".to_string())?;
+    let prompt = page_prompt(&comic, page, split.len(), &comic.panels[range]);
+    let (bytes, usage) = image(&prompt, "1024x1536", Some(&reference))?;
+    let record = ArtRecord {
+        book_id: book_id.to_string(),
+        chapter,
+        concept,
+        slot: format!("page-{page}"),
+        hash: page_hash(&prompt, &sheet.digest),
+        digest: String::new(),
+        at: String::new(),
+    };
+    keep(state, &label, "comic-page", record, &bytes, usage.as_ref())?;
+    Ok(())
+}
+
+/// A drawn page or sheet, by its digest.
+#[tauri::command]
+pub(crate) fn comic_image(
+    state: State<'_, Shared>,
+    digest: String,
+) -> CmdResult<tauri::ipc::Response> {
+    if digest.len() != 64 || !digest.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("Unknown image.".into());
+    }
+    let bytes = std::fs::read(art_dir(&state).join(format!("{digest}.img")))
+        .map_err(|_| "This drawing's file is missing.".to_string())?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+#[derive(Serialize)]
+pub(crate) struct CodexStatus {
+    installed: bool,
+    signed_in: bool,
+}
+
+/// Whether the learner has Codex, and whether it's signed in to ChatGPT.
+#[tauri::command]
+pub(crate) async fn codex_status() -> CmdResult<CodexStatus> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let cli = codex::find();
+        CodexStatus {
+            installed: cli.is_some(),
+            signed_in: cli.is_some_and(|c| c.signed_in()),
+        }
+    })
+    .await
+    .map_err(err)
+}
+
+#[tauri::command]
+pub(crate) fn manga_settings(state: State<'_, Shared>) -> CmdResult<MangaView> {
+    let storage = state.storage()?;
+    let s: MangaSettings = storage
+        .setting(SETTINGS_KEY)
+        .map_err(err)?
+        .unwrap_or_default();
+    let p = provider();
+    Ok(MangaView {
+        engine: s.engine,
+        has_key: state.secrets.provider_secret(&p).map_err(err)?.is_some(),
+        model: s.model,
+        quality: s.quality,
+        budget_usd: storage
+            .provider_policy(&p)
+            .map_err(err)?
+            .map(|p| p.budget_microusd as f64 / 1e6)
+            .unwrap_or(0.0),
+        spent_usd: storage.spent_microusd(&p).map_err(err)? as f64 / 1e6,
+    })
+}
+
+#[tauri::command]
+pub(crate) async fn save_manga_settings(
+    state: State<'_, Shared>,
+    input: MangaInput,
+) -> CmdResult<()> {
+    let engine = input.engine.trim().to_string();
+    if engine != "openai" && engine != "codex" {
+        return Err("Unknown drawing engine.".into());
+    }
+    if engine == "codex" && codex::find().is_none() {
+        return Err("Codex wasn't found on this computer.".into());
+    }
+    let quality = input.quality.trim().to_string();
+    let model = input.model.trim().to_string();
+    if !QUALITIES.contains(&quality.as_str()) {
+        return Err("Quality must be low, medium or high.".into());
+    }
+    if !model.starts_with("gpt-image") {
+        return Err("Use one of OpenAI's gpt-image models.".into());
+    }
+    let key = input.api_key.trim().to_string();
+    if !key.is_empty() {
+        let check = key.clone();
+        tauri::async_runtime::spawn_blocking(move || gzre_inference::check_cloud_key(API, &check))
+            .await
+            .map_err(err)?
+            .map_err(|_| {
+                "OpenAI didn't accept that key. Check that the whole key was pasted.".to_string()
+            })?;
+    }
+    let budget = to_micro(input.budget_usd)?;
+    let p = provider();
+    let mut storage = state.storage()?;
+    storage
+        .set_setting(
+            SETTINGS_KEY,
+            &MangaSettings {
+                engine,
+                model,
+                quality,
+            },
+        )
+        .map_err(err)?;
+    // Saving a budget above zero is the learner's permission to send storyboards to OpenAI.
+    storage
+        .upsert_provider_policy(&ProviderPolicy {
+            provider_id: p.clone(),
+            cloud_allowed: budget > 0,
+            budget_microusd: budget,
+            updated_at: utc_now_iso(),
+        })
+        .map_err(err)?;
+    if !key.is_empty() {
+        state.secrets.set_provider_secret(&p, &key).map_err(err)?;
+    }
+    storage
+        .audit(
+            "settings",
+            "manga image settings updated; secret value omitted",
+        )
+        .map_err(err)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gzre_teaching::{Evidence, Line, Look};
+
+    fn comic(n: usize) -> Comic {
+        Comic {
+            title: "The Quiet General".into(),
+            cast: vec![Character {
+                name: "Lin".into(),
+                role: "general".into(),
+                look: Look {
+                    color: 2,
+                    hair: Hair::Bun,
+                    extra: Extra::Glasses,
+                },
+            }],
+            panels: (1..=n)
+                .map(|i| Panel {
+                    id: format!("p{i}"),
+                    setting: Setting::Camp,
+                    caption: format!("Dawn {i}"),
+                    lines: vec![Line {
+                        speaker: "Lin".into(),
+                        text: format!("Seem weak {i}."),
+                    }],
+                    evidence: vec![Evidence {
+                        text: "all warfare is based on deception".into(),
+                        page: Some(3),
+                    }],
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn panels_split_evenly_over_pages_of_six_at_most() {
+        assert!(pages(0).is_empty());
+        assert_eq!(pages(5), vec![0..5]);
+        assert_eq!(pages(6), vec![0..6]);
+        assert_eq!(pages(7), vec![0..4, 4..7]);
+        assert_eq!(pages(13), vec![0..5, 5..10, 10..13]);
+    }
+
+    #[test]
+    fn page_prompt_letters_the_storyboard_and_leaves_out_the_book() {
+        let c = comic(2);
+        let prompt = page_prompt(&c, 1, 1, &c.panels);
+        assert!(prompt.contains("Panel 2. Setting: a camp"));
+        assert!(prompt.contains("Narration box: \"Dawn 1\""));
+        assert!(prompt.contains("Lin says: \"Seem weak 2.\""));
+        assert!(prompt.contains("Image 1 is the character sheet"));
+        // The chapter's evidence quotes stay on this computer.
+        assert!(!prompt.contains("deception"));
+        assert!(!prompt.contains('\u{2014}'));
+        let sheet = cast_prompt(&c.cast);
+        assert!(
+            sheet.contains(
+                "Lin, general: hair tied up in a bun, in a striped outfit, wearing glasses"
+            )
+        );
+    }
+
+    #[test]
+    fn an_edit_changes_the_page_hash() {
+        let mut c = comic(3);
+        let before = page_hash(&page_prompt(&c, 1, 1, &c.panels), "sheet");
+        c.panels[1].lines[0].text = "Appear strong.".into();
+        assert_ne!(
+            before,
+            page_hash(&page_prompt(&c, 1, 1, &c.panels), "sheet")
+        );
+        assert_ne!(
+            before,
+            page_hash(
+                &page_prompt(&comic(3), 1, 1, &comic(3).panels),
+                "other sheet"
+            )
+        );
+    }
+
+    #[test]
+    fn answers_parse_into_image_and_cost() {
+        let ok = r#"{"data":[{"b64_json":"aGk="}],"usage":{"input_tokens":1200,"input_tokens_details":{"image_tokens":1000,"text_tokens":200},"output_tokens":1584}}"#;
+        let (bytes, usage) = parse_image(200, ok).unwrap();
+        assert_eq!(bytes, b"hi");
+        assert_eq!(
+            usage,
+            Usage {
+                text_in: 200,
+                image_in: 1000,
+                out: 1584
+            }
+        );
+        // 200 * $5/M + 1000 * $8/M + 1584 * $30/M = $0.05652
+        assert_eq!(usage.cost_microusd(), 56_520);
+        let blocked =
+            r#"{"error":{"message":"Your request was rejected.","code":"moderation_blocked"}}"#;
+        assert!(
+            parse_image(400, blocked)
+                .unwrap_err()
+                .contains("safety check")
+        );
+        assert!(
+            parse_image(401, r#"{"error":{"message":"bad"}}"#)
+                .unwrap_err()
+                .contains("key")
+        );
+        assert!(parse_image(502, "<html>").is_err());
+    }
+
+    #[test]
+    fn multipart_body_has_fields_and_the_image() {
+        let body = multipart("B", &[("model", "m"), ("size", "1024x1536")], b"IMG");
+        let text = String::from_utf8_lossy(&body);
+        assert!(
+            text.starts_with("--B\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\nm\r\n")
+        );
+        assert!(text.contains("name=\"image[]\"; filename=\"cast.webp\"\r\nContent-Type: image/webp\r\n\r\nIMG\r\n--B--\r\n"));
+    }
+
+    /// Draws a real cast sheet and page with the learner's Codex. Needs Codex
+    /// signed in to ChatGPT; uses that plan's image allowance. Run with
+    /// `GZRE_MANGA_OUT=<folder> cargo test -p gzre-desktop live_codex -- --ignored`.
+    #[test]
+    #[ignore]
+    fn live_codex_draws_a_sheet_and_a_page() {
+        let out = PathBuf::from(std::env::var("GZRE_MANGA_OUT").expect("set GZRE_MANGA_OUT"));
+        std::fs::create_dir_all(&out).unwrap();
+        let cli = codex::find().expect("codex on the login shell's PATH");
+        assert!(cli.signed_in());
+        let mut c = comic(5);
+        c.title = "The Empty Fort".into();
+        c.cast.push(Character {
+            name: "Wei".into(),
+            role: "young scout".into(),
+            look: Look {
+                color: 0,
+                hair: Hair::Short,
+                extra: Extra::Scarf,
+            },
+        });
+        let story = [
+            (
+                Setting::Camp,
+                "The enemy army is a day away.",
+                "Wei",
+                "Their army is ten times ours, General!",
+            ),
+            (
+                Setting::Hall,
+                "",
+                "Lin",
+                "Then we will look as calm as a sleeping lake.",
+            ),
+            (
+                Setting::Road,
+                "Lin opens the city gates wide.",
+                "Wei",
+                "You're letting them in?!",
+            ),
+            (
+                Setting::Field,
+                "At the walls, the enemy general stops.",
+                "Wei",
+                "They're... turning back?",
+            ),
+            (
+                Setting::Night,
+                "",
+                "Lin",
+                "All warfare is based on seeming.",
+            ),
+        ];
+        for (p, (place, caption, who, line)) in c.panels.iter_mut().zip(story) {
+            p.setting = place;
+            p.caption = caption.into();
+            p.lines = vec![Line {
+                speaker: who.into(),
+                text: line.into(),
+            }];
+        }
+        // A sheet from an earlier run is reused: each drawing uses the plan's allowance.
+        let sheet = std::fs::read(out.join("cast.img")).unwrap_or_else(|_| {
+            let sheet = codex::draw(&cli, &cast_prompt(&c.cast), "1536x1024", None).unwrap();
+            std::fs::write(out.join("cast.img"), &sheet).unwrap();
+            sheet
+        });
+        let page = codex::draw(
+            &cli,
+            &page_prompt(&c, 1, 1, &c.panels),
+            "1024x1536",
+            Some(&sheet),
+        )
+        .unwrap();
+        std::fs::write(out.join("page-1.img"), &page).unwrap();
+    }
+
+    #[test]
+    fn the_budget_gate_needs_permission_and_room() {
+        let dir = std::env::temp_dir().join(format!("gzre-manga-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut storage = Storage::open(dir.join("db"), &StorageKey::generate()).unwrap();
+        assert!(check_budget(&storage).unwrap_err().contains("Settings"));
+        let policy = |budget| ProviderPolicy {
+            provider_id: provider(),
+            cloud_allowed: budget > 0,
+            budget_microusd: budget,
+            updated_at: utc_now_iso(),
+        };
+        storage.upsert_provider_policy(&policy(1_000_000)).unwrap();
+        assert!(check_budget(&storage).is_ok());
+        storage
+            .record_usage(&UsageRecord {
+                id: "u1".into(),
+                provider_id: provider(),
+                model_id: "m".into(),
+                task_kind: "comic-page".into(),
+                prompt_tokens: 0,
+                completion_tokens: 0,
+                cost_microusd: 800_000,
+                request_hash: "h".into(),
+                created_at: utc_now_iso(),
+            })
+            .unwrap();
+        assert!(check_budget(&storage).unwrap_err().contains("budget"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
