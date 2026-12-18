@@ -1,6 +1,6 @@
 # Progress dashboard (updated 2026-12-17)
 
-**Implementation: 21/53 verified work packages merged (39.6%). Milestone gates: 3/10 owner-accepted. Owner decisions: 1/5 resolved.**
+**Implementation: 23/53 verified work packages merged (43.4%). Milestone gates: 3/10 owner-accepted. Owner decisions: 1/5 resolved.**
 
 - **0.1 Foundation:** F01 to F06 merged ([PR #69](https://github.com/ch1kim0n1/gen-z-reading-engine/pull/69), #72, #74, #77). Gate #1 owner-accepted 2026-12-14 and closed.
 - **0.2 Intelligent library:** the desktop app moved from egui to Tauri 2 + React, and L01 to L06 were rebuilt there: [#109](https://github.com/ch1kim0n1/gen-z-reading-engine/pull/109) L01 on-device OCR, [#110](https://github.com/ch1kim0n1/gen-z-reading-engine/pull/110) L02 collections, tags, editions, safe removal, L03 highlights and notes (already in the app; earlier egui slices #88, #90, #91), [#111](https://github.com/ch1kim0n1/gen-z-reading-engine/pull/111) L04 word and meaning search, [#112](https://github.com/ch1kim0n1/gen-z-reading-engine/pull/112) L05 and L06 across books with editable links. Issues #17 to #22 closed. Gate #2 owner-accepted 2026-12-16 and closed; the hands-on runs L-01 to L-06 and VD01 carried to [#116](https://github.com/ch1kim0n1/gen-z-reading-engine/issues/116).
@@ -14,7 +14,7 @@
 | 0.2 | [#2](https://github.com/ch1kim0n1/gen-z-reading-engine/issues/2) accepted | #17–#22 | 6/6 | Import/read books, search and explore graph |
 | 0.3 | [#3](https://github.com/ch1kim0n1/gen-z-reading-engine/issues/3) accepted | #23–#28 | 6/6 | Personalized visual lesson with citations and restart/resume |
 | 0.4 | [#4](https://github.com/ch1kim0n1/gen-z-reading-engine/issues/4) | #29–#33 | 3/5 | Learning paths, mastery and knowledge gaps |
-| 0.5 | [#5](https://github.com/ch1kim0n1/gen-z-reading-engine/issues/5) | #34–#39 | 0/6 (V01, V03 in review) | Interactive diagrams, simulations and comics |
+| 0.5 | [#5](https://github.com/ch1kim0n1/gen-z-reading-engine/issues/5) | #34–#39 | 2/6 | Interactive diagrams, simulations and comics |
 | 0.6 | [#6](https://github.com/ch1kim0n1/gen-z-reading-engine/issues/6) | #40–#44 | 0/5 | Narration, videos, research and discovery |
 | 0.7 | [#7](https://github.com/ch1kim0n1/gen-z-reading-engine/issues/7) | #45–#50 | 0/6 | Export, recovery, sync, plugins and privacy |
 | 0.8 | [#8](https://github.com/ch1kim0n1/gen-z-reading-engine/issues/8) | #51–#54 | 0/4 | Invited alpha using working builds |
