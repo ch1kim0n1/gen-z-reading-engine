@@ -2,6 +2,13 @@
 
 Date: 2026-12-17. Phase: milestone 0.4 learning intelligence in progress. Milestones 0.1 to 0.3 signed off (gates #1 to #3 closed); 0.2 open items in #116.
 
+## 2026-12-17: V05 component editor and export (agent, branch agent/v05-components)
+
+- Issue #38 claimed. On top of the existing move, rewrite, correct and version restore: hide a part and show it again in place (`Lesson.hidden`, `hide_part`, `show_part`), regenerate one part through `block_prompt` and `parse_block`, export one part as a web page.
+- Export rule (`export_rights`): quoted book text at most 60 words a passage and 120 in all; Chinese, Japanese and Korean count per character; a counterpoint's claim counts. The save dialog opens from Rust and Rust rechecks the rights and that the page is inert (`check_export`, `is_inert`). Text the app wrote is not checked against the book.
+- Evidence: `docs/evidence/v05/README.md`. Checks pass; local model regenerate PASS for 5 kinds; browser test page PASS. Desktop run NOT RUN: the new debug build asked for keychain access, which only the owner answers. Run V-05 in the app before asking for acceptance.
+- Follow-up idea: lessons could cut a drifting quote back to its matching clause, as comics do (`cited_clause`).
+
 ## 2026-12-17: V04 source-linked comics (agent, branch agent/v04-comics)
 
 - Issue #37 claimed. Each lesson gets a Comic section: Plan a storyboard (local model), review it, Approve and draw, edit one panel, history and restore.

@@ -1413,3 +1413,12 @@ a.gap-tile:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px;
 .storyboard .badge { margin-top: 4px; white-space: normal; text-align: left; }
 .comic-history { margin: 10px 0 0; padding-left: 20px; display: grid; gap: 6px; }
 .comic-history li { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+
+/* V05: hidden parts and exporting one part */
+.hidden-parts ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.hidden-parts li { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; font-size: 14px; }
+.hidden-parts li .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.export-form { display: grid; gap: 8px; margin-top: 10px; padding: 12px 14px; border-radius: 12px; border: 0.5px solid var(--line); background: var(--glass-2); }
+.export-form p { margin: 0; }
+.export-form .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.export-blocked { font-weight: 500; }
