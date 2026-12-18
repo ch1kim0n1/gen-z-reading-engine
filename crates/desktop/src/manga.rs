@@ -17,7 +17,7 @@ use crate::comic::{COMIC_KIND, ComicRecord, latest};
 mod codex;
 pub(crate) mod illustration;
 
-const ART_KIND: &str = "comic-art";
+pub(crate) const ART_KIND: &str = "comic-art";
 const SETTINGS_KEY: &str = "manga-settings";
 const API: &str = "https://api.openai.com/v1";
 const PROVIDER: &str = "openai-images";
@@ -417,7 +417,7 @@ fn check_budget(storage: &Storage) -> CmdResult<()> {
     Ok(())
 }
 
-fn art_dir(assets: &AssetStore) -> PathBuf {
+pub(crate) fn art_dir(assets: &AssetStore) -> PathBuf {
     assets.root().join("comic-art")
 }
 

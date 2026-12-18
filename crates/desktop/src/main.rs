@@ -14,6 +14,7 @@ mod narration;
 mod outside;
 mod parts;
 mod path;
+mod portable;
 mod profile;
 mod remind;
 mod research;
@@ -3534,6 +3535,9 @@ fn main() {
             path::create_path,
             profile::save_profile,
             profile::delete_profile,
+            portable::save_library_copy,
+            portable::open_library_copy,
+            portable::bring_in_library_copy,
             lesson_history,
             restore_lesson,
             chapter_coverage,

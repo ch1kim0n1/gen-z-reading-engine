@@ -44,6 +44,7 @@ import {
   ChartNoAxesColumn,
   Route as RouteIcon,
   GitCompareArrows,
+  FolderOutput,
   Globe,
   Sparkles,
   BookOpen,
@@ -82,6 +83,7 @@ import { MangaSettingsPane } from "./Comic";
 import { MangaShelf } from "./Manga";
 import { Discover } from "./Discover";
 import { OutsideSettings } from "./Outside";
+import { CopySettings } from "./Copy";
 import { FindPapers, Research } from "./Research";
 import { LessonView } from "./Lesson";
 
@@ -652,6 +654,12 @@ function Library({
     onHue();
     api.books().then(setBooks, fail);
     api.reviewDue().then(setReview, () => {});
+    const changed = () => {
+      api.books().then(setBooks, fail);
+      api.reviewDue().then(setReview, () => {});
+    };
+    window.addEventListener("library-changed", changed);
+    return () => window.removeEventListener("library-changed", changed);
   }, [onHue, fail]);
 
   // Scanned books read their pages in the background: refresh until they finish.
@@ -1336,7 +1344,7 @@ const PRESETS: Preset[] = [
 ];
 const DEFAULT_BUDGET_USD = 5;
 
-type SettingsTab = "ai" | "manga" | "you" | "voice" | "models" | "internet";
+type SettingsTab = "ai" | "manga" | "you" | "voice" | "models" | "internet" | "copy";
 
 function SettingsModal({
   reason,
@@ -1455,6 +1463,9 @@ function SettingsModal({
               <button className={tab === "internet" ? "on" : ""} aria-current={tab === "internet"} onClick={() => setTab("internet")}>
                 <Globe size={15} /> Internet
               </button>
+              <button className={tab === "copy" ? "on" : ""} aria-current={tab === "copy"} onClick={() => setTab("copy")}>
+                <FolderOutput size={15} /> Library copy
+              </button>
               <button className="settings-kit" onClick={onKit}>
                 <SwatchBook size={15} /> Component library
               </button>
@@ -1470,6 +1481,8 @@ function SettingsModal({
               <ModelsSettings kinds={["embed", "stt", "tts"]} />
             ) : tab === "internet" ? (
               <OutsideSettings fail={fail} />
+            ) : tab === "copy" ? (
+              <CopySettings fail={fail} />
             ) : (
             <>
             <h3>AI provider</h3>

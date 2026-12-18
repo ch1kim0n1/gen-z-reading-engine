@@ -7,7 +7,7 @@ use gzre_teaching::Scene;
 
 use super::*;
 
-const KIND: &str = "illustration";
+pub(crate) const KIND: &str = "illustration";
 const TASK: &str = "illustration";
 const SIZE: &str = "1536x1024";
 const SCENE_MAX_TOKENS: u32 = 600;

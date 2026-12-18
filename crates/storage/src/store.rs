@@ -371,6 +371,61 @@ impl Storage {
         Ok(records)
     }
 
+    /// Every record of every kind, oldest first.
+    pub fn records(&self) -> StorageResult<Vec<Record>> {
+        let mut statement = self.conn.prepare(
+            "SELECT id,kind,schema_version,payload_json,created_at,updated_at FROM records ORDER BY created_at ASC, rowid ASC",
+        )?;
+        let rows = statement.query_map([], |row| {
+            Ok(Record {
+                id: RecordId::parse(row.get::<_, String>(0)?)
+                    .map_err(|_| rusqlite::Error::InvalidQuery)?,
+                kind: row.get(1)?,
+                schema_version: row.get(2)?,
+                payload_json: row.get(3)?,
+                created_at: row.get(4)?,
+                updated_at: row.get(5)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    /// Add a record from another library with its own id and dates. Returns
+    /// false, and changes nothing, when that id is already here.
+    pub fn insert_record(&mut self, record: &Record) -> StorageResult<bool> {
+        let added = self.conn.execute(
+            "INSERT INTO records(id, kind, schema_version, payload_json, created_at, updated_at) VALUES (?1,?2,?3,?4,?5,?6)
+             ON CONFLICT(id) DO NOTHING",
+            params![
+                record.id.as_str(),
+                record.kind,
+                record.schema_version,
+                record.payload_json,
+                record.created_at,
+                record.updated_at
+            ],
+        )?;
+        Ok(added > 0)
+    }
+
+    /// Run several of this store's own writes so that all of them are kept or
+    /// none. Not for use inside `transactionally`.
+    pub fn all_or_nothing<T, E: From<StorageError>>(
+        &mut self,
+        work: impl FnOnce(&mut Self) -> Result<T, E>,
+    ) -> Result<T, E> {
+        let sql = |s: &Self, sql| s.conn.execute_batch(sql).map_err(StorageError::from);
+        sql(self, "BEGIN IMMEDIATE")?;
+        let done = work(self).and_then(|out| {
+            sql(self, "COMMIT")?;
+            Ok(out)
+        });
+        if done.is_err() {
+            let _ = sql(self, "ROLLBACK");
+        }
+        done
+    }
+
     pub fn save_visual_profile(&mut self, profile: &BookVisualProfile) -> StorageResult<()> {
         profile.validate()?;
         self.conn.execute(
@@ -693,6 +748,28 @@ mod tests {
         let record = storage.record(&id).expect("read").expect("exists");
         assert_eq!(record.kind, "foundation-test");
         assert_eq!(record.schema_version, SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn several_writes_are_kept_together_or_not_at_all() {
+        let temp = TempDir::new().expect("temp");
+        let (mut storage, _) = test_storage(&temp);
+        let id = storage.put_record("a", &1).expect("record");
+        let mut record = storage.record(&id).expect("read").expect("exists");
+        assert!(!storage.insert_record(&record).expect("same id"));
+        record.id = RecordId::new();
+        let failed: StorageResult<()> = storage.all_or_nothing(|s| {
+            assert!(s.insert_record(&record)?);
+            s.set_setting("k", &1)?;
+            Err(StorageError::NoDataDirectory)
+        });
+        assert!(failed.is_err());
+        assert_eq!(storage.records().expect("records").len(), 1);
+        assert_eq!(storage.setting::<i64>("k").expect("setting"), None);
+        storage
+            .all_or_nothing(|s| s.insert_record(&record))
+            .expect("kept");
+        assert_eq!(storage.records().expect("records")[1], record);
     }
 
     #[test]

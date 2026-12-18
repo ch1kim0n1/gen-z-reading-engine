@@ -6,7 +6,7 @@
 use super::*;
 use gzre_teaching::Learner;
 
-const PROFILE_KEY: &str = "learner.profile";
+pub(crate) const PROFILE_KEY: &str = "learner.profile";
 const MAX_TEXT: usize = 500;
 const MAX_LIST: usize = 20;
 const MAX_CONFUSIONS: usize = 30;
@@ -36,6 +36,14 @@ pub(crate) struct Profile {
 }
 
 impl Profile {
+    /// Nothing filled in yet, whether or not the first questions were shown.
+    pub(crate) fn is_blank(&self) -> bool {
+        *self
+            == Self {
+                onboarded: self.onboarded,
+                ..Self::default()
+            }
+    }
     pub(crate) fn reminders(&self) -> bool {
         self.remind
     }

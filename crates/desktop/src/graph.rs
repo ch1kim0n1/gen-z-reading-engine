@@ -8,7 +8,7 @@
 use super::*;
 use gzre_teaching::{BookConcept, Comparison, Concept, LINK_KINDS};
 
-const GRAPH_KEY: &str = "graph.across-books";
+pub(crate) const GRAPH_KEY: &str = "graph.across-books";
 /// ponytail: concepts per book sent in one comparison; past this, compare book
 /// pairs or embed concepts and pre-match by meaning.
 const MAX_CONCEPTS_PER_BOOK: usize = 120;
@@ -319,21 +319,53 @@ impl Graph {
 /// longer shared by two books.
 pub(crate) fn forget_book(storage: &mut Storage, book_id: &str) -> CmdResult<()> {
     let mut g = load_graph(storage)?;
-    let mine = |c: &str| c.split('/').next() == Some(book_id);
-    for i in &mut g.ideas {
-        i.members.retain(|m| !mine(&m.concept));
-    }
-    g.ideas.retain(|i| {
-        i.members
-            .iter()
-            .map(|m| m.concept.split('/').next())
-            .collect::<HashSet<_>>()
-            .len()
-            >= 2
-    });
-    g.links.retain(|l| !mine(&l.from) && !mine(&l.to));
-    g.split.retain(|(_, c)| !mine(c));
+    g.keep(|book| book != book_id);
     storage.set_setting(GRAPH_KEY, &g).map_err(err)
+}
+
+impl Graph {
+    /// Keep only what is about the books `stays` picks.
+    pub(crate) fn keep(&mut self, stays: impl Fn(&str) -> bool) {
+        let stays = |c: &str| stays(c.split('/').next().unwrap_or_default());
+        for i in &mut self.ideas {
+            i.members.retain(|m| stays(&m.concept));
+        }
+        self.ideas.retain(|i| {
+            i.members
+                .iter()
+                .map(|m| m.concept.split('/').next())
+                .collect::<HashSet<_>>()
+                .len()
+                >= 2
+        });
+        self.links.retain(|l| stays(&l.from) && stays(&l.to));
+        self.split.retain(|(_, c)| stays(c));
+    }
+
+    /// Add what another library's graph has and this one does not. What is
+    /// here stays as it is.
+    pub(crate) fn add(&mut self, other: Graph) {
+        if self.ideas.is_empty() && self.links.is_empty() && self.history.is_empty() {
+            *self = other;
+            return;
+        }
+        for i in other.ideas {
+            if !self.ideas.iter().any(|x| x.id == i.id) {
+                self.ideas.push(i);
+            }
+        }
+        for l in other.links {
+            let same = |x: &Link| x.id == l.id || (x.from == l.from && x.to == l.to);
+            if !self.links.iter().any(same) {
+                self.links.push(l);
+            }
+        }
+        for s in other.split {
+            if !self.split.contains(&s) {
+                self.split.push(s);
+            }
+        }
+    }
 }
 
 /// Links the reader kept, as (from, to, kind) concept ids.
@@ -346,7 +378,7 @@ pub(crate) fn live_links(storage: &Storage) -> CmdResult<Vec<(String, String, St
         .collect())
 }
 
-fn load_graph(storage: &Storage) -> CmdResult<Graph> {
+pub(crate) fn load_graph(storage: &Storage) -> CmdResult<Graph> {
     Ok(storage.setting(GRAPH_KEY).map_err(err)?.unwrap_or_default())
 }
 
