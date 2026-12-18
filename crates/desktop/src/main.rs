@@ -6,6 +6,7 @@
 mod comic;
 mod graph;
 mod knowledge;
+mod manga;
 mod mastery;
 mod models;
 mod parts;
@@ -3458,6 +3459,12 @@ fn main() {
             comic::edit_comic_panel,
             comic::comic_history,
             comic::restore_comic,
+            manga::comic_pages,
+            manga::draw_comic_page,
+            manga::comic_image,
+            manga::manga_settings,
+            manga::save_manga_settings,
+            manga::codex_status,
             mastery::scenario_path,
             mastery::start_assessment,
             mastery::grade_assessment,

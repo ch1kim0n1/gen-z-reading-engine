@@ -136,7 +136,7 @@ pub(crate) fn approve_comic(
     )
 }
 
-fn latest(
+pub(crate) fn latest(
     storage: &Storage,
     book_id: &str,
     chapter: usize,

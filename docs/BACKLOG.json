@@ -1179,7 +1179,8 @@
       "title": "Comic/manga storyboards and character consistency",
       "status": "in_review",
       "evidence": [
-        "docs/evidence/v04/README.md: storyboard model, approval before drawing, panels drawn as SVG in the book's colors, persistent cast, single-panel edit with history. Unit tests and 3 local-model runs pass; plan and approve ran in the desktop build with the local model. Desktop run 2026-12-17: a panel edit kept after a restart with the other panels unchanged; PASS. Owner acceptance pending."
+        "docs/evidence/v04/README.md: storyboard model, approval before drawing, panels drawn as SVG in the book's colors, persistent cast, single-panel edit with history. Unit tests and 3 local-model runs pass; plan and approve ran in the desktop build with the local model. Desktop run 2026-12-17: a panel edit kept after a restart with the other panels unchanged; PASS. Owner acceptance pending.",
+        "docs/evidence/v04/README.md, Manga pages: after owner feedback, approved storyboards can be drawn as whole manga pages by OpenAI (API key and budget) or the learner's Codex CLI (ADR 0008). A real cast sheet and page were drawn through Codex; UI checked on the browser test page. OpenAI API run and desktop run NOT RUN. Owner acceptance pending."
       ],
       "visual_direction": [
         "VD01"

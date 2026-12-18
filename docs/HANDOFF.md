@@ -2,6 +2,14 @@
 
 Date: 2026-12-17. Phase: milestone 0.4 learning intelligence in progress. Milestones 0.1 to 0.3 signed off (gates #1 to #3 closed); 0.2 open items in #116.
 
+## 2026-12-17: V04 comics drawn as manga pages (agent, branch agent/v04-manga)
+
+- Owner feedback: the SVG comic panels must look like real manga; two reference pages supplied. Owner chose a cloud image API (OpenAI, medium quality), then asked for a button to connect a local Codex.
+- ADR 0008. `crates/desktop/src/manga.rs` draws a cast sheet per book and cast, then each page (up to 6 panels) with the sheet as reference. Engines: OpenAI Images API (key in the keychain, budget under provider `openai-images`, cost from the API's usage) or `manga/codex.rs`, which runs the learner's `codex exec` locked down (read-only, empty folder, tools other than image generation off).
+- UI: a draw card on approved comics, pages with a transcript under them (captions, dialogue, page badges, Edit), "Drawn before your edit" with Redraw, and Settings, Comic drawing with "Connect Codex".
+- Verified: unit tests, a real Codex cast sheet and page (`docs/evidence/v04/codex-live-page.jpg`), browser test page. NOT RUN: OpenAI API drawing (needs the owner's key) and the desktop build (keychain prompt).
+- Next: owner looks at the page, connects Codex in Settings and draws a comic in the app.
+
 ## 2026-12-17: desktop runs of V-02, V-04, V-05 and V-06 (agent, branch agent/desktop-acceptance-v02-v06)
 
 - Ran the four acceptance cases in the debug desktop build with the local model and a scratch data folder, including a quit and reopen. All checks PASS; results and screenshots are in docs/evidence/v02, v04, v05 and v06 under "Desktop run".

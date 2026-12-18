@@ -1,4 +1,4 @@
-import { BookOpen, Check, History, Loader2, PenLine, Plus, RefreshCw, Sparkles, Trash2 } from "lucide-react";
+import { BookOpen, Brush, Check, History, Loader2, PenLine, Plus, RefreshCw, Sparkles, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   api,
@@ -8,7 +8,10 @@ import {
   type ComicLine,
   type ComicPanel,
   type ComicRecord,
+  type ComicPage,
   type ComicSetting,
+  type MangaEngine,
+  type MangaSettings,
 } from "./api";
 
 /*
@@ -17,6 +20,11 @@ import {
  * from each character's look, in the book's own colors (VD01), so the same
  * character looks the same in every panel and every comic of the book.
  * Text stays real text (captions and dialogue), the art is decoration.
+ *
+ * With a drawing engine set in Settings (ADR 0008), the approved storyboard
+ * is drawn as whole manga pages by OpenAI or the learner's own Codex. The
+ * storyboard stays the text of record under each page: the model's lettering
+ * can be misspelled, the transcript can't.
  */
 
 const CLOTHES = ["#c8553d", "#3d7cc8", "#4f9d69", "#c89b3d", "#8a5ac8", "#3da8a8"];
@@ -140,24 +148,34 @@ function PanelView({
   n,
   onSource,
   onEdit,
+  art = true,
 }: {
   comic: Comic;
   panel: ComicPanel;
   n: number;
   onSource: (page?: number | null, find?: string) => void;
   onEdit?: () => void;
+  /** False under a drawn manga page: the panel is then its transcript. */
+  art?: boolean;
 }) {
   const speakers = [...new Set(panel.lines.map((l) => l.speaker))];
   const ev = panel.evidence[0];
   return (
-    <figure className="comic-panel">
-      <div className="comic-frame">
-        <Art comic={comic} panel={panel} />
-        {panel.caption && <p className="comic-caption">{panel.caption}</p>}
-        <span className="comic-n" aria-hidden>
-          {n}
-        </span>
-      </div>
+    <figure className={art ? "comic-panel" : "comic-panel comic-script"}>
+      {art ? (
+        <div className="comic-frame">
+          <Art comic={comic} panel={panel} />
+          {panel.caption && <p className="comic-caption">{panel.caption}</p>}
+          <span className="comic-n" aria-hidden>
+            {n}
+          </span>
+        </div>
+      ) : (
+        <p className="comic-script-head">
+          <span className="comic-n">Panel {n}</span>
+          {panel.caption && <em>{panel.caption}</em>}
+        </p>
+      )}
       <div className="comic-lines">
         {panel.lines.map((l, i) => (
           <p key={i} className={`comic-bubble at-${speakers.indexOf(l.speaker)}-of-${speakers.length}`}>
@@ -253,6 +271,73 @@ function PanelEditor({
   );
 }
 
+/** A drawn page, read from the app's data folder. */
+function MangaImage({ digest, label }: { digest: string; label: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let made: string | null = null;
+    let live = true;
+    api.comicImage(digest).then(
+      (buf) => {
+        if (!live) return;
+        made = URL.createObjectURL(new Blob([buf]));
+        setUrl(made);
+      },
+      () => live && setUrl(null),
+    );
+    return () => {
+      live = false;
+      if (made) URL.revokeObjectURL(made);
+    };
+  }, [digest]);
+  return url ? (
+    <img className="manga-img" src={url} alt={label} />
+  ) : (
+    <div className="manga-img manga-wait" role="img" aria-label={label} />
+  );
+}
+
+const ENGINE_NAME: Record<MangaEngine, string> = { openai: "OpenAI", codex: "Codex" };
+
+function DrawCard({
+  manga,
+  pages,
+  drawing,
+  onDraw,
+}: {
+  manga: MangaSettings | null;
+  pages: number;
+  drawing: number | null;
+  onDraw: () => void;
+}) {
+  const ready = !!manga && (manga.engine === "codex" || (manga.has_key && manga.budget_usd > 0));
+  const cost =
+    manga?.engine === "codex"
+      ? "Codex draws it with your ChatGPT plan's image allowance; nothing is billed here."
+      : manga && ready
+        ? `OpenAI draws it at ${manga.quality} quality: about $0.05 a page, and $0.05 once for the cast sheet. Spent $${manga.spent_usd.toFixed(2)} of your $${manga.budget_usd} limit.`
+        : "Connect Codex or add an OpenAI key in Settings, Comic drawing.";
+  return (
+    <div className="manga-draw">
+      <p>
+        <strong>Draw it as a manga.</strong> {pages > 1 ? `${pages} pages` : "One page"} in black-and-white ink,
+        with the same cast on every page. {cost}
+      </p>
+      <p className="muted">
+        Sent: the cast, captions and dialogue of this storyboard. Not sent: the chapter text or its quotes.
+      </p>
+      <button className="btn primary" disabled={drawing !== null} onClick={onDraw}>
+        {drawing !== null ? <Loader2 size={13} className="spin" /> : <Brush size={13} />}{" "}
+        {drawing !== null
+          ? `Drawing page ${drawing} of ${pages}…`
+          : ready
+            ? `Draw with ${ENGINE_NAME[manga!.engine]}`
+            : "Set up drawing"}
+      </button>
+    </div>
+  );
+}
+
 export function ComicSection({
   bookId,
   chapter,
@@ -271,6 +356,9 @@ export function ComicSection({
   const [editing, setEditing] = useState<string | null>(null);
   const [history, setHistory] = useState<{ change: string; at: string; approved: boolean }[] | null>(null);
   const [status, setStatus] = useState("");
+  const [pages, setPages] = useState<ComicPage[] | null>(null);
+  const [manga, setManga] = useState<MangaSettings | null>(null);
+  const [drawing, setDrawing] = useState<number | null>(null);
   // The parent remounts this per concept (key); answers that land after that are dropped.
   const live = useRef(true);
   const lastEdited = useRef<string | null>(null);
@@ -280,8 +368,35 @@ export function ComicSection({
       (r) => live.current && setRec(r),
       () => live.current && setRec(null),
     );
+    api.mangaSettings().then((m) => live.current && setManga(m), () => {});
     return () => void (live.current = false);
   }, [bookId, chapter, concept]);
+  // Pages follow the newest version: an edit can leave a drawing out of date.
+  const version = rec?.approved ? rec.at : null;
+  useEffect(() => {
+    if (!version) return setPages(null);
+    api.comicPages(bookId, chapter, concept).then((p) => live.current && setPages(p), fail);
+  }, [bookId, chapter, concept, version, fail]);
+  /** Draw the given pages one after another; stop at the first refusal. */
+  const draw = async (which: number[]) => {
+    try {
+      for (const n of which) {
+        if (!live.current) return;
+        setDrawing(n);
+        setStatus(`Drawing page ${n}. This takes a minute or two.`);
+        await api.drawComicPage(bookId, chapter, concept, n);
+        const now = await api.comicPages(bookId, chapter, concept);
+        if (live.current) setPages(now);
+      }
+      if (live.current) setStatus("Drawn");
+      api.mangaSettings().then((m) => live.current && setManga(m), () => {});
+    } catch (e) {
+      if (live.current) setStatus("");
+      fail(e);
+    } finally {
+      if (live.current) setDrawing(null);
+    }
+  };
   // After the editor closes, focus goes back to that panel's Edit button.
   useEffect(() => {
     if (editing || !lastEdited.current) return;
@@ -317,8 +432,7 @@ export function ComicSection({
         <>
           <p className="muted">
             A short made-up story that acts out this concept, each panel tied to a passage of the chapter. You see the storyboard
-            first and approve it before anything is drawn. The panels are drawn on this computer, with no image service and no
-            cost.
+            first and approve it before anything is drawn. Then you can have it drawn as manga pages by Codex or OpenAI.
           </p>
           <button className="btn primary" disabled={!!busy} onClick={() => run("plan", api.planComic(bookId, chapter, concept))}>
             {busy ? <Loader2 size={13} className="spin" /> : <Sparkles size={13} />}{" "}
@@ -377,6 +491,68 @@ export function ComicSection({
               </div>
             </>
           ) : (
+            pages?.some((pg) => pg.digest) ? (
+              <div className="manga">
+                {pages.map((pg) => {
+                  const mine = comic.panels.map((p, i) => ({ p, n: i + 1 })).filter(({ p }) => pg.panels.includes(p.id));
+                  const label = `Manga page ${pg.page} of ${pages.length}: ${mine
+                    .map(({ p }) => p.caption || p.lines[0]?.text)
+                    .filter(Boolean)
+                    .join(" ")}`;
+                  return (
+                    <section key={pg.page} className="manga-page" aria-label={`Page ${pg.page}`}>
+                      {pg.digest ? (
+                        <MangaImage digest={pg.digest} label={label} />
+                      ) : (
+                        <div className="manga-img manga-wait">Not drawn yet</div>
+                      )}
+                      <div className="row manga-page-bar">
+                        {pg.digest && !pg.current && <span className="badge warn">Drawn before your edit</span>}
+                        {(!pg.digest || !pg.current) && (
+                          <button className="btn ghost" disabled={drawing !== null} onClick={() => draw([pg.page])}>
+                            {drawing === pg.page ? <Loader2 size={13} className="spin" /> : <Brush size={13} />}{" "}
+                            {pg.digest ? "Redraw page" : "Draw page"}
+                          </button>
+                        )}
+                      </div>
+                      <div className="comic-transcript">
+                        {mine.map(({ p, n }) =>
+                          editing === p.id ? (
+                            <PanelEditor
+                              key={p.id}
+                              comic={comic}
+                              panel={p}
+                              onCancel={() => edit(null)}
+                              onSave={(caption, lines) => {
+                                lastEdited.current = p.id;
+                                return api.editComicPanel(bookId, chapter, concept, p.id, caption, lines).then(show, fail);
+                              }}
+                            />
+                          ) : (
+                            <PanelView
+                              key={p.id}
+                              comic={comic}
+                              panel={p}
+                              n={n}
+                              art={false}
+                              onSource={onSource}
+                              onEdit={() => edit(p.id)}
+                            />
+                          ),
+                        )}
+                      </div>
+                    </section>
+                  );
+                })}
+              </div>
+            ) : (
+            <>
+            <DrawCard
+              manga={manga}
+              pages={pages?.length ?? 1}
+              drawing={drawing}
+              onDraw={() => draw((pages ?? []).map((pg) => pg.page))}
+            />
             <div className="comic-strip">
               {comic.panels.map((p, i) =>
                 editing === p.id ? (
@@ -395,6 +571,8 @@ export function ComicSection({
                 ),
               )}
             </div>
+            </>
+            )
           )}
           <div className="row comic-actions">
             {rec.approved && (
@@ -441,5 +619,158 @@ export function ComicSection({
         </>
       )}
     </div>
+  );
+}
+
+type CodexState = "checking" | "missing" | "signed-out" | "ready";
+
+/**
+ * Settings, Comic drawing: connect the learner's own Codex (their ChatGPT
+ * plan, no key) or an OpenAI API key with a spending limit (ADR 0008).
+ */
+export function MangaSettingsPane({ reason }: { reason: string }) {
+  const [m, setM] = useState<MangaSettings | null>(null);
+  const [engine, setEngine] = useState<MangaEngine>("codex");
+  const [codex, setCodex] = useState<CodexState>("checking");
+  const [key, setKey] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState(reason);
+  const check = () => {
+    setCodex("checking");
+    api.codexStatus().then(
+      (c) => setCodex(!c.installed ? "missing" : c.signed_in ? "ready" : "signed-out"),
+      () => setCodex("missing"),
+    );
+  };
+  useEffect(() => {
+    api.mangaSettings().then((s) => {
+      setM(s);
+      setEngine(s.engine === "openai" && s.has_key ? "openai" : "codex");
+    }, (e) => setNote(String(e)));
+    check();
+  }, []);
+  if (!m) return null;
+  const save = async (input: Partial<MangaSettings> & { api_key?: string }, done: string) => {
+    setBusy(true);
+    try {
+      const next = { ...m, ...input };
+      await api.saveMangaSettings({
+        engine: next.engine,
+        api_key: input.api_key ?? "",
+        model: next.model,
+        quality: next.quality,
+        budget_usd: next.budget_usd,
+      });
+      setM(await api.mangaSettings());
+      setKey("");
+      setNote(done);
+    } catch (e) {
+      setNote(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const live = m.engine;
+  return (
+    <>
+      <h3>Comic drawing</h3>
+      <p className="sub">
+        Storyboards are written on this computer. To draw them as black-and-white manga pages, connect an image engine.
+        Only the storyboard is sent: the cast, captions and dialogue, never the chapter text.
+      </p>
+      <div className="segmented" role="radiogroup" aria-label="Drawing engine">
+        <button role="radio" aria-checked={engine === "codex"} className={engine === "codex" ? "on" : ""} onClick={() => setEngine("codex")}>
+          Codex on this computer
+        </button>
+        <button role="radio" aria-checked={engine === "openai"} className={engine === "openai" ? "on" : ""} onClick={() => setEngine("openai")}>
+          OpenAI API key
+        </button>
+      </div>
+      {note && (
+        <p className="problem" role="status">
+          {note}
+        </p>
+      )}
+      {engine === "codex" ? (
+        <>
+          <p className="note">
+            Uses the Codex app you already have, signed in with your ChatGPT account. Drawings count against your plan's
+            image allowance; no key and no charge here. Each page is a one-off Codex run with its other tools switched off.
+          </p>
+          <p role="status">
+            {codex === "checking"
+              ? "Looking for Codex…"
+              : codex === "missing"
+                ? "Codex isn't installed. Install the Codex CLI and sign in with ChatGPT, then check again."
+                : codex === "signed-out"
+                  ? "Codex is installed but not signed in. Run codex login in Terminal, then check again."
+                  : live === "codex"
+                    ? "Connected. Comics are drawn with Codex."
+                    : "Codex is installed and signed in."}
+          </p>
+          <div className="row">
+            {codex === "ready" && live !== "codex" && (
+              <button className="btn primary" disabled={busy} onClick={() => save({ engine: "codex" }, "Connected to Codex.")}>
+                <Brush size={13} /> Connect Codex
+              </button>
+            )}
+            {codex !== "ready" && (
+              <button className="btn ghost" disabled={codex === "checking"} onClick={check}>
+                <RefreshCw size={13} /> Check again
+              </button>
+            )}
+          </div>
+        </>
+      ) : (
+        <>
+          <label className="field">
+            <span>OpenAI API key {m.has_key && <b className="saved"><Check size={11} strokeWidth={3} /> saved</b>}</span>
+            <input
+              type="password"
+              value={key}
+              placeholder={m.has_key ? "Key saved. Paste a new one only to replace it" : "Paste your OpenAI API key"}
+              onChange={(e) => setKey(e.target.value)}
+            />
+          </label>
+          <div className="grid-3">
+            <label className="field">
+              <span>Quality</span>
+              <select value={m.quality} onChange={(e) => setM({ ...m, quality: e.target.value })}>
+                <option value="low">Low, about $0.01 a page</option>
+                <option value="medium">Medium, about $0.05 a page</option>
+                <option value="high">High, about $0.20 a page</option>
+              </select>
+            </label>
+            <label className="field">
+              <span>Model</span>
+              <input value={m.model} onChange={(e) => setM({ ...m, model: e.target.value })} />
+            </label>
+            <label className="field">
+              <span>Spending limit $</span>
+              <input
+                type="number"
+                min="0"
+                step="1"
+                value={m.budget_usd || ""}
+                onChange={(e) => setM({ ...m, budget_usd: e.target.value === "" ? 0 : Number(e.target.value) })}
+              />
+            </label>
+          </div>
+          <p className="spend">
+            Spent so far: ${m.spent_usd.toFixed(2)} of ${m.budget_usd}. A drawing that could go over the limit is refused
+            before anything is sent.
+          </p>
+          <div className="row">
+            <button
+              className="btn primary"
+              disabled={busy || (!m.has_key && !key.trim())}
+              onClick={() => save({ engine: "openai", api_key: key }, "Saved. Comics are drawn with OpenAI.")}
+            >
+              {busy && key.trim() ? "Checking key…" : "Save and use OpenAI"}
+            </button>
+          </div>
+        </>
+      )}
+    </>
   );
 }

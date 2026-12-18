@@ -291,6 +291,17 @@ export type ComicSetting = "room" | "office" | "field" | "camp" | "road" | "hall
 export type ComicPanel = { id: string; setting: ComicSetting; caption: string; lines: ComicLine[]; evidence: Evidence[] };
 export type Comic = { title: string; cast: ComicCharacter[]; panels: ComicPanel[] };
 export type ComicRecord = { comic: Comic; approved: boolean; change: string; at: string };
+/** One drawn manga page (ADR 0008): which storyboard panels it holds and its newest drawing. */
+export type ComicPage = { page: number; panels: string[]; digest: string | null; current: boolean };
+export type MangaEngine = "openai" | "codex";
+export type MangaSettings = {
+  engine: MangaEngine;
+  has_key: boolean;
+  model: string;
+  quality: string;
+  budget_usd: number;
+  spent_usd: number;
+};
 
 export type Shape = "argument" | "quantity" | "process" | "trade_off" | "spectrum" | "story";
 
@@ -461,6 +472,15 @@ export const api = {
     invoke<ComicRecord>("edit_comic_panel", { bookId, chapter, concept, panel, caption, lines }),
   comicHistory: (bookId: string, chapter: number, concept: number) =>
     invoke<{ change: string; at: string; approved: boolean }[]>("comic_history", { bookId, chapter, concept }),
+  comicPages: (bookId: string, chapter: number, concept: number) =>
+    invoke<ComicPage[]>("comic_pages", { bookId, chapter, concept }),
+  drawComicPage: (bookId: string, chapter: number, concept: number, page: number) =>
+    invoke<void>("draw_comic_page", { bookId, chapter, concept, page }),
+  comicImage: (digest: string) => invoke<ArrayBuffer>("comic_image", { digest }),
+  mangaSettings: () => invoke<MangaSettings>("manga_settings"),
+  saveMangaSettings: (input: { engine: MangaEngine; api_key: string; model: string; quality: string; budget_usd: number }) =>
+    invoke<void>("save_manga_settings", { input }),
+  codexStatus: () => invoke<{ installed: boolean; signed_in: boolean }>("codex_status"),
   restoreComic: (bookId: string, chapter: number, concept: number, version: number) =>
     invoke<ComicRecord>("restore_comic", { bookId, chapter, concept, version }),
   chapterCoverage: (bookId: string, chapter: number) =>
