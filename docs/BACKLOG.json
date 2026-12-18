@@ -1137,8 +1137,14 @@
     "V01"
    ],
    "title": "Safe simulations and branching scenarios",
-   "status": "backlog",
-   "evidence": [],
+   "status": "in_progress",
+   "evidence": [
+    {
+     "type": "pull_request",
+     "branch": "agent/v03-scenarios",
+     "note": "Branching scenarios with cited consequences (Block::Scenario steps, sanitize_scenario, scenario_path evidence) and declarative simulations (ADR 0007, proposed). Stacked on V01 (#134). Live check 2026-12-17 with the local model: a single-step and a two-step scenario played on both branches with cited feedback (docs/screenshots/v03-*.jpg); reference calculation and refused payloads covered by unit tests. Awaiting review, ADR 0007 approval and owner acceptance (V-03)"
+    }
+   ],
    "visual_direction": [
     "VD01"
    ]
@@ -1625,5 +1631,5 @@
   ]
  },
  "last_updated": "2026-12-17T18:00Z",
- "status_note": "0.1, 0.2 and 0.3 owner-accepted (gates #1 to #3 closed). 0.4 in progress: M02, M03 and M05 completed (#128, #127, #132; M-02, M-03, M-05, M-06 owner-accepted, M-07 approved). M04: only the VD01 visual signoff open. M01: M-01 owner-accepted, only the VD01 visual signoff open (needs Figma). 21/53 packages completed. Open: #116, DEC01, DEC02, DEC03, DEC05. Post-MVP: X01 mobile companion (#122). 0.5 started: V01 in review (V-01 partly verified), V03 stacked on it."
+ "status_note": "0.1, 0.2 and 0.3 owner-accepted (gates #1 to #3 closed). 0.4 in progress: M02, M03 and M05 completed (#128, #127, #132; M-02, M-03, M-05, M-06 owner-accepted, M-07 approved). M04: only the VD01 visual signoff open. M01: M-01 owner-accepted, only the VD01 visual signoff open (needs Figma). 21/53 packages completed. Open: #116, DEC01, DEC02, DEC03, DEC05. Post-MVP: X01 mobile companion (#122). 0.5 started: V01 in review (V-01 partly verified), V03 in review stacked on it (ADR 0007 proposed)."
 }
