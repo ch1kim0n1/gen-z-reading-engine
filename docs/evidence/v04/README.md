@@ -105,7 +105,7 @@ Run on 2026-12-17, branch `agent/v04-manga`:
 | After Draw: the page replaces the strip; under it, a transcript of each panel with its page badge and Edit | browser test page | PASS (`manga-page-in-lesson.jpg`, `manga-transcript.jpg`) |
 | Settings, Comic drawing: Codex found and signed in, connected | browser test page | PASS (`manga-settings-codex.jpg`) |
 | Drawing through the OpenAI API | needs the owner's API key | NOT RUN |
-| The same flow in the desktop build | a new build asks macOS for keychain access, which only the owner answers | NOT RUN |
+| The same flow in the desktop build | see "Desktop run of manga pages" below | PASS |
 
 The first live page attempt failed: `codex exec -i <file>` takes several files, so the prompt was read as a second image. The prompt now follows `--`. Codex's error output is kept for the error message.
 
@@ -120,3 +120,20 @@ Independent review (agent, code read only) found two blockers and four smaller p
 After these fixes the live Codex page was drawn again with the same storyboard: PASS in 140 s, no run folders left in the temp directory.
 
 The sample storyboard in the live test is made up for the test ("The Empty Fort"); no book text was sent.
+
+## Desktop run of manga pages
+
+Run on 2026-12-17 in the debug desktop build (`tauri build --debug --bundles app`, exit 0) from main at cc20147, launched with `open` and a scratch data folder (not the owner's library). The owner answered the keychain prompt. The app was driven through macOS accessibility in the background.
+
+| Check | Result |
+|---|---|
+| Settings, Comic drawing: the app finds Codex through the login shell and reports "Codex is installed and signed in." | PASS |
+| "Connect Codex" saves the engine; the pane says "Connected. Comics are drawn with Codex." | PASS (`desktop-codex-connected.jpg`, taken before the style fix below: the confirmation still shows in red) |
+| The Art of War, "Harmony Before Action": the approved 6-panel comic shows the draw card ("2 pages") and "Draw with Codex" | PASS |
+| Draw: the button reads "Drawing page 1 of 2..."; a cast sheet and two pages are drawn in about 7 minutes and stored in `assets/comic-art` | PASS (`desktop-manga-cast-sheet.jpg`, `desktop-manga-page-1.jpg`, `desktop-manga-page-2.jpg`) |
+| Every caption and line is lettered as written, including the line added in the earlier panel edit ("Trust comes before the march.") | PASS by eye |
+| The pages replace the SVG strip; each is followed by its transcript with page badges and Edit | PASS (`desktop-manga-in-lesson.jpg`, `desktop-manga-transcript.jpg`) |
+
+Found and fixed: the confirmation "Connected to Codex." was shown in the red problem style. Confirmations now use the plain note style and errors keep the problem style; checked on the browser test page (`harness-codex-connected-note.jpg`), not in the rebuilt app.
+
+Seen, not changed: page 1 is laid out as stacked full-width strips. It is less varied than the owner's reference pages, which mix slanted and inset panels. Page 2 has a full-figure panel that breaks the frame.

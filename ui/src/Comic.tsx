@@ -634,7 +634,8 @@ export function MangaSettingsPane({ reason }: { reason: string }) {
   const [codex, setCodex] = useState<CodexState>("checking");
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState(reason);
+  // Errors show as problems; a confirmation shows as a plain note.
+  const [note, setNote] = useState(reason ? { text: reason, error: true } : null as { text: string; error: boolean } | null);
   const check = () => {
     setCodex("checking");
     api.codexStatus().then(
@@ -646,7 +647,7 @@ export function MangaSettingsPane({ reason }: { reason: string }) {
     api.mangaSettings().then((s) => {
       setM(s);
       setEngine(s.engine === "openai" && s.has_key ? "openai" : "codex");
-    }, (e) => setNote(String(e)));
+    }, (e) => setNote({ text: String(e), error: true }));
     check();
   }, []);
   if (!m) return null;
@@ -663,9 +664,9 @@ export function MangaSettingsPane({ reason }: { reason: string }) {
       });
       setM(await api.mangaSettings());
       setKey("");
-      setNote(done);
+      setNote({ text: done, error: false });
     } catch (e) {
-      setNote(String(e));
+      setNote({ text: String(e), error: true });
     } finally {
       setBusy(false);
     }
@@ -687,8 +688,8 @@ export function MangaSettingsPane({ reason }: { reason: string }) {
         </button>
       </div>
       {note && (
-        <p className="problem" role="status">
-          {note}
+        <p className={note.error ? "problem" : "note"} role={note.error ? "alert" : "status"}>
+          {note.text}
         </p>
       )}
       {engine === "codex" ? (
