@@ -70,6 +70,8 @@ import {
   type DiagramEdge,
   type DiagramNode,
   type TimelineEvent,
+  type ScenarioChoice,
+  type ScenarioStep,
   type Lesson,
   type SourcePage,
 } from "./api";
@@ -109,6 +111,8 @@ const SHAPE_WORDS: Record<string, string> = {
 export const QuizMemory = createContext<{
   picks: (question: string) => number[];
   pick: (question: string, option: number, answer: number) => void;
+  /** A scenario played to an end: the choices taken and whether all were best. */
+  played?: (situation: string, path: string[], best: boolean) => void;
 }>({ picks: () => [], pick: () => {} });
 
 export function LessonView({
@@ -442,6 +446,8 @@ export function LessonView({
           };
         });
       },
+      played: (situation: string, path: string[], best: boolean) =>
+        api.scenarioPath(bookId, chapter, concept, situation, path, best).catch(() => {}),
     }),
     [learnt, doneKey, updateProgress, bookId, chapter, concept],
   );
@@ -1590,7 +1596,7 @@ function BlockView({
     case "flashcards":
       return <Flashcards cards={block.cards} />;
     case "scenario":
-      return <Scenario situation={block.situation} choices={block.choices} />;
+      return <Scenario situation={block.situation} choices={block.choices} steps={block.steps} onSource={onSource} />;
     default:
       return <Unreadable />;
     case "counterpoint":
@@ -2172,38 +2178,101 @@ function Flashcards({ cards }: { cards: { front: string; back: string }[] }) {
   );
 }
 
+/** A decision played step by step. Each choice shows its consequence and
+    the passage it rests on, then leads to the next decision or to an end.
+    The first run to an end is kept as evidence; replays are free. */
 function Scenario({
   situation,
   choices,
+  steps = [],
+  onSource,
 }: {
   situation: string;
-  choices: { label: string; outcome: string; best: boolean }[];
+  choices: ScenarioChoice[];
+  steps?: ScenarioStep[];
+  onSource: (page?: number | null, find?: string) => void;
 }) {
-  const [picked, setPicked] = useState<number[]>([]);
+  const memory = useContext(QuizMemory);
+  const unit = useContext(Unit);
+  const m = useContext(Marks);
+  const [trail, setTrail] = useState<{ at: string | null; pick: number }[]>([]);
+  const [run, setRun] = useState(0);
+  const stepOf = (id: string | null) =>
+    id == null ? { situation, choices } : (steps.find((x) => x.id === id) ?? { situation: "", choices: [] });
+  const taken = trail.map((t) => stepOf(t.at).choices[t.pick]);
+  const last = taken[taken.length - 1];
+  const ended = !!last && !last.next;
+  const best = taken.every((c) => c.best);
+  const at = trail.length === 0 ? null : (last?.next ?? null);
+  const pick = (i: number) => {
+    const next = [...trail, { at, pick: i }];
+    setTrail(next);
+    const c = stepOf(at).choices[i];
+    if (!c.next && run === 0)
+      memory.played?.(situation, next.map((t) => stepOf(t.at).choices[t.pick].label), [...taken, c].every((x) => x.best));
+  };
+  const cite = (c: ScenarioChoice) => {
+    const e = c.evidence?.[0];
+    return e ? (
+      <button className="badge link" title={`“${e.text}”`} onClick={() => onSource(e.page, e.text)}>
+        <BookOpen size={11} /> {e.page != null ? `${Cap(unit)} ${e.page}` : "In the chapter"}
+      </button>
+    ) : (
+      <span className="badge ai">
+        <Sparkles size={11} /> Interpretation
+      </span>
+    );
+  };
+  const deep = steps.length > 0;
   return (
     <div className="card scenario">
       <div className="kicker">What would you do?</div>
-      <p className="situation">{situation}</p>
-      <div className="options">
-        {choices.map((c, i) => {
-          const shown = picked.includes(i);
-          return (
-            <button
-              key={i}
-              className={`option ${shown ? (c.best ? "right" : "wrong") : ""}`}
-              style={{
-                flexDirection: "column",
-                alignItems: "flex-start",
-                animation: "none",
-              }}
-              onClick={() => !shown && setPicked([...picked, i])}
-            >
-              <span>{c.label}</span>
-              {shown && <span className="outcome">{c.outcome}</span>}
-            </button>
-          );
-        })}
-      </div>
+      {trail.map((t, k) => {
+        const st = stepOf(t.at);
+        const c = st.choices[t.pick];
+        return (
+          <div className="sc-done" key={`${run}-${k}`}>
+            <p className="situation">{m(st.situation)}</p>
+            <div className={`sc-pick ${c.best ? "right" : "wrong"}`}>
+              <span className="sc-label">
+                {deep && <span className="muted">Decision {k + 1}: </span>}
+                {c.label}
+              </span>
+              <span className="outcome" aria-live="polite">
+                {m(c.outcome)}
+              </span>
+              {cite(c)}
+            </div>
+          </div>
+        );
+      })}
+      {!ended && (
+        <div key={`${run}-${trail.length}`}>
+          <p className="situation">{m(stepOf(at).situation)}</p>
+          <div className="options" role="group" aria-label={deep ? `Decision ${trail.length + 1}` : "Choices"}>
+            {stepOf(at).choices.map((c, i) => (
+              <button key={i} className="option" style={{ animation: "none" }} onClick={() => pick(i)}>
+                <span>{c.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {ended && (
+        <div className={`sc-end ${best ? "good" : ""}`}>
+          <strong>{best ? "You kept to the author's reasoning at every step." : "This path strays from the author's reasoning."}</strong>{" "}
+          {deep && `${taken.length} ${taken.length === 1 ? "decision" : "decisions"}.`}
+          <button
+            className="btn ghost"
+            onClick={() => {
+              setTrail([]);
+              setRun(run + 1);
+            }}
+          >
+            <RefreshCw size={13} /> Try another path
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -2537,6 +2606,7 @@ export function masteryWhy(e: ConceptEvidence): string {
   const t = e.teach_backs[e.teach_backs.length - 1];
   if (t) parts.push(`teach-back ${t}`);
   if (e.reviews.length) parts.push(`last review ${e.reviews[e.reviews.length - 1] ? "right" : "missed"}`);
+  if (e.scenarios?.length) parts.push(`${e.scenarios.filter(Boolean).length} of ${e.scenarios.length} scenarios on the best path`);
   return parts.length ? parts.join(", ") : "no evidence yet";
 }
 

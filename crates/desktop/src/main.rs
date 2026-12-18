@@ -3439,6 +3439,7 @@ fn main() {
             diagnose,
             profile::get_profile,
             mastery::concept_mastery,
+            mastery::scenario_path,
             mastery::start_assessment,
             mastery::grade_assessment,
             path::learning_paths,

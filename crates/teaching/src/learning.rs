@@ -191,6 +191,10 @@ pub struct ConceptEvidence {
     pub reviews: Vec<bool>,
     /// Misunderstandings found from wrong answers.
     pub misconceptions: Vec<String>,
+    /// Scenarios played to an end: whether the first run kept to the best
+    /// choice at every step. Counts as practice, not as mastery.
+    #[serde(default)]
+    pub scenarios: Vec<bool>,
 }
 
 /// Share of rubric points needed to demonstrate a concept.
@@ -214,7 +218,8 @@ pub fn mastery(e: &ConceptEvidence) -> Mastery {
     let any_evidence = e.quizzes > 0
         || !e.assessments.is_empty()
         || !e.teach_backs.is_empty()
-        || !e.reviews.is_empty();
+        || !e.reviews.is_empty()
+        || !e.scenarios.is_empty();
     match () {
         _ if ever && slipped => Mastery::ReviewSuggested,
         _ if shown => Mastery::Demonstrated,
@@ -593,6 +598,12 @@ mod tests {
             ..ev()
         };
         assert_eq!(mastery(&confused), Mastery::Developing);
+        // A scenario path is practice: it counts, but never demonstrates.
+        let played = ConceptEvidence {
+            scenarios: vec![true, true],
+            ..ev()
+        };
+        assert_eq!(mastery(&played), Mastery::Developing);
     }
 
     #[test]

@@ -833,9 +833,14 @@ pub enum Block {
         #[serde(default, skip_serializing_if = "is_false")]
         stale: bool,
     },
+    /// A decision: the opening situation and its choices. A choice either
+    /// ends the scenario or leads to one of `steps`, so the whole is a small
+    /// tree of decisions with a consequence at every choice.
     Scenario {
         situation: String,
         choices: Vec<ScenarioChoice>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        steps: Vec<ScenarioStep>,
         #[serde(default, skip_serializing_if = "is_false")]
         stale: bool,
     },
@@ -1284,6 +1289,85 @@ pub struct ScenarioChoice {
     pub outcome: String,
     #[serde(default)]
     pub best: bool,
+    /// The step this choice leads to; none ends the scenario.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+    /// The passage the consequence rests on, kept only when it is in the chapter.
+    #[serde(default, alias = "sources", skip_serializing_if = "Vec::is_empty")]
+    pub evidence: Vec<Evidence>,
+}
+
+/// A later decision in a scenario, reached from a choice's `next`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ScenarioStep {
+    pub id: String,
+    pub situation: String,
+    pub choices: Vec<ScenarioChoice>,
+}
+
+/// Most decisions on one path through a scenario, the opening one included.
+pub const MAX_SCENARIO_DEPTH: usize = 4;
+const MAX_SCENARIO_STEPS: usize = 6;
+
+/// Keep a scenario a finite tree that can be played to an end: choices need
+/// a label and a consequence; a `next` that names no step, points back up
+/// the path, reaches a step already used elsewhere or goes past the depth
+/// limit becomes an ending; steps no choice reaches are dropped. Every step
+/// keeps 2 to 4 choices, or the choice that led to it becomes an ending.
+fn sanitize_scenario(
+    choices: &mut Vec<ScenarioChoice>,
+    steps: &mut Vec<ScenarioStep>,
+    normalized_source: &str,
+) -> bool {
+    fn clean(choices: &mut Vec<ScenarioChoice>, normalized_source: &str) {
+        choices.retain(|c| !c.label.trim().is_empty() && !c.outcome.trim().is_empty());
+        choices.truncate(4);
+        for c in choices.iter_mut() {
+            verify_evidence(&mut c.evidence, normalized_source);
+            c.evidence.truncate(1);
+        }
+    }
+    clean(choices, normalized_source);
+    let mut seen = std::collections::BTreeSet::new();
+    steps.retain(|s| {
+        !s.id.trim().is_empty() && !s.situation.trim().is_empty() && seen.insert(s.id.clone())
+    });
+    for s in steps.iter_mut() {
+        clean(&mut s.choices, normalized_source);
+    }
+    // Walk from the opening decision, depth first; `used` makes it a tree.
+    let pool: std::collections::BTreeMap<String, ScenarioStep> =
+        steps.drain(..).map(|s| (s.id.clone(), s)).collect();
+    let mut used = std::collections::BTreeSet::new();
+    fn walk(
+        choices: &mut [ScenarioChoice],
+        depth: usize,
+        pool: &std::collections::BTreeMap<String, ScenarioStep>,
+        used: &mut std::collections::BTreeSet<String>,
+        out: &mut Vec<ScenarioStep>,
+    ) {
+        for c in choices.iter_mut() {
+            let Some(id) = c.next.take() else { continue };
+            if depth >= MAX_SCENARIO_DEPTH || used.len() >= MAX_SCENARIO_STEPS || used.contains(&id)
+            {
+                continue;
+            }
+            let Some(step) = pool.get(&id) else { continue };
+            if step.choices.len() < 2 {
+                continue;
+            }
+            used.insert(id.clone());
+            let mut step = step.clone();
+            walk(&mut step.choices, depth + 1, pool, used, out);
+            out.push(step);
+            c.next = Some(id);
+        }
+    }
+    let mut kept = Vec::new();
+    walk(choices, 1, &pool, &mut used, &mut kept);
+    kept.reverse();
+    *steps = kept;
+    choices.len() >= 2
 }
 
 /// `after_reading`: the learner has just read these pages themselves, so the
@@ -1711,9 +1795,8 @@ fn sanitize_block(block: &mut Block, normalized_source: &str) -> bool {
             cards.truncate(MAX_ITEMS);
             !cards.is_empty()
         }
-        Block::Scenario { choices, .. } => {
-            choices.truncate(5);
-            !choices.is_empty()
+        Block::Scenario { choices, steps, .. } => {
+            sanitize_scenario(choices, steps, normalized_source)
         }
         Block::Counterpoint { claim, counter, .. } => {
             !claim.trim().is_empty() && !counter.trim().is_empty()
@@ -3046,6 +3129,134 @@ mod tests {
         // Steps stay steps on the wire: no "kind" key unless it matters.
         let json = serde_json::to_string(&lesson.blocks[2]).unwrap();
         assert!(json.contains(r#""kind":"decision""#) && !json.contains(r#""kind":"step""#));
+    }
+
+    #[test]
+    fn scenarios_are_finite_trees_with_cited_consequences() {
+        let source = "[p. 7]\nIf you lay siege to a town, you will exhaust your strength. Thus we may know that there are five essentials for victory.";
+        let out = r#"{"concept":"c","hook":"h","blocks":[
+          {"type":"scenario","situation":"An enemy town holds out.",
+            "choices":[
+              {"label":"Lay siege","outcome":"Your strength drains away.","best":false,"next":"siege",
+               "sources":[{"text":"If you lay siege to a town, you will exhaust your strength","page":99}]},
+              {"label":"Go around it","outcome":"You keep your strength.","best":true,"next":"around"},
+              {"label":"","outcome":"No label"},
+              {"label":"Wait","outcome":"","next":"around"}],
+            "steps":[
+              {"id":"siege","situation":"Months pass.","choices":[
+                 {"label":"Press on","outcome":"Ruin.","next":"siege"},
+                 {"label":"Go deeper","outcome":"Deeper.","next":"deep1"}]},
+              {"id":"deep1","situation":"d1","choices":[
+                 {"label":"a","outcome":"a.","next":"deep2"},{"label":"b","outcome":"b."}]},
+              {"id":"deep2","situation":"d2","choices":[
+                 {"label":"a","outcome":"a.","next":"deep3"},{"label":"b","outcome":"b."}]},
+              {"id":"deep3","situation":"d3","choices":[
+                 {"label":"a","outcome":"a."},{"label":"b","outcome":"b."}]},
+              {"id":"around","situation":"The road is open.","choices":[
+                 {"label":"March on","outcome":"You win.","best":true,"next":"nowhere"},
+                 {"label":"Turn back","outcome":"Back to the siege.","next":"siege"}]},
+              {"id":"lonely","situation":"Never reached.","choices":[
+                 {"label":"a","outcome":"a."},{"label":"b","outcome":"b."}]},
+              {"id":"thin","situation":"One way out.","choices":[{"label":"a","outcome":"a."}]},
+              {"id":"around","situation":"Duplicate id.","choices":[]}]},
+          {"type":"scenario","situation":"Only one choice.","choices":[{"label":"a","outcome":"a."}]},
+          {"type":"analogy","text":"A"},{"type":"analogy","text":"B"}
+        ]}"#;
+        let lesson = parse_lesson(out, source).unwrap();
+        let scenarios: Vec<&Block> = lesson
+            .blocks
+            .iter()
+            .filter(|b| matches!(b, Block::Scenario { .. }))
+            .collect();
+        assert_eq!(scenarios.len(), 1, "a scenario needs two choices");
+        let Block::Scenario { choices, steps, .. } = scenarios[0] else {
+            unreachable!()
+        };
+        let labels: Vec<&str> = choices.iter().map(|c| c.label.as_str()).collect();
+        assert_eq!(
+            labels,
+            ["Lay siege", "Go around it"],
+            "label and outcome required"
+        );
+        assert_eq!(choices[0].evidence[0].page, Some(7), "page from the source");
+        let step = |id: &str| steps.iter().find(|s| s.id == id);
+        let mut ids: Vec<&str> = steps.iter().map(|s| s.id.as_str()).collect();
+        ids.sort();
+        assert_eq!(
+            ids,
+            ["around", "deep1", "deep2", "siege"],
+            "unreached, thin and too-deep steps are dropped"
+        );
+        assert_eq!(step("siege").unwrap().choices[0].next, None, "a loop ends");
+        assert_eq!(
+            step("deep2").unwrap().choices[0].next,
+            None,
+            "depth limit ends"
+        );
+        let around = step("around").unwrap();
+        assert_eq!(
+            around.situation, "The road is open.",
+            "first of a duplicate id"
+        );
+        assert_eq!(around.choices[0].next, None, "an unknown step ends");
+        assert_eq!(around.choices[1].next, None, "a step used elsewhere ends");
+        // Every path ends: walk all of them.
+        fn paths(choices: &[ScenarioChoice], steps: &[ScenarioStep], depth: usize) -> usize {
+            assert!(depth <= MAX_SCENARIO_DEPTH);
+            choices
+                .iter()
+                .map(|c| match &c.next {
+                    None => 1,
+                    Some(id) => {
+                        let s = steps
+                            .iter()
+                            .find(|s| &s.id == id)
+                            .expect("next names a kept step");
+                        assert!(s.choices.len() >= 2);
+                        paths(&s.choices, steps, depth + 1)
+                    }
+                })
+                .sum()
+        }
+        assert_eq!(paths(choices, steps, 1), 6);
+    }
+
+    #[test]
+    fn a_simulation_follows_the_reference_calculation() {
+        let source = "[p. 1]\nA thousand ounces of silver per day is the cost of raising an army of 100,000 men.";
+        let out = r#"{"concept":"c","hook":"h","blocks":[
+          {"type":"scene","title":"Cost","controls":[
+             {"id":"days","label":"Days","min":0,"max":100,"value":10},
+             {"id":"armies","label":"Armies of 100,000","min":1,"max":5,"value":1}],
+           "values":[{"id":"silver","label":"Silver","expr":"1000 * days * armies"},
+                     {"id":"left","label":"Treasury left","expr":"max(0, 400000 - silver)"}],
+           "marks":[{"kind":"meter","value":"left","max":400000}]},
+          {"type":"analogy","text":"A"},{"type":"analogy","text":"B"}]}"#;
+        let lesson = parse_lesson(out, source).unwrap();
+        let Some(Block::Scene { values, .. }) = lesson
+            .blocks
+            .iter()
+            .find(|b| matches!(b, Block::Scene { .. }))
+        else {
+            panic!("scene kept")
+        };
+        // Change both parameters and compare with the hand calculation.
+        for (days, armies, silver, left) in [
+            (10.0, 1.0, 10_000.0, 390_000.0),
+            (30.0, 2.0, 60_000.0, 340_000.0),
+            (100.0, 5.0, 500_000.0, 0.0),
+        ] {
+            let mut env = std::collections::BTreeMap::from([
+                ("days".to_string(), days),
+                ("armies".to_string(), armies),
+            ]);
+            for v in values {
+                let r = formula::parse(&v.expr).unwrap().eval(&env);
+                env.insert(v.id.clone(), r);
+            }
+            assert_eq!(env["silver"], silver);
+            assert_eq!(env["left"], left);
+        }
     }
 
     #[test]

@@ -342,6 +342,15 @@ h1 { letter-spacing: -0.02em; }
 .feedback.wrong { background: rgba(255, 69, 58, 0.12); }
 .feedback strong { display: block; margin-bottom: 2px; }
 .situation { font-family: var(--serif); font-size: 17px; color: rgba(255, 255, 255, 0.88); margin: 0 0 16px; }
+.sc-done { margin-bottom: 14px; }
+.sc-pick { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 14px; border-radius: var(--radius-sm); border: 1px solid var(--line); border-left-width: 3px; }
+.sc-pick.right { border-left-color: var(--good-ink); }
+.sc-pick.wrong { border-left-color: var(--bad-ink); }
+.sc-label { font-weight: 600; color: var(--text); }
+.sc-pick .outcome { margin-top: 0; }
+.sc-end { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 6px; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--bad-wash); color: var(--text); }
+.sc-end.good { background: var(--good-wash); }
+.sc-end .btn { margin-left: auto; }
 .outcome { font-size: 13.5px; color: var(--muted); margin-top: 6px; animation: fadein 0.35s var(--ease); }
 
 /* flashcards */

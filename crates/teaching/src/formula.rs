@@ -281,6 +281,14 @@ mod tests {
             "1 2",
             &"(".repeat(40),
             &"1+".repeat(150),
+            "constructor.constructor('alert(1)')()",
+            "__proto__.x",
+            "eval(1)",
+            "import('fs')",
+            "x => x",
+            "`${days}`",
+            "days[0]",
+            "Function(1)",
         ] {
             assert!(parse(bad).is_err(), "{bad:?} should be refused");
         }

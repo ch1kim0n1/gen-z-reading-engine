@@ -102,7 +102,8 @@ export function evaluate(e: Expr, env: Record<string, number>): number {
     case "num":
       return e.v;
     case "var":
-      return e.name in env ? env[e.name] : NaN;
+      // Own keys only: "constructor" and the like are not variables.
+      return Object.hasOwn(env, e.name) ? env[e.name] : NaN;
     case "neg":
       return -evaluate(e.e, env);
     case "bin": {
@@ -130,4 +131,35 @@ export function evaluate(e: Expr, env: Record<string, number>): number {
       }
     }
   }
+}
+
+// Self-check: `node ui/src/formula.ts`. Same reference values and refusals as formula.rs.
+if ((globalThis as { process?: { argv: string[] } }).process?.argv[1]?.endsWith("formula.ts")) {
+  const env = { days: 10, rate: 2 };
+  const ref: [string, number][] = [
+    ["1 + 2 * 3", 7],
+    ["(1 + 2) * 3", 9],
+    ["2 ^ 3 ^ 2", 512],
+    ["-days + 4", -6],
+    ["1000 * days / rate", 5000],
+    ["max(0, 100 - days * 15)", 0],
+    ["min(days, rate, 7)", 2],
+    ["round(days / 3)", 3],
+  ];
+  for (const [src, want] of ref) {
+    const e = parse(src);
+    if (!e || evaluate(e, env) !== want) throw new Error(`${src} should be ${want}`);
+  }
+  // The simulation reference: two parameters changed, outputs by hand.
+  const silver = parse("1000 * days * armies")!;
+  const left = parse("max(0, 400000 - silver)")!;
+  for (const [days, armies, s, l] of [[10, 1, 10000, 390000], [30, 2, 60000, 340000], [100, 5, 500000, 0]]) {
+    const v = evaluate(silver, { days, armies });
+    if (v !== s || evaluate(left, { silver: v }) !== l) throw new Error(`simulation at ${days}, ${armies}`);
+  }
+  const bad = ["", "1 +", "(1 + 2", "alert(1)", "days; rm", "a.b", '"text"', "max(1)", "round(1, 2)", "1 2", "(".repeat(40), "1+".repeat(150),
+    "constructor.constructor('alert(1)')()", "__proto__.x", "eval(1)", "import('fs')", "x => x", "`${days}`", "days[0]", "Function(1)"];
+  for (const src of bad) if (parse(src) !== null) throw new Error(`${JSON.stringify(src)} should be refused`);
+  if (!Number.isNaN(evaluate(parse("constructor * 1")!, {}))) throw new Error("prototype keys are not variables");
+  console.log("formula ok");
 }
