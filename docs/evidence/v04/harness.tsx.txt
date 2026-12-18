@@ -13,7 +13,7 @@ const push = (r: any, change: string) => (versions.push({ ...structuredClone(r),
     const last = versions.at(-1);
     if (cmd === "comic") return last ?? null;
     if (cmd === "plan_comic") { await new Promise((t) => setTimeout(t, 400)); return push({ comic: fixture, approved: false }, "Planned a storyboard"); }
-    if (cmd === "approve_comic") return push({ ...last, approved: true }, "Approved the storyboard");
+    if (cmd === "approve_comic") { if (a.reviewed !== last.at) throw "The storyboard changed. Review it again before approving."; return push({ ...last, approved: true }, "Approved the storyboard"); }
     if (cmd === "edit_comic_panel") { const r = structuredClone(last); const p = r.comic.panels.find((x: any) => x.id === a.panel); p.caption = a.caption; p.lines = a.lines; return push(r, `Edited panel ${a.panel.slice(1)}`); }
     if (cmd === "comic_history") return versions.map((v) => ({ change: v.change, at: v.at, approved: v.approved }));
     if (cmd === "restore_comic") return push(versions[a.version], "Restored");

@@ -432,7 +432,8 @@ export const api = {
     invoke<Lesson>("restore_lesson", { bookId, chapter, concept, version, readFirst }),
   comic: (bookId: string, chapter: number, concept: number) => invoke<ComicRecord | null>("comic", { bookId, chapter, concept }),
   planComic: (bookId: string, chapter: number, concept: number) => invoke<ComicRecord>("plan_comic", { bookId, chapter, concept }),
-  approveComic: (bookId: string, chapter: number, concept: number) => invoke<ComicRecord>("approve_comic", { bookId, chapter, concept }),
+  approveComic: (bookId: string, chapter: number, concept: number, reviewed: string) =>
+    invoke<ComicRecord>("approve_comic", { bookId, chapter, concept, reviewed }),
   editComicPanel: (bookId: string, chapter: number, concept: number, panel: string, caption: string, lines: ComicLine[]) =>
     invoke<ComicRecord>("edit_comic_panel", { bookId, chapter, concept, panel, caption, lines }),
   comicHistory: (bookId: string, chapter: number, concept: number) =>

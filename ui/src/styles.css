@@ -1402,7 +1402,7 @@ a.gap-tile:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px;
 .comic-bubble.at-1-of-2::before { left: 66%; }
 .comic-bubble.at-2-of-3::before { left: 76%; }
 .comic-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.comic-editor { padding: 10px; border: 1px dashed var(--line-control); border-radius: 8px; }
+.comic-editor { grid-column: 1 / -1; padding: 10px; border: 1px dashed var(--line-control); border-radius: 8px; }
 .comic-editor label { display: flex; flex-direction: column; gap: 4px; }
 .comic-editor textarea, .comic-editor input { width: 100%; font: inherit; color: var(--fg); background: var(--surface); border: 1px solid var(--line-control); border-radius: 6px; padding: 6px 8px; }
 .comic-line-edit { display: grid; grid-template-columns: 110px 1fr auto; gap: 6px; }

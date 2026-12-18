@@ -33,11 +33,11 @@ pub struct Character {
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct Look {
     /// Index into the renderer's palette of clothing colors.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "palette_index")]
     pub color: u8,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     pub hair: Hair,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     pub extra: Extra,
 }
 
@@ -83,7 +83,7 @@ pub struct Panel {
     /// "p1", "p2", ... set by the app, stable across edits.
     #[serde(default)]
     pub id: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     pub setting: Setting,
     #[serde(default)]
     pub caption: String,
@@ -96,8 +96,34 @@ pub struct Panel {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Line {
+    #[serde(default)]
     pub speaker: String,
+    #[serde(default)]
     pub text: String,
+}
+
+/// Number of clothing colors the renderer has.
+const PALETTE: i64 = 6;
+
+/// Any number wraps into the palette; anything else is the first color.
+fn palette_index<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u8, D::Error> {
+    let n = serde_json::Value::deserialize(d)?.as_f64().unwrap_or(0.0) as i64;
+    Ok(n.rem_euclid(PALETTE) as u8)
+}
+
+/// A value of the wrong type (a number, null) becomes the default, so one
+/// odd field never costs the whole storyboard.
+fn or_default<'de, D, T>(d: D) -> Result<T, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::de::DeserializeOwned + Default,
+{
+    Ok(serde_json::from_value(serde_json::Value::deserialize(d)?).unwrap_or_default())
+}
+
+/// Names match whatever their case, in any script.
+pub fn same_name(a: &str, b: &str) -> bool {
+    a.trim().to_lowercase() == b.trim().to_lowercase()
 }
 
 /// Models write a citation as an object, a bare string, or a list of either.
@@ -177,13 +203,9 @@ pub fn parse_comic(
     comic.cast.retain_mut(|c| {
         c.name = clean(&c.name, 30);
         c.role = clean(&c.role, 60);
-        c.look.color %= 6;
-        let fresh = !names.contains(&c.name.to_lowercase());
-        names.push(c.name.to_lowercase());
-        if let Some(known) = known_cast
-            .iter()
-            .find(|k| k.name.eq_ignore_ascii_case(&c.name))
-        {
+        let fresh = !names.iter().any(|n: &String| same_name(n, &c.name));
+        names.push(c.name.clone());
+        if let Some(known) = known_cast.iter().find(|k| same_name(&k.name, &c.name)) {
             c.look = known.look.clone();
         }
         fresh
@@ -198,22 +220,25 @@ pub fn parse_comic(
         keep_lines(&mut panel.lines, &comic.cast);
         panel.evidence = cited_clause(&panel.evidence, &haystack);
     }
+    // Every panel the learner sees is tied to the text: uncited panels go.
     comic
         .panels
-        .retain(|p| !p.lines.is_empty() || !p.caption.is_empty());
-    let cited = comic
-        .panels
-        .iter()
-        .filter(|p| !p.evidence.is_empty())
-        .count();
+        .retain(|p| (!p.lines.is_empty() || !p.caption.is_empty()) && !p.evidence.is_empty());
     if comic.panels.len() < COMIC_MIN_PANELS {
         return invalid(&format!(
-            "the comic came back with {} usable panels",
+            "only {} panels quote the chapter",
             comic.panels.len()
         ));
     }
-    if cited * 2 < comic.panels.len() {
-        return invalid("too few panels quote the chapter");
+    let mut passages: Vec<String> = comic
+        .panels
+        .iter()
+        .map(|p| normalize(&p.evidence[0].text))
+        .collect();
+    passages.sort();
+    passages.dedup();
+    if passages.len() < 2 {
+        return invalid("every panel quotes the same passage");
     }
     for (i, panel) in comic.panels.iter_mut().enumerate() {
         panel.id = format!("p{}", i + 1);
@@ -275,10 +300,7 @@ pub fn edit_panel(
 /// Dialogue only from the cast, named the cast's way, short, at most three lines.
 fn keep_lines(lines: &mut Vec<Line>, cast: &[Character]) {
     lines.retain_mut(|l| {
-        let Some(c) = cast
-            .iter()
-            .find(|c| c.name.eq_ignore_ascii_case(l.speaker.trim()))
-        else {
+        let Some(c) = cast.iter().find(|c| same_name(&c.name, &l.speaker)) else {
             return false;
         };
         l.speaker = c.name.clone();
@@ -307,8 +329,10 @@ mod tests {
 
     fn output(panels: usize, cited: usize) -> String {
         let panel = |i: usize| {
-            let ev = if i < cited {
+            let ev = if i < cited && i.is_multiple_of(2) {
                 r#"[{"text": "when able to attack, we must seem unable"}]"#
+            } else if i < cited {
+                r#"[{"text": "If your enemy is secure at all points, be prepared for him"}]"#
             } else {
                 r#"[{"text": "made up words not in the book at all"}]"#
             };
@@ -340,24 +364,21 @@ mod tests {
             comic.cast[1].look, known[0].look,
             "a known character keeps its look"
         );
-        assert_eq!(comic.panels.len(), 6);
+        assert_eq!(comic.panels.len(), 4, "uncited panels dropped");
         assert_eq!(
             comic
                 .panels
                 .iter()
                 .map(|p| p.id.as_str())
                 .collect::<Vec<_>>(),
-            ["p1", "p2", "p3", "p4", "p5", "p6"]
+            ["p1", "p2", "p3", "p4"]
         );
         let p = &comic.panels[0];
         assert_eq!(p.lines.len(), 1, "speaker outside the cast dropped");
         assert_eq!(p.lines[0].speaker, "Mei");
         assert!(!p.lines[0].text.contains('\u{2014}'));
         assert_eq!(p.evidence[0].page, Some(3));
-        assert!(
-            comic.panels[5].evidence.is_empty(),
-            "made-up citation dropped"
-        );
+        assert_eq!(comic.panels[1].evidence[0].page, Some(4));
     }
 
     #[test]
@@ -367,9 +388,33 @@ mod tests {
             "under 4 panels"
         );
         assert!(
-            parse_comic(&output(6, 2), SOURCE, &[]).is_err(),
-            "under half cited"
+            parse_comic(&output(6, 3), SOURCE, &[]).is_err(),
+            "under 4 cited panels"
         );
+        let one_passage = output(5, 5).replace(
+            "If your enemy is secure at all points, be prepared for him",
+            "when able to attack, we must seem unable",
+        );
+        assert!(
+            parse_comic(&one_passage, SOURCE, &[]).is_err(),
+            "one passage for every panel"
+        );
+        // Wrong types in single fields fall back instead of failing.
+        let typed = output(5, 5)
+            .replace(r#""color": 9"#, r#""color": -1"#)
+            .replace(r#""hair": "bun""#, r#""hair": 1"#)
+            .replace(r#""extra": "hat""#, r#""extra": null"#)
+            .replace(r#", "text": "Not in cast""#, "");
+        let c = parse_comic(&typed, SOURCE, &[]).unwrap();
+        assert_eq!(
+            (
+                c.cast[0].look.color,
+                c.cast[0].look.hair,
+                c.cast[0].look.extra
+            ),
+            (5, Hair::Short, Extra::None)
+        );
+        assert!(same_name("ZOË", "zoë"));
         assert!(parse_comic("no json", SOURCE, &[]).is_err());
         // A quote that drifts by a comma keeps its matching clause.
         let drift = output(5, 5).replace("when able to attack, we must seem unable", "Hence when able to attack we must seem unable; when using our forces, we must seem inactive");

@@ -8,7 +8,7 @@ Date: 2026-12-17. Phase: milestone 0.4 learning intelligence in progress. Milest
 - `crates/teaching/src/comic.rs`: `Comic`, `Character` with a `Look` from fixed lists (color index, hair, extra), `Panel` with a `Setting` from a fixed list. `comic_prompt` and `parse_comic` (4 to 12 panels, passages verified word for word, a drifting quote cut back to its matching clause, at least half the panels cited). `edit_panel` keeps every other panel and the edited panel's ID, setting and passage.
 - `crates/desktop/src/comic.rs`: records of kind `teaching-comic`, one per change. Commands `comic`, `plan_comic`, `approve_comic`, `edit_comic_panel`, `comic_history`, `restore_comic`. The approved cast of a book goes into the next comic's prompt and parsing, so characters keep their look.
 - `ui/src/Comic.tsx`: panels drawn as SVG from the cast's looks with theme variables, so a book's visual profile colors them (VD01). No image provider: nothing leaves the machine. A cloud provider would need an ADR and a key from the owner.
-- Evidence: `docs/evidence/v04/README.md`. NOT RUN in the desktop build; the UI ran on a browser test page with a storyboard written by the local model.
+- Evidence: `docs/evidence/v04/README.md`. In the desktop build, plan and approve ran with the local model (PASS). The panel edit and the look after a restart are NOT RUN in the app; they are covered by `comic_versions_survive_a_restart_and_edits_keep_other_panels` and the browser test page.
 
 ## 2026-12-17: V02 animations, reduced motion and keyboard flow (agent, branch agent/v02-animation)
 

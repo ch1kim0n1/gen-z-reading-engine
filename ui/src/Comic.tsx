@@ -1,5 +1,5 @@
 import { BookOpen, Check, History, Loader2, PenLine, Plus, RefreshCw, Sparkles, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   api,
   type Comic,
@@ -22,11 +22,13 @@ const CLOTHES = ["#c8553d", "#3d7cc8", "#4f9d69", "#c89b3d", "#8a5ac8", "#3da8a8
 const SKIN = ["#e9c3a0", "#c99a74", "#8d5e3c"];
 const HAIR = ["#2b2118", "#6b4423", "#1f2430", "#8c6a3f"];
 
-function Figure({ c, at, x }: { c: ComicCharacter; at: number; x: number }) {
+function Figure({ c, x }: { c: ComicCharacter; x: number }) {
   const { look } = c;
   const body = CLOTHES[look.color % CLOTHES.length];
-  const skin = SKIN[at % SKIN.length];
-  const hair = HAIR[at % HAIR.length];
+  // From the name, not the cast order, so a character looks the same in every comic.
+  const seed = [...c.name.toLowerCase()].reduce((h, ch) => (h * 31 + ch.codePointAt(0)!) >>> 0, 7);
+  const skin = SKIN[seed % SKIN.length];
+  const hair = HAIR[(seed >>> 4) % HAIR.length];
   const face = x < 150 ? 1 : -1;
   return (
     <g transform={`translate(${x} 0)`}>
@@ -125,7 +127,7 @@ function Art({ comic, panel }: { comic: Comic; panel: ComicPanel }) {
       <line x1={0} y1={176} x2={300} y2={176} stroke="var(--line)" strokeWidth={2} />
       {speakers.map((name, i) => {
         const at = comic.cast.findIndex((c) => c.name === name);
-        return at < 0 ? null : <Figure key={name} c={comic.cast[at]} at={at} x={xs[i]} />;
+        return at < 0 ? null : <Figure key={name} c={comic.cast[at]} x={xs[i]} />;
       })}
     </svg>
   );
@@ -150,7 +152,7 @@ function PanelView({
     <figure className="comic-panel">
       <div className="comic-frame">
         <Art comic={comic} panel={panel} />
-        {panel.caption && <figcaption className="comic-caption">{panel.caption}</figcaption>}
+        {panel.caption && <p className="comic-caption">{panel.caption}</p>}
         <span className="comic-n" aria-hidden>
           {n}
         </span>
@@ -171,7 +173,7 @@ function PanelView({
           <span className="badge">No passage</span>
         )}
         {onEdit && (
-          <button className="btn ghost" onClick={onEdit} aria-label={`Edit panel ${n}`}>
+          <button className="btn ghost" onClick={onEdit} aria-label={`Edit panel ${n}`} data-edit={panel.id}>
             <PenLine size={12} /> Edit
           </button>
         )}
@@ -267,17 +269,47 @@ export function ComicSection({
   const [busy, setBusy] = useState<"plan" | "approve" | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [history, setHistory] = useState<{ change: string; at: string; approved: boolean }[] | null>(null);
+  const [status, setStatus] = useState("");
+  // The parent remounts this per concept (key); answers that land after that are dropped.
+  const live = useRef(true);
+  const lastEdited = useRef<string | null>(null);
   useEffect(() => {
-    api.comic(bookId, chapter, concept).then(setRec, () => setRec(null));
+    live.current = true;
+    api.comic(bookId, chapter, concept).then(
+      (r) => live.current && setRec(r),
+      () => live.current && setRec(null),
+    );
+    return () => void (live.current = false);
   }, [bookId, chapter, concept]);
+  // After the editor closes, focus goes back to that panel's Edit button.
+  useEffect(() => {
+    if (editing || !lastEdited.current) return;
+    document.querySelector<HTMLElement>(`[data-edit="${lastEdited.current}"]`)?.focus();
+    lastEdited.current = null;
+  }, [editing]);
+  const show = (r: ComicRecord) => {
+    if (!live.current) return;
+    setRec(r);
+    setHistory(null);
+    setEditing(null);
+    setStatus(r.change);
+  };
   const run = (kind: "plan" | "approve", p: Promise<ComicRecord>) => {
     setBusy(kind);
-    p.then((r) => (setRec(r), setHistory(null)), fail).finally(() => setBusy(null));
+    setStatus(kind === "plan" ? "Writing the storyboard" : "");
+    p.then(show, (e) => live.current && (setStatus(""), fail(e))).finally(() => live.current && setBusy(null));
+  };
+  const edit = (id: string | null) => {
+    if (id === null) lastEdited.current = editing;
+    setEditing(id);
   };
   if (rec === undefined) return null;
   const comic = rec?.comic;
   return (
     <div className="card comic">
+      <p role="status" className="sr-only">
+        {status}
+      </p>
       <div className="kicker">Comic</div>
       <h2 className="block-title">{comic ? comic.title : "Learn it as a comic"}</h2>
       {!comic && (
@@ -330,7 +362,7 @@ export function ComicSection({
                 <button
                   className="btn primary"
                   disabled={!!busy}
-                  onClick={() => run("approve", api.approveComic(bookId, chapter, concept))}
+                  onClick={() => run("approve", api.approveComic(bookId, chapter, concept, rec.at))}
                 >
                   <Check size={13} /> Approve and draw
                 </button>
@@ -351,15 +383,14 @@ export function ComicSection({
                     key={p.id}
                     comic={comic}
                     panel={p}
-                    onCancel={() => setEditing(null)}
-                    onSave={(caption, lines) =>
-                      api
-                        .editComicPanel(bookId, chapter, concept, p.id, caption, lines)
-                        .then((r) => (setRec(r), setEditing(null), setHistory(null)), fail)
-                    }
+                    onCancel={() => edit(null)}
+                    onSave={(caption, lines) => {
+                      lastEdited.current = p.id;
+                      return api.editComicPanel(bookId, chapter, concept, p.id, caption, lines).then(show, fail);
+                    }}
                   />
                 ) : (
-                  <PanelView key={p.id} comic={comic} panel={p} n={i + 1} onSource={onSource} onEdit={() => setEditing(p.id)} />
+                  <PanelView key={p.id} comic={comic} panel={p} n={i + 1} onSource={onSource} onEdit={() => edit(p.id)} />
                 ),
               )}
             </div>
@@ -396,6 +427,7 @@ export function ComicSection({
                     ) : (
                       <button
                         className="btn ghost"
+                        aria-label={`Restore: ${v.change}`}
                         onClick={() => run("approve", api.restoreComic(bookId, chapter, concept, v.i))}
                       >
                         Restore

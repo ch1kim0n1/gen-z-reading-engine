@@ -847,7 +847,14 @@ export function LessonView({
                 />
 
                 <section className="block">
-                  <ComicSection bookId={bookId} chapter={chapter} concept={concept} onSource={openSource} fail={fail} />
+                  <ComicSection
+                    key={`${bookId}:${chapter}:${concept}`}
+                    bookId={bookId}
+                    chapter={chapter}
+                    concept={concept}
+                    onSource={openSource}
+                    fail={fail}
+                  />
                 </section>
 
                 <section className="block">

@@ -59,7 +59,10 @@ fn book_cast(storage: &Storage, book_id: &str) -> CmdResult<Vec<Character>> {
         .rev()
     {
         for c in r.comic.cast {
-            if !cast.iter().any(|k| k.name.eq_ignore_ascii_case(&c.name)) {
+            if !cast
+                .iter()
+                .any(|k| gzre_teaching::same_name(&k.name, &c.name))
+            {
                 cast.push(c);
             }
         }
@@ -113,15 +116,24 @@ pub(crate) async fn plan_comic(
     save(&mut storage, draft, "Planned a storyboard")
 }
 
-/// Approve the newest storyboard: from now on it is drawn and kept.
+/// Approve the storyboard the learner reviewed (named by its `at`): from
+/// now on it is drawn and kept. A newer one is refused, so nothing is drawn
+/// that the learner did not see.
 #[tauri::command]
 pub(crate) fn approve_comic(
     state: State<'_, Shared>,
     book_id: String,
     chapter: usize,
     concept: usize,
+    reviewed: String,
 ) -> CmdResult<ComicRecord> {
-    approve(&mut *state.storage()?, &book_id, chapter, concept)
+    approve(
+        &mut *state.storage()?,
+        &book_id,
+        chapter,
+        concept,
+        &reviewed,
+    )
 }
 
 fn latest(
@@ -140,8 +152,12 @@ fn approve(
     book_id: &str,
     chapter: usize,
     concept: usize,
+    reviewed: &str,
 ) -> CmdResult<ComicRecord> {
     let mut record = latest(storage, book_id, chapter, concept)?;
+    if record.at != reviewed {
+        return Err("The storyboard changed. Review it again before approving.".into());
+    }
     if record.approved {
         return Ok(record);
     }
@@ -295,7 +311,9 @@ mod tests {
             save(&mut storage, draft, "Planned a storyboard").unwrap();
             // A draft is not part of the book's cast yet.
             assert!(book_cast(&storage, "b").unwrap().is_empty());
-            approve(&mut storage, "b", 0, 1).unwrap();
+            assert!(approve(&mut storage, "b", 0, 1, "not shown").is_err());
+            let shown = latest(&storage, "b", 0, 1).unwrap().at;
+            approve(&mut storage, "b", 0, 1, &shown).unwrap();
             let line = vec![Line {
                 speaker: "Lin".into(),
                 text: "Seem unable.".into(),
