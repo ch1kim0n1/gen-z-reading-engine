@@ -1101,8 +1101,14 @@
     "L06"
    ],
    "title": "Interactive graph, diagrams, timelines and plots",
-   "status": "backlog",
-   "evidence": [],
+   "status": "in_progress",
+   "evidence": [
+    {
+     "type": "pull_request",
+     "branch": "agent/v01-visuals",
+     "note": "Plot, equation, flowchart diagram and interactive timeline blocks in crates/teaching/src/lib.rs and layout.rs; UI in ui/src/Figures.tsx and Lesson.tsx. Live check 2026-12-17 with the local model: plot, equation and timeline PASS (docs/screenshots/v01-*.jpg); flowchart filter and zoom not run in the app. Awaiting review and owner acceptance (V-01)"
+    }
+   ],
    "visual_direction": [
     "VD01"
    ]
@@ -1618,6 +1624,6 @@
    59
   ]
  },
- "last_updated": "2026-12-17T12:00Z",
- "status_note": "0.1, 0.2 and 0.3 owner-accepted (gates #1 to #3 closed). 0.4 in progress: M02, M03 and M05 completed (#128, #127, #132; M-02, M-03, M-05, M-06 owner-accepted, M-07 approved). M04: only the VD01 visual signoff open. M01: M-01 owner-accepted, only the VD01 visual signoff open (needs Figma). 21/53 packages completed. Open: #116, DEC01, DEC02, DEC03, DEC05. Post-MVP: X01 mobile companion (#122)."
+ "last_updated": "2026-12-17T18:00Z",
+ "status_note": "0.1, 0.2 and 0.3 owner-accepted (gates #1 to #3 closed). 0.4 in progress: M02, M03 and M05 completed (#128, #127, #132; M-02, M-03, M-05, M-06 owner-accepted, M-07 approved). M04: only the VD01 visual signoff open. M01: M-01 owner-accepted, only the VD01 visual signoff open (needs Figma). 21/53 packages completed. Open: #116, DEC01, DEC02, DEC03, DEC05. Post-MVP: X01 mobile companion (#122). 0.5 started: V01 in review (V-01 partly verified), V03 stacked on it."
 }
