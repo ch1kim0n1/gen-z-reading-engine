@@ -47,7 +47,9 @@ Run on the branch after the last review fixes:
 - `npx tsc --noEmit`, `npm run build`: exit 0
 - `node src/steps.ts`, `formula.ts`, `palette.ts`, `slides.ts`, `clips.ts`: ok
 
-The runs for D-01 to D-06 used the build before the last review fixes. The final build compiled (`tauri build`, exit 0) and was started, but macOS asked for keychain access, which only the owner answers. So the last fixes have tests and no app run: the report that is not saved when too little is left, the unchecked report that does not replace a checked one, quotes marked in older PDFs, and the "No picture" label that no longer shows while a picture loads.
+The runs for D-01 to D-06 used the build before the last review fixes. The final build (the code merged in #148) was then opened on the same library. Checked: the library, the manga and the recording's position at 1:37 are still there; the research page has the corrected sentence about quotes; a claim's page link opens page 10 with the quote marked and no boxes inside words ([picture](../d04/final-build-quote.jpg)).
+
+These fixes have tests or a code review and no app run: the report that is not saved when too little is left, the unchecked report that does not replace a checked one, and the "No picture" label that no longer shows while a picture loads.
 
 ## Independent review
 
