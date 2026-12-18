@@ -9,6 +9,7 @@ mod layout;
 mod learning;
 mod parts;
 mod recommend;
+mod translate;
 pub use comic::*;
 use gzre_ingestion::{TextUnit, TocEntry};
 pub use layout::*;
@@ -16,6 +17,7 @@ pub use learning::*;
 pub use parts::*;
 pub use recommend::*;
 use serde::{Deserialize, Serialize};
+pub use translate::*;
 
 /// Source text per model request, well under the inference layer's
 /// 100k-character prompt limit. Longer chapters are condensed (plans) or
