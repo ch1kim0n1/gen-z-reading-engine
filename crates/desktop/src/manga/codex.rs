@@ -239,8 +239,13 @@ pub(crate) fn draw(
         "Use your image generation tool once to draw the image described below as {shape}. \
          Draw it exactly as described. Reply with only the word done.\n\n{prompt}"
     ));
-    let (status, events, errors) =
-        run(cmd, &scratch.0, TIMEOUT).map_err(|e| format!("Codex {e} and was stopped."))?;
+    let (status, events, errors) = run(cmd, &scratch.0, TIMEOUT).map_err(|e| {
+        if e.starts_with("stopped") {
+            format!("Codex took too long and was {e}.")
+        } else {
+            e
+        }
+    })?;
     let (thread, last) = read_events(&events);
     let said = last
         .or_else(|| {

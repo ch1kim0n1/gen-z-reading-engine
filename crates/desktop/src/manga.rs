@@ -567,9 +567,14 @@ fn draw_page(
     // One drawing at a time: two at once would draw the cast sheet twice and
     // could both pass the budget check before either is booked.
     static DRAWING: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    let _one = DRAWING
-        .try_lock()
-        .map_err(|_| "Another page is being drawn. Wait for it to finish.".to_string())?;
+    let _one = match DRAWING.try_lock() {
+        Ok(guard) => guard,
+        // A draw that panicked holds nothing worth protecting.
+        Err(std::sync::TryLockError::Poisoned(p)) => p.into_inner(),
+        Err(std::sync::TryLockError::WouldBlock) => {
+            return Err("Another page is being drawn. Wait for it to finish.".into());
+        }
+    };
     let settings: MangaSettings = state
         .storage()?
         .setting(SETTINGS_KEY)
