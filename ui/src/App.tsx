@@ -44,6 +44,7 @@ import {
   ChartNoAxesColumn,
   Route as RouteIcon,
   GitCompareArrows,
+  Globe,
   Sparkles,
   BookOpen,
   Check,
@@ -69,6 +70,8 @@ import { Galaxy } from "./Galaxy";
 import { Stats } from "./Stats";
 import { Paths } from "./Paths";
 import { Knowledge } from "./Knowledge";
+import { AudioStorage, MiniPlayer } from "./Narration";
+import { player } from "./player";
 import { palette, themeVars, type Palette } from "./palette";
 import { localVoices, saveVoicePrefs, say, voicePrefs, type VoicePrefs } from "./voice";
 import { Reader } from "./Reader";
@@ -77,6 +80,9 @@ import { Review } from "./Review";
 import { Tip } from "./Tip";
 import { MangaSettingsPane } from "./Comic";
 import { MangaShelf } from "./Manga";
+import { Discover } from "./Discover";
+import { OutsideSettings } from "./Outside";
+import { FindPapers, Research } from "./Research";
 import { LessonView } from "./Lesson";
 
 const IS_MAC = navigator.userAgent.includes("Mac");
@@ -92,6 +98,9 @@ type Route =
   | { view: "kit" }
   | { view: "galaxy"; focus?: string }
   | { view: "across" }
+  | { view: "papers" }
+  | { view: "discover"; topic: string; why: string }
+  | { view: "research"; id: string; chapter: number }
   | { view: "book"; id: string; chapter: number }
   | { view: "map"; id: string; chapter: number }
   | { view: "recap"; id: string; chapter: number }
@@ -114,6 +123,8 @@ function routeKey(r: Route): string {
     case "kit":
     case "galaxy":
     case "across":
+    case "papers":
+    case "discover":
       return r.view;
     default:
       return `${r.view}/${r.id}`;
@@ -173,12 +184,23 @@ export default function App() {
   const failOrSetup = useCallback((e: unknown) => {
     const text = errorText(e);
     if (/Settings|not authorized|BYOK secret|budget|API key|HTTP 40[13]/i.test(text)) {
-      if (/manga|image budget|OpenAI key|Codex/i.test(text)) setSettingsTab("manga");
+      setSettingsTab(
+        /manga|image budget|OpenAI key|Codex/i.test(text) ? "manga"
+        : /Voice and sound/.test(text) ? "voice"
+        : /Settings, Models/.test(text) ? "models"
+        : "ai",
+      );
       setSettingsReason(text);
     } else {
       setError(text);
     }
   }, []);
+
+  // The player comes back where it was when the app closed.
+  useEffect(() => {
+    player.onFail(fail);
+    api.lastNarration().then((n) => n && player.load(n), () => {});
+  }, [fail]);
 
   return (
     <MotionConfig reducedMotion={reducedMotion}>
@@ -199,9 +221,9 @@ export default function App() {
               setRoute(
                 route.view === "reader"
                   ? route.back
-                  : route.view === "lesson" || route.view === "map" || route.view === "recap"
+                  : route.view === "lesson" || route.view === "map" || route.view === "recap" || route.view === "research"
                     ? { view: "book", id: route.id, chapter: route.chapter }
-                    : { view: "library" },
+                    : { view: route.view === "discover" ? "knowledge" : "library" },
               )
             }
           >
@@ -266,6 +288,7 @@ export default function App() {
                 onReview={() => setRoute({ view: "review" })}
                 onGalaxy={() => setRoute({ view: "galaxy" })}
                 onAcross={() => setRoute({ view: "across" })}
+                onPapers={() => setRoute({ view: "papers" })}
                 onOpen={(book) => {
                   setHue(bookHue(book.title));
                   setRoute({ view: "book", id: book.id, chapter: 0 });
@@ -295,6 +318,7 @@ export default function App() {
                 }
                 onMap={() => setRoute({ ...route, view: "map" })}
                 onRecap={() => setRoute({ ...route, view: "recap" })}
+                onResearch={() => setRoute({ ...route, view: "research" })}
                 fail={failOrSetup}
               />
             )}
@@ -318,6 +342,39 @@ export default function App() {
                 readFirst={route.readFirst}
                 onFullLesson={() => setRoute({ ...route, readFirst: false })}
                 onRead={() => setRoute({ ...route, view: "reader", back: route })}
+                fail={failOrSetup}
+              />
+            )}
+            {route.view === "discover" && (
+              <Discover
+                topic={route.topic}
+                why={route.why}
+                onAdd={(id, title) =>
+                  api.importPaper(id).then((book) => {
+                    touchBook(book);
+                    setHue(bookHue(title));
+                    setRoute({ view: "research", id: book, chapter: 0 });
+                  }, fail)
+                }
+                fail={failOrSetup}
+              />
+            )}
+            {route.view === "papers" && (
+              <FindPapers
+                onOpen={(id, title) => {
+                  touchBook(id);
+                  setHue(bookHue(title));
+                  setRoute({ view: "research", id, chapter: 0 });
+                }}
+                fail={fail}
+              />
+            )}
+            {route.view === "research" && (
+              <Research
+                bookId={route.id}
+                onSource={(page, find) =>
+                  setRoute({ view: "reader", id: route.id, chapter: route.chapter, concept: null, page, find, back: route })
+                }
                 fail={failOrSetup}
               />
             )}
@@ -353,6 +410,7 @@ export default function App() {
                 }}
                 onReview={() => setRoute({ view: "review" })}
                 onProfile={() => (setSettingsTab("you"), setSettingsReason(""))}
+                onDiscover={(topic, why) => setRoute({ view: "discover", topic, why })}
                 fail={fail}
               />
             )}
@@ -397,12 +455,19 @@ export default function App() {
           </motion.div>
         </AnimatePresence>
       </main>
+      <MiniPlayer
+        onOpen={(n) => {
+          touchBook(n.book_id);
+          setHue(bookHue(n.book_title));
+          setRoute({ view: "lesson", id: n.book_id, chapter: n.chapter, concept: n.concept, readFirst: n.read_first });
+        }}
+      />
 
       {settingsReason !== null && (
         <SettingsModal
           reason={settingsReason}
           start={settingsTab}
-          onClose={() => (setSettingsReason(null), setSettingsTab("ai"))}
+          onClose={() => (setSettingsReason(null), setSettingsTab("ai"), window.dispatchEvent(new Event("settings-closed")))}
           onKit={() => (setSettingsReason(null), setSettingsTab("ai"), setRoute({ view: "kit" }))}
           fail={fail}
         />
@@ -484,7 +549,7 @@ type CoverColor = { rgb: [number, number, number]; light: boolean; hue: number; 
 const colors = new Map<string, Promise<CoverColor | null>>();
 /** The hue of a book's cover, for its galaxy; null without a cover. */
 export const coverHue = (bookId: string) => coverColor(bookId).then((c) => c?.hue ?? null);
-const coverColor = (bookId: string) => {
+export const coverColor = (bookId: string) => {
   let hit = colors.get(bookId);
   if (!hit) {
     hit = coverUrl(bookId).then((url) => (url ? mainColor(url) : null));
@@ -558,6 +623,7 @@ function Library({
   onReview,
   onGalaxy,
   onAcross,
+  onPapers,
   onHue,
   onProfile,
   onResume,
@@ -570,6 +636,7 @@ function Library({
   onReview: () => void;
   onGalaxy: () => void;
   onAcross: () => void;
+  onPapers: () => void;
   onHue: () => void;
   notify: (text: string) => void;
   fail: (e: unknown) => void;
@@ -693,6 +760,9 @@ function Library({
           </button>
           <button className="btn" onClick={onAcross}>
             <GitCompareArrows size={14} /> Across books
+          </button>
+          <button className="btn" onClick={onPapers}>
+            <FileText size={14} /> Find a paper
           </button>
           <button className="btn primary" onClick={add}>
             + Add a book <span className="add-sub-inline">PDF or EPUB</span>
@@ -956,12 +1026,14 @@ function BookView({
   onRead,
   onMap,
   onRecap,
+  onResearch,
   fail,
 }: {
   id: string;
   chapter: number;
   onMap: () => void;
   onRecap: () => void;
+  onResearch: () => void;
   onHue: (h: number) => void;
   onChapter: (c: number) => void;
   onLesson: (concept: number, format: BookFormat) => void;
@@ -972,6 +1044,7 @@ function BookView({
   const [outline, setOutline] = useState<Outline | null>(null);
   const [plan, setPlan] = useState<ChapterPlan | null>(null);
   const [mapping, setMapping] = useState(false);
+  const [isPaper, setIsPaper] = useState(false);
   const [progress, updateProgress] = useProgress(id);
   // Cancel just stops waiting: a finished map is still saved for next time.
   const attempt = useRef(0);
@@ -982,6 +1055,7 @@ function BookView({
       setOutline(o);
       onHue(bookHue(o.title));
     }, fail);
+    api.paper(id).then((p) => setIsPaper(!!p), fail);
   }, [id, onHue, fail]);
 
   // On opening a book: go back to where the learner left off, else skip the
@@ -1079,6 +1153,11 @@ function BookView({
         <button className="btn read-book" onClick={onMap}>
           <Orbit size={14} /> Book galaxy
         </button>
+        {isPaper && (
+          <button className="btn read-book" onClick={onResearch}>
+            <FileText size={14} /> Research view
+          </button>
+        )}
         <MangaShelf bookId={id} titles={{ [id]: outline.title }} />
         <div className="label">Chapters</div>
         <nav>
@@ -1257,7 +1336,7 @@ const PRESETS: Preset[] = [
 ];
 const DEFAULT_BUDGET_USD = 5;
 
-type SettingsTab = "ai" | "manga" | "you" | "voice" | "models";
+type SettingsTab = "ai" | "manga" | "you" | "voice" | "models" | "internet";
 
 function SettingsModal({
   reason,
@@ -1362,7 +1441,7 @@ function SettingsModal({
                 <Cpu size={15} /> AI provider
               </button>
               <button className={tab === "manga" ? "on" : ""} aria-current={tab === "manga"} onClick={() => setTab("manga")}>
-                <Brush size={15} /> Comic drawing
+                <Brush size={15} /> Comics and pictures
               </button>
               <button className={tab === "you" ? "on" : ""} aria-current={tab === "you"} onClick={() => setTab("you")}>
                 <UserRound size={15} /> You and learning
@@ -1372,6 +1451,9 @@ function SettingsModal({
               </button>
               <button className={tab === "models" ? "on" : ""} aria-current={tab === "models"} onClick={() => setTab("models")}>
                 <HardDrive size={15} /> Models
+              </button>
+              <button className={tab === "internet" ? "on" : ""} aria-current={tab === "internet"} onClick={() => setTab("internet")}>
+                <Globe size={15} /> Internet
               </button>
               <button className="settings-kit" onClick={onKit}>
                 <SwatchBook size={15} /> Component library
@@ -1386,6 +1468,8 @@ function SettingsModal({
               <VoiceSettings onModels={() => setTab("models")} />
             ) : tab === "models" ? (
               <ModelsSettings kinds={["embed", "stt", "tts"]} />
+            ) : tab === "internet" ? (
+              <OutsideSettings fail={fail} />
             ) : (
             <>
             <h3>AI provider</h3>
@@ -1615,6 +1699,7 @@ function VoiceSettings({ onModels }: { onModels: () => void }) {
           </div>
         )}
       </section>
+      <AudioStorage />
       <section className="setting">
         <label className={`switch-row ${stt.length ? "" : "disabled"}`}>
           <span>

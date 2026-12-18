@@ -181,10 +181,10 @@ pub fn parse_pdf(
             .get(index as i32)
             .map_err(|error| IngestionError::Parser(format!("page {index}: {error}")))?;
         let text = match page.text() {
-            Ok(page_text) => {
-                let all = page_text.all();
-                all.chars().take(limits.max_text_chars_per_unit).collect()
-            }
+            Ok(page_text) => without_break_marks(&page_text.all())
+                .chars()
+                .take(limits.max_text_chars_per_unit)
+                .collect(),
             Err(_) => String::new(),
         };
         total_chars += text.len();
@@ -207,6 +207,13 @@ pub fn parse_pdf(
         page_or_chapter_count: page_count,
         requires_ocr,
     })
+}
+
+/// PDFium joins a word hyphenated at a line end and leaves a marker inside it,
+/// "av\u{2}erage". The marker is not text: it shows as a box and stops quotes
+/// and searches from matching.
+fn without_break_marks(text: &str) -> String {
+    text.replace(['\u{2}', '\u{FFFE}'], "")
 }
 
 /// Rasterize one PDF page to RGB pixels for OCR. `target_max_dimension` bounds
@@ -254,4 +261,17 @@ pub fn rasterize_pdf_page(
         .as_image()
         .map_err(|error| IngestionError::Parser(format!("bitmap page {page_index}: {error}")))?;
     Ok(dynamic.into_rgb8())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_word_split_at_a_line_end_is_whole_again() {
+        assert_eq!(
+            without_break_marks("the av\u{2}erage item"),
+            "the average item"
+        );
+    }
 }

@@ -38,11 +38,17 @@ import {
   Focus,
   Download,
   Languages,
+  ImagePlus,
+  Film,
   Presentation,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { PlayControls, usePlayer } from "./Play";
+import { PlayControls, SpokenItem, usePlayer } from "./Play";
 import { lessonKey, walkOrder } from "./steps";
+import { LessonPicture } from "./Illustration";
+import { LessonVideos } from "./Videos";
+import { NarrationPanel, useSpokenPart } from "./Narration";
+import { player as narrator } from "./player";
 import { record, say, voicePrefs } from "./voice";
 import {
   createContext,
@@ -144,7 +150,7 @@ const SHORTCUTS: [string, string][] = [
 
 export function LessonView({
   bookId,
-  format,
+  format: given,
   chapter,
   concept,
   onNext,
@@ -168,6 +174,11 @@ export function LessonView({
   onRead: () => void;
   fail: (e: unknown) => void;
 }) {
+  // Not every way into a lesson knows the book's format; badges name pages or sections by it.
+  const [format, setFormat] = useState(given);
+  useEffect(() => {
+    if (!given) api.outline(bookId).then((o) => setFormat(o.format), () => {});
+  }, [bookId, given]);
   const [learnt, updateProgress] = useProgress(bookId);
   const finish = useRef<HTMLElement>(null);
   const doneKey = `${chapter}/${concept}`;
@@ -506,6 +517,11 @@ export function LessonView({
     [learnt, doneKey, updateProgress, bookId, chapter, concept],
   );
 
+  const [listening, setListening] = useState(false);
+  const [picturing, setPicturing] = useState(false);
+  const [filming, setFilming] = useState(false);
+  const spoken = useSpokenPart(bookId, chapter, concept, !!readFirst, shown);
+
   const openSource = (page?: number | null, find?: string) => {
     setShowSource(true);
     setFocusPage(page ?? null);
@@ -745,7 +761,17 @@ export function LessonView({
                     Read the pages myself
                   </button>
                   <ComfortButton />
-                  <ListenButton round={round} fail={fail} />
+                  {voicePrefs().listen && (
+                    <button className="btn ghost" aria-expanded={listening} onClick={() => setListening((l) => !l)}>
+                      <Volume2 size={13} /> Listen
+                    </button>
+                  )}
+                  <button className="btn ghost" aria-expanded={filming} onClick={() => setFilming((f) => !f)}>
+                    <Film size={13} /> Video
+                  </button>
+                  <button className="btn ghost" aria-expanded={picturing} onClick={() => setPicturing((p) => !p)}>
+                    <ImagePlus size={13} /> Picture
+                  </button>
                   <button className="btn ghost" onClick={() => setPresenting(true)} title="Present (P)">
                     <Presentation size={13} /> Present
                   </button>
@@ -770,6 +796,40 @@ export function LessonView({
                     <History size={13} /> History
                   </button>
                 </div>
+                {listening && (
+                  <NarrationPanel
+                    key={String(!!readFirst)}
+                    bookId={bookId}
+                    chapter={chapter}
+                    concept={concept}
+                    readFirst={!!readFirst}
+                    lesson={lesson}
+                    unit={Cap(pageWord(format))}
+                    onSource={openSource}
+                    fail={fail}
+                  >
+                    <ListenButton round={round} fail={fail} />
+                  </NarrationPanel>
+                )}
+                <LessonPicture
+                  key={`picture:${bookId}:${chapter}:${concept}`}
+                  bookId={bookId}
+                  chapter={chapter}
+                  concept={concept}
+                  readFirst={!!readFirst}
+                  making={picturing}
+                  onDone={() => setPicturing(false)}
+                  fail={fail}
+                />
+                <LessonVideos
+                  key={`videos:${bookId}:${chapter}:${concept}`}
+                  bookId={bookId}
+                  chapter={chapter}
+                  concept={concept}
+                  title={lesson.concept}
+                  finding={filming}
+                  fail={fail}
+                />
                 {showHistory && (
                   <LessonHistory
                     load={() => api.lessonHistory(bookId, chapter, concept, readFirst)}
@@ -791,7 +851,9 @@ export function LessonView({
                         <TriangleAlert size={13} aria-hidden /> You corrected a claim this practice tests. It may be out of date.
                       </p>
                     )}
-                    <BlockView block={block} onSource={openSource} />
+                    <SpokenItem.Provider value={spoken.part === i ? spoken.item : null}>
+                      <BlockView block={block} onSource={openSource} />
+                    </SpokenItem.Provider>
                     {correcting?.index === i ? (
                       <div className="correct-form">
                         <label className="kicker" htmlFor={`correct-${i}`}>Correct this claim</label>
@@ -1894,7 +1956,7 @@ function Diagram({
   // V02: play the chart box by box in the order the arrows lead.
   const order = useMemo(() => walkOrder(nodes, edges), [nodes, edges]);
   const at = active ? order.indexOf(active) : -1;
-  const player = usePlayer(order.length, at, (i) => setActive(order[i]));
+  const player = usePlayer(order.length, at, (i) => setActive(order[i]), (item) => order.indexOf(nodes[item]?.id));
   const reached = new Set(order.slice(0, at + 1));
   const shown = (id: string) => (!only || near.has(id)) && (!player.playing || reached.has(id));
   const flow = nodes.some((n) => n.kind && n.kind !== "step");
@@ -2090,7 +2152,7 @@ function Timeline({
   const [i, setI] = useState(0);
   const at = Math.min(i, list.length - 1);
   const e = list[at];
-  const player = usePlayer(list.length, at, setI);
+  const player = usePlayer(list.length, at, setI, (item) => list.indexOf(events[item]));
   const pick = (k: number) => (player.stop(), setI(k));
   const years = list.map((x) => yearOf(x.when));
   const numeric = years.every((y) => y != null) && new Set(years).size > 1;
@@ -2773,6 +2835,7 @@ function ListenButton({ round, fail }: { round: number; fail: (e: unknown) => vo
         .join("\n");
       parts.push([el, text]);
     });
+    narrator.pause();
     setOn(true);
     halt.current = say(
       parts.map(([, t]) => t),
@@ -2794,7 +2857,7 @@ function ListenButton({ round, fail }: { round: number; fail: (e: unknown) => vo
   return (
     <button className="btn ghost" onClick={on ? stop : start} aria-pressed={on}>
       {on ? <Square size={12} /> : <Volume2 size={13} />}{" "}
-      {on ? "Stop" : "Listen"}
+      {on ? "Stop" : "Read aloud without saving"}
     </button>
   );
 }

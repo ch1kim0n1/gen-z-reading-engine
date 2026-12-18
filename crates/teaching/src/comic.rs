@@ -252,7 +252,7 @@ pub fn parse_comic(
 /// The first quote found word for word in the chapter. A quote that runs
 /// across the translator's notes or drifts by a comma is cut back to its
 /// longest clause that does match; nothing else is kept.
-fn cited_clause(quotes: &[Evidence], haystack: &str) -> Vec<Evidence> {
+pub(crate) fn cited_clause(quotes: &[Evidence], haystack: &str) -> Vec<Evidence> {
     for q in quotes {
         let mut clauses: Vec<&str> = q.text.split(['.', ';', ':']).map(str::trim).collect();
         clauses.sort_by_key(|c| std::cmp::Reverse(c.len()));
@@ -310,14 +310,14 @@ fn keep_lines(lines: &mut Vec<Line>, cast: &[Character]) {
     lines.truncate(MAX_LINES);
 }
 
-fn clean(text: &str, max: usize) -> String {
+pub(crate) fn clean(text: &str, max: usize) -> String {
     let one = text.split_whitespace().collect::<Vec<_>>().join(" ");
     strip_em_dashes(truncate_chars(&one, max))
         .trim()
         .to_string()
 }
 
-fn invalid<T>(why: &str) -> TeachingResult<T> {
+pub(crate) fn invalid<T>(why: &str) -> TeachingResult<T> {
     Err(TeachingError::Invalid(format!("{why}; try again")))
 }
 

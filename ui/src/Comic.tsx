@@ -316,7 +316,7 @@ function DrawCard({
       ? "Codex draws it with your ChatGPT plan's image allowance; nothing is billed here."
       : manga && ready
         ? `OpenAI draws it at ${manga.quality} quality: about $0.05 a page, and $0.05 once for the cast sheet. Spent $${manga.spent_usd.toFixed(2)} of your $${manga.budget_usd} limit.`
-        : "Connect Codex or add an OpenAI key in Settings, Comic drawing.";
+        : "Connect Codex or add an OpenAI key in Settings, Comics and pictures.";
   return (
     <div className="manga-draw">
       <p>
@@ -625,7 +625,7 @@ export function ComicSection({
 type CodexState = "checking" | "missing" | "signed-out" | "ready";
 
 /**
- * Settings, Comic drawing: connect the learner's own Codex (their ChatGPT
+ * Settings, Comics and pictures: connect the learner's own Codex (their ChatGPT
  * plan, no key) or an OpenAI API key with a spending limit (ADR 0008).
  */
 export function MangaSettingsPane({ reason }: { reason: string }) {
@@ -674,10 +674,11 @@ export function MangaSettingsPane({ reason }: { reason: string }) {
   const live = m.engine;
   return (
     <>
-      <h3>Comic drawing</h3>
+      <h3>Comics and pictures</h3>
       <p className="sub">
         Storyboards are written on this computer. To draw them as black-and-white manga pages, connect an image engine.
-        Only the storyboard is sent: the cast, captions and dialogue, never the chapter text.
+        Only the storyboard is sent: the cast, captions and dialogue, never the chapter text. Lesson pictures use the
+        same engine, and show you the scene before it is sent.
       </p>
       <div className="segmented" role="radiogroup" aria-label="Drawing engine">
         <button role="radio" aria-checked={engine === "codex"} className={engine === "codex" ? "on" : ""} onClick={() => setEngine("codex")}>

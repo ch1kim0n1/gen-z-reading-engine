@@ -15,6 +15,7 @@ use super::*;
 use crate::comic::{COMIC_KIND, ComicRecord, latest};
 
 mod codex;
+pub(crate) mod illustration;
 
 const ART_KIND: &str = "comic-art";
 const SETTINGS_KEY: &str = "manga-settings";
@@ -403,9 +404,7 @@ fn check_budget(storage: &Storage) -> CmdResult<()> {
     let p = provider();
     let policy = storage.provider_policy(&p).map_err(err)?;
     let Some(policy) = policy.filter(|p| p.cloud_allowed) else {
-        return Err(
-            "Add an OpenAI key and an image budget in Settings to draw manga pages.".into(),
-        );
+        return Err("Add an OpenAI key and an image budget in Settings to draw pictures.".into());
     };
     let spent = storage.spent_microusd(&p).map_err(err)?;
     if spent + CALL_MARGIN > policy.budget_microusd {
@@ -418,25 +417,24 @@ fn check_budget(storage: &Storage) -> CmdResult<()> {
     Ok(())
 }
 
-fn art_dir(state: &AppState) -> PathBuf {
-    state.assets.root().join("comic-art")
+fn art_dir(assets: &AssetStore) -> PathBuf {
+    assets.root().join("comic-art")
 }
 
-/// Keep an image and its record, and book what it cost.
-fn keep(
+/// Keep an image file and book what it cost. Gives its digest and the time.
+fn store_image(
     state: &AppState,
     model: &str,
     task: &str,
-    mut record: ArtRecord,
+    request_hash: &str,
     bytes: &[u8],
     usage: Option<&Usage>,
-) -> CmdResult<ArtRecord> {
+) -> CmdResult<(String, String)> {
     let digest = hex::encode(Sha256::digest(bytes));
-    let dir = art_dir(state);
+    let at = utc_now_iso();
+    let dir = art_dir(&state.assets);
     std::fs::create_dir_all(&dir).map_err(err)?;
     std::fs::write(dir.join(format!("{digest}.img")), bytes).map_err(err)?;
-    record.digest = digest.clone();
-    record.at = utc_now_iso();
     let mut storage = state.storage()?;
     // Codex runs bill the learner's ChatGPT plan, not this budget.
     if let Some(usage) = usage {
@@ -449,17 +447,33 @@ fn keep(
                 prompt_tokens: usage.text_in + usage.image_in,
                 completion_tokens: usage.out,
                 cost_microusd: usage.cost_microusd(),
-                request_hash: record.hash.clone(),
-                created_at: record.at.clone(),
+                request_hash: request_hash.to_string(),
+                created_at: at.clone(),
             })
             .map_err(err)?;
     }
-    storage.put_record(ART_KIND, &record).map_err(err)?;
     storage
         .audit(
             "cloud",
             &format!("{task} drawn with {model}; prompt and image omitted"),
         )
+        .map_err(err)?;
+    Ok((digest, at))
+}
+
+/// Keep a comic drawing and its record.
+fn keep(
+    state: &AppState,
+    model: &str,
+    task: &str,
+    mut record: ArtRecord,
+    bytes: &[u8],
+    usage: Option<&Usage>,
+) -> CmdResult<ArtRecord> {
+    (record.digest, record.at) = store_image(state, model, task, &record.hash, bytes, usage)?;
+    state
+        .storage()?
+        .put_record(ART_KIND, &record)
         .map_err(err)?;
     Ok(record)
 }
@@ -660,6 +674,75 @@ enum Engine {
     Codex(codex::Cli),
 }
 
+/// The engine set in Settings, allowed to draw: permission, key and budget checked.
+struct Pen {
+    settings: MangaSettings,
+    engine: Engine,
+}
+
+/// One drawing at a time: two at once would draw the cast sheet twice and
+/// could both pass the budget check before either is booked.
+fn one_drawing() -> CmdResult<std::sync::MutexGuard<'static, ()>> {
+    static DRAWING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    match DRAWING.try_lock() {
+        Ok(guard) => Ok(guard),
+        // A draw that panicked holds nothing worth protecting.
+        Err(std::sync::TryLockError::Poisoned(p)) => Ok(p.into_inner()),
+        Err(std::sync::TryLockError::WouldBlock) => {
+            Err("Another picture is being drawn. Wait for it to finish.".into())
+        }
+    }
+}
+
+impl Pen {
+    fn ready(state: &AppState) -> CmdResult<Pen> {
+        let settings: MangaSettings = state
+            .storage()?
+            .setting(SETTINGS_KEY)
+            .map_err(err)?
+            .unwrap_or_default();
+        // Finding Codex runs the login shell: never with the storage lock held.
+        let engine = if settings.engine == "codex" {
+            Engine::Codex(codex::find().ok_or(
+                "Codex isn't installed on this computer any more. Pick another engine in Settings.",
+            )?)
+        } else {
+            check_budget(&*state.storage()?)?;
+            Engine::Api(
+                state
+                    .secrets
+                    .provider_secret(&provider())
+                    .map_err(err)?
+                    .ok_or("Add an OpenAI key in Settings to draw pictures.")?,
+            )
+        };
+        Ok(Pen { settings, engine })
+    }
+
+    /// The model name kept with each drawing.
+    fn model(&self) -> &str {
+        match &self.engine {
+            Engine::Codex(_) => "codex",
+            Engine::Api(_) => &self.settings.model,
+        }
+    }
+
+    /// One image. Codex reports no usage: it bills the learner's ChatGPT plan.
+    fn draw(
+        &self,
+        prompt: &str,
+        size: &str,
+        reference: Option<&[u8]>,
+    ) -> CmdResult<(Vec<u8>, Option<Usage>)> {
+        match &self.engine {
+            Engine::Api(key) => {
+                draw(key, &self.settings, prompt, size, reference).map(|(b, u)| (b, Some(u)))
+            }
+            Engine::Codex(cli) => codex::draw(cli, prompt, size, reference).map(|b| (b, None)),
+        }
+    }
+}
+
 /// Draw one page (and the book's cast sheet first, if this cast has none).
 #[tauri::command]
 pub(crate) async fn draw_comic_page(
@@ -684,62 +767,9 @@ fn draw_page(
     concept: usize,
     page: usize,
 ) -> CmdResult<()> {
-    // One drawing at a time: two at once would draw the cast sheet twice and
-    // could both pass the budget check before either is booked.
-    static DRAWING: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    let _one = match DRAWING.try_lock() {
-        Ok(guard) => guard,
-        // A draw that panicked holds nothing worth protecting.
-        Err(std::sync::TryLockError::Poisoned(p)) => p.into_inner(),
-        Err(std::sync::TryLockError::WouldBlock) => {
-            return Err("Another page is being drawn. Wait for it to finish.".into());
-        }
-    };
-    let settings: MangaSettings = state
-        .storage()?
-        .setting(SETTINGS_KEY)
-        .map_err(err)?
-        .unwrap_or_default();
-    // Finding Codex runs the login shell: never with the storage lock held.
-    let cli = if settings.engine == "codex" {
-        Some(codex::find().ok_or(
-            "Codex isn't installed on this computer any more. Pick another engine in Settings.",
-        )?)
-    } else {
-        None
-    };
-    let (comic, engine) = {
-        let storage = state.storage()?;
-        let record = approved(&storage, book_id, chapter, concept)?;
-        let engine = if let Some(cli) = cli {
-            Engine::Codex(cli)
-        } else {
-            check_budget(&storage)?;
-            Engine::Api(
-                state
-                    .secrets
-                    .provider_secret(&provider())
-                    .map_err(err)?
-                    .ok_or("Add an OpenAI key in Settings to draw manga pages.")?,
-            )
-        };
-        (record.comic, engine)
-    };
-    let label = match &engine {
-        Engine::Codex(_) => "codex".to_string(),
-        Engine::Api(_) => settings.model.clone(),
-    };
-    let image = |prompt: &str,
-                 size: &str,
-                 reference: Option<&[u8]>|
-     -> CmdResult<(Vec<u8>, Option<Usage>)> {
-        match &engine {
-            Engine::Api(key) => {
-                draw(key, &settings, prompt, size, reference).map(|(b, u)| (b, Some(u)))
-            }
-            Engine::Codex(cli) => codex::draw(cli, prompt, size, reference).map(|b| (b, None)),
-        }
-    };
+    let _one = one_drawing()?;
+    let comic = approved(&*state.storage()?, book_id, chapter, concept)?.comic;
+    let pen = Pen::ready(state)?;
     let split = pages(comic.panels.len());
     let range = split
         .get(page.wrapping_sub(1))
@@ -751,7 +781,7 @@ fn draw_page(
     let sheet = match existing {
         Some(s) => s,
         None => {
-            let (bytes, usage) = image(&cast_text, "1536x1024", None)?;
+            let (bytes, usage) = pen.draw(&cast_text, "1536x1024", None)?;
             let record = ArtRecord {
                 book_id: book_id.to_string(),
                 chapter,
@@ -761,18 +791,25 @@ fn draw_page(
                 digest: String::new(),
                 at: String::new(),
             };
-            let kept = keep(state, &label, "comic-cast", record, &bytes, usage.as_ref())?;
-            if matches!(engine, Engine::Api(_)) {
+            let kept = keep(
+                state,
+                pen.model(),
+                "comic-cast",
+                record,
+                &bytes,
+                usage.as_ref(),
+            )?;
+            if matches!(pen.engine, Engine::Api(_)) {
                 // The page is a second call: check the budget again.
                 check_budget(&*state.storage()?)?;
             }
             kept
         }
     };
-    let reference = std::fs::read(art_dir(state).join(format!("{}.img", sheet.digest)))
+    let reference = std::fs::read(art_dir(&state.assets).join(format!("{}.img", sheet.digest)))
         .map_err(|_| "The cast sheet's image file is missing.".to_string())?;
     let prompt = page_prompt(&comic, page, split.len(), &comic.panels[range]);
-    let (bytes, usage) = image(&prompt, "1024x1536", Some(&reference))?;
+    let (bytes, usage) = pen.draw(&prompt, "1024x1536", Some(&reference))?;
     let record = ArtRecord {
         book_id: book_id.to_string(),
         chapter,
@@ -782,7 +819,14 @@ fn draw_page(
         digest: String::new(),
         at: String::new(),
     };
-    keep(state, &label, "comic-page", record, &bytes, usage.as_ref())?;
+    keep(
+        state,
+        pen.model(),
+        "comic-page",
+        record,
+        &bytes,
+        usage.as_ref(),
+    )?;
     Ok(())
 }
 
@@ -795,7 +839,7 @@ pub(crate) fn comic_image(
     if digest.len() != 64 || !digest.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err("Unknown image.".into());
     }
-    let bytes = std::fs::read(art_dir(&state).join(format!("{digest}.img")))
+    let bytes = std::fs::read(art_dir(&state.assets).join(format!("{digest}.img")))
         .map_err(|_| "This drawing's file is missing.".to_string())?;
     Ok(tauri::ipc::Response::new(bytes))
 }
@@ -1206,6 +1250,55 @@ mod tests {
             })
             .unwrap();
         assert!(check_budget(&storage).unwrap_err().contains("budget"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Over the budget there is no `Pen`, and only a `Pen` can call OpenAI.
+    #[test]
+    fn no_pen_over_the_budget() {
+        let dir = std::env::temp_dir().join(format!("gzre-pen-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let secrets = KeyringSecretStore::new("gzre-test-no-such-service");
+        let state = AppState::open(&dir, secrets, StorageKey::generate()).unwrap();
+        let refused = |budget| {
+            let mut storage = state.storage().unwrap();
+            let settings = MangaSettings {
+                engine: "openai".into(),
+                ..Default::default()
+            };
+            storage.set_setting(SETTINGS_KEY, &settings).unwrap();
+            storage
+                .upsert_provider_policy(&ProviderPolicy {
+                    provider_id: provider(),
+                    cloud_allowed: budget > 0,
+                    budget_microusd: budget,
+                    updated_at: utc_now_iso(),
+                })
+                .unwrap();
+            drop(storage);
+            let scene = gzre_teaching::Scene {
+                scene: "A general studies a map by lamplight".into(),
+                alt: String::new(),
+            };
+            let agreed = serde_json::from_value(serde_json::json!(
+                {"engine": "openai", "model": "", "quality": ""}
+            ))
+            .unwrap();
+            let drawn = illustration::draw_scene(&state, "b".into(), 0, 0, scene, "", &agreed);
+            assert_eq!(drawn.err(), Pen::ready(&state).err());
+            Pen::ready(&state).err().unwrap()
+        };
+        assert!(refused(0).contains("image budget in Settings"));
+        assert!(refused(CALL_MARGIN - 1).contains("could go over your image budget"));
+        assert_eq!(
+            state
+                .storage()
+                .unwrap()
+                .spent_microusd(&provider())
+                .unwrap(),
+            0
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

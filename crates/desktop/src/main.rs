@@ -4,16 +4,21 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod comic;
+mod discover;
 mod graph;
 mod knowledge;
 mod manga;
 mod mastery;
 mod models;
+mod narration;
+mod outside;
 mod parts;
 mod path;
 mod profile;
 mod remind;
+mod research;
 mod translate;
+mod videos;
 mod voice;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -116,9 +121,13 @@ impl AppState {
         std::fs::create_dir_all(&data_dir).map_err(err)?;
         // Local AI models run on the llama.cpp the app downloads (Settings > AI provider).
         gzre_inference::use_llama_server(models::llama_server_path(&data_dir.join("models")));
-        let db_path = data_dir.join("foundation.sqlite");
         let secrets = KeyringSecretStore::new(SECRET_SERVICE);
         let key = secrets.get_or_create_database_key().map_err(err)?;
+        Self::open(&data_dir, secrets, key)
+    }
+
+    fn open(data_dir: &Path, secrets: KeyringSecretStore, key: StorageKey) -> CmdResult<Self> {
+        let db_path = data_dir.join("foundation.sqlite");
         let storage = Storage::open(&db_path, &key).map_err(err)?;
         let assets = AssetStore::new(data_dir.join("assets"), ASSET_QUOTA_BYTES).map_err(err)?;
         Ok(Self {
@@ -532,7 +541,16 @@ async fn suggest_labels(
 }
 
 /// Everything the app made for one book: lessons, maps, answers and so on.
-const BOOK_KINDS: [&str; 5] = [PLAN_KIND, LESSON_KIND, QA_KIND, MAP_KIND, EXPLAIN_KIND];
+const BOOK_KINDS: [&str; 8] = [
+    PLAN_KIND,
+    LESSON_KIND,
+    QA_KIND,
+    MAP_KIND,
+    EXPLAIN_KIND,
+    research::PAPER_KIND,
+    research::REPORT_KIND,
+    videos::VIDEO_KIND,
+];
 
 fn book_settings(book_id: &str) -> [String; 3] {
     [
@@ -585,6 +603,9 @@ fn removal_preview(state: State<'_, Shared>, book_id: String) -> CmdResult<Remov
 /// or anything else using the same file, is never touched.
 #[tauri::command]
 fn remove_book(state: State<'_, Shared>, book_id: String, keep: bool) -> CmdResult<()> {
+    // Taken before anything is deleted: while audio is being made the whole
+    // removal is refused, never half of it.
+    let _quiet = if keep { None } else { Some(narration::busy()?) };
     remove(&mut *state.storage()?, &state.assets, &book_id, keep)?;
     state.reindex();
     Ok(())
@@ -599,6 +620,8 @@ fn remove(storage: &mut Storage, assets: &AssetStore, book_id: &str, keep: bool)
     gzre_library::remove_book(storage, assets, book_id, policy).map_err(err)?;
     if !keep {
         graph::forget_book(storage, book_id)?;
+        narration::forget(storage, assets, |n| n.book_id == book_id)?;
+        manga::illustration::forget(storage, assets, |r| r.book_id == book_id)?;
         gzre_retrieval::drop_book_from_index(storage, book_id).map_err(err)?;
         for key in [
             format!("search-index:{book_id}"),
@@ -619,6 +642,7 @@ fn remove(storage: &mut Storage, assets: &AssetStore, book_id: &str, keep: bool)
         for key in book_settings(book_id) {
             storage.delete_setting(&key).map_err(err)?;
         }
+        outside::prune_pictures(storage, assets)?;
     }
     Ok(())
 }
@@ -3419,6 +3443,14 @@ fn main() {
             models::memory_gb,
             voice::speak,
             voice::transcribe,
+            narration::narrations,
+            narration::narrate,
+            narration::narration_audio,
+            narration::audio_library,
+            narration::save_audio_limit,
+            narration::delete_narration,
+            narration::save_narration_position,
+            narration::last_narration,
             books,
             import_book_file,
             organization,
@@ -3466,6 +3498,34 @@ fn main() {
             manga::save_manga_settings,
             manga::codex_status,
             manga::manga_library,
+            manga::illustration::illustrations,
+            manga::illustration::plan_illustration,
+            manga::illustration::illustration_quote,
+            manga::illustration::draw_illustration,
+            manga::illustration::delete_illustration,
+            outside::outside_access,
+            outside::allow_outside,
+            outside::open_page,
+            outside::outside_picture,
+            discover::find_sources,
+            discover::accept_source,
+            discover::accepted_sources,
+            discover::remove_source,
+            videos::has_video_key,
+            videos::save_video_key,
+            videos::forget_video_key,
+            videos::find_videos,
+            videos::video_from_link,
+            videos::answer_video,
+            videos::videos,
+            videos::note_video,
+            videos::remove_video,
+            videos::check_video,
+            videos::video_player,
+            research::find_papers,
+            research::import_paper,
+            research::paper,
+            research::read_paper,
             mastery::scenario_path,
             mastery::start_assessment,
             mastery::grade_assessment,

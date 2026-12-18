@@ -5,17 +5,25 @@
 
 mod comic;
 pub mod formula;
+mod illustration;
 mod layout;
 mod learning;
+mod narration;
+mod outside;
 mod parts;
 mod recommend;
+mod research;
 mod translate;
 pub use comic::*;
 use gzre_ingestion::{TextUnit, TocEntry};
+pub use illustration::*;
 pub use layout::*;
 pub use learning::*;
+pub use narration::*;
+pub use outside::*;
 pub use parts::*;
 pub use recommend::*;
+pub use research::*;
 use serde::{Deserialize, Serialize};
 pub use translate::*;
 
@@ -500,18 +508,52 @@ pub fn strip_em_dashes(text: &str) -> String {
     out
 }
 
+/// Remove the stars of `*emphasis*` and `**strong**`: the app shows plain text,
+/// and a voice would read them out. Stars between numbers or names stay.
+pub fn strip_emphasis(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let star = |i: usize| chars.get(i) == Some(&'*');
+    // A run of stars opens or closes when only one of its sides is a word.
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    while i < chars.len() {
+        if !star(i) {
+            out.push(chars[i]);
+            i += 1;
+            continue;
+        }
+        let end = (i..).find(|&j| !star(j)).unwrap_or(chars.len());
+        let before = i.checked_sub(1).map(|b| chars[b]);
+        let after = chars.get(end).copied();
+        let open =
+            |c: Option<char>| c.is_none_or(|c| c.is_whitespace() || "([\"'\u{201c}".contains(c));
+        let close = |c: Option<char>| {
+            c.is_none_or(|c| c.is_whitespace() || c.is_ascii_punctuation() || c == '\u{201d}')
+        };
+        let opens = open(before) && after.is_some_and(char::is_alphanumeric);
+        let closes =
+            before.is_some_and(|c| c.is_alphanumeric() || ".!?,".contains(c)) && close(after);
+        if !(opens || closes) {
+            out.extend(&chars[i..end]);
+        }
+        i = end;
+    }
+    out
+}
+
 /// Apply `strip_em_dashes` to every string in a lesson except quote text,
 /// which must stay verbatim to remain verified against the book.
 fn strip_lesson_dashes(lesson: Lesson) -> Lesson {
     fn walk(value: &mut serde_json::Value) {
         match value {
-            serde_json::Value::String(s) => *s = strip_em_dashes(s),
+            serde_json::Value::String(s) => *s = strip_emphasis(&strip_em_dashes(s)),
             serde_json::Value::Array(items) => items.iter_mut().for_each(walk),
             serde_json::Value::Object(map) => {
                 let is_quote = map.get("type").and_then(|t| t.as_str()) == Some("quote");
                 for (key, child) in map.iter_mut() {
-                    // Quotes and evidence are the book's exact words.
-                    if !(is_quote && key == "text") && key != "evidence" {
+                    // Quotes and evidence are the book's exact words; in a
+                    // formula a star or a dash is arithmetic.
+                    if !(is_quote && key == "text") && key != "evidence" && key != "expr" {
                         walk(child);
                     }
                 }
@@ -1995,7 +2037,12 @@ fn without_asides(source: &str) -> String {
 /// Lowercase, collapse whitespace, unify quote/dash punctuation, and drop
 /// hyphenated line breaks, so a faithful quote matches PDF-extracted text.
 fn normalize(text: &str) -> String {
-    let text = text.replace("-\n", "").replace("-\r\n", "");
+    // The last two are PDFium's marks inside rejoined words, still in books
+    // imported before import removed them.
+    let text = text
+        .replace("-\n", "")
+        .replace("-\r\n", "")
+        .replace(['\u{2}', '\u{FFFE}'], "");
     let mut out = String::with_capacity(text.len());
     let mut last_space = true;
     for ch in text.chars() {
@@ -3272,6 +3319,30 @@ mod tests {
     }
 
     #[test]
+    fn cleaning_the_prose_leaves_formulas_alone() {
+        let out = r#"{"concept":"c","hook":"a *big* idea","blocks":[
+          {"type":"scene","title":"Cost","controls":[
+             {"id":"days","label":"Days","min":0,"max":100,"value":10},
+             {"id":"rate","label":"Rate","min":0,"max":5,"value":2}],
+           "values":[{"id":"a","label":"A","expr":"days*(rate+1)"},
+                     {"id":"b","label":"B","expr":"days*-1"},
+                     {"id":"c","label":"C","expr":"100*.5 + days* rate"}],
+           "marks":[{"kind":"meter","value":"a","max":600}]},
+          {"type":"analogy","text":"A"},{"type":"analogy","text":"B"}]}"#;
+        let lesson = parse_lesson(out, "[p. 1]\nText.").unwrap();
+        assert_eq!(lesson.hook, "a big idea");
+        let Some(Block::Scene { values, .. }) = lesson
+            .blocks
+            .iter()
+            .find(|b| matches!(b, Block::Scene { .. }))
+        else {
+            panic!("scene kept")
+        };
+        let exprs: Vec<&str> = values.iter().map(|v| v.expr.as_str()).collect();
+        assert_eq!(exprs, ["days*(rate+1)", "days*-1", "100*.5 + days* rate"]);
+    }
+
+    #[test]
     fn scenes_keep_what_can_be_drawn() {
         let out = r#"{"concept":"c","hook":"h","blocks":[
           {"type":"key_idea","text":"K"},
@@ -3677,6 +3748,10 @@ mod tests {
         );
         assert!(plan_prompt("B", "C", "x").contains("No em dashes"));
 
+        assert_eq!(
+            strip_emphasis("starts *before* the (**first**) shot, *now.* 2 * 3, a*b*c"),
+            "starts before the (first) shot, now. 2 * 3, a*b*c"
+        );
         assert_eq!(
             strip_em_dashes("value \u{2014} not profit"),
             "value, not profit"
