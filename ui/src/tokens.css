@@ -1,4 +1,4 @@
-/* Night Chart design tokens (docs/design/DESIGN-SYSTEM.md). Proposal, not owner-approved.
+/* Night Chart design tokens (docs/design/DESIGN-SYSTEM.md). Direction approved by the owner 2026-12-17; mirrored in Figma (see DESIGN-SYSTEM.md).
    Three tiers: primitive scales, semantic roles, then components in styles.css that read
    only semantic roles. Outside a book the roles come from the night scale; inside a book
    (.cover-tint) they are mixed from the cover palette (palette.ts), so every component

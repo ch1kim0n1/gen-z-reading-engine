@@ -1,6 +1,6 @@
 # Night Chart: the Reading Engine design system
 
-Status: proposal for owner review, 2026-12-17. Written by an agent at the owner's request ("you do the design, find designs counted as a benchmark of quality, make our own UI kit"). It works inside VD01 (cosmos outside a book, the book's world inside) and replaces the provisional glass styling. Nothing here is approved until the owner says so.
+Status: direction approved by the owner on 2026-12-17 ("Approve, mirror to Figma"). Proposed the same day, Written by an agent at the owner's request ("you do the design, find designs counted as a benchmark of quality, make our own UI kit"). It works inside VD01 (cosmos outside a book, the book's world inside) and replaces the provisional glass styling. The approval covers the direction; the XCharter bundling decision stays open.
 
 Source of truth in code: [`ui/src/tokens.css`](../../ui/src/tokens.css). Live reference: Settings > About > Component library in the app.
 
@@ -116,8 +116,29 @@ Each component reads semantic tokens only, so it works in the shell and in any b
 
 Glass panels, gradient washes, glowing buttons, pill buttons, KPI stat cards, colored icon tiles, completion celebrations, and pure black or white.
 
+## Figma
+
+File: [Night Chart design system](https://www.figma.com/design/seW41K2kSAKECBh2LgM8rp) (file key `seW41K2kSAKECBh2LgM8rp`, ACM team in Figma, created 2026-12-17). It mirrors this document and `ui/src/tokens.css`; when the two disagree, the code wins and the file is updated.
+
+| Page | Node | What it holds |
+|---|---|---|
+| Cover | `1:144` | Title, graticule, status |
+| Foundations | `2:2` | Night scale, star/chart/evidence scales, the 25 semantic roles in all three modes, type specimens, space and radius |
+| Components | `3:2` | Button (Style x State, 12 variants), Segmented option and control, Switch, Chip, Field, Badge, Phase, Evidence quote, Message, Tooltip, Constellation node |
+| Book worlds | `4:85` | One lesson panel built from instances, shown in the Shell mode and the two sample book modes |
+
+Variables:
+
+- `Primitives`: 23 colors, hidden from pickers.
+- `Color`: 25 semantic roles with three modes. The Shell mode aliases the primitives. The two book modes hold sample values computed from the Kit page's sample covers with the same `color-mix` rules, since real book values are computed per cover at runtime.
+- `Space and shape`: `size/4` to `size/96`, `radius/xs|sm|md`.
+- Every variable carries its CSS name as web code syntax, for example `var(--surface)`.
+
+Text styles: Display XL/LG/MD/SM, Reading body and quote, UI LG/MD/SM/XS with medium and strong weights. Effect style: Float shadow.
+
+Fonts in Figma: Charis SIL (an open-licensed Charter derivative) stands in for Charter. Inter stands in for the system face, because SF Pro in Figma needs Apple's font license accepted in the Figma app. Not done: icons inside buttons (lucide icons are not in the file) and Code Connect mappings.
+
 ## Open for the owner
 
-1. Approve or change the direction (night chart, gold, Charter, moon phases).
-2. Fonts: bundle XCharter (SIL OFL) so Windows and Linux match macOS? Needs an ADR.
-3. Figma: the Figma connector is now available in this workspace. The kit can be mirrored there as variables and components once the direction is approved, and then counted as the VD01 reference.
+1. Fonts: bundle XCharter (SIL OFL) so Windows and Linux match macOS? Needs an ADR.
+2. Whether the Figma file should move from the ACM team to a personal team or project.

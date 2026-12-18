@@ -3,7 +3,10 @@
 Date: 2026-12-17. Phase: milestone 0.4 learning intelligence in progress. Milestones 0.1 to 0.3 signed off (gates #1 to #3 closed); 0.2 open items in #116.
 
 
-## 2026-12-17: Night Chart design system proposal (agent, branch agent/design-system)
+## 2026-12-17: Night Chart design system (agent, branch agent/design-system)
+
+- Owner approved the direction on 2026-12-17 ("Approve, mirror to Figma") and asked for the Figma mirror.
+- Figma mirror: https://www.figma.com/design/seW41K2kSAKECBh2LgM8rp (ACM team, the owner's choice). Variables (primitives, 25 semantic roles in Shell and two sample book modes, space and radius), text and effect styles, 11 components with variants bound to the variables, and a Book worlds page showing one panel in all three modes. Page and node mapping in `docs/design/DESIGN-SYSTEM.md` under Figma.
 
 - Owner asked the agent to do the design work itself: study designs regarded as benchmarks of quality and build a UI kit and component library unique to the app. The Figma connector was not signed in at the start, so the owner chose "code first, Figma later".
 - Research (read from the sources' own pages and CSS): Linear, Vercel Geist, Apple HIG for macOS, Radix Colors, Stripe and Stripe Press, IBM Carbon, GitHub Primer, Raycast, Things, Readwise Reader, Practical Typography, iA. Summary and the rules taken from each: `docs/design/DESIGN-SYSTEM.md`.
