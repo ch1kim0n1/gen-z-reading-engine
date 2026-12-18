@@ -1,1647 +1,1653 @@
 {
- "schema_version": 1,
- "baseline": "2026-12-13",
- "repository": "ch1kim0n1/gen-z-reading-engine",
- "description": "Initial backlog snapshot; update via verified issue/PR evidence. GitHub Issues are canonical for open/closed state. Gate issues and owner decisions excluded from work-package completion denominator.",
- "milestones": [
-  {
-   "version": "0.1",
-   "gate_issue": 1,
-   "work_packages": [
-    "F01",
-    "F02",
-    "F03",
-    "F04",
-    "F05",
-    "F06"
-   ],
-   "owner_accepted": true,
-   "visual_direction": [
-    "VD01"
-   ],
-   "accepted_date": "2026-12-14",
-   "acceptance_note": "owner approved after live demo review; gate issue #1 closed"
-  },
-  {
-   "version": "0.2",
-   "gate_issue": 2,
-   "work_packages": [
-    "L01",
-    "L02",
-    "L03",
-    "L04",
-    "L05",
-    "L06"
-   ],
-   "owner_accepted": true,
-   "visual_direction": [
-    "VD01"
-   ],
-   "note": "gate #2 accepted 2026-12-16; L-01 to L-06 hands-on runs and VD01 carried to #116"
-  },
-  {
-   "version": "0.3",
-   "gate_issue": 3,
-   "work_packages": [
-    "E01",
-    "E02",
-    "E03",
-    "E04",
-    "E05",
-    "E06"
-   ],
-   "owner_accepted": true,
-   "visual_direction": [
-    "VD01"
-   ],
-   "accepted_date": "2026-12-16",
-   "acceptance_note": "owner sign-off 2026-12-16; gate issue #3 closed"
-  },
-  {
-   "version": "0.4",
-   "gate_issue": 4,
-   "work_packages": [
-    "M01",
-    "M02",
-    "M03",
-    "M04",
-    "M05"
-   ],
-   "owner_accepted": false,
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "version": "0.5",
-   "gate_issue": 5,
-   "work_packages": [
-    "V01",
-    "V02",
-    "V03",
-    "V04",
-    "V05",
-    "V06"
-   ],
-   "owner_accepted": false,
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "version": "0.6",
-   "gate_issue": 6,
-   "work_packages": [
-    "D01",
-    "D02",
-    "D03",
-    "D04",
-    "D05"
-   ],
-   "owner_accepted": false,
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "version": "0.7",
-   "gate_issue": 7,
-   "work_packages": [
-    "P01",
-    "P02",
-    "P03",
-    "P04",
-    "P05",
-    "P06"
-   ],
-   "owner_accepted": false,
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "version": "0.8",
-   "gate_issue": 8,
-   "work_packages": [
-    "A01",
-    "A02",
-    "A03",
-    "A04"
-   ],
-   "owner_accepted": false,
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "version": "0.9",
-   "gate_issue": 9,
-   "work_packages": [
-    "Q01",
-    "Q02",
-    "Q03",
-    "Q04",
-    "Q05",
-    "Q06"
-   ],
-   "owner_accepted": false,
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "version": "1.0",
-   "gate_issue": 10,
-   "work_packages": [
-    "R01",
-    "R02",
-    "R03"
-   ],
-   "owner_accepted": false,
-   "visual_direction": [
-    "VD01"
-   ]
-  }
- ],
- "packages": [
-  {
-   "id": "F01",
-   "issue": 11,
-   "milestone": "0.1",
-   "dependencies": [],
-   "title": "Rust workspace, desktop shell and CI",
-   "status": "completed",
-   "evidence": [
+  "schema_version": 1,
+  "baseline": "2026-12-13",
+  "repository": "ch1kim0n1/gen-z-reading-engine",
+  "description": "Initial backlog snapshot; update via verified issue/PR evidence. GitHub Issues are canonical for open/closed state. Gate issues and owner decisions excluded from work-package completion denominator.",
+  "milestones": [
     {
-     "type": "local-commit",
-     "commit": "d54ea126b8e52aa253d35cf8085b0d741fcb8893",
-     "note": "atomic package implementation on agent/ms01-foundation"
+      "version": "0.1",
+      "gate_issue": 1,
+      "work_packages": [
+        "F01",
+        "F02",
+        "F03",
+        "F04",
+        "F05",
+        "F06"
+      ],
+      "owner_accepted": true,
+      "visual_direction": [
+        "VD01"
+      ],
+      "accepted_date": "2026-12-14",
+      "acceptance_note": "owner approved after live demo review; gate issue #1 closed"
     },
     {
-     "type": "integration-commit",
-     "commit": "bfede35ed8782a9e88881420c0cf4a201be6976d",
-     "note": "end-to-end desktop shell wiring"
+      "version": "0.2",
+      "gate_issue": 2,
+      "work_packages": [
+        "L01",
+        "L02",
+        "L03",
+        "L04",
+        "L05",
+        "L06"
+      ],
+      "owner_accepted": true,
+      "visual_direction": [
+        "VD01"
+      ],
+      "note": "gate #2 accepted 2026-12-16; L-01 to L-06 hands-on runs and VD01 carried to #116"
     },
     {
-     "type": "gate-evidence",
-     "path": "docs/evidence/ms01/README.md",
-     "note": "hands-on F-01 through F-06 evidence; owner acceptance pending"
+      "version": "0.3",
+      "gate_issue": 3,
+      "work_packages": [
+        "E01",
+        "E02",
+        "E03",
+        "E04",
+        "E05",
+        "E06"
+      ],
+      "owner_accepted": true,
+      "visual_direction": [
+        "VD01"
+      ],
+      "accepted_date": "2026-12-16",
+      "acceptance_note": "owner sign-off 2026-12-16; gate issue #3 closed"
     },
     {
-     "type": "verification",
-     "command": "cargo fmt/clippy/test/build workspace",
-     "result": "exit 0; 43 tests passed, 0 failed, 2 ignored"
+      "version": "0.4",
+      "gate_issue": 4,
+      "work_packages": [
+        "M01",
+        "M02",
+        "M03",
+        "M04",
+        "M05"
+      ],
+      "owner_accepted": false,
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
-     "type": "pull-request",
-     "number": 69,
-     "url": "https://github.com/ch1kim0n1/gen-z-reading-engine/pull/69",
-     "note": "open; remote CI and GitGuardian passed at 0ba0b60f9fa6933f3b4997cd1150a6d5383423ee after post-review budget hardening"
+      "version": "0.5",
+      "gate_issue": 5,
+      "work_packages": [
+        "V01",
+        "V02",
+        "V03",
+        "V04",
+        "V05",
+        "V06"
+      ],
+      "owner_accepted": false,
+      "visual_direction": [
+        "VD01"
+      ]
     },
     {
-     "type": "merge",
-     "commit": "f844ba6a9218f962b8ceb94af4882fcc63811acb",
-     "pull_request": 69,
-     "note": "merged to main; package issue closed after evidence reconciliation"
+      "version": "0.6",
+      "gate_issue": 6,
+      "work_packages": [
+        "D01",
+        "D02",
+        "D03",
+        "D04",
+        "D05"
+      ],
+      "owner_accepted": false,
+      "visual_direction": [
+        "VD01"
+      ]
+    },
+    {
+      "version": "0.7",
+      "gate_issue": 7,
+      "work_packages": [
+        "P01",
+        "P02",
+        "P03",
+        "P04",
+        "P05",
+        "P06"
+      ],
+      "owner_accepted": false,
+      "visual_direction": [
+        "VD01"
+      ]
+    },
+    {
+      "version": "0.8",
+      "gate_issue": 8,
+      "work_packages": [
+        "A01",
+        "A02",
+        "A03",
+        "A04"
+      ],
+      "owner_accepted": false,
+      "visual_direction": [
+        "VD01"
+      ]
+    },
+    {
+      "version": "0.9",
+      "gate_issue": 9,
+      "work_packages": [
+        "Q01",
+        "Q02",
+        "Q03",
+        "Q04",
+        "Q05",
+        "Q06"
+      ],
+      "owner_accepted": false,
+      "visual_direction": [
+        "VD01"
+      ]
+    },
+    {
+      "version": "1.0",
+      "gate_issue": 10,
+      "work_packages": [
+        "R01",
+        "R02",
+        "R03"
+      ],
+      "owner_accepted": false,
+      "visual_direction": [
+        "VD01"
+      ]
     }
-   ],
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "id": "F02",
-   "issue": 12,
-   "milestone": "0.1",
-   "dependencies": [
-    "F01"
-   ],
-   "title": "Benchmark Rust UI and local inference",
-   "status": "completed",
-   "evidence": [
-    {
-     "type": "local-commit",
-     "commit": "1d01540b9aa8527453850997423ef0d23a0bf21a",
-     "note": "atomic package implementation on agent/ms01-foundation"
-    },
-    {
-     "type": "integration-commit",
-     "commit": "bfede35ed8782a9e88881420c0cf4a201be6976d",
-     "note": "end-to-end desktop shell wiring"
-    },
-    {
-     "type": "gate-evidence",
-     "path": "docs/evidence/ms01/README.md",
-     "note": "hands-on F-01 through F-06 evidence; owner acceptance pending"
-    },
-    {
-     "type": "verification",
-     "command": "cargo fmt/clippy/test/build workspace",
-     "result": "exit 0; 43 tests passed, 0 failed, 2 ignored"
-    },
-    {
-     "type": "pull-request",
-     "number": 69,
-     "url": "https://github.com/ch1kim0n1/gen-z-reading-engine/pull/69",
-     "note": "merged; remote CI and GitGuardian passed at 0ba0b60f9fa6933f3b4997cd1150a6d5383423ee after post-review budget hardening"
-    },
-    {
-     "type": "merge",
-     "commit": "f844ba6a9218f962b8ceb94af4882fcc63811acb",
-     "pull_request": 69,
-     "note": "merged to main; package issue closed after evidence reconciliation"
-    },
-    {
-     "type": "owner-scope-acceptance",
-     "date": "2026-12-14",
-     "note": "owner accepted milestone 0.1 spike scope without Dioxus benchmark; final framework remains pending"
-    },
-    {
-     "type": "gate-evidence",
-     "path": "docs/evidence/ms01/f02-byok-deepseek.log",
-     "note": "real owner-approved DeepSeek BYOK completion; output foundation ready; recorded cost 18 micro-USD under 0.001000 USD budget; credential cleared after test"
-    },
-    {
-     "type": "pull-request",
-     "number": 74,
-     "url": "https://github.com/ch1kim0n1/gen-z-reading-engine/pull/74",
-     "note": "merged; remote CI and GitGuardian passed on evidence-only update"
-    },
-    {
-     "type": "merge",
-     "commit": "8b153c9aa025401a456d0170ed54697865aa3c26",
-     "pull_request": 74,
-     "note": "merged real BYOK evidence to main; no runtime code changed"
-    }
-   ],
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "id": "F03",
-   "issue": 13,
-   "milestone": "0.1",
-   "dependencies": [
-    "F01"
-   ],
-   "title": "Transactional storage, schemas and encryption",
-   "status": "completed",
-   "evidence": [
-    {
-     "type": "local-commit",
-     "commit": "a67194730e177ba0ae0e00ea0a9e8b331b3d71e0",
-     "note": "atomic package implementation on agent/ms01-foundation"
-    },
-    {
-     "type": "integration-commit",
-     "commit": "bfede35ed8782a9e88881420c0cf4a201be6976d",
-     "note": "end-to-end desktop shell wiring"
-    },
-    {
-     "type": "gate-evidence",
-     "path": "docs/evidence/ms01/README.md",
-     "note": "hands-on F-01 through F-06 evidence; owner acceptance pending"
-    },
-    {
-     "type": "verification",
-     "command": "cargo fmt/clippy/test/build workspace",
-     "result": "exit 0; 43 tests passed, 0 failed, 2 ignored"
-    },
-    {
-     "type": "pull-request",
-     "number": 69,
-     "url": "https://github.com/ch1kim0n1/gen-z-reading-engine/pull/69",
-     "note": "open; remote CI and GitGuardian passed at 0ba0b60f9fa6933f3b4997cd1150a6d5383423ee after post-review budget hardening"
-    },
-    {
-     "type": "merge",
-     "commit": "f844ba6a9218f962b8ceb94af4882fcc63811acb",
-     "pull_request": 69,
-     "note": "merged to main; package issue closed after evidence reconciliation"
-    },
-    {
-     "type": "owner-adr-approval",
-     "date": "2026-12-14",
-     "note": "owner approved ADR 0001 storage key strategy for foundation scope"
-    }
-   ],
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "id": "F04",
-   "issue": 14,
-   "milestone": "0.1",
-   "dependencies": [
-    "F03"
-   ],
-   "title": "Content-addressed asset storage",
-   "status": "completed",
-   "evidence": [
-    {
-     "type": "local-commit",
-     "commit": "21431e989ed0f656aa086f45f816a66ba181eddf",
-     "note": "atomic package implementation on agent/ms01-foundation"
-    },
-    {
-     "type": "integration-commit",
-     "commit": "bfede35ed8782a9e88881420c0cf4a201be6976d",
-     "note": "end-to-end desktop shell wiring"
-    },
-    {
-     "type": "gate-evidence",
-     "path": "docs/evidence/ms01/README.md",
-     "note": "hands-on F-01 through F-06 evidence; owner acceptance pending"
-    },
-    {
-     "type": "verification",
-     "command": "cargo fmt/clippy/test/build workspace",
-     "result": "exit 0; 43 tests passed, 0 failed, 2 ignored"
-    },
-    {
-     "type": "pull-request",
-     "number": 69,
-     "url": "https://github.com/ch1kim0n1/gen-z-reading-engine/pull/69",
-     "note": "open; remote CI and GitGuardian passed at 0ba0b60f9fa6933f3b4997cd1150a6d5383423ee after post-review budget hardening"
-    },
-    {
-     "type": "merge",
-     "commit": "f844ba6a9218f962b8ceb94af4882fcc63811acb",
-     "pull_request": 69,
-     "note": "merged to main; package issue closed after evidence reconciliation"
-    }
-   ],
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "id": "F05",
-   "issue": 15,
-   "milestone": "0.1",
-   "dependencies": [
-    "F02",
-    "F03"
-   ],
-   "title": "Inference routing, model manager and permissions",
-   "status": "completed",
-   "evidence": [
-    {
-     "type": "local-commit",
-     "commit": "1400bdc01ea609cd4a23b6a562061a984db0e106",
-     "note": "atomic package implementation on agent/ms01-foundation"
-    },
-    {
-     "type": "local-commit",
-     "commit": "fd471d9",
-     "note": "post-review hardening: conservative byte-based cloud budget preflight estimate"
-    },
-    {
-     "type": "integration-commit",
-     "commit": "bfede35ed8782a9e88881420c0cf4a201be6976d",
-     "note": "end-to-end desktop shell wiring"
-    },
-    {
-     "type": "gate-evidence",
-     "path": "docs/evidence/ms01/README.md",
-     "note": "hands-on F-01 through F-06 evidence; owner acceptance pending"
-    },
-    {
-     "type": "verification",
-     "command": "cargo fmt/clippy/test/build workspace",
-     "result": "exit 0; 43 tests passed, 0 failed, 2 ignored"
-    },
-    {
-     "type": "pull-request",
-     "number": 69,
-     "url": "https://github.com/ch1kim0n1/gen-z-reading-engine/pull/69",
-     "note": "open; remote CI and GitGuardian passed at 0ba0b60f9fa6933f3b4997cd1150a6d5383423ee after post-review budget hardening"
-    },
-    {
-     "type": "merge",
-     "commit": "f844ba6a9218f962b8ceb94af4882fcc63811acb",
-     "pull_request": 69,
-     "note": "merged to main; package issue closed after evidence reconciliation"
-    }
-   ],
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "id": "F06",
-   "issue": 16,
-   "milestone": "0.1",
-   "dependencies": [
-    "F03",
-    "F05"
-   ],
-   "title": "Durable scheduler and diagnostics",
-   "status": "completed",
-   "evidence": [
-    {
-     "type": "local-commit",
-     "commit": "ec98fb4951e1febddff06a62fb9af9a8badf6b8f",
-     "note": "atomic package implementation on agent/ms01-foundation"
-    },
-    {
-     "type": "integration-commit",
-     "commit": "bfede35ed8782a9e88881420c0cf4a201be6976d",
-     "note": "end-to-end desktop shell wiring"
-    },
-    {
-     "type": "gate-evidence",
-     "path": "docs/evidence/ms01/README.md",
-     "note": "hands-on F-01 through F-06 evidence; owner acceptance pending"
-    },
-    {
-     "type": "verification",
-     "command": "cargo fmt/clippy/test/build workspace",
-     "result": "exit 0; 43 tests passed, 0 failed, 2 ignored"
-    },
-    {
-     "type": "pull-request",
-     "number": 69,
-     "url": "https://github.com/ch1kim0n1/gen-z-reading-engine/pull/69",
-     "note": "open; remote CI and GitGuardian passed at 0ba0b60f9fa6933f3b4997cd1150a6d5383423ee after post-review budget hardening"
-    },
-    {
-     "type": "merge",
-     "commit": "f844ba6a9218f962b8ceb94af4882fcc63811acb",
-     "pull_request": 69,
-     "note": "merged to main; package issue closed after evidence reconciliation"
-    },
-    {
-     "type": "local-commit",
-     "commit": "ef6a76500e080e6c5e424f4fae47da3723c2e3a3",
-     "note": "durable user pause/resume correction on agent/ms01-job-pause"
-    },
-    {
-     "type": "local-commit",
-     "commit": "004ae71e57a5eee833e647e817c2fa713f2ad441",
-     "note": "post-evidence hardening for pause requests across queued/running claim races"
-    },
-    {
-     "type": "evidence-commit",
-     "commit": "7ac7ecf4c2817121d18fe4f860a4c529c04abdd1",
-     "note": "corrected F-05 pause/terminate/reopen/resume evidence and ADR update"
-    },
-    {
-     "type": "gate-evidence",
-     "path": "docs/evidence/ms01/f05-pause-recovery.log",
-     "note": "explicit pause -> terminate -> reopen -> resume evidence for job fa0adede; owner acceptance pending"
-    },
-    {
-     "type": "verification",
-     "command": "cargo fmt/clippy/test/build workspace",
-     "result": "exit 0 at pause-correction head; 48 tests passed, 0 failed, 2 ignored"
-    },
-    {
-     "type": "pull-request",
-     "number": 72,
-     "url": "https://github.com/ch1kim0n1/gen-z-reading-engine/pull/72",
-     "note": "merged; remote CI and GitGuardian passed at 7ac7ecf4c2817121d18fe4f860a4c529c04abdd1"
-    },
-    {
-     "type": "merge",
-     "commit": "8c45706ad31b3d03fb3f48f03187763831c83c41",
-     "pull_request": 72,
-     "note": "pause correction merged to main; package issue closed after evidence reconciliation"
-    }
-   ]
-  },
-  {
-   "id": "L01",
-   "issue": 17,
-   "milestone": "0.2",
-   "dependencies": [
-    "F01",
-    "F03",
-    "F04",
-    "F06"
-   ],
-   "title": "PDF/EPUB reader, TOC and OCR",
-   "status": "completed",
-   "evidence": [
-    "PR #79 slice 1: ingestion + encrypted library + import UI",
-    "PR #81 slice 2: reader anchors/TOC resolution/reading position",
-    "PR #82 slice 3: scanned PDF rasterization + background Vision OCR",
-    "docs/evidence/l01/ live GUI evidence, 64/64 tests",
-    "issue #17 open: documented gaps (tables/figures, sandboxing, OCR matrix, Windows, VD01, owner click-through)",
-    {
-     "type": "merge",
-     "commit": "f5c2955f9d832d7bb84f66eef3657d4e278ca51e",
-     "pull_request": 109,
-     "note": "on-device OCR in the Tauri app"
-    },
-    {
-     "type": "verification",
-     "command": "cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo test --workspace; npm --prefix ui run build",
-     "result": "all passed at merge"
-    },
-    {
-     "type": "issue",
-     "number": 17,
-     "note": "closed with evidence comment 2026-12-16"
-    }
-   ],
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "id": "L02",
-   "issue": 18,
-   "milestone": "0.2",
-   "dependencies": [
-    "L01"
-   ],
-   "title": "Collections, editions and metadata",
-   "status": "completed",
-   "evidence": [
-    "PR #84 slice 1: overlapping tags/collections per book",
-    "PR #85 slice 2: edition grouping by bibliographic identity",
-    "PR #86 slice 3: duplicate-safe removal cascade/preserve",
-    "docs/evidence/l02/ live GUI evidence, 75/75 tests",
-    "issue #18 open: AI suggestions deferred, armed-click demo pending, VD01 unmet",
-    {
-     "type": "merge",
-     "commit": "90edc4b96eeec76eb0bd82a577311f78a290aa30",
-     "pull_request": 110,
-     "note": "collections, tags, editions, safe removal in the Tauri app"
-    },
-    {
-     "type": "verification",
-     "command": "cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo test --workspace; npm --prefix ui run build",
-     "result": "all passed at merge"
-    },
-    {
-     "type": "issue",
-     "number": 18,
-     "note": "closed with evidence comment 2026-12-16"
-    }
-   ],
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "id": "L03",
-   "issue": 19,
-   "milestone": "0.2",
-   "dependencies": [
-    "L01",
-    "F03"
-   ],
-   "title": "Source anchors and annotations",
-   "status": "completed",
-   "evidence": [
-    "PR #88 slice 1: durable annotations \u2014 create/list/jump-to-anchor, encrypted store",
-    "PR #90 slice 2: in-text highlight rendering from verbatim validated offsets",
-    "PR #91 slice 3: source identity display, note editing, armed delete",
-    "docs/evidence/l03/ live GUI evidence, 77/77 tests",
-    "issue #19 open: owner click-through pending, provisional capture (opening excerpt not drag-selection), scroll-to-highlight on jump pending, VD01 unmet",
-    {
-     "type": "note",
-     "note": "highlights and notes already in the Tauri app; issue #19 closed 2026-12-16 with gate #2"
-    },
-    {
-     "type": "verification",
-     "command": "cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo test --workspace; npm --prefix ui run build",
-     "result": "all passed at merge"
-    },
-    {
-     "type": "issue",
-     "number": 19,
-     "note": "closed with evidence comment 2026-12-16"
-    }
-   ],
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "id": "L04",
-   "issue": 20,
-   "milestone": "0.2",
-   "dependencies": [
-    "L01",
-    "L03",
-    "F05"
-   ],
-   "title": "Hybrid index and retrieval",
-   "status": "completed",
-   "evidence": [
-    "PR #93 slice 1: FTS5 lexical retrieval, provenance, scope filters, recall@5=1.0 harness",
-    "PR #94 slice 2: local embeddings (pinned nomic-embed-text-v1.5), brute-force cosine, RRF hybrid fusion",
-    "docs/evidence/l04/ live GUI: lexical hit, cross-lingual semantic retrieval with verbatim snippets",
-    "issue #20 open: synchronous embedding gap for large books/OCR path, no graded semantic recall corpus, VD01 unmet",
-    {
-     "type": "merge",
-     "commit": "fa3a501ef5429dd29e862ebebd407663c977dee4",
-     "pull_request": 111,
-     "note": "word and meaning search, background index; recall 14/20 words only, 20/20 with meaning"
-    },
-    {
-     "type": "verification",
-     "command": "cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo test --workspace; npm --prefix ui run build",
-     "result": "all passed at merge"
-    },
-    {
-     "type": "issue",
-     "number": 20,
-     "note": "closed with evidence comment 2026-12-16"
-    }
-   ],
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "id": "L05",
-   "issue": 21,
-   "milestone": "0.2",
-   "dependencies": [
-    "L03",
-    "L04",
-    "F05"
-   ],
-   "title": "Knowledge extraction and canonical graph",
-   "status": "completed",
-   "evidence": [
-    {
-     "type": "merge",
-     "commit": "536182ea1a6feb14b6614e2d1cf978c9d8dd3aba",
-     "pull_request": 112,
-     "note": "across books: shared ideas, agree/disagree links"
-    },
-    {
-     "type": "verification",
-     "command": "cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo test --workspace; npm --prefix ui run build",
-     "result": "all passed at merge"
-    },
-    {
-     "type": "issue",
-     "number": 21,
-     "note": "closed with evidence comment 2026-12-16"
-    }
-   ]
-  },
-  {
-   "id": "L06",
-   "issue": 22,
-   "milestone": "0.2",
-   "dependencies": [
-    "L02",
-    "L05"
-   ],
-   "title": "Editable knowledge graph and semantic search",
-   "status": "completed",
-   "evidence": [
-    {
-     "type": "merge",
-     "commit": "536182ea1a6feb14b6614e2d1cf978c9d8dd3aba",
-     "pull_request": 112,
-     "note": "editable links, corrections and change history"
-    },
-    {
-     "type": "verification",
-     "command": "cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo test --workspace; npm --prefix ui run build",
-     "result": "all passed at merge"
-    },
-    {
-     "type": "issue",
-     "number": 22,
-     "note": "closed with evidence comment 2026-12-16"
-    }
-   ],
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "id": "E01",
-   "issue": 23,
-   "milestone": "0.3",
-   "dependencies": [
-    "F03",
-    "F05"
-   ],
-   "title": "Learner profile and optional onboarding",
-   "status": "completed",
-   "evidence": [
-    {
-     "type": "merge",
-     "commit": "86e6c4725621aaa3d2aec0631239a65862f38f8f",
-     "pull_request": 120,
-     "note": "learner profile, subject overrides, opt-in observation"
-    },
-    {
-     "type": "verification",
-     "command": "cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo test --workspace; npm --prefix ui run build",
-     "result": "all passed at merge"
-    },
-    {
-     "type": "issue",
-     "number": 23,
-     "note": "closed with evidence comment 2026-12-16"
-    }
-   ],
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "id": "E02",
-   "issue": 24,
-   "milestone": "0.3",
-   "dependencies": [
-    "E01",
-    "L04",
-    "L05"
-   ],
-   "title": "Adaptive teaching and prerequisite policy",
-   "status": "completed",
-   "evidence": [
-    {
-     "type": "merge",
-     "commit": "86e6c4725621aaa3d2aec0631239a65862f38f8f",
-     "pull_request": 120,
-     "note": "adaptive lessons, grounded objectives, prerequisites, depth override, wrong-answer diagnosis"
-    },
-    {
-     "type": "verification",
-     "command": "cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo test --workspace; npm --prefix ui run build",
-     "result": "all passed at merge"
-    },
-    {
-     "type": "issue",
-     "number": 24,
-     "note": "closed with evidence comment 2026-12-16"
-    }
-   ],
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "id": "E03",
-   "issue": 25,
-   "milestone": "0.3",
-   "dependencies": [
-    "F02",
-    "E02",
-    "L03"
-   ],
-   "title": "Validated components and rendering engine",
-   "status": "completed",
-   "evidence": [
-    {
-     "type": "merge",
-     "commit": "05d0305d98b3b4a0e80ba48c3826c48adec9b6d8",
-     "pull_request": 118,
-     "note": "validated blocks, safe fallback, evidence links"
-    },
-    {
-     "type": "verification",
-     "command": "cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo test --workspace; npm --prefix ui run build",
-     "result": "all passed at merge"
-    },
-    {
-     "type": "issue",
-     "number": 25,
-     "note": "closed with evidence comment 2026-12-16"
-    }
-   ],
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "id": "E04",
-   "issue": 26,
-   "milestone": "0.3",
-   "dependencies": [
-    "E03",
-    "F04"
-   ],
-   "title": "Persistent chapter workspaces and branching follow-ups",
-   "status": "completed",
-   "evidence": [
-    {
-     "type": "merge",
-     "commit": "a69acd90672f08cc1dff5a2a015de43ce6c7be18",
-     "pull_request": 119,
-     "note": "follow-up threads, part editing, resume at a part"
-    },
-    {
-     "type": "verification",
-     "command": "cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo test --workspace; npm --prefix ui run build",
-     "result": "all passed at merge"
-    },
-    {
-     "type": "issue",
-     "number": 26,
-     "note": "closed with evidence comment 2026-12-16"
-    }
-   ],
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "id": "E05",
-   "issue": 27,
-   "milestone": "0.3",
-   "dependencies": [
-    "L03",
-    "L05",
-    "E03"
-   ],
-   "title": "Claim integrity, coverage and corrections",
-   "status": "completed",
-   "evidence": [
-    {
-     "type": "merge",
-     "commit": "05d0305d98b3b4a0e80ba48c3826c48adec9b6d8",
-     "pull_request": 118,
-     "note": "verified citations, interpretation labels, corrections, version history, coverage"
-    },
-    {
-     "type": "verification",
-     "command": "cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo test --workspace; npm --prefix ui run build",
-     "result": "all passed at merge"
-    },
-    {
-     "type": "issue",
-     "number": 27,
-     "note": "closed with evidence comment 2026-12-16"
-    }
-   ],
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "id": "E06",
-   "issue": 28,
-   "milestone": "0.3",
-   "dependencies": [
-    "E01",
-    "E04",
-    "E05"
-   ],
-   "title": "Continue-learning dashboard and vertical slice",
-   "status": "completed",
-   "evidence": [
-    {
-     "type": "merge",
-     "commit": "e2d73f188a331fb695441b60f7278b5ff14b7ea8",
-     "pull_request": 121,
-     "note": "continue learning; live vertical slice with a local model on a public-domain book"
-    },
-    {
-     "type": "verification",
-     "command": "cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo test --workspace; npm --prefix ui run build",
-     "result": "all passed at merge"
-    },
-    {
-     "type": "issue",
-     "number": 28,
-     "note": "closed with evidence comment 2026-12-16"
-    }
-   ],
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "id": "M01",
-   "issue": 29,
-   "milestone": "0.4",
-   "dependencies": [
-    "E06"
-   ],
-   "title": "Adaptive assessments and mastery evidence",
-   "status": "in_progress",
-   "evidence": [
-    {
-     "type": "merge",
-     "commit": "0138ffb08944d8664f0136caa89638eff76c92c6",
-     "pull_request": 125,
-     "note": "mastery states from evidence; optional rubric check (explain, apply, scenario) with source-verified rubric points; graded point by point"
-    },
-    {
-     "type": "verification",
-     "command": "cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo test --workspace; npm --prefix ui run build",
-     "result": "all passed at merge (per PR #125)"
-    },
-    {
-     "type": "merge",
-     "note": "Live M-01 check 2026-12-17, local Qwen3 4B, The Art of War: reading alone shows 'Explored, not checked'; a 3-question check (explain, apply, scenario) graded 7 of 7 points against page-linked rubric points moved 'Seven Criteria for Victory' to Demonstrated (docs/screenshots/m01-check.jpg). The check panel uses the book's theme; no points, streaks or badges",
-     "pull_request": 128
-    },
-    {
-     "type": "verification",
-     "date": "2026-12-17",
-     "note": "Owner accepted the M-01 case in chat (\"Accept M-01 and M-02\")."
-    },
-    {
-     "type": "open",
-     "note": "only the VD01 visual signoff remains; it needs the owner's Figma files"
-    }
-   ],
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "id": "M02",
-   "issue": 30,
-   "milestone": "0.4",
-   "dependencies": [
-    "M01",
-    "E02"
-   ],
-   "title": "Misconception diagnosis and revision",
-   "status": "completed",
-   "evidence": [
-    {
-     "type": "merge",
-     "commit": "86e6c4725621aaa3d2aec0631239a65862f38f8f",
-     "pull_request": 120,
-     "note": "'Why was that wrong?' diagnosis re-teaches after a wrong quiz pick"
-    },
-    {
-     "type": "merge",
-     "commit": "0138ffb08944d8664f0136caa89638eff76c92c6",
-     "pull_request": 125,
-     "note": "review answers and diagnoses stored as evidence per concept; retest with new questions"
-    },
-    {
-     "type": "merge",
-     "note": "Opt-in review reminders: profile switch 'Remind me to review', off by default; a system notification when missed questions are due, at most once per 20 hours, only while the app runs (remind.rs, test reminders_are_opt_in_and_rate_limited). Live M-02 check 2026-12-17: wrong pick, 'Why was that wrong?' gave a mix-up and an added part, the missed question was queued, the reminder fired once and not again on a second trigger, the retest was right and the concept evidence shows 'last review right' (docs/screenshots/m02-*.jpg)",
-     "pull_request": 128
-    },
-    {
-     "type": "verification",
-     "date": "2026-12-17",
-     "note": "Owner accepted the M-02 case in chat (\"Accept M-01 and M-02\"). Complete on merge of PR #128. Known weak point: small local models can diagnose the wrong option"
-    }
-   ]
-  },
-  {
-   "id": "M03",
-   "issue": 31,
-   "milestone": "0.4",
-   "dependencies": [
-    "M01",
-    "L05",
-    "E02"
-   ],
-   "title": "Objective-based learning paths",
-   "status": "completed",
-   "evidence": [
-    {
-     "type": "merge",
-     "commit": "0138ffb08944d8664f0136caa89638eff76c92c6",
-     "pull_request": 125,
-     "note": "teaching core only: prerequisite-first path ordering, cycle safe; no UI"
-    },
-    {
-     "type": "merge",
-     "note": "Paths page and path.rs: build from an objective, reorder, skip and restore, remove, branch, reset, mastery per step, resume. Unit tests pass. Live check 2026-12-17 with local Qwen3 4B on The Art of War: path built, prerequisite placed first, reorder warning, skip, branch, reset, resume and restart persistence seen (docs/screenshots/m03-paths-live.jpg). Owner M-03 acceptance not given",
-     "pull_request": 127
-    },
-    {
-     "type": "verification",
-     "date": "2026-12-17",
-     "note": "Owner accepted the M-03 case in chat after the live check (\"Accept M-03\"). Complete once PR #127 merges"
-    }
-   ],
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "id": "M04",
-   "issue": 32,
-   "milestone": "0.4",
-   "dependencies": [
-    "M01",
-    "M03"
-   ],
-   "title": "Knowledge gaps and learning profile",
-   "status": "in_progress",
-   "evidence": [
-    {
-     "type": "merge",
-     "commit": "0138ffb08944d8664f0136caa89638eff76c92c6",
-     "pull_request": 125,
-     "note": "teaching core only: gap types (missing source, prerequisite, unassessed, weakness); no UI"
-    },
-    {
-     "type": "merge",
-     "note": "Gaps section on each learning path (path.rs, Paths.tsx): four kinds kept apart (not solid yet, needed for later steps, read but not checked, not covered by your books), each with its evidence and why closing it helps; skipped and removed steps raise none. Test path_gaps_keep_the_kinds_apart covers the M-04 fixture (missing topic, unassessed, weakness, plus prerequisite). Live check 2026-12-17 on The Art of War: weakness, missing source and prerequisite gaps seen (docs/screenshots/m04-gaps-*.jpg); unassessed seen only in the test",
-     "pull_request": 129
-    },
-    {
-     "type": "verification",
-     "date": "2026-12-17",
-     "note": "Owner accepted the M-04 case in chat after the live check (\"Accept M-04\"). Still open: the global knowledge profile page (VD01 item on #32)"
-    },
-    {
-     "type": "pull_request",
-     "branch": "agent/m05-recommendations",
-     "note": "Global knowledge profile page (Knowledge.tsx, knowledge_profile): concepts grouped by evidence and topics not covered by your books, in the cosmic shell. Awaiting merge"
-    },
-    {
-     "type": "verification",
-     "date": "2026-12-17",
-     "note": "Knowledge page merged in PR #132 with owner acceptance; only the VD01 visual signoff remains (needs Figma)",
-     "pull_request": 132
-    }
-   ],
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "id": "M05",
-   "issue": 33,
-   "milestone": "0.4",
-   "dependencies": [
-    "M04",
-    "E05"
-   ],
-   "title": "Recommendation policy and learning evaluation",
-   "status": "completed",
-   "evidence": [
-    {
-     "type": "pull_request",
-     "branch": "agent/m05-recommendations",
-     "note": "recommend, next_arm and evaluate in crates/teaching/src/recommend.rs; knowledge.rs commands; Knowledge page, comparison switch, Stats table, standard-lesson badge. Live check 2026-12-17 with the local model, screenshots docs/screenshots/knowledge-*.jpg and compare-*.jpg. Awaiting merge and owner acceptance (M-05, M-06, proposed M-07)"
-    },
-    {
-     "type": "verification",
-     "date": "2026-12-17",
-     "note": "Owner accepted M-05 and M-06 and approved M-07 in chat (\"Accept and merge\"); merged in PR #132",
-     "pull_request": 132
-    }
-   ]
-  },
-  {
-   "id": "V01",
-   "issue": 34,
-   "milestone": "0.5",
-   "dependencies": [
-    "E03",
-    "L06"
-   ],
-   "title": "Interactive graph, diagrams, timelines and plots",
-   "status": "completed",
-   "evidence": [
-    {
-     "type": "pull_request",
-     "branch": "agent/v01-visuals",
-     "note": "Plot, equation, flowchart diagram and interactive timeline blocks in crates/teaching/src/lib.rs and layout.rs; UI in ui/src/Figures.tsx and Lesson.tsx. Live check 2026-12-17 with the local model: plot, equation and timeline PASS (docs/screenshots/v01-*.jpg); flowchart filter and zoom not run in the app. PR #134, merge approved by the owner 2026-12-17; V-01 acceptance pending"
-    },
-    {
-     "type": "verification",
-     "date": "2026-12-17",
-     "note": "Owner accepted V-01 in chat (\"Accept V-01 and V-03\") and signed off the VD01 visuals (\"VD01 is pretty good, i like it\"). Merged in PR #134. Known gap: the flowchart's \"Linked only\" filter and zoom were not run in the app",
-     "pull_request": 134
-    }
-   ],
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "id": "V02",
-   "issue": 35,
-   "milestone": "0.5",
-   "dependencies": [
-    "V01",
-    "F02"
-   ],
-   "title": "Educational animations and visual design",
-   "status": "backlog",
-   "evidence": [],
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "id": "V03",
-   "issue": 36,
-   "milestone": "0.5",
-   "dependencies": [
-    "E03",
-    "V01"
-   ],
-   "title": "Safe simulations and branching scenarios",
-   "status": "completed",
-   "evidence": [
-    {
-     "type": "pull_request",
-     "branch": "agent/v03-scenarios",
-     "note": "Branching scenarios with cited consequences (Block::Scenario steps, sanitize_scenario, scenario_path evidence) and declarative simulations (ADR 0007, owner-accepted 2026-12-17). PR #135, stacked on V01 (#134). Live check 2026-12-17 with the local model: a single-step and a two-step scenario played on both branches with cited feedback (docs/screenshots/v03-*.jpg); reference calculation and refused payloads covered by unit tests. Merge approved by the owner 2026-12-17; V-03 acceptance pending"
-    },
-    {
-     "type": "verification",
-     "date": "2026-12-17",
-     "note": "Owner accepted V-03 in chat (\"Accept V-01 and V-03\"), approved ADR 0007 and signed off the VD01 visuals. Merged in PR #135. Known gap: two simulation parameters were checked against the reference by unit test, not by hand in the app",
-     "pull_request": 135
-    }
-   ],
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "id": "V04",
-   "issue": 37,
-   "milestone": "0.5",
-   "dependencies": [
-    "E03",
-    "F05",
-    "F04"
-   ],
-   "title": "Comic/manga storyboards and character consistency",
-   "status": "backlog",
-   "evidence": [],
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "id": "V05",
-   "issue": 38,
-   "milestone": "0.5",
-   "dependencies": [
-    "E04",
-    "V01",
-    "V04"
-   ],
-   "title": "Component composition editor and versioning",
-   "status": "backlog",
-   "evidence": [],
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "id": "V06",
-   "issue": 39,
-   "milestone": "0.5",
-   "dependencies": [
-    "V01",
-    "V05"
-   ],
-   "title": "Presentation mode and multilingual learning",
-   "status": "backlog",
-   "evidence": [],
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "id": "D01",
-   "issue": 40,
-   "milestone": "0.6",
-   "dependencies": [
-    "E04",
-    "F05",
-    "V06"
-   ],
-   "title": "Narration, conversational TTS and audio synchronization",
-   "status": "backlog",
-   "evidence": [],
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "id": "D02",
-   "issue": 41,
-   "milestone": "0.6",
-   "dependencies": [
-    "L05",
-    "E04",
-    "F05"
-   ],
-   "title": "Concept-matched video discovery and approval",
-   "status": "backlog",
-   "evidence": [],
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "id": "D03",
-   "issue": 42,
-   "milestone": "0.6",
-   "dependencies": [
-    "V04",
-    "F05"
-   ],
-   "title": "Local/cloud illustration providers",
-   "status": "backlog",
-   "evidence": [],
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "id": "D04",
-   "issue": 43,
-   "milestone": "0.6",
-   "dependencies": [
-    "L01",
-    "L05",
-    "E05"
-   ],
-   "title": "arXiv imports and scientific research mode",
-   "status": "backlog",
-   "evidence": [],
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "id": "D05",
-   "issue": 44,
-   "milestone": "0.6",
-   "dependencies": [
-    "M05",
-    "D04"
-   ],
-   "title": "Book discovery and external evidence",
-   "status": "backlog",
-   "evidence": [],
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "id": "P01",
-   "issue": 45,
-   "milestone": "0.7",
-   "dependencies": [
-    "E04",
-    "V05",
-    "D01"
-   ],
-   "title": "Complete portable library and educational exports",
-   "status": "backlog",
-   "evidence": [],
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "id": "P02",
-   "issue": 46,
-   "milestone": "0.7",
-   "dependencies": [
-    "F03",
-    "F04",
-    "P01"
-   ],
-   "title": "Versioned backups, recovery and migrations",
-   "status": "backlog",
-   "evidence": [],
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "id": "P03",
-   "issue": 47,
-   "milestone": "0.7",
-   "dependencies": [
-    "P02"
-   ],
-   "title": "Optional encrypted synchronization and self-hosting",
-   "status": "backlog",
-   "evidence": []
-  },
-  {
-   "id": "P04",
-   "issue": 48,
-   "milestone": "0.7",
-   "dependencies": [
-    "E03",
-    "F05"
-   ],
-   "title": "Permission-controlled plugin SDK and runtime",
-   "status": "backlog",
-   "evidence": []
-  },
-  {
-   "id": "P05",
-   "issue": 49,
-   "milestone": "0.7",
-   "dependencies": [
-    "F04",
-    "F05",
-    "V06"
-   ],
-   "title": "Accessibility, privacy and storage controls",
-   "status": "backlog",
-   "evidence": [],
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "id": "P06",
-   "issue": 50,
-   "milestone": "0.7",
-   "dependencies": [
-    "P02",
-    "F01"
-   ],
-   "title": "Signed updater and release channels",
-   "status": "backlog",
-   "evidence": []
-  },
-  {
-   "id": "A01",
-   "issue": 51,
-   "milestone": "0.8",
-   "dependencies": [
-    "E06",
-    "P06"
-   ],
-   "title": "Invited alpha onboarding and distribution",
-   "status": "backlog",
-   "evidence": [],
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "id": "A02",
-   "issue": 52,
-   "milestone": "0.8",
-   "dependencies": [
-    "M05",
-    "A01"
-   ],
-   "title": "Compare learning outcomes against reading and summaries",
-   "status": "backlog",
-   "evidence": []
-  },
-  {
-   "id": "A03",
-   "issue": 53,
-   "milestone": "0.8",
-   "dependencies": [
-    "A01",
-    "F02"
-   ],
-   "title": "Usability, performance and cost study",
-   "status": "backlog",
-   "evidence": [],
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "id": "A04",
-   "issue": 54,
-   "milestone": "0.8",
-   "dependencies": [
-    "A02",
-    "A03"
-   ],
-   "title": "Alpha feedback triage and critical defects",
-   "status": "backlog",
-   "evidence": []
-  },
-  {
-   "id": "Q01",
-   "issue": 55,
-   "milestone": "0.9",
-   "dependencies": [
-    "A04"
-   ],
-   "title": "Complete 134-decision traceability and scope reconciliation",
-   "status": "backlog",
-   "evidence": [],
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "id": "Q02",
-   "issue": 56,
-   "milestone": "0.9",
-   "dependencies": [
-    "Q01"
-   ],
-   "title": "Feature completion and end-to-end audit",
-   "status": "backlog",
-   "evidence": [],
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "id": "Q03",
-   "issue": 57,
-   "milestone": "0.9",
-   "dependencies": [
-    "P04",
-    "P05",
-    "Q01"
-   ],
-   "title": "Security, privacy and license audit",
-   "status": "backlog",
-   "evidence": []
-  },
-  {
-   "id": "Q04",
-   "issue": 58,
-   "milestone": "0.9",
-   "dependencies": [
-    "P02",
-    "P06",
-    "Q02"
-   ],
-   "title": "Crash, recovery, offline and regression qualification",
-   "status": "backlog",
-   "evidence": []
-  },
-  {
-   "id": "Q05",
-   "issue": 59,
-   "milestone": "0.9",
-   "dependencies": [
-    "Q02",
-    "A04"
-   ],
-   "title": "Visual polish, accessibility and release documentation",
-   "status": "backlog",
-   "evidence": [],
-   "visual_direction": [
-    "VD01"
-   ]
-  },
-  {
-   "id": "Q06",
-   "issue": 60,
-   "milestone": "0.9",
-   "dependencies": [
-    "Q03",
-    "Q04",
-    "Q05"
-   ],
-   "title": "Sign and qualify macOS release installer",
-   "status": "backlog",
-   "evidence": []
-  },
-  {
-   "id": "R01",
-   "issue": 61,
-   "milestone": "1.0",
-   "dependencies": [
-    "Q06"
-   ],
-   "title": "Publish signed macOS release",
-   "status": "backlog",
-   "evidence": []
-  },
-  {
-   "id": "R02",
-   "issue": 62,
-   "milestone": "1.0",
-   "dependencies": [
-    "R01",
-    "Q03"
-   ],
-   "title": "Platform store readiness where practical",
-   "status": "backlog",
-   "evidence": []
-  },
-  {
-   "id": "R03",
-   "issue": 63,
-   "milestone": "1.0",
-   "dependencies": [
-    "R01"
-   ],
-   "title": "Support, contribution and transparent roadmap",
-   "status": "backlog",
-   "evidence": []
-  },
-  {
-   "id": "X01",
-   "issue": 122,
-   "milestone": "ecosystem",
-   "dependencies": [
-    "P03"
-   ],
-   "title": "Mobile companion app with desktop sync (post-MVP)",
-   "status": "backlog",
-   "evidence": []
-  }
- ],
- "owner_decisions": [
-  {
-   "issue": 64,
-   "id": "DEC01",
-   "status": "pending",
-   "title": "Resolve exact copyleft license and dependency policy"
-  },
-  {
-   "issue": 65,
-   "id": "DEC02",
-   "status": "pending",
-   "title": "Approve initial public scope and future ecosystem boundary",
-   "note": "partial 2026-12-16: mobile companion with desktop sync is post-MVP (X01, #122)"
-  },
-  {
-   "issue": 66,
-   "id": "DEC03",
-   "status": "pending",
-   "title": "Approve TOC-less import and essential proposed requirements"
-  },
-  {
-   "issue": 67,
-   "id": "DEC04",
-   "status": "resolved",
-   "title": "Select technical standards after benchmark evidence"
-  },
-  {
-   "issue": 68,
-   "id": "DEC05",
-   "status": "pending",
-   "title": "Approve educational evaluation and provider/rights constraints"
-  }
- ],
- "visual_direction": {
-  "id": "VD01",
-  "status": "approved-direction-reference-pending",
-  "document": "docs/VISUAL-DIRECTION.md",
-  "reference_policy": "Owner-supplied new Figma files only after approval; earlier assistant designs exploratory.",
-  "gate_issues": [
-   1,
-   2,
-   3,
-   4,
-   5,
-   6,
-   7,
-   8,
-   9,
-   10
   ],
-  "affected_package_issues": [
-   11,
-   12,
-   13,
-   14,
-   15,
-   17,
-   18,
-   19,
-   20,
-   22,
-   23,
-   24,
-   25,
-   26,
-   27,
-   28,
-   29,
-   31,
-   32,
-   34,
-   35,
-   36,
-   37,
-   38,
-   39,
-   40,
-   41,
-   42,
-   43,
-   44,
-   45,
-   46,
-   49,
-   51,
-   53,
-   55,
-   56,
-   59
-  ]
- },
- "last_updated": "2026-12-17T18:00Z",
- "status_note": "0.1, 0.2 and 0.3 owner-accepted (gates #1 to #3 closed). 0.4 in progress: M02, M03 and M05 completed (#128, #127, #132; M-02, M-03, M-05, M-06 owner-accepted, M-07 approved). M04: only the VD01 visual signoff open. M01: M-01 owner-accepted, only the VD01 visual signoff open (needs Figma). 23/53 packages completed. Open: #116, DEC01, DEC02, DEC03, DEC05. Post-MVP: X01 mobile companion (#122). 0.5 in progress: V01 (#134) and V03 (#135) completed, V-01 and V-03 owner-accepted with VD01 signoff, ADR 0007 accepted."
+  "packages": [
+    {
+      "id": "F01",
+      "issue": 11,
+      "milestone": "0.1",
+      "dependencies": [],
+      "title": "Rust workspace, desktop shell and CI",
+      "status": "completed",
+      "evidence": [
+        {
+          "type": "local-commit",
+          "commit": "d54ea126b8e52aa253d35cf8085b0d741fcb8893",
+          "note": "atomic package implementation on agent/ms01-foundation"
+        },
+        {
+          "type": "integration-commit",
+          "commit": "bfede35ed8782a9e88881420c0cf4a201be6976d",
+          "note": "end-to-end desktop shell wiring"
+        },
+        {
+          "type": "gate-evidence",
+          "path": "docs/evidence/ms01/README.md",
+          "note": "hands-on F-01 through F-06 evidence; owner acceptance pending"
+        },
+        {
+          "type": "verification",
+          "command": "cargo fmt/clippy/test/build workspace",
+          "result": "exit 0; 43 tests passed, 0 failed, 2 ignored"
+        },
+        {
+          "type": "pull-request",
+          "number": 69,
+          "url": "https://github.com/ch1kim0n1/gen-z-reading-engine/pull/69",
+          "note": "open; remote CI and GitGuardian passed at 0ba0b60f9fa6933f3b4997cd1150a6d5383423ee after post-review budget hardening"
+        },
+        {
+          "type": "merge",
+          "commit": "f844ba6a9218f962b8ceb94af4882fcc63811acb",
+          "pull_request": 69,
+          "note": "merged to main; package issue closed after evidence reconciliation"
+        }
+      ],
+      "visual_direction": [
+        "VD01"
+      ]
+    },
+    {
+      "id": "F02",
+      "issue": 12,
+      "milestone": "0.1",
+      "dependencies": [
+        "F01"
+      ],
+      "title": "Benchmark Rust UI and local inference",
+      "status": "completed",
+      "evidence": [
+        {
+          "type": "local-commit",
+          "commit": "1d01540b9aa8527453850997423ef0d23a0bf21a",
+          "note": "atomic package implementation on agent/ms01-foundation"
+        },
+        {
+          "type": "integration-commit",
+          "commit": "bfede35ed8782a9e88881420c0cf4a201be6976d",
+          "note": "end-to-end desktop shell wiring"
+        },
+        {
+          "type": "gate-evidence",
+          "path": "docs/evidence/ms01/README.md",
+          "note": "hands-on F-01 through F-06 evidence; owner acceptance pending"
+        },
+        {
+          "type": "verification",
+          "command": "cargo fmt/clippy/test/build workspace",
+          "result": "exit 0; 43 tests passed, 0 failed, 2 ignored"
+        },
+        {
+          "type": "pull-request",
+          "number": 69,
+          "url": "https://github.com/ch1kim0n1/gen-z-reading-engine/pull/69",
+          "note": "merged; remote CI and GitGuardian passed at 0ba0b60f9fa6933f3b4997cd1150a6d5383423ee after post-review budget hardening"
+        },
+        {
+          "type": "merge",
+          "commit": "f844ba6a9218f962b8ceb94af4882fcc63811acb",
+          "pull_request": 69,
+          "note": "merged to main; package issue closed after evidence reconciliation"
+        },
+        {
+          "type": "owner-scope-acceptance",
+          "date": "2026-12-14",
+          "note": "owner accepted milestone 0.1 spike scope without Dioxus benchmark; final framework remains pending"
+        },
+        {
+          "type": "gate-evidence",
+          "path": "docs/evidence/ms01/f02-byok-deepseek.log",
+          "note": "real owner-approved DeepSeek BYOK completion; output foundation ready; recorded cost 18 micro-USD under 0.001000 USD budget; credential cleared after test"
+        },
+        {
+          "type": "pull-request",
+          "number": 74,
+          "url": "https://github.com/ch1kim0n1/gen-z-reading-engine/pull/74",
+          "note": "merged; remote CI and GitGuardian passed on evidence-only update"
+        },
+        {
+          "type": "merge",
+          "commit": "8b153c9aa025401a456d0170ed54697865aa3c26",
+          "pull_request": 74,
+          "note": "merged real BYOK evidence to main; no runtime code changed"
+        }
+      ],
+      "visual_direction": [
+        "VD01"
+      ]
+    },
+    {
+      "id": "F03",
+      "issue": 13,
+      "milestone": "0.1",
+      "dependencies": [
+        "F01"
+      ],
+      "title": "Transactional storage, schemas and encryption",
+      "status": "completed",
+      "evidence": [
+        {
+          "type": "local-commit",
+          "commit": "a67194730e177ba0ae0e00ea0a9e8b331b3d71e0",
+          "note": "atomic package implementation on agent/ms01-foundation"
+        },
+        {
+          "type": "integration-commit",
+          "commit": "bfede35ed8782a9e88881420c0cf4a201be6976d",
+          "note": "end-to-end desktop shell wiring"
+        },
+        {
+          "type": "gate-evidence",
+          "path": "docs/evidence/ms01/README.md",
+          "note": "hands-on F-01 through F-06 evidence; owner acceptance pending"
+        },
+        {
+          "type": "verification",
+          "command": "cargo fmt/clippy/test/build workspace",
+          "result": "exit 0; 43 tests passed, 0 failed, 2 ignored"
+        },
+        {
+          "type": "pull-request",
+          "number": 69,
+          "url": "https://github.com/ch1kim0n1/gen-z-reading-engine/pull/69",
+          "note": "open; remote CI and GitGuardian passed at 0ba0b60f9fa6933f3b4997cd1150a6d5383423ee after post-review budget hardening"
+        },
+        {
+          "type": "merge",
+          "commit": "f844ba6a9218f962b8ceb94af4882fcc63811acb",
+          "pull_request": 69,
+          "note": "merged to main; package issue closed after evidence reconciliation"
+        },
+        {
+          "type": "owner-adr-approval",
+          "date": "2026-12-14",
+          "note": "owner approved ADR 0001 storage key strategy for foundation scope"
+        }
+      ],
+      "visual_direction": [
+        "VD01"
+      ]
+    },
+    {
+      "id": "F04",
+      "issue": 14,
+      "milestone": "0.1",
+      "dependencies": [
+        "F03"
+      ],
+      "title": "Content-addressed asset storage",
+      "status": "completed",
+      "evidence": [
+        {
+          "type": "local-commit",
+          "commit": "21431e989ed0f656aa086f45f816a66ba181eddf",
+          "note": "atomic package implementation on agent/ms01-foundation"
+        },
+        {
+          "type": "integration-commit",
+          "commit": "bfede35ed8782a9e88881420c0cf4a201be6976d",
+          "note": "end-to-end desktop shell wiring"
+        },
+        {
+          "type": "gate-evidence",
+          "path": "docs/evidence/ms01/README.md",
+          "note": "hands-on F-01 through F-06 evidence; owner acceptance pending"
+        },
+        {
+          "type": "verification",
+          "command": "cargo fmt/clippy/test/build workspace",
+          "result": "exit 0; 43 tests passed, 0 failed, 2 ignored"
+        },
+        {
+          "type": "pull-request",
+          "number": 69,
+          "url": "https://github.com/ch1kim0n1/gen-z-reading-engine/pull/69",
+          "note": "open; remote CI and GitGuardian passed at 0ba0b60f9fa6933f3b4997cd1150a6d5383423ee after post-review budget hardening"
+        },
+        {
+          "type": "merge",
+          "commit": "f844ba6a9218f962b8ceb94af4882fcc63811acb",
+          "pull_request": 69,
+          "note": "merged to main; package issue closed after evidence reconciliation"
+        }
+      ],
+      "visual_direction": [
+        "VD01"
+      ]
+    },
+    {
+      "id": "F05",
+      "issue": 15,
+      "milestone": "0.1",
+      "dependencies": [
+        "F02",
+        "F03"
+      ],
+      "title": "Inference routing, model manager and permissions",
+      "status": "completed",
+      "evidence": [
+        {
+          "type": "local-commit",
+          "commit": "1400bdc01ea609cd4a23b6a562061a984db0e106",
+          "note": "atomic package implementation on agent/ms01-foundation"
+        },
+        {
+          "type": "local-commit",
+          "commit": "fd471d9",
+          "note": "post-review hardening: conservative byte-based cloud budget preflight estimate"
+        },
+        {
+          "type": "integration-commit",
+          "commit": "bfede35ed8782a9e88881420c0cf4a201be6976d",
+          "note": "end-to-end desktop shell wiring"
+        },
+        {
+          "type": "gate-evidence",
+          "path": "docs/evidence/ms01/README.md",
+          "note": "hands-on F-01 through F-06 evidence; owner acceptance pending"
+        },
+        {
+          "type": "verification",
+          "command": "cargo fmt/clippy/test/build workspace",
+          "result": "exit 0; 43 tests passed, 0 failed, 2 ignored"
+        },
+        {
+          "type": "pull-request",
+          "number": 69,
+          "url": "https://github.com/ch1kim0n1/gen-z-reading-engine/pull/69",
+          "note": "open; remote CI and GitGuardian passed at 0ba0b60f9fa6933f3b4997cd1150a6d5383423ee after post-review budget hardening"
+        },
+        {
+          "type": "merge",
+          "commit": "f844ba6a9218f962b8ceb94af4882fcc63811acb",
+          "pull_request": 69,
+          "note": "merged to main; package issue closed after evidence reconciliation"
+        }
+      ],
+      "visual_direction": [
+        "VD01"
+      ]
+    },
+    {
+      "id": "F06",
+      "issue": 16,
+      "milestone": "0.1",
+      "dependencies": [
+        "F03",
+        "F05"
+      ],
+      "title": "Durable scheduler and diagnostics",
+      "status": "completed",
+      "evidence": [
+        {
+          "type": "local-commit",
+          "commit": "ec98fb4951e1febddff06a62fb9af9a8badf6b8f",
+          "note": "atomic package implementation on agent/ms01-foundation"
+        },
+        {
+          "type": "integration-commit",
+          "commit": "bfede35ed8782a9e88881420c0cf4a201be6976d",
+          "note": "end-to-end desktop shell wiring"
+        },
+        {
+          "type": "gate-evidence",
+          "path": "docs/evidence/ms01/README.md",
+          "note": "hands-on F-01 through F-06 evidence; owner acceptance pending"
+        },
+        {
+          "type": "verification",
+          "command": "cargo fmt/clippy/test/build workspace",
+          "result": "exit 0; 43 tests passed, 0 failed, 2 ignored"
+        },
+        {
+          "type": "pull-request",
+          "number": 69,
+          "url": "https://github.com/ch1kim0n1/gen-z-reading-engine/pull/69",
+          "note": "open; remote CI and GitGuardian passed at 0ba0b60f9fa6933f3b4997cd1150a6d5383423ee after post-review budget hardening"
+        },
+        {
+          "type": "merge",
+          "commit": "f844ba6a9218f962b8ceb94af4882fcc63811acb",
+          "pull_request": 69,
+          "note": "merged to main; package issue closed after evidence reconciliation"
+        },
+        {
+          "type": "local-commit",
+          "commit": "ef6a76500e080e6c5e424f4fae47da3723c2e3a3",
+          "note": "durable user pause/resume correction on agent/ms01-job-pause"
+        },
+        {
+          "type": "local-commit",
+          "commit": "004ae71e57a5eee833e647e817c2fa713f2ad441",
+          "note": "post-evidence hardening for pause requests across queued/running claim races"
+        },
+        {
+          "type": "evidence-commit",
+          "commit": "7ac7ecf4c2817121d18fe4f860a4c529c04abdd1",
+          "note": "corrected F-05 pause/terminate/reopen/resume evidence and ADR update"
+        },
+        {
+          "type": "gate-evidence",
+          "path": "docs/evidence/ms01/f05-pause-recovery.log",
+          "note": "explicit pause -> terminate -> reopen -> resume evidence for job fa0adede; owner acceptance pending"
+        },
+        {
+          "type": "verification",
+          "command": "cargo fmt/clippy/test/build workspace",
+          "result": "exit 0 at pause-correction head; 48 tests passed, 0 failed, 2 ignored"
+        },
+        {
+          "type": "pull-request",
+          "number": 72,
+          "url": "https://github.com/ch1kim0n1/gen-z-reading-engine/pull/72",
+          "note": "merged; remote CI and GitGuardian passed at 7ac7ecf4c2817121d18fe4f860a4c529c04abdd1"
+        },
+        {
+          "type": "merge",
+          "commit": "8c45706ad31b3d03fb3f48f03187763831c83c41",
+          "pull_request": 72,
+          "note": "pause correction merged to main; package issue closed after evidence reconciliation"
+        }
+      ]
+    },
+    {
+      "id": "L01",
+      "issue": 17,
+      "milestone": "0.2",
+      "dependencies": [
+        "F01",
+        "F03",
+        "F04",
+        "F06"
+      ],
+      "title": "PDF/EPUB reader, TOC and OCR",
+      "status": "completed",
+      "evidence": [
+        "PR #79 slice 1: ingestion + encrypted library + import UI",
+        "PR #81 slice 2: reader anchors/TOC resolution/reading position",
+        "PR #82 slice 3: scanned PDF rasterization + background Vision OCR",
+        "docs/evidence/l01/ live GUI evidence, 64/64 tests",
+        "issue #17 open: documented gaps (tables/figures, sandboxing, OCR matrix, Windows, VD01, owner click-through)",
+        {
+          "type": "merge",
+          "commit": "f5c2955f9d832d7bb84f66eef3657d4e278ca51e",
+          "pull_request": 109,
+          "note": "on-device OCR in the Tauri app"
+        },
+        {
+          "type": "verification",
+          "command": "cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo test --workspace; npm --prefix ui run build",
+          "result": "all passed at merge"
+        },
+        {
+          "type": "issue",
+          "number": 17,
+          "note": "closed with evidence comment 2026-12-16"
+        }
+      ],
+      "visual_direction": [
+        "VD01"
+      ]
+    },
+    {
+      "id": "L02",
+      "issue": 18,
+      "milestone": "0.2",
+      "dependencies": [
+        "L01"
+      ],
+      "title": "Collections, editions and metadata",
+      "status": "completed",
+      "evidence": [
+        "PR #84 slice 1: overlapping tags/collections per book",
+        "PR #85 slice 2: edition grouping by bibliographic identity",
+        "PR #86 slice 3: duplicate-safe removal cascade/preserve",
+        "docs/evidence/l02/ live GUI evidence, 75/75 tests",
+        "issue #18 open: AI suggestions deferred, armed-click demo pending, VD01 unmet",
+        {
+          "type": "merge",
+          "commit": "90edc4b96eeec76eb0bd82a577311f78a290aa30",
+          "pull_request": 110,
+          "note": "collections, tags, editions, safe removal in the Tauri app"
+        },
+        {
+          "type": "verification",
+          "command": "cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo test --workspace; npm --prefix ui run build",
+          "result": "all passed at merge"
+        },
+        {
+          "type": "issue",
+          "number": 18,
+          "note": "closed with evidence comment 2026-12-16"
+        }
+      ],
+      "visual_direction": [
+        "VD01"
+      ]
+    },
+    {
+      "id": "L03",
+      "issue": 19,
+      "milestone": "0.2",
+      "dependencies": [
+        "L01",
+        "F03"
+      ],
+      "title": "Source anchors and annotations",
+      "status": "completed",
+      "evidence": [
+        "PR #88 slice 1: durable annotations — create/list/jump-to-anchor, encrypted store",
+        "PR #90 slice 2: in-text highlight rendering from verbatim validated offsets",
+        "PR #91 slice 3: source identity display, note editing, armed delete",
+        "docs/evidence/l03/ live GUI evidence, 77/77 tests",
+        "issue #19 open: owner click-through pending, provisional capture (opening excerpt not drag-selection), scroll-to-highlight on jump pending, VD01 unmet",
+        {
+          "type": "note",
+          "note": "highlights and notes already in the Tauri app; issue #19 closed 2026-12-16 with gate #2"
+        },
+        {
+          "type": "verification",
+          "command": "cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo test --workspace; npm --prefix ui run build",
+          "result": "all passed at merge"
+        },
+        {
+          "type": "issue",
+          "number": 19,
+          "note": "closed with evidence comment 2026-12-16"
+        }
+      ],
+      "visual_direction": [
+        "VD01"
+      ]
+    },
+    {
+      "id": "L04",
+      "issue": 20,
+      "milestone": "0.2",
+      "dependencies": [
+        "L01",
+        "L03",
+        "F05"
+      ],
+      "title": "Hybrid index and retrieval",
+      "status": "completed",
+      "evidence": [
+        "PR #93 slice 1: FTS5 lexical retrieval, provenance, scope filters, recall@5=1.0 harness",
+        "PR #94 slice 2: local embeddings (pinned nomic-embed-text-v1.5), brute-force cosine, RRF hybrid fusion",
+        "docs/evidence/l04/ live GUI: lexical hit, cross-lingual semantic retrieval with verbatim snippets",
+        "issue #20 open: synchronous embedding gap for large books/OCR path, no graded semantic recall corpus, VD01 unmet",
+        {
+          "type": "merge",
+          "commit": "fa3a501ef5429dd29e862ebebd407663c977dee4",
+          "pull_request": 111,
+          "note": "word and meaning search, background index; recall 14/20 words only, 20/20 with meaning"
+        },
+        {
+          "type": "verification",
+          "command": "cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo test --workspace; npm --prefix ui run build",
+          "result": "all passed at merge"
+        },
+        {
+          "type": "issue",
+          "number": 20,
+          "note": "closed with evidence comment 2026-12-16"
+        }
+      ],
+      "visual_direction": [
+        "VD01"
+      ]
+    },
+    {
+      "id": "L05",
+      "issue": 21,
+      "milestone": "0.2",
+      "dependencies": [
+        "L03",
+        "L04",
+        "F05"
+      ],
+      "title": "Knowledge extraction and canonical graph",
+      "status": "completed",
+      "evidence": [
+        {
+          "type": "merge",
+          "commit": "536182ea1a6feb14b6614e2d1cf978c9d8dd3aba",
+          "pull_request": 112,
+          "note": "across books: shared ideas, agree/disagree links"
+        },
+        {
+          "type": "verification",
+          "command": "cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo test --workspace; npm --prefix ui run build",
+          "result": "all passed at merge"
+        },
+        {
+          "type": "issue",
+          "number": 21,
+          "note": "closed with evidence comment 2026-12-16"
+        }
+      ]
+    },
+    {
+      "id": "L06",
+      "issue": 22,
+      "milestone": "0.2",
+      "dependencies": [
+        "L02",
+        "L05"
+      ],
+      "title": "Editable knowledge graph and semantic search",
+      "status": "completed",
+      "evidence": [
+        {
+          "type": "merge",
+          "commit": "536182ea1a6feb14b6614e2d1cf978c9d8dd3aba",
+          "pull_request": 112,
+          "note": "editable links, corrections and change history"
+        },
+        {
+          "type": "verification",
+          "command": "cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo test --workspace; npm --prefix ui run build",
+          "result": "all passed at merge"
+        },
+        {
+          "type": "issue",
+          "number": 22,
+          "note": "closed with evidence comment 2026-12-16"
+        }
+      ],
+      "visual_direction": [
+        "VD01"
+      ]
+    },
+    {
+      "id": "E01",
+      "issue": 23,
+      "milestone": "0.3",
+      "dependencies": [
+        "F03",
+        "F05"
+      ],
+      "title": "Learner profile and optional onboarding",
+      "status": "completed",
+      "evidence": [
+        {
+          "type": "merge",
+          "commit": "86e6c4725621aaa3d2aec0631239a65862f38f8f",
+          "pull_request": 120,
+          "note": "learner profile, subject overrides, opt-in observation"
+        },
+        {
+          "type": "verification",
+          "command": "cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo test --workspace; npm --prefix ui run build",
+          "result": "all passed at merge"
+        },
+        {
+          "type": "issue",
+          "number": 23,
+          "note": "closed with evidence comment 2026-12-16"
+        }
+      ],
+      "visual_direction": [
+        "VD01"
+      ]
+    },
+    {
+      "id": "E02",
+      "issue": 24,
+      "milestone": "0.3",
+      "dependencies": [
+        "E01",
+        "L04",
+        "L05"
+      ],
+      "title": "Adaptive teaching and prerequisite policy",
+      "status": "completed",
+      "evidence": [
+        {
+          "type": "merge",
+          "commit": "86e6c4725621aaa3d2aec0631239a65862f38f8f",
+          "pull_request": 120,
+          "note": "adaptive lessons, grounded objectives, prerequisites, depth override, wrong-answer diagnosis"
+        },
+        {
+          "type": "verification",
+          "command": "cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo test --workspace; npm --prefix ui run build",
+          "result": "all passed at merge"
+        },
+        {
+          "type": "issue",
+          "number": 24,
+          "note": "closed with evidence comment 2026-12-16"
+        }
+      ],
+      "visual_direction": [
+        "VD01"
+      ]
+    },
+    {
+      "id": "E03",
+      "issue": 25,
+      "milestone": "0.3",
+      "dependencies": [
+        "F02",
+        "E02",
+        "L03"
+      ],
+      "title": "Validated components and rendering engine",
+      "status": "completed",
+      "evidence": [
+        {
+          "type": "merge",
+          "commit": "05d0305d98b3b4a0e80ba48c3826c48adec9b6d8",
+          "pull_request": 118,
+          "note": "validated blocks, safe fallback, evidence links"
+        },
+        {
+          "type": "verification",
+          "command": "cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo test --workspace; npm --prefix ui run build",
+          "result": "all passed at merge"
+        },
+        {
+          "type": "issue",
+          "number": 25,
+          "note": "closed with evidence comment 2026-12-16"
+        }
+      ],
+      "visual_direction": [
+        "VD01"
+      ]
+    },
+    {
+      "id": "E04",
+      "issue": 26,
+      "milestone": "0.3",
+      "dependencies": [
+        "E03",
+        "F04"
+      ],
+      "title": "Persistent chapter workspaces and branching follow-ups",
+      "status": "completed",
+      "evidence": [
+        {
+          "type": "merge",
+          "commit": "a69acd90672f08cc1dff5a2a015de43ce6c7be18",
+          "pull_request": 119,
+          "note": "follow-up threads, part editing, resume at a part"
+        },
+        {
+          "type": "verification",
+          "command": "cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo test --workspace; npm --prefix ui run build",
+          "result": "all passed at merge"
+        },
+        {
+          "type": "issue",
+          "number": 26,
+          "note": "closed with evidence comment 2026-12-16"
+        }
+      ],
+      "visual_direction": [
+        "VD01"
+      ]
+    },
+    {
+      "id": "E05",
+      "issue": 27,
+      "milestone": "0.3",
+      "dependencies": [
+        "L03",
+        "L05",
+        "E03"
+      ],
+      "title": "Claim integrity, coverage and corrections",
+      "status": "completed",
+      "evidence": [
+        {
+          "type": "merge",
+          "commit": "05d0305d98b3b4a0e80ba48c3826c48adec9b6d8",
+          "pull_request": 118,
+          "note": "verified citations, interpretation labels, corrections, version history, coverage"
+        },
+        {
+          "type": "verification",
+          "command": "cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo test --workspace; npm --prefix ui run build",
+          "result": "all passed at merge"
+        },
+        {
+          "type": "issue",
+          "number": 27,
+          "note": "closed with evidence comment 2026-12-16"
+        }
+      ],
+      "visual_direction": [
+        "VD01"
+      ]
+    },
+    {
+      "id": "E06",
+      "issue": 28,
+      "milestone": "0.3",
+      "dependencies": [
+        "E01",
+        "E04",
+        "E05"
+      ],
+      "title": "Continue-learning dashboard and vertical slice",
+      "status": "completed",
+      "evidence": [
+        {
+          "type": "merge",
+          "commit": "e2d73f188a331fb695441b60f7278b5ff14b7ea8",
+          "pull_request": 121,
+          "note": "continue learning; live vertical slice with a local model on a public-domain book"
+        },
+        {
+          "type": "verification",
+          "command": "cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo test --workspace; npm --prefix ui run build",
+          "result": "all passed at merge"
+        },
+        {
+          "type": "issue",
+          "number": 28,
+          "note": "closed with evidence comment 2026-12-16"
+        }
+      ],
+      "visual_direction": [
+        "VD01"
+      ]
+    },
+    {
+      "id": "M01",
+      "issue": 29,
+      "milestone": "0.4",
+      "dependencies": [
+        "E06"
+      ],
+      "title": "Adaptive assessments and mastery evidence",
+      "status": "in_progress",
+      "evidence": [
+        {
+          "type": "merge",
+          "commit": "0138ffb08944d8664f0136caa89638eff76c92c6",
+          "pull_request": 125,
+          "note": "mastery states from evidence; optional rubric check (explain, apply, scenario) with source-verified rubric points; graded point by point"
+        },
+        {
+          "type": "verification",
+          "command": "cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo test --workspace; npm --prefix ui run build",
+          "result": "all passed at merge (per PR #125)"
+        },
+        {
+          "type": "merge",
+          "note": "Live M-01 check 2026-12-17, local Qwen3 4B, The Art of War: reading alone shows 'Explored, not checked'; a 3-question check (explain, apply, scenario) graded 7 of 7 points against page-linked rubric points moved 'Seven Criteria for Victory' to Demonstrated (docs/screenshots/m01-check.jpg). The check panel uses the book's theme; no points, streaks or badges",
+          "pull_request": 128
+        },
+        {
+          "type": "verification",
+          "date": "2026-12-17",
+          "note": "Owner accepted the M-01 case in chat (\"Accept M-01 and M-02\")."
+        },
+        {
+          "type": "open",
+          "note": "only the VD01 visual signoff remains; it needs the owner's Figma files"
+        }
+      ],
+      "visual_direction": [
+        "VD01"
+      ]
+    },
+    {
+      "id": "M02",
+      "issue": 30,
+      "milestone": "0.4",
+      "dependencies": [
+        "M01",
+        "E02"
+      ],
+      "title": "Misconception diagnosis and revision",
+      "status": "completed",
+      "evidence": [
+        {
+          "type": "merge",
+          "commit": "86e6c4725621aaa3d2aec0631239a65862f38f8f",
+          "pull_request": 120,
+          "note": "'Why was that wrong?' diagnosis re-teaches after a wrong quiz pick"
+        },
+        {
+          "type": "merge",
+          "commit": "0138ffb08944d8664f0136caa89638eff76c92c6",
+          "pull_request": 125,
+          "note": "review answers and diagnoses stored as evidence per concept; retest with new questions"
+        },
+        {
+          "type": "merge",
+          "note": "Opt-in review reminders: profile switch 'Remind me to review', off by default; a system notification when missed questions are due, at most once per 20 hours, only while the app runs (remind.rs, test reminders_are_opt_in_and_rate_limited). Live M-02 check 2026-12-17: wrong pick, 'Why was that wrong?' gave a mix-up and an added part, the missed question was queued, the reminder fired once and not again on a second trigger, the retest was right and the concept evidence shows 'last review right' (docs/screenshots/m02-*.jpg)",
+          "pull_request": 128
+        },
+        {
+          "type": "verification",
+          "date": "2026-12-17",
+          "note": "Owner accepted the M-02 case in chat (\"Accept M-01 and M-02\"). Complete on merge of PR #128. Known weak point: small local models can diagnose the wrong option"
+        }
+      ]
+    },
+    {
+      "id": "M03",
+      "issue": 31,
+      "milestone": "0.4",
+      "dependencies": [
+        "M01",
+        "L05",
+        "E02"
+      ],
+      "title": "Objective-based learning paths",
+      "status": "completed",
+      "evidence": [
+        {
+          "type": "merge",
+          "commit": "0138ffb08944d8664f0136caa89638eff76c92c6",
+          "pull_request": 125,
+          "note": "teaching core only: prerequisite-first path ordering, cycle safe; no UI"
+        },
+        {
+          "type": "merge",
+          "note": "Paths page and path.rs: build from an objective, reorder, skip and restore, remove, branch, reset, mastery per step, resume. Unit tests pass. Live check 2026-12-17 with local Qwen3 4B on The Art of War: path built, prerequisite placed first, reorder warning, skip, branch, reset, resume and restart persistence seen (docs/screenshots/m03-paths-live.jpg). Owner M-03 acceptance not given",
+          "pull_request": 127
+        },
+        {
+          "type": "verification",
+          "date": "2026-12-17",
+          "note": "Owner accepted the M-03 case in chat after the live check (\"Accept M-03\"). Complete once PR #127 merges"
+        }
+      ],
+      "visual_direction": [
+        "VD01"
+      ]
+    },
+    {
+      "id": "M04",
+      "issue": 32,
+      "milestone": "0.4",
+      "dependencies": [
+        "M01",
+        "M03"
+      ],
+      "title": "Knowledge gaps and learning profile",
+      "status": "in_progress",
+      "evidence": [
+        {
+          "type": "merge",
+          "commit": "0138ffb08944d8664f0136caa89638eff76c92c6",
+          "pull_request": 125,
+          "note": "teaching core only: gap types (missing source, prerequisite, unassessed, weakness); no UI"
+        },
+        {
+          "type": "merge",
+          "note": "Gaps section on each learning path (path.rs, Paths.tsx): four kinds kept apart (not solid yet, needed for later steps, read but not checked, not covered by your books), each with its evidence and why closing it helps; skipped and removed steps raise none. Test path_gaps_keep_the_kinds_apart covers the M-04 fixture (missing topic, unassessed, weakness, plus prerequisite). Live check 2026-12-17 on The Art of War: weakness, missing source and prerequisite gaps seen (docs/screenshots/m04-gaps-*.jpg); unassessed seen only in the test",
+          "pull_request": 129
+        },
+        {
+          "type": "verification",
+          "date": "2026-12-17",
+          "note": "Owner accepted the M-04 case in chat after the live check (\"Accept M-04\"). Still open: the global knowledge profile page (VD01 item on #32)"
+        },
+        {
+          "type": "pull_request",
+          "branch": "agent/m05-recommendations",
+          "note": "Global knowledge profile page (Knowledge.tsx, knowledge_profile): concepts grouped by evidence and topics not covered by your books, in the cosmic shell. Awaiting merge"
+        },
+        {
+          "type": "verification",
+          "date": "2026-12-17",
+          "note": "Knowledge page merged in PR #132 with owner acceptance; only the VD01 visual signoff remains (needs Figma)",
+          "pull_request": 132
+        }
+      ],
+      "visual_direction": [
+        "VD01"
+      ]
+    },
+    {
+      "id": "M05",
+      "issue": 33,
+      "milestone": "0.4",
+      "dependencies": [
+        "M04",
+        "E05"
+      ],
+      "title": "Recommendation policy and learning evaluation",
+      "status": "completed",
+      "evidence": [
+        {
+          "type": "pull_request",
+          "branch": "agent/m05-recommendations",
+          "note": "recommend, next_arm and evaluate in crates/teaching/src/recommend.rs; knowledge.rs commands; Knowledge page, comparison switch, Stats table, standard-lesson badge. Live check 2026-12-17 with the local model, screenshots docs/screenshots/knowledge-*.jpg and compare-*.jpg. Awaiting merge and owner acceptance (M-05, M-06, proposed M-07)"
+        },
+        {
+          "type": "verification",
+          "date": "2026-12-17",
+          "note": "Owner accepted M-05 and M-06 and approved M-07 in chat (\"Accept and merge\"); merged in PR #132",
+          "pull_request": 132
+        }
+      ]
+    },
+    {
+      "id": "V01",
+      "issue": 34,
+      "milestone": "0.5",
+      "dependencies": [
+        "E03",
+        "L06"
+      ],
+      "title": "Interactive graph, diagrams, timelines and plots",
+      "status": "completed",
+      "evidence": [
+        {
+          "type": "pull_request",
+          "branch": "agent/v01-visuals",
+          "note": "Plot, equation, flowchart diagram and interactive timeline blocks in crates/teaching/src/lib.rs and layout.rs; UI in ui/src/Figures.tsx and Lesson.tsx. Live check 2026-12-17 with the local model: plot, equation and timeline PASS (docs/screenshots/v01-*.jpg); flowchart filter and zoom not run in the app. PR #134, merge approved by the owner 2026-12-17; V-01 acceptance pending"
+        },
+        {
+          "type": "verification",
+          "date": "2026-12-17",
+          "note": "Owner accepted V-01 in chat (\"Accept V-01 and V-03\") and signed off the VD01 visuals (\"VD01 is pretty good, i like it\"). Merged in PR #134. Known gap: the flowchart's \"Linked only\" filter and zoom were not run in the app",
+          "pull_request": 134
+        }
+      ],
+      "visual_direction": [
+        "VD01"
+      ]
+    },
+    {
+      "id": "V02",
+      "issue": 35,
+      "milestone": "0.5",
+      "dependencies": [
+        "V01",
+        "F02"
+      ],
+      "title": "Educational animations and visual design",
+      "status": "in_review",
+      "evidence": [
+        {
+          "type": "pull_request",
+          "branch": "agent/v02-animation",
+          "note": "Play, pause, restart and speed for steps, timelines and flowcharts (ui/src/Play.tsx, steps.ts, Lesson.tsx); Reading settings > Motion (System or Reduced) through CSS and MotionConfig; lesson keys ] [ Alt+arrows, F focus mode, ? keys list, Esc. V-02 run on the real components in a browser test page with a fixed lesson: all checks PASS (docs/evidence/v02/README.md); NOT RUN in the desktop build because its window could not be shown. Owner acceptance pending"
+        }
+      ],
+      "visual_direction": [
+        "VD01"
+      ]
+    },
+    {
+      "id": "V03",
+      "issue": 36,
+      "milestone": "0.5",
+      "dependencies": [
+        "E03",
+        "V01"
+      ],
+      "title": "Safe simulations and branching scenarios",
+      "status": "completed",
+      "evidence": [
+        {
+          "type": "pull_request",
+          "branch": "agent/v03-scenarios",
+          "note": "Branching scenarios with cited consequences (Block::Scenario steps, sanitize_scenario, scenario_path evidence) and declarative simulations (ADR 0007, owner-accepted 2026-12-17). PR #135, stacked on V01 (#134). Live check 2026-12-17 with the local model: a single-step and a two-step scenario played on both branches with cited feedback (docs/screenshots/v03-*.jpg); reference calculation and refused payloads covered by unit tests. Merge approved by the owner 2026-12-17; V-03 acceptance pending"
+        },
+        {
+          "type": "verification",
+          "date": "2026-12-17",
+          "note": "Owner accepted V-03 in chat (\"Accept V-01 and V-03\"), approved ADR 0007 and signed off the VD01 visuals. Merged in PR #135. Known gap: two simulation parameters were checked against the reference by unit test, not by hand in the app",
+          "pull_request": 135
+        }
+      ],
+      "visual_direction": [
+        "VD01"
+      ]
+    },
+    {
+      "id": "V04",
+      "issue": 37,
+      "milestone": "0.5",
+      "dependencies": [
+        "E03",
+        "F05",
+        "F04"
+      ],
+      "title": "Comic/manga storyboards and character consistency",
+      "status": "backlog",
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
+    },
+    {
+      "id": "V05",
+      "issue": 38,
+      "milestone": "0.5",
+      "dependencies": [
+        "E04",
+        "V01",
+        "V04"
+      ],
+      "title": "Component composition editor and versioning",
+      "status": "backlog",
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
+    },
+    {
+      "id": "V06",
+      "issue": 39,
+      "milestone": "0.5",
+      "dependencies": [
+        "V01",
+        "V05"
+      ],
+      "title": "Presentation mode and multilingual learning",
+      "status": "backlog",
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
+    },
+    {
+      "id": "D01",
+      "issue": 40,
+      "milestone": "0.6",
+      "dependencies": [
+        "E04",
+        "F05",
+        "V06"
+      ],
+      "title": "Narration, conversational TTS and audio synchronization",
+      "status": "backlog",
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
+    },
+    {
+      "id": "D02",
+      "issue": 41,
+      "milestone": "0.6",
+      "dependencies": [
+        "L05",
+        "E04",
+        "F05"
+      ],
+      "title": "Concept-matched video discovery and approval",
+      "status": "backlog",
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
+    },
+    {
+      "id": "D03",
+      "issue": 42,
+      "milestone": "0.6",
+      "dependencies": [
+        "V04",
+        "F05"
+      ],
+      "title": "Local/cloud illustration providers",
+      "status": "backlog",
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
+    },
+    {
+      "id": "D04",
+      "issue": 43,
+      "milestone": "0.6",
+      "dependencies": [
+        "L01",
+        "L05",
+        "E05"
+      ],
+      "title": "arXiv imports and scientific research mode",
+      "status": "backlog",
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
+    },
+    {
+      "id": "D05",
+      "issue": 44,
+      "milestone": "0.6",
+      "dependencies": [
+        "M05",
+        "D04"
+      ],
+      "title": "Book discovery and external evidence",
+      "status": "backlog",
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
+    },
+    {
+      "id": "P01",
+      "issue": 45,
+      "milestone": "0.7",
+      "dependencies": [
+        "E04",
+        "V05",
+        "D01"
+      ],
+      "title": "Complete portable library and educational exports",
+      "status": "backlog",
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
+    },
+    {
+      "id": "P02",
+      "issue": 46,
+      "milestone": "0.7",
+      "dependencies": [
+        "F03",
+        "F04",
+        "P01"
+      ],
+      "title": "Versioned backups, recovery and migrations",
+      "status": "backlog",
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
+    },
+    {
+      "id": "P03",
+      "issue": 47,
+      "milestone": "0.7",
+      "dependencies": [
+        "P02"
+      ],
+      "title": "Optional encrypted synchronization and self-hosting",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "P04",
+      "issue": 48,
+      "milestone": "0.7",
+      "dependencies": [
+        "E03",
+        "F05"
+      ],
+      "title": "Permission-controlled plugin SDK and runtime",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "P05",
+      "issue": 49,
+      "milestone": "0.7",
+      "dependencies": [
+        "F04",
+        "F05",
+        "V06"
+      ],
+      "title": "Accessibility, privacy and storage controls",
+      "status": "backlog",
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
+    },
+    {
+      "id": "P06",
+      "issue": 50,
+      "milestone": "0.7",
+      "dependencies": [
+        "P02",
+        "F01"
+      ],
+      "title": "Signed updater and release channels",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "A01",
+      "issue": 51,
+      "milestone": "0.8",
+      "dependencies": [
+        "E06",
+        "P06"
+      ],
+      "title": "Invited alpha onboarding and distribution",
+      "status": "backlog",
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
+    },
+    {
+      "id": "A02",
+      "issue": 52,
+      "milestone": "0.8",
+      "dependencies": [
+        "M05",
+        "A01"
+      ],
+      "title": "Compare learning outcomes against reading and summaries",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "A03",
+      "issue": 53,
+      "milestone": "0.8",
+      "dependencies": [
+        "A01",
+        "F02"
+      ],
+      "title": "Usability, performance and cost study",
+      "status": "backlog",
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
+    },
+    {
+      "id": "A04",
+      "issue": 54,
+      "milestone": "0.8",
+      "dependencies": [
+        "A02",
+        "A03"
+      ],
+      "title": "Alpha feedback triage and critical defects",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "Q01",
+      "issue": 55,
+      "milestone": "0.9",
+      "dependencies": [
+        "A04"
+      ],
+      "title": "Complete 134-decision traceability and scope reconciliation",
+      "status": "backlog",
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
+    },
+    {
+      "id": "Q02",
+      "issue": 56,
+      "milestone": "0.9",
+      "dependencies": [
+        "Q01"
+      ],
+      "title": "Feature completion and end-to-end audit",
+      "status": "backlog",
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
+    },
+    {
+      "id": "Q03",
+      "issue": 57,
+      "milestone": "0.9",
+      "dependencies": [
+        "P04",
+        "P05",
+        "Q01"
+      ],
+      "title": "Security, privacy and license audit",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "Q04",
+      "issue": 58,
+      "milestone": "0.9",
+      "dependencies": [
+        "P02",
+        "P06",
+        "Q02"
+      ],
+      "title": "Crash, recovery, offline and regression qualification",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "Q05",
+      "issue": 59,
+      "milestone": "0.9",
+      "dependencies": [
+        "Q02",
+        "A04"
+      ],
+      "title": "Visual polish, accessibility and release documentation",
+      "status": "backlog",
+      "evidence": [],
+      "visual_direction": [
+        "VD01"
+      ]
+    },
+    {
+      "id": "Q06",
+      "issue": 60,
+      "milestone": "0.9",
+      "dependencies": [
+        "Q03",
+        "Q04",
+        "Q05"
+      ],
+      "title": "Sign and qualify macOS release installer",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "R01",
+      "issue": 61,
+      "milestone": "1.0",
+      "dependencies": [
+        "Q06"
+      ],
+      "title": "Publish signed macOS release",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "R02",
+      "issue": 62,
+      "milestone": "1.0",
+      "dependencies": [
+        "R01",
+        "Q03"
+      ],
+      "title": "Platform store readiness where practical",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "R03",
+      "issue": 63,
+      "milestone": "1.0",
+      "dependencies": [
+        "R01"
+      ],
+      "title": "Support, contribution and transparent roadmap",
+      "status": "backlog",
+      "evidence": []
+    },
+    {
+      "id": "X01",
+      "issue": 122,
+      "milestone": "ecosystem",
+      "dependencies": [
+        "P03"
+      ],
+      "title": "Mobile companion app with desktop sync (post-MVP)",
+      "status": "backlog",
+      "evidence": []
+    }
+  ],
+  "owner_decisions": [
+    {
+      "issue": 64,
+      "id": "DEC01",
+      "status": "pending",
+      "title": "Resolve exact copyleft license and dependency policy"
+    },
+    {
+      "issue": 65,
+      "id": "DEC02",
+      "status": "pending",
+      "title": "Approve initial public scope and future ecosystem boundary",
+      "note": "partial 2026-12-16: mobile companion with desktop sync is post-MVP (X01, #122)"
+    },
+    {
+      "issue": 66,
+      "id": "DEC03",
+      "status": "pending",
+      "title": "Approve TOC-less import and essential proposed requirements"
+    },
+    {
+      "issue": 67,
+      "id": "DEC04",
+      "status": "resolved",
+      "title": "Select technical standards after benchmark evidence"
+    },
+    {
+      "issue": 68,
+      "id": "DEC05",
+      "status": "pending",
+      "title": "Approve educational evaluation and provider/rights constraints"
+    }
+  ],
+  "visual_direction": {
+    "id": "VD01",
+    "status": "approved-direction-reference-pending",
+    "document": "docs/VISUAL-DIRECTION.md",
+    "reference_policy": "Owner-supplied new Figma files only after approval; earlier assistant designs exploratory.",
+    "gate_issues": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+    ],
+    "affected_package_issues": [
+      11,
+      12,
+      13,
+      14,
+      15,
+      17,
+      18,
+      19,
+      20,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      31,
+      32,
+      34,
+      35,
+      36,
+      37,
+      38,
+      39,
+      40,
+      41,
+      42,
+      43,
+      44,
+      45,
+      46,
+      49,
+      51,
+      53,
+      55,
+      56,
+      59
+    ]
+  },
+  "last_updated": "2026-12-17T18:00Z",
+  "status_note": "0.1, 0.2 and 0.3 owner-accepted (gates #1 to #3 closed). 0.4 in progress: M02, M03 and M05 completed (#128, #127, #132; M-02, M-03, M-05, M-06 owner-accepted, M-07 approved). M04: only the VD01 visual signoff open. M01: M-01 owner-accepted, only the VD01 visual signoff open (needs Figma). 23/53 packages completed. Open: #116, DEC01, DEC02, DEC03, DEC05. Post-MVP: X01 mobile companion (#122). 0.5 in progress: V01 (#134) and V03 (#135) completed, V-01 and V-03 owner-accepted with VD01 signoff, ADR 0007 accepted."
 }

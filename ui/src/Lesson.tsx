@@ -547,7 +547,8 @@ export function LessonView({
       if (e.defaultPrevented || document.querySelector(".modal") || (t?.closest("[role=dialog]") && !t.closest(".keys-pop"))) return;
       const field = !!t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable);
       const act = lessonKey({ key: e.key, altKey: e.altKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, field });
-      if (act === "exit" && (keys || focus)) (setKeys(false), setFocus(false));
+      if (act === "exit" && keys) setKeys(false);
+      else if (act === "exit" && focus) setFocus(false);
       else if (act === "next" && next !== null) onNext(next);
       else if (act === "prev" && concept > 0) onNext(concept - 1);
       else if (act === "help") setKeys((k) => !k);
