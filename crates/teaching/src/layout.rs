@@ -541,6 +541,10 @@ pub fn missing_blocks(lesson: &Lesson) -> Vec<&'static str> {
             }
         }
     }
+    // Every recipe practises the idea through a decision.
+    if !lesson.blocks.iter().any(|b| is_kind(b, &["scenario"])) {
+        out.push("scenario");
+    }
     out
 }
 
@@ -863,11 +867,14 @@ mod tests {
         );
         assert_eq!(*page, Some(40));
         assert_eq!(lesson.shape, [Shape::Quantity]);
-        assert_eq!(missing_blocks(&lesson), ["scene", "plot", "equation"]);
+        assert_eq!(
+            missing_blocks(&lesson),
+            ["scene", "plot", "equation", "scenario"]
+        );
         lesson.blocks.retain(|b| block_type(b) != "explain");
         assert_eq!(
             missing_blocks(&lesson),
-            ["explain", "scene", "plot", "equation"]
+            ["explain", "scene", "plot", "equation", "scenario"]
         );
         settle(&mut lesson, &[], SOURCE);
         assert_eq!(
