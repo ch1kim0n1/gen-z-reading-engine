@@ -76,7 +76,7 @@ pub fn translate_prompt(block: &Block, language: &str) -> String {
 
 Translate the text of these fields only: {keys}.
 Keep every other field exactly as it is: "type", ids, numbers, true or false values, and the "evidence" lists, which are the book's own words in its own language.
-Keep the same JSON shape: the same field names, in English, exactly as given, and the same number of items in every list. Translate values, never field names.
+Keep the same JSON shape: the same field names, in English, exactly as given, and the same number of items in every list, in the same order. Translate values, never field names.
 Translate the meaning plainly and faithfully. Do not add or drop ideas.
 
 Reply with JSON only: the translated part.
@@ -97,9 +97,25 @@ pub fn parse_translation(model_output: &str, original: &Block) -> TeachingResult
     }
     let original_value = serde_json::to_value(original)?;
     let mut changed = 0;
-    let merged = merge(&original_value, &answer, false, &mut changed);
+    let mut renumbered = false;
+    let merged = merge(
+        &original_value,
+        &answer,
+        false,
+        &mut changed,
+        &mut renumbered,
+    );
+    // A changed number (a quiz answer, an index) means the model reordered
+    // something; pairing items by position would then be wrong.
+    if renumbered {
+        return Err(TeachingError::Invalid(
+            "the translation changed numbers or order".into(),
+        ));
+    }
     if changed == 0 {
-        return Err(TeachingError::Invalid("nothing was translated".into()));
+        return Err(TeachingError::Invalid(
+            "nothing was translated; the part may already be in that language".into(),
+        ));
     }
     serde_json::from_value(merged).map_err(|e| TeachingError::Invalid(e.to_string()))
 }
@@ -109,6 +125,7 @@ fn merge(
     answer: &serde_json::Value,
     text: bool,
     changed: &mut usize,
+    renumbered: &mut bool,
 ) -> serde_json::Value {
     use serde_json::Value;
     match (original, answer) {
@@ -118,19 +135,27 @@ fn merge(
             }
             Value::String(strip_em_dashes(a.trim()))
         }
+        (Value::Number(o), Value::Number(a)) => {
+            *renumbered |= o != a;
+            original.clone()
+        }
         (Value::Array(o), Value::Array(a)) => Value::Array(
             o.iter()
                 .enumerate()
-                .map(|(i, item)| merge(item, a.get(i).unwrap_or(item), text, changed))
+                .map(|(i, item)| merge(item, a.get(i).unwrap_or(item), text, changed, renumbered))
                 .collect(),
         ),
         (Value::Object(o), Value::Object(a)) => Value::Object(
             o.iter()
                 .map(|(key, item)| {
                     let value = match a.get(key) {
-                        Some(found) if key != "evidence" => {
-                            merge(item, found, TEXT_KEYS.contains(&key.as_str()), changed)
-                        }
+                        Some(found) if key != "evidence" => merge(
+                            item,
+                            found,
+                            TEXT_KEYS.contains(&key.as_str()),
+                            changed,
+                            renumbered,
+                        ),
                         _ => item.clone(),
                     };
                     (key.clone(), value)
@@ -181,7 +206,7 @@ mod tests {
         }))
         .unwrap();
         let b = parse_translation(
-            r#"{"question":"¿Por qué?","options":["Uno"],"answer":0,"explanation":""}"#,
+            r#"{"question":"¿Por qué?","options":["Uno"],"answer":1,"explanation":""}"#,
             &quiz,
         )
         .unwrap();
@@ -193,6 +218,14 @@ mod tests {
             "a missing item stays"
         );
         assert_eq!(v["answer"], 1, "numbers are never taken from the answer");
+        // A moved answer means the options were reordered: refused.
+        assert!(
+            parse_translation(
+                r#"{"question":"¿Por qué?","options":["B","A"],"answer":0}"#,
+                &quiz
+            )
+            .is_err()
+        );
         assert_eq!(
             v["explanation"], "Because.",
             "an empty string is not a translation"

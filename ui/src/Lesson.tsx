@@ -588,13 +588,13 @@ export function LessonView({
       else if (act === "prev" && concept > 0) onNext(concept - 1);
       else if (act === "help") setKeys((k) => !k);
       else if (act === "focus") setFocus((f) => !f);
-      else if (act === "present") setPresenting(true);
+      else if (act === "present" && lesson) setPresenting(true);
       else return;
       e.preventDefault();
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [next, concept, keys, focus, onNext]);
+  }, [next, concept, keys, focus, onNext, lesson]);
 
   // Wait for progress too: quizzes restore earlier answers when they mount.
   if (!lesson || !learnt) {
@@ -874,6 +874,8 @@ export function LessonView({
                     )}
                     {translating === i && (
                       <TranslatePart
+                        // A part changed in place starts a fresh panel, so no old translation sits beside it.
+                        key={JSON.stringify(block)}
                         id={`translate-${i}`}
                         original={block}
                         load={(language) => api.partTranslation(bookId, chapter, concept, i, language, readFirst)}
@@ -911,7 +913,12 @@ export function LessonView({
                 ))}
                 <HiddenParts lesson={lesson} onShow={showPart} />
                 {presenting && (
-                  <PresentView lesson={lesson} render={(b) => <BlockView block={b} onSource={openSource} />} onClose={() => setPresenting(false)} />
+                  <PresentView
+                    lesson={lesson}
+                    // The source panel opens in the lesson, so leave the presentation to show it.
+                    render={(b) => <BlockView block={b} onSource={(page, find) => (setPresenting(false), openSource(page, find))} />}
+                    onClose={() => setPresenting(false)}
+                  />
                 )}
                 <p className="sr-only" role="status">{partNote}</p>
 

@@ -21,15 +21,18 @@ export function PresentView({ lesson, render, onClose }: { lesson: Lesson; rende
   const [at, setAt] = useState<At>({ slide: 0, step: 0 });
   const [playing, setPlaying] = useState(false);
   const body = useRef<HTMLDivElement>(null);
-  const slide = slides[Math.min(at.slide, slides.length - 1)];
+  const lastSlide = slides.length - 1;
+  // The lesson can change under an open presentation (a hide or rewrite finishing): stay in range.
+  const here: At =
+    at.slide > lastSlide ? { slide: lastSlide, step: 0 } : { slide: at.slide, step: Math.min(at.step, slides[at.slide].steps - 1) };
+  const slide = slides[here.slide];
   const block = slide.index >= 0 ? lesson.blocks[slide.index] : null;
   const shown: Block | null =
-    block?.type === "explain" ? { ...block, paragraphs: block.paragraphs.slice(0, depth === "overview" ? 1 : at.step + 1) } : block;
-  const lastSlide = slides.length - 1;
-  const atEnd = at.slide === lastSlide && at.step === slides[lastSlide].steps - 1;
-  const go = (dir: 1 | -1) => setAt((a) => move(slides, a, dir));
+    block?.type === "explain" ? { ...block, paragraphs: block.paragraphs.slice(0, depth === "overview" ? 1 : here.step + 1) } : block;
+  const atEnd = here.slide === lastSlide && here.step === slides[lastSlide].steps - 1;
+  const go = (dir: 1 | -1) => setAt(move(slides, here, dir));
   const pickDepth = (d: Depth) => {
-    setAt((a) => sameSpot(slides, slidesFor(lesson.blocks, d), a));
+    setAt(sameSpot(slides, slidesFor(lesson.blocks, d), here));
     setDepth(d);
     localStorage.setItem("presentDepth", d);
   };
@@ -39,25 +42,30 @@ export function PresentView({ lesson, render, onClose }: { lesson: Lesson; rende
   useEffect(() => {
     if (!playing) return;
     let stopped = false;
-    const halt = say([spoken(block, at.step, body.current)], () => {}, (error) => {
+    const done = (error?: unknown) => {
       if (stopped) return;
-      const next = move(slides, at, 1);
-      if (error || (next.slide === at.slide && next.step === at.step)) setPlaying(false);
+      const next = move(slides, here, 1);
+      if (error || (next.slide === here.slide && next.step === here.step)) setPlaying(false);
       else setAt(next);
-    });
+    };
+    const text = spoken(block, here.step, body.current).trim();
+    // Nothing to say (a figure with no words): give it a moment on screen instead.
+    const wait = text ? null : setTimeout(() => done(), 3000);
+    const halt = text ? say([text], () => {}, done) : () => {};
     return () => {
       stopped = true;
+      if (wait) clearTimeout(wait);
       halt();
     };
-    // `block` follows from `at` and `slides`.
+    // `block` and `here` follow from `at` and `slides`.
   }, [playing, at, slides]);
 
   const onKey = (e: KeyboardEvent) => {
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
     const t = e.target as HTMLElement;
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
-    if (e.key === "ArrowRight" || e.key === "PageDown") go(1);
-    else if (e.key === "ArrowLeft" || e.key === "PageUp") go(-1);
+    if (e.key === "ArrowRight") go(1);
+    else if (e.key === "ArrowLeft") go(-1);
     else if (e.key === "Home") setAt({ slide: 0, step: 0 });
     else if (e.key === "End") setAt({ slide: lastSlide, step: slides[lastSlide].steps - 1 });
     else return;
@@ -88,9 +96,9 @@ export function PresentView({ lesson, render, onClose }: { lesson: Lesson; rende
             </Dialog.Close>
           </div>
           <div className="present-progress" aria-hidden>
-            <span style={{ width: `${((at.slide + 1) / slides.length) * 100}%` }} />
+            <span style={{ width: `${((here.slide + 1) / slides.length) * 100}%` }} />
           </div>
-          <div className="present-slide" ref={body} key={at.slide}>
+          <div className="present-slide" ref={body} key={here.slide} tabIndex={0} role="region" aria-label="Slide">
             {shown ? (
               render(shown)
             ) : (
@@ -101,15 +109,15 @@ export function PresentView({ lesson, render, onClose }: { lesson: Lesson; rende
             )}
           </div>
           <div className="present-nav">
-            <button className="btn ghost" disabled={at.slide === 0 && at.step === 0} onClick={() => go(-1)}>
+            <button className="btn ghost" disabled={here.slide === 0 && here.step === 0} onClick={() => go(-1)}>
               <ChevronLeft size={14} /> Back
             </button>
             <span role="status">
-              Slide {at.slide + 1} of {slides.length}
-              {slide.steps > 1 ? `, paragraph ${at.step + 1} of ${slide.steps}` : ""}
+              Slide {here.slide + 1} of {slides.length}
+              {slide.steps > 1 ? `, paragraph ${here.step + 1} of ${slide.steps}` : ""}
             </span>
             <button className="btn primary" disabled={atEnd} onClick={() => go(1)}>
-              {at.step + 1 < slide.steps ? "Show more" : "Next"} <ChevronRight size={14} />
+              {here.step + 1 < slide.steps ? "Show more" : "Next"} <ChevronRight size={14} />
             </button>
           </div>
         </Dialog.Content>
