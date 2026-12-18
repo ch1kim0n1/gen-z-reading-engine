@@ -1,0 +1,130 @@
+/* Night Chart design tokens (docs/design/DESIGN-SYSTEM.md). Proposal, not owner-approved.
+   Three tiers: primitive scales, semantic roles, then components in styles.css that read
+   only semantic roles. Outside a book the roles come from the night scale; inside a book
+   (.cover-tint) they are mixed from the cover palette (palette.ts), so every component
+   works on any cover. */
+
+:root {
+  /* ---- primitives: night (OKLCH hue 262), Radix step jobs ---- */
+  --night-1: #0c1421;
+  --night-2: #121927;
+  --night-3: #19202f;
+  --night-4: #202837;
+  --night-5: #272f3d;
+  --night-6: #2f3745;
+  --night-7: #3d4553;
+  --night-8: #565e6c;
+  --night-9: #747b87;
+  --night-10: #8c929e;
+  --night-11: #b9bec7;
+  --night-12: #eef0f4;
+  /* star: the one accent (gold, hue 82) */
+  --star-3: #36290f;
+  --star-9: #f3be55;
+  --star-10: #face73;
+  --star-11: #f2cc7e;
+  /* chart: relationship lines (blue, hue 240) */
+  --chart-7: #345a73;
+  --chart-9: #68a6d1;
+  --chart-11: #9bcbed;
+  /* evidence */
+  --good-3: #152f1f;
+  --good-11: #7dd89f;
+  --bad-3: #3d1b18;
+  --bad-11: #f98f87;
+
+  /* ---- type ---- */
+  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-serif: Charter, "Bitstream Charter", "XCharter", "Iowan Old Style", Cambria, Georgia, serif;
+  --text-xs: 11px; --leading-xs: 14px;
+  --text-sm: 12px; --leading-sm: 16px;
+  --text-md: 13px; --leading-md: 18px;
+  --text-lg: 15px; --leading-lg: 22px;
+  --text-read: 19px; --leading-read: 29px;
+  --display-sm: 20px;
+  --display-md: 26px;
+  --display-lg: 34px;
+  --display-xl: 44px;
+  --weight-medium: 510;
+  --weight-strong: 600;
+
+  /* ---- space (4 px base), shape, depth ---- */
+  --size-4: 4px; --size-8: 8px; --size-12: 12px; --size-16: 16px; --size-24: 24px;
+  --size-32: 32px; --size-48: 48px; --size-64: 64px; --size-96: 96px;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --measure: 68ch;
+
+  /* ---- motion ---- */
+  --dur-quick: 120ms;
+  --dur-base: 200ms;
+  --dur-slow: 320ms;
+  --dur-world: 480ms;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --ease-in-out: cubic-bezier(0.4, 0.14, 0.3, 1);
+}
+
+/* ---- semantic roles: the shell (night chart) ---- */
+:root, .app {
+  --bg: var(--night-1);
+  --bg-raised: var(--night-2);
+  --surface: var(--night-3);
+  --surface-hover: var(--night-4);
+  --surface-active: var(--night-5);
+  --line: var(--night-6);
+  --line-control: var(--night-7);
+  --line-strong: var(--night-8);
+  --fg: var(--night-12);
+  --fg-2: var(--night-11);
+  --fg-3: var(--night-10);
+  --fg-disabled: var(--night-9);
+  --fill: var(--star-9);
+  --fill-hover: var(--star-10);
+  --on-fill: var(--night-1);
+  --accent-ink: var(--star-11);
+  --accent-wash: var(--star-3);
+  --link-line: var(--chart-7);
+  --link-line-strong: var(--chart-9);
+  --link-ink: var(--chart-11);
+  --good-ink: var(--good-11);
+  --good-wash: var(--good-3);
+  --bad-ink: var(--bad-11);
+  --bad-wash: var(--bad-3);
+  --focus: var(--star-9);
+  --float-shadow: 0 10px 32px rgb(0 0 0 / 0.38);
+}
+
+/* ---- semantic roles: inside a book, from the cover palette ----
+   palette.ts guarantees --text >= 7:1, --muted >= 4.5:1, --accent >= 4.5:1 on --book-bg.
+   Surfaces are the book's ink laid thinly over its paper. */
+.app.cover-tint, .book-world {
+  --bg: var(--book-bg);
+  --bg-raised: color-mix(in oklab, var(--text) 4%, var(--book-bg));
+  --surface: color-mix(in oklab, var(--text) 7%, var(--book-bg));
+  --surface-hover: color-mix(in oklab, var(--text) 11%, var(--book-bg));
+  --surface-active: color-mix(in oklab, var(--text) 15%, var(--book-bg));
+  --line: color-mix(in oklab, var(--text) 14%, var(--book-bg));
+  --line-control: color-mix(in oklab, var(--text) 24%, var(--book-bg));
+  --line-strong: color-mix(in oklab, var(--text) 40%, var(--book-bg));
+  --fg: var(--text);
+  --fg-2: var(--muted);
+  --fg-3: var(--faint);
+  --fg-disabled: var(--faint);
+  --fill: var(--accent);
+  --fill-hover: color-mix(in oklab, var(--accent) 85%, var(--text));
+  --on-fill: var(--book-bg);
+  --accent-ink: var(--accent);
+  --accent-wash: color-mix(in oklab, var(--accent) 14%, var(--book-bg));
+  --link-line: color-mix(in oklab, var(--accent) 45%, var(--book-bg));
+  --link-line-strong: var(--accent);
+  --link-ink: var(--accent);
+  --focus: var(--accent);
+}
+.app.cover-tint.on-light, .book-world.on-light {
+  --good-ink: #17703b;
+  --good-wash: color-mix(in oklab, #17703b 12%, var(--book-bg));
+  --bad-ink: #a8271f;
+  --bad-wash: color-mix(in oklab, #a8271f 12%, var(--book-bg));
+  --float-shadow: 0 10px 32px rgb(0 0 0 / 0.16);
+}
