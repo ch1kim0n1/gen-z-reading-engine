@@ -82,7 +82,7 @@ export function Knowledge({
       </p>
 
       <div className="hero-card knowledge-hero">
-        <Ring parts={parts} size={148} stroke={12}>
+        <Ring parts={parts} size={148} stroke={12} label={`${parts[0].value} of ${k.concepts.length} concepts known`}>
           <strong>{parts[0].value}</strong>
           <span className="muted">of {k.concepts.length} known</span>
         </Ring>
@@ -114,11 +114,11 @@ export function Knowledge({
                 <span className="muted">
                   {s.concept.book_title} · {MASTERY_LABEL[s.concept.mastery]}
                 </span>
-                <ul className="reasons">
-                  {(s.reasons.length ? s.reasons : ["Not started yet, and nothing it needs is missing."]).map((r) => (
-                    <li key={r}>{r}</li>
+                <span className="reasons">
+                  {(s.reasons.length ? s.reasons : ["Not started yet, and nothing it needs is missing."]).map((r, j) => (
+                    <span key={j}>{r}</span>
                   ))}
-                </ul>
+                </span>
                 <ArrowRight size={14} className="muted next-go" />
               </button>
             ))}

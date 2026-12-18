@@ -38,10 +38,16 @@ export function Stats({ onBook, fail }: { onBook: (id: string, title: string) =>
   if (!d) return <div className="reader-loading">Counting…</div>;
 
   const planets = d.galaxy.books.flatMap((b) => b.planets.map((p) => ({ ...p, book: b.title })));
-  const completed = planets.length;
+  // Same counts as the per-book rows below.
+  const completed = d.books.reduce((n, b) => n + b.passed, 0);
   const read = [...d.progress.values()].reduce((n, p) => n + p.done.length, 0);
   const explored = Math.max(0, read - completed);
-  const total = d.books.reduce((n, b) => n + b.concepts, 0);
+  // Book totals are estimates until every chapter is mapped; never fewer than what was read.
+  const total = Math.max(
+    d.books.reduce((n, b) => n + b.concepts, 0),
+    completed + explored,
+  );
+  const about = d.books.some((b) => b.estimated) ? "about " : "";
   const quizzes = planets.reduce((n, p) => n + p.quizzes, 0);
   const firstTry = planets.reduce((n, p) => n + p.first_try, 0);
   const questions = planets.reduce((n, p) => n + p.questions, 0);
@@ -98,9 +104,9 @@ export function Stats({ onBook, fail }: { onBook: (id: string, title: string) =>
         <div className="hero-card">
           <h2>Concepts</h2>
           <div className="hero-body">
-            <Ring parts={coverage} size={148} stroke={12}>
+            <Ring parts={coverage} size={148} stroke={12} label={`${completed} of ${about}${total} concepts completed`}>
               <strong>{completed}</strong>
-              <span className="muted">{total ? `of ${total}` : "completed"}</span>
+              <span className="muted">{total ? `of ${about}${total}` : "completed"}</span>
             </Ring>
             <Legend parts={coverage} />
           </div>
@@ -169,6 +175,7 @@ export function Stats({ onBook, fail }: { onBook: (id: string, title: string) =>
                 <Ring
                   size={44}
                   stroke={5}
+                  label={b.title}
                   parts={[
                     { value: b.passed, tone: "good", label: "Completed" },
                     {

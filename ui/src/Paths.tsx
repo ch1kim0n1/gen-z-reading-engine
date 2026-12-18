@@ -146,6 +146,7 @@ export function Paths({
         <section className="stats-block" aria-labelledby="path-title">
           <div className="path-head">
             <Ring
+              label={`${path.done} of ${path.active} steps demonstrated`}
               size={72}
               stroke={7}
               parts={[
@@ -153,7 +154,7 @@ export function Paths({
                 { value: Math.max(0, path.active - path.done), tone: "faint", label: "Still to go" },
               ]}
             >
-              <strong className="ring-small">{path.active ? `${Math.round((path.done / path.active) * 100)}%` : "0"}</strong>
+              <strong className="ring-small">{path.active ? `${Math.round((path.done / path.active) * 100)}%` : "0%"}</strong>
             </Ring>
             <div className="path-title">
               <h2 id="path-title">{path.name}</h2>
@@ -262,12 +263,22 @@ export function Paths({
                 {GAP_ORDER.map((kind) => {
                   const n = path.gaps.filter((g) => g.kind === kind).length;
                   const Icon = GAP_ICON[kind];
-                  return (
-                    <a key={kind} href={`#gap-${kind}`} className={`gap-tile g-${kind}${n ? "" : " none"}`}>
+                  const inner = (
+                    <>
                       <Icon size={20} aria-hidden />
                       <strong>{n}</strong>
                       <span>{GAP_LABEL[kind][0]}</span>
+                    </>
+                  );
+                  // Only a tile with gaps links to its list; an empty kind has no list to jump to.
+                  return n ? (
+                    <a key={kind} href={`#gap-${kind}`} className={`gap-tile g-${kind}`}>
+                      {inner}
                     </a>
+                  ) : (
+                    <div key={kind} className={`gap-tile g-${kind} none`}>
+                      {inner}
+                    </div>
                   );
                 })}
               </div>

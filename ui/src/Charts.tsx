@@ -18,11 +18,14 @@ export function Ring({
   parts,
   size = 132,
   stroke = 10,
+  label,
   children,
 }: {
   parts: Part[];
   size?: number;
   stroke?: number;
+  /** The headline in the middle, in words, for screen readers. */
+  label?: string;
   children?: ReactNode;
 }) {
   const total = sum(parts);
@@ -35,14 +38,15 @@ export function Ring({
       className="ring"
       style={{ width: size, height: size }}
       role="img"
-      aria-label={parts.map((p) => `${p.label} ${p.value}`).join(", ")}
+      aria-label={[label, ...parts.map((p) => `${p.label} ${p.value}`)].filter(Boolean).join(", ")}
     >
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
         <circle cx={size / 2} cy={size / 2} r={r} className="ring-track" strokeWidth={stroke} />
         {total > 0 &&
           parts.map((p) => {
             if (!p.value) return null;
-            const len = Math.max(0, (p.value / total) * c - gap);
+            // A small part still shows as a sliver instead of vanishing into the gap.
+            const len = Math.max(1.5, (p.value / total) * c - gap);
             const arc = (
               <circle
                 key={p.label}
@@ -62,7 +66,9 @@ export function Ring({
             return arc;
           })}
       </svg>
-      <div className="ring-center">{children}</div>
+      <div className="ring-center" aria-hidden>
+        {children}
+      </div>
     </div>
   );
 }
@@ -118,7 +124,7 @@ export function Bars({ rows }: { rows: { label: string; share: number | null; no
         <div key={r.label} className="hbar" title={`${r.label}: ${r.note}`}>
           <span className="hbar-label">{r.label}</span>
           <span className="hbar-track" role="img" aria-label={`${r.label}: ${r.note}`}>
-            {r.share !== null && <span className={`hbar-fill t-${r.tone}`} style={{ width: `${Math.max(1, r.share * 100)}%` }} />}
+            {!!r.share && <span className={`hbar-fill t-${r.tone}`} style={{ width: `${Math.max(1, r.share * 100)}%` }} />}
           </span>
           <span className="hbar-note">{r.note}</span>
         </div>

@@ -2,6 +2,16 @@
 
 Date: 2026-12-17. Phase: milestone 0.4 learning intelligence in progress. Milestones 0.1 to 0.3 signed off (gates #1 to #3 closed); 0.2 open items in #116.
 
+## 2026-12-17: Visual Stats, Knowledge and Paths pages (agent, branch agent/visual-pages)
+
+- Owner asked for the global pages to be visual instead of text, for a visual learner.
+- New `ui/src/Charts.tsx`: Ring (parts with a 2px gap, small parts kept as a sliver), Legend, Waffle (10 by 10, one square per percent), Columns, Bars. Every mark has a title and every chart an aria-label with its headline, so no state is shown by color alone.
+- Stats: completion ring (completed, read with the quiz open, not started; totals say "about" while chapters are unmapped), first-try waffle, icon tiles, depth columns, a ring per book, adaptive vs standard as bars with the table behind "Show as a table", an icon per fact.
+- Knowledge: mastery ring with the review and profile actions, Study next as cards with a large moon phase, "Your sky" map (book band, chapter constellation, concept moon phase that opens the lesson) with state filters that dim the rest and list the matches, missing topics as dashed circles.
+- Paths: progress ring by the title, steps on a constellation line with moon phases, one tile per gap kind with icon and count that jumps to its list.
+- Checks: cargo fmt, clippy -D warnings, cargo test --workspace (26 suites ok), npx tsc --noEmit, npm run build, node src/formula.ts, node src/palette.ts all pass. Independent review agent: no blocking issues; its 8 findings fixed. Live check on the debug app with the owner's test library: all three pages render (docs/screenshots/visual-*.jpg).
+- Not done: chapter titles on the sky map (the knowledge profile only carries chapter numbers).
+
 ## 2026-12-17: V03 branching scenarios and declarative simulations (agent, branch agent/v03-scenarios, stacked on V01)
 
 - Issue #36 claimed. ADR 0007 (`docs/adr/0007-declarative-simulations.md`, accepted by the owner on 2026-12-17): simulations stay typed data plus formulas parsed by the safe evaluator; no model-written code runs, in a sandbox or anywhere else.
