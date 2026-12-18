@@ -2,6 +2,25 @@
 
 Date: 2026-12-17. Phase: milestone 0.4 learning intelligence in progress. Milestones 0.1 to 0.3 signed off (gates #1 to #3 closed); 0.2 open items in #116.
 
+## 2026-12-17: V01 interactive visuals (agent, branch agent/v01-visuals)
+
+- Issue #34 claimed. The lesson model writes data only; code validates it, draws it and evaluates every formula with the existing safe evaluator (`formula.rs`, `formula.ts`). No model text runs as code.
+- New and changed blocks in `crates/teaching/src/lib.rs`:
+  - `plot`: curves over one quantity with up to two parameters. Curves that do not parse, read unknown names, leave the number range, are flat along x or feed each other are dropped, and so are parameters no curve reads. Axes stay fixed across parameter settings. A readout gives each curve's value at the cursor.
+  - `equation`: 1 to 4 inputs and a result, shown as the formula in words, with the current numbers, and the result.
+  - `diagram`: node kinds start, end and decision make it a flowchart. Arrow keys follow the arrows, "Linked only" keeps the boxes linked to the selected one, zoom in and out.
+  - `timeline`: proportional placement when dates are numbers, arrow-key stepping, period filter, a citation per event. Labels longer than 14 characters show the event number.
+  - Every visual has a text description written by code from its data and shows its verified page citation or the Interpretation label.
+- `layout.rs`: Quantity lessons ask for a plot and an equation, Process lessons for a diagram, Story lessons for a timeline when the lesson model left them out.
+- UI: `ui/src/Figures.tsx` (plot, equation, sliders, text descriptions), `ui/src/Lesson.tsx` (flowchart, timeline). Slider values snap to the precision they are shown at, so the formula uses the number on screen.
+- Checks at c130d82: `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (all pass), `npx tsc --noEmit` and `npm run build` pass. Test: `visuals_are_validated_and_cited`.
+- Live check 2026-12-17, debug app, local Qwen3 4B only, The Art of War:
+  - Plot: the slider changes the readout; text description present. `docs/screenshots/v01-plot.jpg`.
+  - Equation: Section 40 citation; "1,000 x 1.8 = 1,800" after the snap fix (it read 1,772 before). `docs/screenshots/v01-equation.jpg`.
+  - Timeline: "Sun Tzu's experiment with women", short "512 B.C." labels, 1 of 10 stepping, Section 8 citation, text description. `docs/screenshots/v01-timeline.jpg`.
+  - Not run in the app: the flowchart with "Linked only" and zoom. No Process-shape concept came up in the sessions run. V-01 is partly verified.
+- Not done: owner review, merge and V-01 acceptance. VD01 visual signoff stays the owner's.
+
 
 ## 2026-12-17: Night Chart design system (agent, branch agent/design-system)
 

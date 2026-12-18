@@ -14,7 +14,7 @@
 | 0.2 | [#2](https://github.com/ch1kim0n1/gen-z-reading-engine/issues/2) accepted | #17–#22 | 6/6 | Import/read books, search and explore graph |
 | 0.3 | [#3](https://github.com/ch1kim0n1/gen-z-reading-engine/issues/3) accepted | #23–#28 | 6/6 | Personalized visual lesson with citations and restart/resume |
 | 0.4 | [#4](https://github.com/ch1kim0n1/gen-z-reading-engine/issues/4) | #29–#33 | 3/5 | Learning paths, mastery and knowledge gaps |
-| 0.5 | [#5](https://github.com/ch1kim0n1/gen-z-reading-engine/issues/5) | #34–#39 | 0/6 | Interactive diagrams, simulations and comics |
+| 0.5 | [#5](https://github.com/ch1kim0n1/gen-z-reading-engine/issues/5) | #34–#39 | 0/6 (V01, V03 in review) | Interactive diagrams, simulations and comics |
 | 0.6 | [#6](https://github.com/ch1kim0n1/gen-z-reading-engine/issues/6) | #40–#44 | 0/5 | Narration, videos, research and discovery |
 | 0.7 | [#7](https://github.com/ch1kim0n1/gen-z-reading-engine/issues/7) | #45–#50 | 0/6 | Export, recovery, sync, plugins and privacy |
 | 0.8 | [#8](https://github.com/ch1kim0n1/gen-z-reading-engine/issues/8) | #51–#54 | 0/4 | Invited alpha using working builds |
