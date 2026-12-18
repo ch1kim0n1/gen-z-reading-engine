@@ -80,6 +80,7 @@ import {
   type SourcePage,
 } from "./api";
 import { ComfortButton } from "./Comfort";
+import { ComicSection } from "./Comic";
 import { marked } from "./Reader";
 import { Tip } from "./Tip";
 import { Thinking } from "./App";
@@ -844,6 +845,17 @@ export function LessonView({
                   onNotes={(all) => setNotes(lessonOnly(all))}
                   fail={fail}
                 />
+
+                <section className="block">
+                  <ComicSection
+                    key={`${bookId}:${chapter}:${concept}`}
+                    bookId={bookId}
+                    chapter={chapter}
+                    concept={concept}
+                    onSource={openSource}
+                    fail={fail}
+                  />
+                </section>
 
                 <section className="block">
                   <ExplainBack

@@ -272,6 +272,18 @@ export type Lesson = {
   blocks: Block[];
 };
 
+/** V04: a storyboard the model wrote and the app draws (crates/teaching/src/comic.rs). */
+export type ComicLine = { speaker: string; text: string };
+export type ComicCharacter = {
+  name: string;
+  role: string;
+  look: { color: number; hair: "short" | "long" | "bun" | "none"; extra: "none" | "glasses" | "hat" | "scarf" };
+};
+export type ComicSetting = "room" | "office" | "field" | "camp" | "road" | "hall" | "market" | "night";
+export type ComicPanel = { id: string; setting: ComicSetting; caption: string; lines: ComicLine[]; evidence: Evidence[] };
+export type Comic = { title: string; cast: ComicCharacter[]; panels: ComicPanel[] };
+export type ComicRecord = { comic: Comic; approved: boolean; change: string; at: string };
+
 export type Shape = "argument" | "quantity" | "process" | "trade_off" | "spectrum" | "story";
 
 export type Answer = {
@@ -418,6 +430,16 @@ export const api = {
     invoke<{ change: string; at: string; blocks: number }[]>("lesson_history", { bookId, chapter, concept, readFirst }),
   restoreLesson: (bookId: string, chapter: number, concept: number, version: number, readFirst = false) =>
     invoke<Lesson>("restore_lesson", { bookId, chapter, concept, version, readFirst }),
+  comic: (bookId: string, chapter: number, concept: number) => invoke<ComicRecord | null>("comic", { bookId, chapter, concept }),
+  planComic: (bookId: string, chapter: number, concept: number) => invoke<ComicRecord>("plan_comic", { bookId, chapter, concept }),
+  approveComic: (bookId: string, chapter: number, concept: number, reviewed: string) =>
+    invoke<ComicRecord>("approve_comic", { bookId, chapter, concept, reviewed }),
+  editComicPanel: (bookId: string, chapter: number, concept: number, panel: string, caption: string, lines: ComicLine[]) =>
+    invoke<ComicRecord>("edit_comic_panel", { bookId, chapter, concept, panel, caption, lines }),
+  comicHistory: (bookId: string, chapter: number, concept: number) =>
+    invoke<{ change: string; at: string; approved: boolean }[]>("comic_history", { bookId, chapter, concept }),
+  restoreComic: (bookId: string, chapter: number, concept: number, version: number) =>
+    invoke<ComicRecord>("restore_comic", { bookId, chapter, concept, version }),
   chapterCoverage: (bookId: string, chapter: number) =>
     invoke<{ pages: number[]; cited: number[] }>("chapter_coverage", { bookId, chapter }),
   expandPhrase: (bookId: string, chapter: number, concept: number, phrase: string, after: number, readFirst = false) =>
