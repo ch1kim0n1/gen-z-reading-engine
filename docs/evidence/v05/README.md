@@ -62,7 +62,7 @@ The real `LessonView` with faked backend commands (`docs/evidence/v05/harness.ts
 | A part never scrolled into view exports visible | PASS (bug found and fixed in this run) |
 | Export panel takes focus; `aria-controls` matches its id; hiding a part closes it | PASS |
 
-## Desktop run
+## Desktop run (earlier attempt)
 
 NOT RUN. The debug build compiled (`tauri build --debug --bundles app`, exit 0) and started, but the new binary asked macOS for keychain access to the database key. Only the owner answers that prompt, so the window never opened. The app was stopped.
 
@@ -73,6 +73,28 @@ NOT RUN. The debug build compiled (`tauri build --debug --bundles app`, exit 0) 
 | Regenerate a part | Local model PASS for 5 kinds; browser test page PASS; NOT RUN in the app |
 | Restore the original revision | Storage test PASS (restart included); NOT RUN in the app |
 | Export an allowed part; the file opens | Browser test page PASS (page rendered); the save dialog from Rust and the written file NOT RUN in the app |
+
+## Desktop run
+
+Run on 2026-12-17 in the debug desktop build (`tauri build --debug --bundles app`, exit 0) from main at ea2fd8e, then again after a restart with this branch's fixes (`agent/desktop-acceptance-v02-v06`). Data folder: a scratch copy, not the owner's library. Model: Qwen3-4B-Instruct-2507 Q4_0 through llama-server on 127.0.0.1 only. The app was driven through macOS accessibility in the background: clicks and Tab, Space and Esc as keys; letter shortcuts (`]`, `[`, `?`, `F`, `P`) as typed text, which the app receives as key presses.
+
+The Art of War, concept 1 "Harmony Before Action".
+
+| Check | Result |
+|---|---|
+| Move the quote above the first explanation | PASS (`desktop-moved.jpg`) |
+| Hide the quote; the explanation becomes the first part | PASS (`desktop-hidden.jpg`) |
+| Regenerate the first explanation with the local model: a new part, "Harmony Before Action", 5 paragraphs, in about 60 s | PASS (`desktop-regenerated.jpg`) |
+| History lists Generated, Moved a part, Hid a part, Regenerated a part | PASS (`desktop-history.jpg`) |
+| Restore "Generated": the original explanation and the quote are back in their places | PASS (`desktop-restored.jpg`) |
+| Export the explanation: the panel says 1 passage, 10 words; the save dialog opens from Rust; the file is written to Documents | PASS (`desktop-export-saved.jpg`) |
+| The saved file has no script, frame or `javascript:`; it opens in a browser with the text and the citation | PASS (`desktop-export-opened.jpg`, after the fix below) |
+| Quit and reopen: the lesson is the restored one, and History has all 5 versions | PASS (`desktop-history-after-restart.jpg`) |
+
+Found and fixed:
+
+- The exported page lost the book's color: the app paints it on a background layer the page leaves out, so the page fell back to the default dark. The page now paints the book's background itself. Rechecked in the app: a second export opens in the book's red.
+- After a restore, History said "Restored the version from 2026-12-18" while the list showed that version at 12/17/2026, 8:20 PM. The label took the UTC date. It now stores the full time, and History shows it in the reader's time zone, like the rest of the list. Labels saved before this change keep their old text.
 
 ## Independent review
 

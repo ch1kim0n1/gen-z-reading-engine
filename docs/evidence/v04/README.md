@@ -70,6 +70,22 @@ After the review fixes, on the test page: editor spans the full row (798 px), fo
 
 How the UI was run: the real `ComicSection` component in the browser pane through a local test page that answers the comic commands with the storyboard the local model wrote (`harness.tsx.txt`, not part of the app). The desktop build was not shown, because the owner's screen was on a full-screen Space.
 
-NOT RUN in the desktop build: the panel edit and seeing the comic after a restart. Both are covered by the desktop unit test. Rerun them in the app before asking for V-04 acceptance.
+The desktop run below covers the panel edit and the restart.
+
+## Desktop run 2
+
+Run on 2026-12-17 in the debug desktop build (`tauri build --debug --bundles app`, exit 0) from main at ea2fd8e, then again after a restart with this branch's fixes (`agent/desktop-acceptance-v02-v06`). Data folder: a scratch copy, not the owner's library. Model: Qwen3-4B-Instruct-2507 Q4_0 through llama-server on 127.0.0.1 only. The app was driven through macOS accessibility in the background: clicks and Tab, Space and Esc as keys; letter shortcuts (`]`, `[`, `?`, `F`, `P`) as typed text, which the app receives as key presses.
+
+| Check | Result |
+|---|---|
+| The approved comic "Harmony Before Action" is there from the earlier run: 6 panels, each with a page citation | PASS |
+| Edit panel 3: add a line for General Li, "Trust comes before the march.", save | PASS (`desktop-panel-edited.jpg`) |
+| Quit and reopen the app: panel 3 has the new line; panels 1, 2 and 4 to 6 are unchanged | PASS (`desktop-panel-after-restart.jpg`) |
+| Cast: General Li, Sergeant Mei and Corporal Chen keep their look and colors in every panel | PASS by eye |
+
+Panel IDs are not shown in the UI. That an edit keeps the other panels' IDs is checked by the desktop unit test, not in this run.
+
+Note on typing: in the background, the app ignores Cmd+A in a text field, so replacing a line's text inserted the new words into the old ones. That edit was cancelled unsaved; the line was then added as a new line. A person using the keyboard selects text normally.
+
 
 Not built: a style picker (the comic uses the book's own visual profile) and regenerating a single panel with the model.
