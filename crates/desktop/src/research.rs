@@ -306,6 +306,10 @@ pub(crate) async fn read_paper(state: State<'_, Shared>, book_id: String) -> Cmd
         let mut storage = shared.storage()?;
         // Gone if the book was removed while the AI was reading.
         load(&storage, &book_id)?;
+        let old = cached::<ReportRecord>(&storage, REPORT_KIND, |r| r.book_id == book_id)?.pop();
+        if !report.checked && old.is_some_and(|r| r.report.checked) {
+            return Err("The claims of this new reading could not be checked, so the earlier report stays. Try again.".into());
+        }
         storage
             .put_record(
                 REPORT_KIND,

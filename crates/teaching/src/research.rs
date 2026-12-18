@@ -59,7 +59,7 @@ impl PaperReport {
 
     /// Take the parts this report lacks from a second reading.
     pub fn fill_from(&mut self, mut other: PaperReport) {
-        let checked = other.checked;
+        let (checked, dropped) = (other.checked, other.dropped);
         let mut took = false;
         for (mine, theirs) in self.parts().into_iter().zip(other.parts()) {
             if mine.is_empty() && !theirs.is_empty() {
@@ -67,7 +67,10 @@ impl PaperReport {
                 took = true;
             }
         }
-        self.checked &= checked || !took;
+        if took {
+            self.checked &= checked;
+            self.dropped += dropped;
+        }
     }
 }
 
@@ -421,8 +424,10 @@ mod tests {
         r.fill_from(PaperReport {
             question: vec![claim("Does spacing help memory?", "We ask whether")],
             results: vec![claim("Other.", "Other")],
+            dropped: 3,
             ..Default::default()
         });
+        assert_eq!(r.dropped, 5);
         assert_eq!((r.question.len(), r.results.len()), (1, 1));
         assert!(!r.is_bare());
         assert!(!r.checked, "the filled part was never checked");
