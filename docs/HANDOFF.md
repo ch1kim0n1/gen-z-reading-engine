@@ -16,7 +16,7 @@ Date: 2026-12-17. Phase: milestone 0.4 learning intelligence in progress. Milest
   - Two-step scenario, "Seven Criteria for Victory": Decision 1 and Decision 2 each show a consequence with a Section 37 citation, then "You kept to the author's reasoning at every step. 2 decisions." `docs/screenshots/v03-branching.jpg`.
   - Mastery line "Developing, 0 of 1 scenarios on the best path": the first run was stored and the replay was not counted. `docs/screenshots/v03-evidence.jpg`.
   - Not done separately in the app: changing 2 simulation parameters and comparing with a hand calculation. The reference calculation is covered by the unit test above.
-- Owner approved ADR 0007 and the merge of #134 and #135 on 2026-12-17 ("Approve and merge"). Still open: V-03 gate acceptance.
+- Owner approved ADR 0007 and the merge of #134 and #135 on 2026-12-17 ("Approve and merge"), then accepted V-03 ("Accept V-01 and V-03") and signed off the VD01 visuals ("VD01 is pretty good, i like it"). V03 complete; #36 closed.
 
 ## 2026-12-17: V01 interactive visuals (agent, branch agent/v01-visuals)
 
@@ -35,7 +35,7 @@ Date: 2026-12-17. Phase: milestone 0.4 learning intelligence in progress. Milest
   - Equation: Section 40 citation; "1,000 x 1.8 = 1,800" after the snap fix (it read 1,772 before). `docs/screenshots/v01-equation.jpg`.
   - Timeline: "Sun Tzu's experiment with women", short "512 B.C." labels, 1 of 10 stepping, Section 8 citation, text description. `docs/screenshots/v01-timeline.jpg`.
   - Not run in the app: the flowchart with "Linked only" and zoom. No Process-shape concept came up in the sessions run. V-01 is partly verified.
-- Owner approved the merge of #134 on 2026-12-17. Still open: the flowchart check in the app, V-01 gate acceptance and VD01 visual signoff.
+- Owner approved the merge of #134 on 2026-12-17, accepted V-01 and signed off the VD01 visuals the same day. V01 complete; #34 closed. Known gap: the flowchart's "Linked only" filter and zoom were not run in the app.
 
 
 ## 2026-12-17: Night Chart design system (agent, branch agent/design-system)
