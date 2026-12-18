@@ -1,0 +1,51 @@
+// Local test page for V06 (and V05) (git-excluded). Fakes the lesson commands; keeps every version in memory.
+import "./tokens.css";
+import "./styles.css";
+import { LessonView } from "./Lesson";
+import * as Tooltip from "@radix-ui/react-tooltip";
+import { createRoot } from "react-dom/client";
+import fx from "./__tr-fixture.json";
+const plan = { summary: "", concepts: [{ title: "Harmony before action", why: "Because.", difficulty: 1 }] };
+const long = Array.from({ length: 80 }, (_, i) => `word${i}`).join(" ");
+const first = {
+  concept: "Harmony before action", hook: "Agree first, then march.", blocks: [
+    fx.original,
+    { type: "explain", title: "Why harmony comes first", paragraphs: ["An army that is not united cannot be led into battle."], evidence: [{ text: "harmony and confidence are the first requisites", page: 66 }, { text: "blend and harmonize the different elements", page: 67 }] },
+    { type: "quote", text: long, page: 68, verified: true },
+    { type: "steps", title: "Before the march", steps: [{ title: "Count", detail: "Weigh the forces." }, { title: "Agree", detail: "Unite the officers." }, { title: "March", detail: "Move as one." }] },
+    { type: "key_idea", text: "Unity is a precondition, not a result." },
+    { type: "flashcards", cards: [{ front: "First requisite?", back: "Harmony & confidence <b>" }, { front: "Then?", back: "Action." }] },
+  ] };
+const versions: { lesson: any; change: string; at: string }[] = [];
+const push = (l: any, change: string) => (versions.push({ lesson: structuredClone(l), change, at: new Date().toISOString() }), structuredClone(l));
+push(first, "Generated");
+const cur = () => structuredClone(versions.at(-1)!.lesson);
+const words = (b: any) => [...(b.evidence ?? []).map((e: any) => e.text), ...(b.type === "quote" ? [b.text] : [])].map((t: string) => t.split(/\s+/).length);
+(window as any).saved = [];
+(window as any).__TAURI_INTERNALS__ = {
+  transformCallback: () => 0,
+  invoke: async (cmd: string, a: any) => {
+    (window as any).calls = [...((window as any).calls ?? []), cmd];
+    if (cmd === "chapter_plan") return plan;
+    if (cmd === "lesson") return cur();
+    if (cmd === "get_progress") return { last: null, done: [], passed: [], quiz: {} };
+    if (cmd === "concept_mastery") return { mastery: "unseen", evidence: { read: false, quizzes: 0, first_try: 0, assessments: [], teach_backs: [], reviews: [], misconceptions: [] } };
+    if (cmd === "chapter_coverage") return { pages: [], cited: [] };
+    if (cmd === "lesson_history") return versions.map((v) => ({ change: v.change, at: v.at, blocks: v.lesson.blocks.length }));
+    if (cmd === "restore_lesson") return push(versions[a.version].lesson, "Restored the version from today");
+    if (cmd === "edit_lesson_block") { const l = cur(); const i = a.index; if (a.op === "up") [l.blocks[i - 1], l.blocks[i]] = [l.blocks[i], l.blocks[i - 1]]; else [l.blocks[i], l.blocks[i + 1]] = [l.blocks[i + 1], l.blocks[i]]; return push(l, "Moved a part"); }
+    if (cmd === "hide_lesson_part") { const l = cur(); const [b] = l.blocks.splice(a.index, 1); let at = a.index; for (const h of [...(l.hidden ?? [])].map((h: any) => h.at).sort((x: number, y: number) => x - y)) if (h <= at) at++; (l.hidden ??= []).push({ at, block: b }); return push(l, "Hid a part"); }
+    if (cmd === "show_lesson_part") { const l = cur(); const [h] = l.hidden.splice(a.hidden, 1); const before = l.hidden.filter((x: any) => x.at < h.at).length; l.blocks.splice(Math.min(h.at - before, l.blocks.length), 0, h.block); return push(l, "Showed a hidden part"); }
+    if (cmd === "regenerate_lesson_part") { await new Promise((t) => setTimeout(t, 500)); const l = cur(); const b = l.blocks[a.index]; if (b.title) b.title = `${b.title} (new)`; else if (b.text) b.text = `${b.text} (new)`; return push(l, "Regenerated a part"); }
+    if (cmd === "part_export_preview") { const b = cur().blocks[a.index]; const w = words(b); const total = w.reduce((x: number, y: number) => x + y, 0); const long = Math.max(0, ...w) > 60; return { allowed: !long && total <= 120, kind: b.type, passages: w.length, quoted_words: total, reason: long ? `One passage quotes ${Math.max(...w)} words of the book; an export may quote at most 60 at a time.` : "" }; }
+    if (cmd === "part_translation") return (window as any).tr?.[a.language] ?? null;
+    if (cmd === "translate_part") { await new Promise((t) => setTimeout(t, 500)); const b = (fx as any)[a.language]; if (!b) throw "The model's answer couldn't be used."; (window as any).tr = { ...(window as any).tr, [a.language]: { language: a.language, name: a.language === "es" ? "Spanish" : "Japanese", block: b, at: "now" } }; return (window as any).tr[a.language]; }
+    if (cmd === "export_lesson_part") { (window as any).saved.push(a); return "/Users/test/part.html"; }
+    return [];
+  },
+};
+createRoot(document.getElementById("root")!).render(
+  <Tooltip.Provider><div className="app"><header className="topbar">TOPBAR</header>
+    <LessonView bookId="b" chapter={0} concept={0} onNext={() => {}} onBack={() => {}} onRead={() => {}} onFullLesson={() => {}} fail={(e) => ((window as any).err = String(e))} />
+  </div></Tooltip.Provider>,
+);
