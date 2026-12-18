@@ -100,10 +100,12 @@
         "D04",
         "D05"
       ],
-      "owner_accepted": false,
+      "owner_accepted": true,
       "visual_direction": [
         "VD01"
-      ]
+      ],
+      "accepted_date": "2026-12-18",
+      "acceptance_note": "Owner accepted milestone 0.6 in chat (\"Accept 0.6\"). Not run: recommending videos by search (D-02), and drawing through OpenAI with its over-budget refusal in the app (D-03). Those checks, the VD01 visual signoff and ADR 0009 are open in #150."
     },
     {
       "version": "0.7",
