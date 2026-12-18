@@ -1,10 +1,34 @@
-import { ArrowDown, ArrowUp, ArrowRight, Eye, EyeOff, GitBranch, RotateCcw, Sparkles, Trash2, X } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowRight,
+  BookX,
+  CircleHelp,
+  Eye,
+  EyeOff,
+  GitBranch,
+  Lock,
+  RotateCcw,
+  Sparkles,
+  Trash2,
+  TriangleAlert,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, type GapKind, type LearningPath, type PathEdit, type PathStepView } from "./api";
+import { Ring } from "./Charts";
 import { MASTERY_LABEL } from "./Lesson";
+import { Phase } from "./Phase";
 
 /** Most urgent first: what evidence says is shaky, then what blocks later steps. */
 const GAP_ORDER: GapKind[] = ["weakness", "prerequisite", "unassessed", "missing_source"];
+const GAP_ICON: Record<GapKind, LucideIcon> = {
+  weakness: TriangleAlert,
+  prerequisite: Lock,
+  unassessed: CircleHelp,
+  missing_source: BookX,
+};
 const GAP_LABEL: Record<GapKind, [string, string]> = {
   weakness: ["Not solid yet", "Your answers or checks show it hasn't settled."],
   prerequisite: ["Needed for later steps", "Later steps build on these, and they aren't demonstrated yet."],
@@ -75,8 +99,7 @@ export function Paths({
     <section className="stats paths">
       <h1>Learning paths</h1>
       <p className="muted">
-        Say what you want to be able to do. The path picks concepts from your mapped chapters and puts what each one needs
-        first.
+        Say what you want to be able to do. The path picks concepts from your mapped chapters and puts what each one needs first.
       </p>
 
       <form
@@ -122,7 +145,18 @@ export function Paths({
       {path && (
         <section className="stats-block" aria-labelledby="path-title">
           <div className="path-head">
-            <div>
+            <Ring
+              label={`${path.done} of ${path.active} steps demonstrated`}
+              size={72}
+              stroke={7}
+              parts={[
+                { value: path.done, tone: "good", label: "Demonstrated" },
+                { value: Math.max(0, path.active - path.done), tone: "faint", label: "Still to go" },
+              ]}
+            >
+              <strong className="ring-small">{path.active ? `${Math.round((path.done / path.active) * 100)}%` : "0%"}</strong>
+            </Ring>
+            <div className="path-title">
               <h2 id="path-title">{path.name}</h2>
               <p className="muted">
                 {path.active ? `${path.done} of ${path.active} steps demonstrated` : "No steps on this path"}
@@ -131,7 +165,15 @@ export function Paths({
             </div>
             <div className="path-actions">
               {path.next && (
-                <button className="btn primary" onClick={() => openStep(path, path.steps.find((s) => s.concept === path.next)!)}>
+                <button
+                  className="btn primary"
+                  onClick={() =>
+                    openStep(
+                      path,
+                      path.steps.find((s) => s.concept === path.next)!,
+                    )
+                  }
+                >
                   Continue <ArrowRight size={14} />
                 </button>
               )}
@@ -165,17 +207,25 @@ export function Paths({
 
           <ol className="path-steps">
             {path.steps.map((s, i) => (
-              <li key={s.concept} className={`path-step${s.skipped || s.gone ? " off" : ""}${s.concept === path.next ? " next" : ""}`}>
-                <span className={`path-mark m-${s.mastery}`} aria-hidden />
+              <li
+                key={s.concept}
+                className={`path-step${s.skipped || s.gone ? " off" : ""}${s.concept === path.next ? " next" : ""}`}
+              >
+                <span className="path-node">
+                  <Phase mastery={s.mastery} size={22} label={false} />
+                </span>
                 <button className="path-open" disabled={s.gone || s.skipped} onClick={() => openStep(path, s)}>
                   <strong>{s.title}</strong>
-                  <span className="muted">
-                    {s.gone ? "No longer in your library" : `${s.book_title} · ${s.reason}`}
-                  </span>
+                  <span className="muted">{s.gone ? "No longer in your library" : `${s.book_title} · ${s.reason}`}</span>
                 </button>
                 <span className="path-state">{s.skipped ? "Skipped" : MASTERY_LABEL[s.mastery]}</span>
                 <span className="path-tools">
-                  <button className="btn ghost icon-btn" aria-label={`Move "${s.title}" up`} disabled={i === 0} onClick={() => move(path, i, -1)}>
+                  <button
+                    className="btn ghost icon-btn"
+                    aria-label={`Move "${s.title}" up`}
+                    disabled={i === 0}
+                    onClick={() => move(path, i, -1)}
+                  >
                     <ArrowUp size={14} />
                   </button>
                   <button
@@ -209,13 +259,37 @@ export function Paths({
             <section className="path-gaps" aria-labelledby="gaps-title">
               <h2 id="gaps-title">Gaps</h2>
               <p className="muted">What stands between you and this objective, from what you have read, answered and checked.</p>
+              <div className="gap-summary">
+                {GAP_ORDER.map((kind) => {
+                  const n = path.gaps.filter((g) => g.kind === kind).length;
+                  const Icon = GAP_ICON[kind];
+                  const inner = (
+                    <>
+                      <Icon size={20} aria-hidden />
+                      <strong>{n}</strong>
+                      <span>{GAP_LABEL[kind][0]}</span>
+                    </>
+                  );
+                  // Only a tile with gaps links to its list; an empty kind has no list to jump to.
+                  return n ? (
+                    <a key={kind} href={`#gap-${kind}`} className={`gap-tile g-${kind}`}>
+                      {inner}
+                    </a>
+                  ) : (
+                    <div key={kind} className={`gap-tile g-${kind} none`}>
+                      {inner}
+                    </div>
+                  );
+                })}
+              </div>
               {GAP_ORDER.map((kind) => {
                 const gaps = path.gaps.filter((g) => g.kind === kind);
                 if (!gaps.length) return null;
+                const GapIcon = GAP_ICON[kind];
                 return (
-                  <div key={kind} className="gap-group">
+                  <div key={kind} id={`gap-${kind}`} className={`gap-group g-${kind}`}>
                     <h3>
-                      <span className={`gap-dot g-${kind}`} aria-hidden />
+                      <GapIcon size={16} className="gap-icon" aria-hidden />
                       {GAP_LABEL[kind][0]}
                     </h3>
                     <p className="muted">{GAP_LABEL[kind][1]}</p>
@@ -231,7 +305,8 @@ export function Paths({
                               <p className="muted">Why it helps: {g.benefit}</p>
                               {books.length > 0 && (
                                 <p className="muted">
-                                  Suggested by the AI, not checked: {books.map((b) => (b.author ? `${b.title} (${b.author})` : b.title)).join(", ")}.
+                                  Suggested by the AI, not checked:{" "}
+                                  {books.map((b) => (b.author ? `${b.title} (${b.author})` : b.title)).join(", ")}.
                                 </p>
                               )}
                             </div>
