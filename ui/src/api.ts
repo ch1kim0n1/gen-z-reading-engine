@@ -513,6 +513,13 @@ export const api = {
 };
 
 /** Stable per-book hue so every book gets its own visual world (VD01). */
+/** A version's change note, with a restored version's timestamp shown in the reader's time zone. */
+export function changeLabel(change: string): string {
+  const m = /^Restored the version from (\d{4}-\d\d-\d\dT\S+)$/.exec(change);
+  const at = m ? new Date(m[1]) : null;
+  return at && !isNaN(at.getTime()) ? `Restored the version from ${at.toLocaleString()}` : change;
+}
+
 export function bookHue(title: string): number {
   let h = 0;
   for (const ch of title) h = (h * 31 + ch.codePointAt(0)!) % 360;

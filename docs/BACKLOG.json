@@ -1133,7 +1133,7 @@
         {
           "type": "pull_request",
           "branch": "agent/v02-animation",
-          "note": "Play, pause, restart and speed for steps, timelines and flowcharts (ui/src/Play.tsx, steps.ts, Lesson.tsx); Reading settings > Motion (System or Reduced) through CSS and MotionConfig; lesson keys ] [ Alt+arrows, F focus mode, ? keys list, Esc. V-02 run on the real components in a browser test page with a fixed lesson: all checks PASS (docs/evidence/v02/README.md); NOT RUN in the desktop build because its window could not be shown. Owner acceptance pending"
+          "note": "Play, pause, restart and speed for steps, timelines and flowcharts (ui/src/Play.tsx, steps.ts, Lesson.tsx); Reading settings > Motion (System or Reduced) through CSS and MotionConfig; lesson keys ] [ Alt+arrows, F focus mode, ? keys list, Esc. V-02 run on the real components in a browser test page with a fixed lesson: all checks PASS (docs/evidence/v02/README.md). Desktop run 2026-12-17: play and pause a timeline, Motion Reduced (kept after restart), ] [ ? F Esc, Tab with no trapped focus all PASS; crowded timeline dates fixed. Owner acceptance pending"
         }
       ],
       "visual_direction": [
@@ -1179,7 +1179,7 @@
       "title": "Comic/manga storyboards and character consistency",
       "status": "in_review",
       "evidence": [
-        "docs/evidence/v04/README.md: storyboard model, approval before drawing, panels drawn as SVG in the book's colors, persistent cast, single-panel edit with history. Unit tests and 3 local-model runs pass; plan and approve ran in the desktop build with the local model. Panel edit and restart NOT RUN in the app (covered by a unit test)."
+        "docs/evidence/v04/README.md: storyboard model, approval before drawing, panels drawn as SVG in the book's colors, persistent cast, single-panel edit with history. Unit tests and 3 local-model runs pass; plan and approve ran in the desktop build with the local model. Desktop run 2026-12-17: a panel edit kept after a restart with the other panels unchanged; PASS. Owner acceptance pending."
       ],
       "visual_direction": [
         "VD01"
@@ -1197,7 +1197,7 @@
       "title": "Component composition editor and versioning",
       "status": "in_review",
       "evidence": [
-        "docs/evidence/v05/README.md: hide and show parts in place, regenerate one part through the lesson checks (5 kinds PASS with the local model), export one part as a scriptless web page when its quoted book text is short (60 words a passage, 120 in all), save dialog opened from Rust with the page checked again. Unit, storage-restart and browser-page checks pass; desktop run NOT RUN (keychain prompt for the new build needs the owner)."
+        "docs/evidence/v05/README.md: hide and show parts in place, regenerate one part through the lesson checks (5 kinds PASS with the local model), export one part as a scriptless web page when its quoted book text is short (60 words a passage, 120 in all), save dialog opened from Rust with the page checked again. Unit, storage-restart and browser-page checks pass. Desktop run 2026-12-17: move, hide, regenerate (local model), restore the original, export and open the page, restart; all PASS. Fixed: export lost the book's color; restore label used the UTC date. Owner acceptance pending."
       ],
       "visual_direction": [
         "VD01"
@@ -1214,7 +1214,7 @@
       "title": "Presentation mode and multilingual learning",
       "status": "in_review",
       "evidence": [
-        "docs/evidence/v06/README.md: presentation mode (one part per slide, Overview or Full depth, paragraph reveal, keys, read aloud with auto-advance) and translation of one part into 12 languages with the book's passages and pages kept in the original language and an AI label. Local model translations PASS for 5 parts in 4 languages; unit, storage-restart and browser-page checks pass; fluency not checked; desktop run NOT RUN (keychain prompt for the new build needs the owner)."
+        "docs/evidence/v06/README.md: presentation mode (one part per slide, Overview or Full depth, paragraph reveal, keys, read aloud with auto-advance) and translation of one part into 12 languages with the book's passages and pages kept in the original language and an AI label. Local model translations PASS for 5 parts in 4 languages; unit, storage-restart and browser-page checks pass; fluency not checked. Desktop run 2026-12-17: depth, reveal, keys, read aloud, slide citations, Spanish translation with the English passage kept, translation kept after restart; all PASS. Fixed: presentation title under the macOS window buttons. Owner acceptance pending."
       ],
       "visual_direction": [
         "VD01"

@@ -69,6 +69,7 @@ h1 { letter-spacing: -0.02em; }
   background: var(--bg-raised);
 }
 .mac .topbar { padding-left: 84px; } /* room for the traffic lights */
+.mac .present-bar { padding-left: 84px; }
 .window-controls { display: flex; gap: 2px; margin-left: 6px; margin-right: -8px; }
 .window-controls button { width: 40px; height: 32px; border: none; border-radius: 8px; background: none; color: var(--muted); display: grid; place-items: center; }
 .window-controls button:hover { background: var(--glass-2); color: var(--text); }

@@ -82,9 +82,30 @@ An independent review agent read the diff (it did not run it) and found no block
 
 Left as known limits: the translated part carries one `lang` for all its text, so a screen reader reads a kept English passage with the translation's voice; translations are kept as a new record each time a changed part is translated, with no clean-up.
 
+## Desktop run
+
+Run on 2026-12-17 in the debug desktop build (`tauri build --debug --bundles app`, exit 0) from main at ea2fd8e, then again after a restart with this branch's fixes (`agent/desktop-acceptance-v02-v06`). Data folder: a scratch copy, not the owner's library. Model: Qwen3-4B-Instruct-2507 Q4_0 through llama-server on 127.0.0.1 only. The app was driven through macOS accessibility in the background: clicks and Tab, Space and Esc as keys; letter shortcuts (`]`, `[`, `?`, `F`, `P`) as typed text, which the app receives as key presses.
+
+The Art of War, concept 1 "Harmony Before Action".
+
+| Check | Result |
+|---|---|
+| Present opens in the book's colors with 11 slides at Full depth | PASS |
+| Next reveals the next paragraph ("Slide 2 of 11, paragraph 1 of 3"), then the next | PASS (`desktop-present-reveal.jpg`) |
+| Right arrow, End ("Slide 11 of 11") and Home ("Slide 1 of 11") | PASS |
+| Overview: 7 slides; Next is off on the last | PASS (`desktop-present-overview.jpg`) |
+| Read aloud moves on by itself from slide 1 to 2, then to paragraph 2; Stop reading stops it | PASS |
+| A citation on a slide closes the presentation and opens the original text at that passage | PASS (`desktop-slide-citation.jpg`) |
+| `P` opens the presentation; Esc leaves it | PASS |
+| Translate the first explanation into Spanish with the local model: the label "Translated by AI into Spanish. Book passages stay in the book's language." shows | PASS |
+| Side by side: two columns; the Spanish column keeps the "Section 66" citation | PASS (`desktop-translate-side-by-side.jpg`) |
+| The citation in the Spanish column opens the English passage, highlighted | PASS (`desktop-translated-citation-source.jpg`) |
+| Quit and reopen: the Spanish translation shows at once, without asking the model again | PASS (`desktop-translation-after-restart.jpg`) |
+
+Found and fixed: on macOS the presentation's title sat under the window's close, minimize and zoom buttons. The title bar now leaves room for them, as the app bar does. Rechecked in the app (`desktop-present-title-fixed.jpg`).
+
 ## Not run
 
-- **Desktop app.** NOT RUN. A new debug build asks for keychain access, which only the owner answers, and earlier the window opened on the owner's full-screen Space. Run V-06 in the app before asking for acceptance: present a lesson, change depth, read aloud; translate a part and restart the app to see it stored.
 - Translation quality by a fluent reader: not checked.
 
 ## Known limits

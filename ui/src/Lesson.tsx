@@ -70,6 +70,7 @@ import {
   type RubricQuestion,
   type Highlight,
   useProgress,
+  changeLabel,
   type BookFormat,
   type QaRecord,
   type Block,
@@ -1545,7 +1546,7 @@ function LessonHistory({
           .reverse()
           .map((v, n) => (
             <li key={v.i}>
-              <span>{v.change}</span>
+              <span>{changeLabel(v.change)}</span>
               <span className="muted">
                 {v.at ? new Date(v.at).toLocaleString() : "Earlier"} · {v.blocks} parts
               </span>
@@ -2096,6 +2097,12 @@ function Timeline({
   const [y0, y1] = numeric ? [Math.min(...(years as number[])), Math.max(...(years as number[]))] : [0, 1];
   const left = (k: number) =>
     list.length === 1 ? 50 : numeric ? ((years[k]! - y0) / (y1 - y0)) * 100 : (k / (list.length - 1)) * 100;
+  // Dots close together would print their labels on top of each other: the current one wins, then left to right.
+  // shortcut: a fixed 15% gap assumes the lesson column width, measure the labels if the track gets narrower.
+  const labelled = new Set([at]);
+  list.forEach((_, k) => {
+    if ([...labelled].every((j) => Math.abs(left(j) - left(k)) >= 15)) labelled.add(k);
+  });
   const key = (k: React.KeyboardEvent) => {
     const next = { ArrowRight: at + 1, ArrowDown: at + 1, ArrowLeft: at - 1, ArrowUp: at - 1, Home: 0, End: list.length - 1 }[k.key];
     if (next == null) return;
@@ -2146,7 +2153,7 @@ function Timeline({
             title={`${x.when}: ${x.what}`}
           >
             {/* A long "when" would collide with its neighbours under the dots; the body shows it whole. */}
-            <span className="tl-when">{x.when.length <= 14 ? x.when : k + 1}</span>
+            {labelled.has(k) && <span className="tl-when">{x.when.length <= 14 ? x.when : k + 1}</span>}
           </button>
         ))}
       </div>

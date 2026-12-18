@@ -2789,9 +2789,11 @@ fn restore_lesson(
         .into_iter()
         .nth(version)
         .ok_or("That version wasn't found.")?;
-    let label = match old.at.get(..10) {
-        Some(day) => format!("Restored the version from {day}"),
-        None => "Restored an earlier version".to_string(),
+    // The full timestamp: the history list shows it in the reader's own time zone.
+    let label = if old.at.is_empty() {
+        "Restored an earlier version".to_string()
+    } else {
+        format!("Restored the version from {}", old.at)
     };
     save_lesson(
         &mut storage,
