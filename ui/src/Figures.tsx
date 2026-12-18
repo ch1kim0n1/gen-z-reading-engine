@@ -1,8 +1,8 @@
 import { Sparkles } from "lucide-react";
 import { type ReactNode, useId, useMemo, useState } from "react";
-import { evaluate, parse } from "./formula";
+import { evaluate, parse, type Expr } from "./formula";
 import { Glyph, type GlyphName } from "./Glyphs";
-import type { Side } from "./api";
+import type { Control, Formula, Side } from "./api";
 import { Tip } from "./Tip";
 
 /** Says who set the figure up: the AI, from the chapter. */
@@ -205,8 +205,7 @@ export function Dial({
   );
 }
 
-type Control = { id: string; label: string; min: number; max: number; value?: number | null; unit?: string };
-type Value = { id: string; label: string; expr: string; unit?: string };
+type Value = Formula;
 type Mark = { kind: "count" | "meter" | "plot"; value: string; label?: string; glyph?: GlyphName; per?: number; max?: number; x?: string };
 type Note = { value: string; below?: number; above?: number; text: string };
 
@@ -398,31 +397,251 @@ export function Scene({
       <p className="fig-notes" aria-live="polite">
         {active.map((n) => n.text).join(" ")}
       </p>
-      <div className="fig-controls">
-        {controls.map((c) => {
-          const range = c.max - c.min;
-          const step = range >= 20 && Number.isInteger(c.min) && Number.isInteger(c.max) ? 1 : range / 200;
-          return (
-            <label key={c.id} className="fig-control">
-              <span className="fig-control-head">
-                <span>{c.label}</span>
-                <span className="fig-control-value">
-                  {fmt(ctl[c.id])} {c.unit}
-                </span>
+      <Sliders controls={controls} ctl={ctl} set={setCtl} />
+    </div>
+  );
+}
+
+/** One slider per control; the arrow keys step it, and the value is read out. */
+function Sliders({
+  controls,
+  ctl,
+  set,
+  label,
+}: {
+  controls: Control[];
+  ctl: Record<string, number>;
+  set: (f: (s: Record<string, number>) => Record<string, number>) => void;
+  label?: (c: Control) => string;
+}) {
+  return (
+    <div className="fig-controls">
+      {controls.map((c) => {
+        const range = c.max - c.min;
+        const step = range >= 20 && Number.isInteger(c.min) && Number.isInteger(c.max) ? 1 : range / 200;
+        return (
+          <label key={c.id} className="fig-control">
+            <span className="fig-control-head">
+              <span>{label ? label(c) : c.label}</span>
+              <span className="fig-control-value">
+                {fmt(ctl[c.id])} {c.unit}
               </span>
-              <input
-                type="range"
-                min={c.min}
-                max={c.max}
-                step={step}
-                value={ctl[c.id]}
-                aria-valuetext={`${fmt(ctl[c.id])} ${c.unit ?? ""}`}
-                onChange={(e) => setCtl((s) => ({ ...s, [c.id]: Number(e.target.value) }))}
-              />
-            </label>
-          );
-        })}
+            </span>
+            <input
+              type="range"
+              min={c.min}
+              max={c.max}
+              step={step}
+              value={ctl[c.id]}
+              aria-valuetext={`${fmt(ctl[c.id])} ${c.unit ?? ""}`}
+              onChange={(e) => set((s) => ({ ...s, [c.id]: Number(e.target.value) }))}
+            />
+          </label>
+        );
+      })}
+    </div>
+  );
+}
+
+const startOf = (cs: Control[]) => Object.fromEntries(cs.map((c) => [c.id, c.value ?? c.min]));
+
+/** Round up to 1, 2 or 5 times a power of ten, so axes end on a plain number. */
+function nice(n: number) {
+  if (n <= 0) return 0;
+  const p = 10 ** Math.floor(Math.log10(n));
+  return [1, 2, 5, 10].map((m) => m * p).find((m) => m >= n * 0.999)!;
+}
+
+/** A written account of what the figure shows, built from its data, for screen readers and anyone who prefers text. */
+export function Describe({ text }: { text: string }) {
+  return (
+    <details className="fig-describe">
+      <summary>Text description</summary>
+      <p>{text}</p>
+    </details>
+  );
+}
+
+/** How a curve moves across the horizontal range, in words. */
+function trend(label: string, unit: string, ys: number[], xs: number[], xc: Control) {
+  const first = ys[0];
+  const last = ys[ys.length - 1];
+  const top = Math.max(...ys);
+  const at = xs[ys.indexOf(top)];
+  const span = Math.max(Math.abs(top), Math.abs(Math.min(...ys)), 1e-9);
+  const u = unit ? ` ${unit}` : "";
+  const xu = xc.unit ? ` ${xc.unit}` : "";
+  const move =
+    Math.abs(last - first) < span * 0.02
+      ? `stays near ${fmt(first)}${u}`
+      : `${last > first ? "rises" : "falls"} from ${fmt(first)} to ${fmt(last)}${u}`;
+  const peak = top > Math.max(first, last) + span * 0.05 ? `, peaking at ${fmt(top)}${u} when ${xc.label.toLowerCase()} is ${fmt(at)}${xu}` : "";
+  return `${label} ${move} as ${xc.label.toLowerCase()} goes from ${fmt(xc.min)} to ${fmt(xc.max)}${xu}${peak}.`;
+}
+
+/** Curves over one quantity. The learner moves along it and changes the
+    parameters; the axes stay fixed so the change is visible. */
+export function Plot({
+  title,
+  caption,
+  x,
+  params,
+  curves,
+  footer,
+}: {
+  title: string;
+  caption?: string;
+  x: Control;
+  params: Control[];
+  curves: Formula[];
+  footer?: ReactNode;
+}) {
+  const fs = useMemo(
+    () => curves.flatMap((c) => {
+      const e = parse(c.expr);
+      return e ? [{ ...c, e }] : [];
+    }),
+    [curves],
+  );
+  const [ctl, setCtl] = useState<Record<string, number>>(() => ({
+    ...startOf(params),
+    [x.id]: x.value ?? (x.min + x.max) / 2,
+  }));
+  const N = 80;
+  const xs = Array.from({ length: N + 1 }, (_, i) => x.min + ((x.max - x.min) * i) / N);
+  // The y range covers every parameter setting, so moving one never rescales the axes.
+  const [lo, hi] = useMemo(() => {
+    let envs: Record<string, number>[] = [{}];
+    for (const c of params) envs = envs.flatMap((e) => [0, 0.25, 0.5, 0.75, 1].map((t) => ({ ...e, [c.id]: c.min + (c.max - c.min) * t })));
+    let lo = 0;
+    let hi = 0;
+    for (const e of envs)
+      for (let i = 0; i <= 20; i++)
+        for (const f of fs) {
+          const v = evaluate(f.e, { ...e, [x.id]: x.min + ((x.max - x.min) * i) / 20 });
+          if (Number.isFinite(v)) {
+            lo = Math.min(lo, v);
+            hi = Math.max(hi, v);
+          }
+        }
+    return [lo < 0 ? -nice(-lo) : 0, hi > 0 ? nice(hi) : lo < 0 ? 0 : 1];
+  }, [fs, params, x]);
+  const W = 880;
+  const H = 240;
+  const L = 64;
+  const pw = W - L - 16;
+  const px = (v: number) => L + (pw * (v - x.min)) / (x.max - x.min);
+  const py = (v: number) => H - (H * (Math.max(lo, Math.min(hi, v)) - lo)) / (hi - lo);
+  const ys = fs.map((f) => xs.map((xv) => evaluate(f.e, { ...ctl, [x.id]: xv })));
+  const here = fs.map((f) => evaluate(f.e, ctl));
+  const cx = px(ctl[x.id]);
+  const description = fs.map((f, i) => trend(f.label, f.unit ?? "", ys[i], xs, x)).join(" ");
+  return (
+    <div className="card figure scene plot">
+      <Kicker />
+      <h2 className="block-title">{title}</h2>
+      {caption && <p className="fig-caption">{caption}</p>}
+      <svg viewBox={`0 -16 ${W} ${H + 52}`} role="img" aria-label={`${title}. ${description}`}>
+        {[lo, (lo + hi) / 2, hi].map((t) => (
+          <g key={t}>
+            <line x1={L} x2={L + pw} y1={py(t)} y2={py(t)} className="fig-grid" />
+            <text x={L - 8} y={py(t) + 4} textAnchor="end" className="fig-tick">{fmt(t)}</text>
+          </g>
+        ))}
+        <line x1={L} y1={py(lo)} x2={L + pw} y2={py(lo)} className="fig-axis" />
+        {lo < 0 && <line x1={L} y1={py(0)} x2={L + pw} y2={py(0)} className="fig-axis" />}
+        <text x={L} y={H + 20} className="fig-tick">{fmt(x.min)}</text>
+        <text x={L + pw} y={H + 20} textAnchor="end" className="fig-tick">{fmt(x.max)} {x.unit}</text>
+        <text x={L + pw / 2} y={H + 40} textAnchor="middle" className="fig-tick">{x.label}</text>
+        {fs.map((f, i) => (
+          <path
+            key={f.id}
+            className={`fig-curve c${(i % 3) + 1}`}
+            d={ys[i].map((y, j) => `${j ? "L" : "M"}${px(xs[j]).toFixed(1)} ${py(Number.isFinite(y) ? y : 0).toFixed(1)}`).join(" ")}
+          />
+        ))}
+        <line x1={cx} y1={0} x2={cx} y2={H} className="fig-guide c1" />
+        {fs.map((f, i) => (
+          <circle key={f.id} cx={cx} cy={py(here[i])} r="6.5" className={`fig-dot c${(i % 3) + 1}`} />
+        ))}
+      </svg>
+      <ul className="plot-readout" aria-live="polite">
+        {fs.map((f, i) => (
+          <li key={f.id} className={`c${(i % 3) + 1}`}>
+            <span className="swatch" aria-hidden />
+            {f.label}: <strong>{fmt(here[i])}</strong> {f.unit} at {fmt(ctl[x.id])} {x.unit}
+          </li>
+        ))}
+      </ul>
+      <Sliders controls={[x, ...params]} ctl={ctl} set={setCtl} label={(c) => (c.id === x.id ? `Move along: ${c.label}` : c.label)} />
+      <Describe text={description} />
+      {footer}
+    </div>
+  );
+}
+
+const OPS: Record<string, [string, number]> = { "+": ["+", 1], "-": ["−", 1], "*": ["×", 2], "/": ["÷", 2], "^": ["^", 3] };
+
+/** A formula written out for reading, with names in place of ids. */
+function show(e: Expr, name: (id: string) => string, outer = 0): string {
+  switch (e.k) {
+    case "num":
+      return e.v.toLocaleString("en-US");
+    case "var":
+      return name(e.name);
+    case "neg":
+      return `−${show(e.e, name, 3)}`;
+    case "call":
+      return `${e.f}(${e.args.map((a) => show(a, name)).join(", ")})`;
+    case "bin": {
+      const [sym, rank] = OPS[e.op];
+      // The right side of - and / binds tighter: a − (b − c).
+      const text = `${show(e.a, name, rank)} ${sym} ${show(e.b, name, e.op === "-" || e.op === "/" ? rank + 1 : rank)}`;
+      return rank < outer ? `(${text})` : text;
+    }
+  }
+}
+
+/** A rule from the chapter as a formula to try: change the inputs, see the result. */
+export function Equation({
+  title,
+  caption,
+  inputs,
+  result,
+  footer,
+}: {
+  title: string;
+  caption?: string;
+  inputs: Control[];
+  result: Formula;
+  footer?: ReactNode;
+}) {
+  const e = useMemo(() => parse(result.expr), [result.expr]);
+  const [ctl, setCtl] = useState<Record<string, number>>(() => startOf(inputs));
+  if (!e) return null;
+  const v = evaluate(e, ctl);
+  const label = (id: string) => inputs.find((c) => c.id === id)?.label ?? id;
+  const words = show(e, label);
+  const numbers = show(e, (id) => fmt(ctl[id]));
+  const u = result.unit ? ` ${result.unit}` : "";
+  const now = inputs.map((c) => `${c.label} ${fmt(ctl[c.id])}${c.unit ? ` ${c.unit}` : ""}`).join(", ");
+  return (
+    <div className="card figure scene equation">
+      <Kicker />
+      <h2 className="block-title">{title}</h2>
+      {caption && <p className="fig-caption">{caption}</p>}
+      <div className="eq" role="group" aria-label={`${result.label} = ${words}`}>
+        <div className="eq-rule">
+          <span className="eq-lhs">{result.label}</span> = {words}
+        </div>
+        <div className="eq-now" aria-live="polite">
+          = {numbers} = <strong className="c1">{fmt(v)}</strong>
+          {u}
+        </div>
       </div>
+      <Sliders controls={inputs} ctl={ctl} set={setCtl} />
+      <Describe text={`${result.label} equals ${words}. With ${now}, ${result.label.toLowerCase()} is ${fmt(v)}${u}.`} />
+      {footer}
     </div>
   );
 }
