@@ -17,6 +17,8 @@ Date: 2026-12-17. Phase: milestone 0.4 learning intelligence in progress. Milest
 - The timeline date fix was checked on the browser test page only. The last rebuild asked macOS for keychain access, which only the owner answers, so that launch was stopped.
 - Owner accepted V-02, V-04, V-05 and V-06 on 2026-12-17 ("Accept all four"). Next: the 0.5 gate cases.
 
+2026-12-17: comic library (owner request, PR #146). Every drawn page shows in "Your manga" on home and in a Manga shelf on the book page, bound into volumes of up to 180 pages that break between chapters. Redrawn pages keep earlier drawings. Drawing a whole book at once is still to do.
+
 ## 2026-12-17: V06 presentation mode and translated parts (agent, branch agent/v06-present-translate)
 
 - Issue #39 claimed. Present (button or `P`): one part per slide inside the themed app, Overview or Full depth, an explanation revealed one paragraph at a time, arrows, Home, End, Esc, a slide status for screen readers, read aloud that moves on by itself. Slide logic in `ui/src/slides.ts`.

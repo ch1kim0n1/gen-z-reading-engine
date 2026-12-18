@@ -12,7 +12,7 @@ use gzre_teaching::{Character, Comic, Extra, Hair, Panel, Setting};
 use sha2::{Digest, Sha256};
 
 use super::*;
-use crate::comic::{ComicRecord, latest};
+use crate::comic::{COMIC_KIND, ComicRecord, latest};
 
 mod codex;
 
@@ -535,6 +535,126 @@ pub(crate) fn comic_pages(
         .collect()
 }
 
+/// A printed manga volume holds about this many pages. Volumes break
+/// between chapters, so one chapter is never split across two volumes.
+const VOLUME_PAGES: usize = 180;
+
+/// One drawn page in the comic library.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub(crate) struct ShelfPage {
+    chapter: usize,
+    concept: usize,
+    page: usize,
+    /// The comic's title, from its newest storyboard.
+    title: String,
+    /// The newest drawing of this page.
+    digest: String,
+    /// Older drawings of the same page, newest first. Kept, never deleted.
+    earlier: Vec<String>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct Volume {
+    number: usize,
+    first_chapter: usize,
+    last_chapter: usize,
+    pages: Vec<ShelfPage>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct BookManga {
+    book_id: String,
+    volumes: Vec<Volume>,
+}
+
+/// Every drawn page per book, in reading order (chapter, concept, page),
+/// with each page's drawings oldest to newest folded into one entry.
+fn shelf(records: Vec<ArtRecord>) -> BTreeMap<String, Vec<ShelfPage>> {
+    let mut drawings: BTreeMap<(String, usize, usize, usize), Vec<String>> = BTreeMap::new();
+    for r in records {
+        let Some(page) = r.slot.strip_prefix("page-").and_then(|n| n.parse().ok()) else {
+            continue;
+        };
+        drawings
+            .entry((r.book_id, r.chapter, r.concept, page))
+            .or_default()
+            .push(r.digest);
+    }
+    let mut books: BTreeMap<String, Vec<ShelfPage>> = BTreeMap::new();
+    for ((book, chapter, concept, page), mut digests) in drawings {
+        let Some(digest) = digests.pop() else {
+            continue;
+        };
+        digests.reverse();
+        books.entry(book).or_default().push(ShelfPage {
+            chapter,
+            concept,
+            page,
+            title: String::new(),
+            digest,
+            earlier: digests,
+        });
+    }
+    books
+}
+
+/// Pages in reading order cut into volumes of up to `VOLUME_PAGES`, between
+/// chapters. shortcut: a chapter longer than a volume stays whole; split it
+/// between concepts if books ever reach that.
+fn volumes(pages: &[ShelfPage]) -> Vec<Vec<ShelfPage>> {
+    let mut out: Vec<Vec<ShelfPage>> = vec![];
+    for chapter in pages.chunk_by(|a, b| a.chapter == b.chapter) {
+        match out.last_mut() {
+            Some(v) if v.len() + chapter.len() <= VOLUME_PAGES => v.extend_from_slice(chapter),
+            _ => out.push(chapter.to_vec()),
+        }
+    }
+    out
+}
+
+/// Every drawn comic page, for one book or all, grouped into volumes.
+#[tauri::command]
+pub(crate) fn manga_library(
+    state: State<'_, Shared>,
+    book_id: Option<String>,
+) -> CmdResult<Vec<BookManga>> {
+    let storage = state.storage()?;
+    let records = cached::<ArtRecord>(&storage, ART_KIND, |r| {
+        r.slot != "cast" && book_id.as_ref().is_none_or(|b| &r.book_id == b)
+    })?;
+    // Comic titles in one pass over the storyboards; later versions win.
+    let titles: HashMap<(String, usize, usize), String> =
+        cached::<ComicRecord>(&storage, COMIC_KIND, |r| {
+            book_id.as_ref().is_none_or(|b| &r.book_id == b)
+        })?
+        .into_iter()
+        .map(|r| ((r.book_id, r.chapter, r.concept), r.comic.title))
+        .collect();
+    let mut books = vec![];
+    for (book, mut pages) in shelf(records) {
+        for p in &mut pages {
+            if let Some(t) = titles.get(&(book.clone(), p.chapter, p.concept)) {
+                p.title = t.clone();
+            }
+        }
+        let volumes = volumes(&pages)
+            .into_iter()
+            .enumerate()
+            .map(|(k, pages)| Volume {
+                number: k + 1,
+                first_chapter: pages[0].chapter,
+                last_chapter: pages[pages.len() - 1].chapter,
+                pages,
+            })
+            .collect();
+        books.push(BookManga {
+            book_id: book,
+            volumes,
+        });
+    }
+    Ok(books)
+}
+
 enum Engine {
     Api(String),
     Codex(codex::Cli),
@@ -794,6 +914,66 @@ pub(crate) async fn save_manga_settings(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn drawn(book: &str, chapter: usize, concept: usize, slot: &str, digest: &str) -> ArtRecord {
+        ArtRecord {
+            book_id: book.into(),
+            chapter,
+            concept,
+            slot: slot.into(),
+            hash: String::new(),
+            digest: digest.into(),
+            at: String::new(),
+        }
+    }
+
+    #[test]
+    fn the_library_keeps_every_drawing_in_reading_order() {
+        // Records arrive oldest first, as storage returns them.
+        let books = shelf(vec![
+            drawn("b", 2, 0, "page-1", "late-chapter"),
+            drawn("b", 1, 0, "cast", "sheet"),
+            drawn("b", 1, 0, "page-2", "second"),
+            drawn("b", 1, 0, "page-1", "first-v1"),
+            drawn("b", 1, 0, "page-1", "first-v2"),
+            drawn("b", 1, 0, "page-1", "first-v3"),
+            drawn("other", 0, 0, "page-1", "x"),
+        ]);
+        assert_eq!(books.len(), 2);
+        let b = &books["b"];
+        let order: Vec<_> = b
+            .iter()
+            .map(|p| (p.chapter, p.page, p.digest.as_str()))
+            .collect();
+        assert_eq!(
+            order,
+            [(1, 1, "first-v3"), (1, 2, "second"), (2, 1, "late-chapter")]
+        );
+        assert_eq!(b[0].earlier, ["first-v2", "first-v1"]);
+    }
+
+    #[test]
+    fn volumes_break_between_chapters() {
+        let page = |chapter| ShelfPage {
+            chapter,
+            concept: 0,
+            page: 1,
+            title: String::new(),
+            digest: String::new(),
+            earlier: vec![],
+        };
+        // Chapters of 100, 70 and 30 pages: the third would pass 180.
+        let pages: Vec<_> = [(0, 100), (1, 70), (2, 30)]
+            .iter()
+            .flat_map(|&(c, n)| std::iter::repeat_n(page(c), n))
+            .collect();
+        let v = volumes(&pages);
+        assert_eq!(v.iter().map(Vec::len).collect::<Vec<_>>(), [170, 30]);
+        assert_eq!(v[1][0].chapter, 2);
+        // One chapter longer than a volume stays whole.
+        assert_eq!(volumes(&vec![page(5); 200]).len(), 1);
+        assert!(volumes(&[]).is_empty());
+    }
     use gzre_teaching::{Evidence, Line, Look};
 
     fn comic(n: usize) -> Comic {

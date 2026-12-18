@@ -1197,6 +1197,11 @@
           "type": "verification",
           "date": "2026-12-17",
           "note": "Manga pages run in the desktop build: Codex found from the app and connected in Settings; a cast sheet and two pages of the approved Art of War comic drawn and shown with transcripts (docs/evidence/v04, Desktop run of manga pages). Fixed: the connection confirmation used the error style. Still not run: drawing through the OpenAI API"
+        },
+        {
+          "type": "verification",
+          "date": "2026-12-17",
+          "note": "Comic library (owner request): every drawn page is kept and shown in volumes of up to 180 pages that break between chapters, on the home library and each book's page, with earlier drawings of a page kept. New pages join automatically. Unit tests, browser test page and desktop build (home shelf and volume reader) PASS; book page shelf not run in the desktop build (docs/evidence/v04, Comic library and volumes)"
         }
       ],
       "visual_direction": [

@@ -764,7 +764,7 @@ h1 { letter-spacing: -0.02em; }
 
 /* ---------- home: reading now + the bookcase at the foot of the page ---------- */
 .page.home { box-sizing: border-box; min-height: calc(100vh - 52px); display: flex; flex-direction: column; padding-bottom: 0; }
-.recent-empty { color: var(--muted); font-size: 14px; margin: 10px 0 0; }
+.recent-empty { color: var(--muted); font-size: 14px; margin: 10px 0 28px; }
 .page.home > .shelf-group { margin-bottom: 36px; }
 .bookcase {
   /* In the page flow, never pinned: it sits under whatever is above it, and a short
@@ -1462,3 +1462,29 @@ img.manga-img { height: auto; aspect-ratio: auto; }
 .translation-label { margin: 0; font-size: var(--text-sm); display: flex; align-items: center; gap: 6px; }
 .translation-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 @media (max-width: 900px) { .translation-pair { grid-template-columns: 1fr; } }
+
+/* ---- comic library: manga volumes */
+.manga-shelf { display: flex; flex-wrap: wrap; gap: 16px; }
+.manga-shelf.compact { gap: 10px; margin: 0 0 14px 10px; }
+.volume-cover { display: grid; gap: 6px; width: 132px; padding: 0; border: 0; background: none; color: var(--text); text-align: left; cursor: pointer; }
+.manga-shelf.compact .volume-cover { width: 92px; }
+.volume-art { position: relative; display: block; border-radius: 4px; overflow: hidden; box-shadow: var(--float-shadow); transition: transform var(--dur-quick); }
+.volume-cover:hover .volume-art { transform: translateY(-2px); }
+.volume-cover:focus-visible .volume-art { outline: 2px solid var(--focus); outline-offset: 2px; }
+.volume-art .manga-img { width: 100%; }
+.volume-badge { position: absolute; left: 0; bottom: 8px; padding: 2px 8px; background: #111; color: #fdfdfb; font-family: var(--display); font-size: 12px; font-weight: 700; }
+.volume-meta { display: grid; gap: 1px; font-size: 12px; line-height: 1.35; }
+.volume-overlay { place-items: start center; overflow-y: auto; background: rgba(0, 0, 0, 0.86); padding: 28px 20px 60px; }
+.volume-reader { width: min(620px, 100%); display: grid; gap: 28px; }
+.volume-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; position: sticky; top: -28px; z-index: 1; padding: 14px 16px; border-radius: var(--radius-md); background: var(--bg-raised); border: 1px solid var(--line-control); }
+.volume-head h2 { font-size: 18px; margin: 0 0 2px; }
+.volume-head p { margin: 0; font-size: 13px; }
+.volume-page { display: grid; gap: 8px; justify-items: center; }
+.volume-slot { width: min(100%, 560px); }
+.volume-slot .manga-img { width: 100%; }
+.volume-caption { width: min(100%, 560px); display: flex; justify-content: space-between; gap: 12px; font-size: 12.5px; color: var(--fg-2); }
+.volume-old { font-size: 12px; height: 26px; padding: 0 9px; }
+.volume-earlier { width: min(100%, 560px); display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
+.volume-earlier figure { margin: 0; display: grid; gap: 4px; }
+.volume-earlier figcaption { font-size: 11.5px; }
+.volume-slot .manga-wait { width: 100%; aspect-ratio: 2 / 3; background: rgba(255, 255, 255, 0.04); border-radius: 3px; }

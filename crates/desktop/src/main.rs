@@ -3465,6 +3465,7 @@ fn main() {
             manga::manga_settings,
             manga::save_manga_settings,
             manga::codex_status,
+            manga::manga_library,
             mastery::scenario_path,
             mastery::start_assessment,
             mastery::grade_assessment,

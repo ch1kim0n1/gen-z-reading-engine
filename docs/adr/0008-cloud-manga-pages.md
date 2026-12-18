@@ -73,6 +73,10 @@ Not sent: the chapter text, the evidence quotes, the book title, file names, not
 
 `base64 =0.22.1` (already in the lock file through other crates) to decode `b64_json`; `sha2` and `hex` from the workspace to name image files and hash prompts. The multipart body for `/images/edits` is built by hand (about 20 lines), so no new HTTP feature is needed.
 
+## Library
+
+Drawings are never deleted by the app. Every drawn page appears in a comic library, bound into volumes of up to 180 pages that break between chapters, shown on the home library and on each book's page (owner request, 2026-12-17). A page drawn again keeps its earlier drawings beside it.
+
 ## Consequences and rollback
 
 - The SVG drawing stays as the free, local fallback when no key is set.

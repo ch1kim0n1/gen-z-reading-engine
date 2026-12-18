@@ -294,6 +294,10 @@ export type ComicRecord = { comic: Comic; approved: boolean; change: string; at:
 /** One drawn manga page (ADR 0008): which storyboard panels it holds and its newest drawing. */
 export type ComicPage = { page: number; panels: string[]; digest: string | null; current: boolean };
 export type MangaEngine = "openai" | "codex";
+/** One drawn page in the comic library; `earlier` holds older drawings, newest first. */
+export type ShelfPage = { chapter: number; concept: number; page: number; title: string; digest: string; earlier: string[] };
+export type MangaVolume = { number: number; first_chapter: number; last_chapter: number; pages: ShelfPage[] };
+export type BookManga = { book_id: string; volumes: MangaVolume[] };
 export type MangaSettings = {
   engine: MangaEngine;
   has_key: boolean;
@@ -477,6 +481,7 @@ export const api = {
   drawComicPage: (bookId: string, chapter: number, concept: number, page: number) =>
     invoke<void>("draw_comic_page", { bookId, chapter, concept, page }),
   comicImage: (digest: string) => invoke<ArrayBuffer>("comic_image", { digest }),
+  mangaLibrary: (bookId?: string) => invoke<BookManga[]>("manga_library", { bookId: bookId ?? null }),
   mangaSettings: () => invoke<MangaSettings>("manga_settings"),
   saveMangaSettings: (input: { engine: MangaEngine; api_key: string; model: string; quality: string; budget_usd: number }) =>
     invoke<void>("save_manga_settings", { input }),
