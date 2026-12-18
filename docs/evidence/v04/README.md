@@ -128,7 +128,7 @@ Run on 2026-12-17 in the debug desktop build (`tauri build --debug --bundles app
 | Check | Result |
 |---|---|
 | Settings, Comic drawing: the app finds Codex through the login shell and reports "Codex is installed and signed in." | PASS |
-| "Connect Codex" saves the engine; the pane says "Connected. Comics are drawn with Codex." | PASS (`desktop-codex-connected.jpg`) |
+| "Connect Codex" saves the engine; the pane says "Connected. Comics are drawn with Codex." | PASS (`desktop-codex-connected.jpg`, taken before the style fix below: the confirmation still shows in red) |
 | The Art of War, "Harmony Before Action": the approved 6-panel comic shows the draw card ("2 pages") and "Draw with Codex" | PASS |
 | Draw: the button reads "Drawing page 1 of 2..."; a cast sheet and two pages are drawn in about 7 minutes and stored in `assets/comic-art` | PASS (`desktop-manga-cast-sheet.jpg`, `desktop-manga-page-1.jpg`, `desktop-manga-page-2.jpg`) |
 | Every caption and line is lettered as written, including the line added in the earlier panel edit ("Trust comes before the march.") | PASS by eye |
