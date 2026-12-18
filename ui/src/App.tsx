@@ -76,6 +76,7 @@ import { Recap } from "./Recap";
 import { Review } from "./Review";
 import { Tip } from "./Tip";
 import { MangaSettingsPane } from "./Comic";
+import { MangaShelf } from "./Manga";
 import { LessonView } from "./Lesson";
 
 const IS_MAC = navigator.userAgent.includes("Mac");
@@ -730,6 +731,7 @@ function Library({
         </div>
       ))}
       <ContinueLearning onResume={onResume} />
+      <MangaShelf titles={Object.fromEntries(books.map((b) => [b.id, b.title]))} />
       {recent.length > 0 ? (
         <section className="shelf-group">
           <h2 className="shelf-name">Reading now</h2>
@@ -1077,6 +1079,7 @@ function BookView({
         <button className="btn read-book" onClick={onMap}>
           <Orbit size={14} /> Book galaxy
         </button>
+        <MangaShelf bookId={id} titles={{ [id]: outline.title }} />
         <div className="label">Chapters</div>
         <nav>
           {outline.chapters.map((c) => (

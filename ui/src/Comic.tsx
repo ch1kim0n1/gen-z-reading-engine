@@ -272,7 +272,7 @@ function PanelEditor({
 }
 
 /** A drawn page, read from the app's data folder. */
-function MangaImage({ digest, label }: { digest: string; label: string }) {
+export function MangaImage({ digest, label }: { digest: string; label: string }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     let made: string | null = null;

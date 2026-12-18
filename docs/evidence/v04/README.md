@@ -137,3 +137,22 @@ Run on 2026-12-17 in the debug desktop build (`tauri build --debug --bundles app
 Found and fixed: the confirmation "Connected to Codex." was shown in the red problem style. Confirmations now use the plain note style and errors keep the problem style; checked on the browser test page (`harness-codex-connected-note.jpg`), not in the rebuilt app.
 
 Seen, not changed: page 1 is laid out as stacked full-width strips. It is less varied than the owner's reference pages, which mix slanted and inset panels. Page 2 has a full-figure panel that breaks the frame.
+
+## Comic library and volumes
+
+Owner request: keep every generated comic page in a library, bound into volumes like a manga series, and add each new page automatically. Owner choices: volumes of about 180 pages, shown on the book's page and on the home library; drawing a whole book at once is left for later.
+
+- Every drawing was already stored and never deleted. `manga_library` reads all of them, so each new page joins the library as soon as it is drawn, with no save step.
+- Pages are in reading order (chapter, concept, page). A page drawn more than once shows its newest drawing, with "Show earlier drawings" for the older ones.
+- Volumes hold up to 180 pages and break between chapters. A chapter longer than a volume stays whole (noted in the code as a shortcut).
+- The volume reader loads a page only when it nears the screen, so a 180-page volume does not load every image at once. Esc or the close button returns.
+
+| Check | Command or place | Result |
+|---|---|---|
+| Library order, earlier drawings kept newest first, cast sheets left out; volume breaks between chapters | `cargo test -p gzre-desktop manga` (11 tests) | PASS |
+| Shelves on home and on a book page; volume reader; earlier drawings | browser test page with faked library | PASS (`harness-library-shelves.jpg`, `harness-library-earlier-drawings.jpg`) |
+| Desktop build, home: "Your manga" shows The Art of War, volume 1, with the two pages drawn before the library existed | debug desktop build, scratch data folder | PASS (`desktop-library-home.jpg`) |
+| Desktop build: the volume opens and shows both pages with their captions | debug desktop build; opened by the owner while testing | PASS (`desktop-library-volume.jpg`) |
+| Book page shelf in the desktop build | | NOT RUN (the owner was using the app) |
+
+Found and fixed: with the new row, the home hint "Complete a concept in any book..." touched the bookshelf label. The hint now has space under it.
