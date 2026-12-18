@@ -209,8 +209,9 @@ type Value = Formula;
 type Mark = { kind: "count" | "meter" | "plot"; value: string; label?: string; glyph?: GlyphName; per?: number; max?: number; x?: string };
 type Note = { value: string; below?: number; above?: number; text: string };
 
-const fmt = (n: number) =>
-  !Number.isFinite(n) ? "–" : Math.abs(n) >= 100 ? Math.round(n).toLocaleString("en-US") : (Math.round(n * 10) / 10).toLocaleString("en-US");
+/** The precision a number is shown at: whole above 100, one decimal below. */
+const shown = (n: number) => (Math.abs(n) >= 100 ? Math.round(n) : Math.round(n * 10) / 10);
+const fmt = (n: number) => (!Number.isFinite(n) ? "–" : shown(n).toLocaleString("en-US"));
 
 /** A figure composed from sliders, formulas and drawn marks that follow them live. */
 export function Scene({
@@ -235,9 +236,7 @@ export function Scene({
     }),
     [values],
   );
-  const [ctl, setCtl] = useState<Record<string, number>>(() =>
-    Object.fromEntries(controls.map((c) => [c.id, c.value ?? c.min])),
-  );
+  const [ctl, setCtl] = useState<Record<string, number>>(() => startOf(controls));
   const run = (c: Record<string, number>) => {
     const env = { ...c };
     for (const f of formulas) env[f.id] = evaluate(f.e, env);
@@ -434,7 +433,8 @@ function Sliders({
               step={step}
               value={ctl[c.id]}
               aria-valuetext={`${fmt(ctl[c.id])} ${c.unit ?? ""}`}
-              onChange={(e) => set((s) => ({ ...s, [c.id]: Number(e.target.value) }))}
+              // Snap to the shown precision so the inputs a formula uses are the ones on screen.
+              onChange={(e) => set((s) => ({ ...s, [c.id]: snap(c, Number(e.target.value)) }))}
             />
           </label>
         );
@@ -443,7 +443,8 @@ function Sliders({
   );
 }
 
-const startOf = (cs: Control[]) => Object.fromEntries(cs.map((c) => [c.id, c.value ?? c.min]));
+const snap = (c: Control, n: number) => Math.min(c.max, Math.max(c.min, shown(n)));
+const startOf = (cs: Control[]) => Object.fromEntries(cs.map((c) => [c.id, snap(c, c.value ?? c.min)]));
 
 /** Round up to 1, 2 or 5 times a power of ten, so axes end on a plain number. */
 function nice(n: number) {
@@ -505,7 +506,7 @@ export function Plot({
   );
   const [ctl, setCtl] = useState<Record<string, number>>(() => ({
     ...startOf(params),
-    [x.id]: x.value ?? (x.min + x.max) / 2,
+    [x.id]: snap(x, x.value ?? (x.min + x.max) / 2),
   }));
   const N = 80;
   const xs = Array.from({ length: N + 1 }, (_, i) => x.min + ((x.max - x.min) * i) / N);
