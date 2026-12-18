@@ -2111,7 +2111,8 @@ fn lesson_with(
     gzre_teaching::settle(&mut lesson, &basis, &source);
     // The block that carries the shape is what makes the layout fit the
     // concept, and the opening explain gives the intuition; when the model
-    // left either out, ask for that one block.
+    // left either out, ask for that one block. The same goes for the
+    // visuals the shape asks for and the practice scenario.
     for kind in gzre_teaching::missing_blocks(&lesson) {
         let prompt =
             gzre_teaching::block_prompt(&book_title, &ch.title, target, kind, &basis, &focused);
@@ -3439,6 +3440,7 @@ fn main() {
             diagnose,
             profile::get_profile,
             mastery::concept_mastery,
+            mastery::scenario_path,
             mastery::start_assessment,
             mastery::grade_assessment,
             path::learning_paths,

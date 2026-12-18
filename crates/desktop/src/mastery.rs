@@ -35,6 +35,13 @@ pub(crate) enum Item {
     Misconception {
         text: String,
     },
+    /// A scenario played to an end: the choices taken, in order, and whether
+    /// each was the best one.
+    Scenario {
+        situation: String,
+        path: Vec<String>,
+        best: bool,
+    },
 }
 
 pub(crate) fn add(
@@ -111,9 +118,45 @@ pub(crate) fn evidence(
             }
             Item::Review { correct } => e.reviews.push(correct),
             Item::Misconception { text } => e.misconceptions.push(text),
+            Item::Scenario { best, .. } => e.scenarios.push(best),
         }
     }
     Ok(e)
+}
+
+/// The learner played a scenario to an end; only the first run of each
+/// scenario counts, so replays to see other endings change nothing.
+#[tauri::command]
+pub(crate) fn scenario_path(
+    state: State<'_, Shared>,
+    book_id: String,
+    chapter: usize,
+    concept: usize,
+    situation: String,
+    path: Vec<String>,
+    best: bool,
+) -> CmdResult<()> {
+    let mut storage = state.storage()?;
+    let played = cached::<EvidenceRecord>(&storage, EVIDENCE_KIND, |r| {
+        r.book_id == book_id
+            && r.chapter == chapter
+            && r.concept == concept
+            && matches!(&r.item, Item::Scenario { situation: s, .. } if *s == situation)
+    })?;
+    if !played.is_empty() || path.is_empty() || path.len() > gzre_teaching::MAX_SCENARIO_DEPTH {
+        return Ok(());
+    }
+    add(
+        &mut storage,
+        &book_id,
+        chapter,
+        concept,
+        Item::Scenario {
+            situation,
+            path,
+            best,
+        },
+    )
 }
 
 #[derive(Serialize)]

@@ -627,7 +627,11 @@ fn shape_list<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<Shape>, D::E
 fn is_figure(b: &Block) -> bool {
     matches!(
         b,
-        Block::Scene { .. } | Block::Balance { .. } | Block::Dial { .. }
+        Block::Scene { .. }
+            | Block::Balance { .. }
+            | Block::Dial { .. }
+            | Block::Plot { .. }
+            | Block::Equation { .. }
     )
 }
 
@@ -658,10 +662,16 @@ fn arrange(lesson: &mut Lesson) {
     // The block that carries the lead shape comes right after the opening.
     let carrier = |b: &Block| match lead {
         Shape::Argument | Shape::Story => matches!(b, Block::Quote { .. }),
-        Shape::Quantity => matches!(b, Block::Scene { .. }),
+        Shape::Quantity => matches!(
+            b,
+            Block::Scene { .. } | Block::Plot { .. } | Block::Equation { .. }
+        ),
         Shape::Spectrum => matches!(b, Block::Dial { .. } | Block::Scene { .. }),
         Shape::TradeOff => matches!(b, Block::Balance { .. } | Block::Compare { .. }),
-        Shape::Process => matches!(b, Block::Steps { .. } | Block::Timeline { .. }),
+        Shape::Process => matches!(
+            b,
+            Block::Steps { .. } | Block::Timeline { .. } | Block::Diagram { .. }
+        ),
         Shape::Unknown => false,
     };
     if let Some(i) = lesson.blocks.iter().position(carrier)
@@ -723,10 +733,14 @@ pub enum Block {
     Analogy {
         text: String,
     },
+    /// Boxes and arrows. With start, end or decision nodes it is a
+    /// flowchart; without, a map of how ideas connect.
     Diagram {
         title: String,
         nodes: Vec<DiagramNode>,
         edges: Vec<DiagramEdge>,
+        #[serde(default, alias = "sources", skip_serializing_if = "Vec::is_empty")]
+        evidence: Vec<Evidence>,
     },
     /// Interactive figure: factors weighed between two sides. The learner
     /// moves each factor and sees which way the balance tips.
@@ -758,6 +772,30 @@ pub enum Block {
         marks: Vec<Mark>,
         #[serde(default)]
         notes: Vec<SceneNote>,
+    },
+    /// Interactive plot: curves over a horizontal quantity, with up to two
+    /// parameters the learner changes. Curves are formulas over `x` and the
+    /// parameters, evaluated by `formula`, never run as code.
+    Plot {
+        title: String,
+        #[serde(default)]
+        caption: String,
+        x: SceneControl,
+        #[serde(default)]
+        params: Vec<SceneControl>,
+        curves: Vec<SceneValue>,
+        #[serde(default, alias = "sources", skip_serializing_if = "Vec::is_empty")]
+        evidence: Vec<Evidence>,
+    },
+    /// A formula the learner can try: inputs and a result computed live.
+    Equation {
+        title: String,
+        #[serde(default)]
+        caption: String,
+        inputs: Vec<SceneControl>,
+        result: SceneValue,
+        #[serde(default, alias = "sources", skip_serializing_if = "Vec::is_empty")]
+        evidence: Vec<Evidence>,
     },
     Steps {
         title: String,
@@ -795,9 +833,14 @@ pub enum Block {
         #[serde(default, skip_serializing_if = "is_false")]
         stale: bool,
     },
+    /// A decision: the opening situation and its choices. A choice either
+    /// ends the scenario or leads to one of `steps`, so the whole is a small
+    /// tree of decisions with a consequence at every choice.
     Scenario {
         situation: String,
         choices: Vec<ScenarioChoice>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        steps: Vec<ScenarioStep>,
         #[serde(default, skip_serializing_if = "is_false")]
         stale: bool,
     },
@@ -817,6 +860,26 @@ pub struct DiagramNode {
     pub label: String,
     #[serde(default)]
     pub detail: String,
+    #[serde(default, skip_serializing_if = "NodeKind::is_step")]
+    pub kind: NodeKind,
+}
+
+/// A diagram node's role. Anything but start, end or decision is a step.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NodeKind {
+    Start,
+    End,
+    Decision,
+    #[default]
+    #[serde(other)]
+    Step,
+}
+
+impl NodeKind {
+    fn is_step(&self) -> bool {
+        *self == NodeKind::Step
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -959,62 +1022,13 @@ fn sanitize_scene(
     marks: &mut Vec<Mark>,
     notes: &mut Vec<SceneNote>,
 ) -> bool {
-    use std::collections::{BTreeMap, BTreeSet};
-    let ident = |s: &str| {
-        s.chars()
-            .next()
-            .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
-            && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-    };
-    let mut names = BTreeSet::new();
-    controls.retain_mut(|c| {
-        let ok = ident(&c.id)
-            && c.min.is_finite()
-            && c.max.is_finite()
-            && c.min < c.max
-            && names.insert(c.id.clone());
-        c.value = Some(c.value.unwrap_or(c.min).clamp(c.min, c.max));
-        ok
-    });
-    controls.truncate(3);
+    let mut names = keep_controls(controls, 3);
     if controls.is_empty() {
         return false;
     }
-    // Sample the controls' ranges: every value must stay a number.
-    let steps = [0.0, 0.25, 0.5, 0.75, 1.0];
-    let mut samples: Vec<BTreeMap<String, f64>> = vec![BTreeMap::new()];
-    for c in controls.iter() {
-        samples = samples
-            .into_iter()
-            .flat_map(|env| {
-                steps.iter().map(move |t| {
-                    let mut e = env.clone();
-                    e.insert(c.id.clone(), c.min + (c.max - c.min) * t);
-                    e
-                })
-            })
-            .collect();
-    }
+    let mut samples = samples_of(controls);
     values.truncate(8);
-    values.retain(|v| {
-        let Ok(expr) = formula::parse(&v.expr) else {
-            return false;
-        };
-        let mut used = Vec::new();
-        expr.vars(&mut used);
-        if !ident(&v.id) || names.contains(&v.id) || !used.iter().all(|u| names.contains(u)) {
-            return false;
-        }
-        let results: Vec<f64> = samples.iter().map(|e| expr.eval(e)).collect();
-        if results.iter().any(|r| !r.is_finite()) {
-            return false;
-        }
-        for (env, r) in samples.iter_mut().zip(results) {
-            env.insert(v.id.clone(), r);
-        }
-        names.insert(v.id.clone());
-        true
-    });
+    values.retain(|v| keep_value(v, &mut names, &mut samples));
     let top = |id: &str| {
         samples
             .iter()
@@ -1054,6 +1068,170 @@ fn sanitize_scene(
     !marks.is_empty()
 }
 
+type Env = std::collections::BTreeMap<String, f64>;
+
+fn ident(s: &str) -> bool {
+    s.chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// Keep the controls with a usable id and range, at most `max`, with their
+/// start clamped into range. Returns the kept ids.
+fn keep_controls(
+    controls: &mut Vec<SceneControl>,
+    max: usize,
+) -> std::collections::BTreeSet<String> {
+    let mut names = std::collections::BTreeSet::new();
+    controls.retain_mut(|c| {
+        let ok = ident(&c.id)
+            && c.min.is_finite()
+            && c.max.is_finite()
+            && c.min < c.max
+            && names.len() < max
+            && names.insert(c.id.clone());
+        c.value = Some(c.value.unwrap_or(c.min).clamp(c.min, c.max));
+        ok
+    });
+    names
+}
+
+/// Points across every control's range (five per control, all combinations).
+fn samples_of(controls: &[SceneControl]) -> Vec<Env> {
+    let steps = [0.0, 0.25, 0.5, 0.75, 1.0];
+    let mut samples: Vec<Env> = vec![Env::new()];
+    for c in controls {
+        samples = samples
+            .into_iter()
+            .flat_map(|env| {
+                steps.iter().map(move |t| {
+                    let mut e = env.clone();
+                    e.insert(c.id.clone(), c.min + (c.max - c.min) * t);
+                    e
+                })
+            })
+            .collect();
+    }
+    samples
+}
+
+/// A formula is kept when it parses, reads only known names and stays a
+/// number at every sample point. Its results join the samples so later
+/// formulas may use it.
+fn keep_value(
+    v: &SceneValue,
+    names: &mut std::collections::BTreeSet<String>,
+    samples: &mut [Env],
+) -> bool {
+    let Ok(expr) = formula::parse(&v.expr) else {
+        return false;
+    };
+    let mut used = Vec::new();
+    expr.vars(&mut used);
+    if !ident(&v.id) || names.contains(&v.id) || !used.iter().all(|u| names.contains(u)) {
+        return false;
+    }
+    let results: Vec<f64> = samples.iter().map(|e| expr.eval(e)).collect();
+    if results.iter().any(|r| !r.is_finite()) {
+        return false;
+    }
+    for (env, r) in samples.iter_mut().zip(results) {
+        env.insert(v.id.clone(), r);
+    }
+    names.insert(v.id.clone());
+    true
+}
+
+/// A plot keeps its horizontal control, up to two parameters and up to four
+/// curves that stay numbers across every range.
+fn sanitize_plot(
+    x: &mut SceneControl,
+    params: &mut Vec<SceneControl>,
+    curves: &mut Vec<SceneValue>,
+) -> bool {
+    let mut all = vec![x.clone()];
+    all.append(params);
+    let mut names = keep_controls(&mut all, 3);
+    if all.first().is_none_or(|c| c.id != x.id) {
+        return false;
+    }
+    *x = all.remove(0);
+    *params = all;
+    let mut samples = samples_of(&[std::slice::from_ref(x), params.as_slice()].concat());
+    curves.truncate(4);
+    // Curves are independent: one may not feed another.
+    let base = names.clone();
+    curves.retain(|c| {
+        let mut own = base.clone();
+        let ok = keep_value(c, &mut own, &mut samples);
+        names.insert(c.id.clone());
+        ok && !base.contains(&c.id)
+    });
+    let mut seen = std::collections::BTreeSet::new();
+    curves.retain(|c| seen.insert(c.id.clone()));
+    // A curve that is flat along x shows nothing a plot can teach.
+    let steps = [0.0, 0.25, 0.5, 0.75, 1.0];
+    let along = |c: &SceneValue| {
+        let Ok(e) = formula::parse(&c.expr) else {
+            return false;
+        };
+        samples_of(params).into_iter().any(|mut env| {
+            let ys: Vec<f64> = steps
+                .iter()
+                .map(|t| {
+                    env.insert(x.id.clone(), x.min + (x.max - x.min) * t);
+                    e.eval(&env)
+                })
+                .collect();
+            let (lo, hi) = ys
+                .iter()
+                .fold((f64::MAX, f64::MIN), |(l, h), y| (l.min(*y), h.max(*y)));
+            hi - lo > 1e-9 * hi.abs().max(lo.abs()).max(1.0)
+        })
+    };
+    curves.retain(along);
+    // A parameter no curve reads would be a slider that does nothing.
+    let mut used = Vec::new();
+    for c in curves.iter() {
+        if let Ok(e) = formula::parse(&c.expr) {
+            e.vars(&mut used);
+        }
+    }
+    params.retain(|p| used.contains(&p.id));
+    !curves.is_empty()
+}
+
+/// An equation keeps 1 to 4 inputs and a result over them that stays a
+/// number across their ranges.
+fn sanitize_equation(inputs: &mut Vec<SceneControl>, result: &SceneValue) -> bool {
+    let mut names = keep_controls(inputs, 4);
+    !inputs.is_empty() && keep_value(result, &mut names, &mut samples_of(inputs))
+}
+
+/// A diagram keeps unique nodes and edges between them. A decision needs two
+/// ways out; with fewer it is drawn as a step.
+fn sanitize_diagram(nodes: &mut Vec<DiagramNode>, edges: &mut Vec<DiagramEdge>) -> bool {
+    let mut ids = std::collections::BTreeSet::new();
+    nodes.retain(|n| !n.id.trim().is_empty() && ids.insert(n.id.clone()));
+    nodes.truncate(MAX_ITEMS);
+    let ids: Vec<&str> = nodes.iter().map(|n| n.id.as_str()).collect();
+    let mut pairs = std::collections::BTreeSet::new();
+    edges.retain(|e| {
+        e.from != e.to
+            && ids.contains(&e.from.as_str())
+            && ids.contains(&e.to.as_str())
+            && pairs.insert((e.from.clone(), e.to.clone()))
+    });
+    edges.truncate(MAX_ITEMS * 2);
+    for n in nodes.iter_mut() {
+        if n.kind == NodeKind::Decision && edges.iter().filter(|e| e.from == n.id).count() < 2 {
+            n.kind = NodeKind::Step;
+        }
+    }
+    nodes.len() >= 2
+}
+
 /// Round up to 1, 2 or 5 times a power of ten, so "one coin = 250 silver"
 /// reads cleanly.
 fn nice_step(x: f64) -> f64 {
@@ -1091,6 +1269,12 @@ pub struct CompareRow {
 pub struct TimelineEvent {
     pub when: String,
     pub what: String,
+    /// The era or phase the event belongs to, for filtering.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub period: String,
+    /// The passage that dates the event, kept only when it is in the chapter.
+    #[serde(default, alias = "sources", skip_serializing_if = "Vec::is_empty")]
+    pub evidence: Vec<Evidence>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1105,6 +1289,85 @@ pub struct ScenarioChoice {
     pub outcome: String,
     #[serde(default)]
     pub best: bool,
+    /// The step this choice leads to; none ends the scenario.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+    /// The passage the consequence rests on, kept only when it is in the chapter.
+    #[serde(default, alias = "sources", skip_serializing_if = "Vec::is_empty")]
+    pub evidence: Vec<Evidence>,
+}
+
+/// A later decision in a scenario, reached from a choice's `next`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ScenarioStep {
+    pub id: String,
+    pub situation: String,
+    pub choices: Vec<ScenarioChoice>,
+}
+
+/// Most decisions on one path through a scenario, the opening one included.
+pub const MAX_SCENARIO_DEPTH: usize = 4;
+const MAX_SCENARIO_STEPS: usize = 6;
+
+/// Keep a scenario a finite tree that can be played to an end: choices need
+/// a label and a consequence; a `next` that names no step, points back up
+/// the path, reaches a step already used elsewhere or goes past the depth
+/// limit becomes an ending; steps no choice reaches are dropped. Every step
+/// keeps 2 to 4 choices, or the choice that led to it becomes an ending.
+fn sanitize_scenario(
+    choices: &mut Vec<ScenarioChoice>,
+    steps: &mut Vec<ScenarioStep>,
+    normalized_source: &str,
+) -> bool {
+    fn clean(choices: &mut Vec<ScenarioChoice>, normalized_source: &str) {
+        choices.retain(|c| !c.label.trim().is_empty() && !c.outcome.trim().is_empty());
+        choices.truncate(4);
+        for c in choices.iter_mut() {
+            verify_evidence(&mut c.evidence, normalized_source);
+            c.evidence.truncate(1);
+        }
+    }
+    clean(choices, normalized_source);
+    let mut seen = std::collections::BTreeSet::new();
+    steps.retain(|s| {
+        !s.id.trim().is_empty() && !s.situation.trim().is_empty() && seen.insert(s.id.clone())
+    });
+    for s in steps.iter_mut() {
+        clean(&mut s.choices, normalized_source);
+    }
+    // Walk from the opening decision, depth first; `used` makes it a tree.
+    let pool: std::collections::BTreeMap<String, ScenarioStep> =
+        steps.drain(..).map(|s| (s.id.clone(), s)).collect();
+    let mut used = std::collections::BTreeSet::new();
+    fn walk(
+        choices: &mut [ScenarioChoice],
+        depth: usize,
+        pool: &std::collections::BTreeMap<String, ScenarioStep>,
+        used: &mut std::collections::BTreeSet<String>,
+        out: &mut Vec<ScenarioStep>,
+    ) {
+        for c in choices.iter_mut() {
+            let Some(id) = c.next.take() else { continue };
+            if depth >= MAX_SCENARIO_DEPTH || used.len() >= MAX_SCENARIO_STEPS || used.contains(&id)
+            {
+                continue;
+            }
+            let Some(step) = pool.get(&id) else { continue };
+            if step.choices.len() < 2 {
+                continue;
+            }
+            used.insert(id.clone());
+            let mut step = step.clone();
+            walk(&mut step.choices, depth + 1, pool, used, out);
+            out.push(step);
+            c.next = Some(id);
+        }
+    }
+    let mut kept = Vec::new();
+    walk(choices, 1, &pool, &mut used, &mut kept);
+    kept.reverse();
+    *steps = kept;
+    choices.len() >= 2
 }
 
 /// `after_reading`: the learner has just read these pages themselves, so the
@@ -1437,12 +1700,14 @@ fn sanitize_block(block: &mut Block, normalized_source: &str) -> bool {
             !text.trim().is_empty()
         }
         Block::Analogy { text } => !text.trim().is_empty(),
-        Block::Diagram { nodes, edges, .. } => {
-            nodes.truncate(MAX_ITEMS);
-            let ids: Vec<&str> = nodes.iter().map(|n| n.id.as_str()).collect();
-            edges.retain(|e| ids.contains(&e.from.as_str()) && ids.contains(&e.to.as_str()));
-            edges.truncate(MAX_ITEMS * 2);
-            nodes.len() >= 2
+        Block::Diagram {
+            nodes,
+            edges,
+            evidence,
+            ..
+        } => {
+            verify_evidence(evidence, normalized_source);
+            sanitize_diagram(nodes, edges)
         }
         Block::Balance {
             left,
@@ -1466,6 +1731,25 @@ fn sanitize_block(block: &mut Block, normalized_source: &str) -> bool {
             notes,
             ..
         } => sanitize_scene(controls, values, marks, notes),
+        Block::Plot {
+            x,
+            params,
+            curves,
+            evidence,
+            ..
+        } => {
+            verify_evidence(evidence, normalized_source);
+            sanitize_plot(x, params, curves)
+        }
+        Block::Equation {
+            inputs,
+            result,
+            evidence,
+            ..
+        } => {
+            verify_evidence(evidence, normalized_source);
+            sanitize_equation(inputs, result)
+        }
         Block::Steps { steps, .. } => {
             steps.truncate(MAX_ITEMS);
             !steps.is_empty()
@@ -1480,7 +1764,12 @@ fn sanitize_block(block: &mut Block, normalized_source: &str) -> bool {
             width > 0 && !rows.is_empty()
         }
         Block::Timeline { events, .. } => {
+            events.retain(|e| !e.when.trim().is_empty() && !e.what.trim().is_empty());
             events.truncate(MAX_ITEMS);
+            for e in events.iter_mut() {
+                verify_evidence(&mut e.evidence, normalized_source);
+                e.evidence.truncate(1);
+            }
             !events.is_empty()
         }
         Block::Quote {
@@ -1506,9 +1795,8 @@ fn sanitize_block(block: &mut Block, normalized_source: &str) -> bool {
             cards.truncate(MAX_ITEMS);
             !cards.is_empty()
         }
-        Block::Scenario { choices, .. } => {
-            choices.truncate(5);
-            !choices.is_empty()
+        Block::Scenario { choices, steps, .. } => {
+            sanitize_scenario(choices, steps, normalized_source)
         }
         Block::Counterpoint { claim, counter, .. } => {
             !claim.trim().is_empty() && !counter.trim().is_empty()
@@ -2737,6 +3025,238 @@ mod tests {
         let (shape, order) = kinds(r#"42"#, &[explain, quiz, scene, balance, quote]);
         assert!(shape.is_empty());
         assert_eq!(order, ["explain", "quiz", "scene", "balance", "quote"]);
+    }
+
+    #[test]
+    fn visuals_are_validated_and_cited() {
+        let source = "[p. 4]\nWhen you engage in actual fighting, if victory is long in coming, the men's weapons will grow dull.\n[p. 5]\nIn the year 512 the king of Wu asked Sun Tzu to drill the women of the palace.";
+        let out = r#"{"concept":"c","hook":"h","blocks":[
+          {"type":"plot","title":"Cost over time","caption":"c",
+            "x":{"id":"days","label":"Days","min":0,"max":300},
+            "params":[{"id":"men","label":"Men","min":1000,"max":100000,"value":5},
+                      {"id":"bad id","label":"x","min":0,"max":1},
+                      {"id":"third","label":"t","min":0,"max":1},
+                      {"id":"fourth","label":"f","min":0,"max":1}],
+            "curves":[{"id":"cost","label":"Cost","expr":"men * days"},
+                      {"id":"flat","label":"Flat along x","expr":"men * 2"},
+                      {"id":"feeds","label":"Uses another curve","expr":"cost * 2"},
+                      {"id":"days","label":"Shadows x","expr":"1"},
+                      {"id":"pole","label":"Divides by zero","expr":"1 / (days - 150)"},
+                      {"id":"code","label":"Code","expr":"constructor.constructor('alert(1)')()"},
+                      {"id":"cost","label":"Duplicate","expr":"2"}],
+            "sources":[{"text":"if victory is long in coming, the men's weapons will grow dull","page":99},
+                       {"text":"words the chapter does not contain anywhere"}]},
+          {"type":"plot","title":"No x","x":{"id":"x","label":"x","min":3,"max":3},"curves":[{"id":"y","label":"y","expr":"2"}]},
+          {"type":"equation","title":"Total","inputs":[{"id":"a","label":"A","min":0,"max":10},{"id":"b","label":"B","min":1,"max":5}],
+            "result":{"id":"t","label":"T","expr":"a / b + 1"}},
+          {"type":"equation","title":"Unknown input","inputs":[{"id":"a","label":"A","min":0,"max":10}],
+            "result":{"id":"t","label":"T","expr":"a * secret"}},
+          {"type":"diagram","title":"Flow",
+            "nodes":[{"id":"s","label":"Start","kind":"start"},{"id":"q","label":"Ready?","kind":"decision"},
+                     {"id":"w","label":"Wait","kind":"decision"},{"id":"go","label":"Attack","kind":"end"},
+                     {"id":"q","label":"Duplicate"},{"id":"o","label":"Other","kind":"spiral"}],
+            "edges":[{"from":"s","to":"q"},{"from":"q","to":"go","label":"yes"},{"from":"q","to":"w","label":"no"},
+                     {"from":"w","to":"q"},{"from":"w","to":"w"},{"from":"q","to":"go","label":"again"}]},
+          {"type":"timeline","title":"Wu","events":[
+            {"when":"512","what":"The drill","sources":[{"text":"In the year 512 the king of Wu asked Sun Tzu","page":1}]},
+            {"when":"","what":"No date"},
+            {"when":"later","what":"Unsourced","sources":[{"text":"nothing like this is in the chapter"}]}]}
+        ]}"#;
+        let lesson = parse_lesson(out, source).unwrap();
+        assert_eq!(
+            lesson.blocks.len(),
+            4,
+            "the flat plot and the unknown input are dropped"
+        );
+
+        let Block::Plot {
+            x,
+            params,
+            curves,
+            evidence,
+            ..
+        } = &lesson.blocks[0]
+        else {
+            panic!("plot first")
+        };
+        assert_eq!(x.id, "days");
+        let ids: Vec<&str> = params.iter().map(|p| p.id.as_str()).collect();
+        assert_eq!(ids, ["men"], "bad ids, extra and unread parameters dropped");
+        assert_eq!(params[0].value, Some(1000.0), "start clamped into range");
+        let ids: Vec<&str> = curves.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            ["cost"],
+            "no flat, chained, shadowing, unbounded, code or duplicate curves"
+        );
+        assert_eq!(evidence.len(), 1);
+        assert_eq!(
+            evidence[0].page,
+            Some(4),
+            "page from the source, not the model"
+        );
+
+        let Block::Equation { inputs, result, .. } = &lesson.blocks[1] else {
+            panic!("equation second")
+        };
+        assert_eq!(inputs.len(), 2);
+        assert_eq!(result.id, "t");
+
+        let Block::Diagram { nodes, edges, .. } = &lesson.blocks[2] else {
+            panic!("diagram third")
+        };
+        let kinds: Vec<(&str, NodeKind)> = nodes.iter().map(|n| (n.id.as_str(), n.kind)).collect();
+        assert_eq!(
+            kinds,
+            [
+                ("s", NodeKind::Start),
+                ("q", NodeKind::Decision),
+                ("w", NodeKind::Step),
+                ("go", NodeKind::End),
+                ("o", NodeKind::Step)
+            ],
+            "duplicate id dropped; a decision with one way out is a step; unknown kinds are steps"
+        );
+        assert_eq!(edges.len(), 4, "self loop and repeated pair dropped");
+
+        let Block::Timeline { events, .. } = &lesson.blocks[3] else {
+            panic!("timeline fourth")
+        };
+        assert_eq!(events.len(), 2);
+        assert_eq!(events[0].evidence[0].page, Some(5));
+        assert!(events[1].evidence.is_empty());
+
+        // Steps stay steps on the wire: no "kind" key unless it matters.
+        let json = serde_json::to_string(&lesson.blocks[2]).unwrap();
+        assert!(json.contains(r#""kind":"decision""#) && !json.contains(r#""kind":"step""#));
+    }
+
+    #[test]
+    fn scenarios_are_finite_trees_with_cited_consequences() {
+        let source = "[p. 7]\nIf you lay siege to a town, you will exhaust your strength. Thus we may know that there are five essentials for victory.";
+        let out = r#"{"concept":"c","hook":"h","blocks":[
+          {"type":"scenario","situation":"An enemy town holds out.",
+            "choices":[
+              {"label":"Lay siege","outcome":"Your strength drains away.","best":false,"next":"siege",
+               "sources":[{"text":"If you lay siege to a town, you will exhaust your strength","page":99}]},
+              {"label":"Go around it","outcome":"You keep your strength.","best":true,"next":"around"},
+              {"label":"","outcome":"No label"},
+              {"label":"Wait","outcome":"","next":"around"}],
+            "steps":[
+              {"id":"siege","situation":"Months pass.","choices":[
+                 {"label":"Press on","outcome":"Ruin.","next":"siege"},
+                 {"label":"Go deeper","outcome":"Deeper.","next":"deep1"}]},
+              {"id":"deep1","situation":"d1","choices":[
+                 {"label":"a","outcome":"a.","next":"deep2"},{"label":"b","outcome":"b."}]},
+              {"id":"deep2","situation":"d2","choices":[
+                 {"label":"a","outcome":"a.","next":"deep3"},{"label":"b","outcome":"b."}]},
+              {"id":"deep3","situation":"d3","choices":[
+                 {"label":"a","outcome":"a."},{"label":"b","outcome":"b."}]},
+              {"id":"around","situation":"The road is open.","choices":[
+                 {"label":"March on","outcome":"You win.","best":true,"next":"nowhere"},
+                 {"label":"Turn back","outcome":"Back to the siege.","next":"siege"}]},
+              {"id":"lonely","situation":"Never reached.","choices":[
+                 {"label":"a","outcome":"a."},{"label":"b","outcome":"b."}]},
+              {"id":"thin","situation":"One way out.","choices":[{"label":"a","outcome":"a."}]},
+              {"id":"around","situation":"Duplicate id.","choices":[]}]},
+          {"type":"scenario","situation":"Only one choice.","choices":[{"label":"a","outcome":"a."}]},
+          {"type":"analogy","text":"A"},{"type":"analogy","text":"B"}
+        ]}"#;
+        let lesson = parse_lesson(out, source).unwrap();
+        let scenarios: Vec<&Block> = lesson
+            .blocks
+            .iter()
+            .filter(|b| matches!(b, Block::Scenario { .. }))
+            .collect();
+        assert_eq!(scenarios.len(), 1, "a scenario needs two choices");
+        let Block::Scenario { choices, steps, .. } = scenarios[0] else {
+            unreachable!()
+        };
+        let labels: Vec<&str> = choices.iter().map(|c| c.label.as_str()).collect();
+        assert_eq!(
+            labels,
+            ["Lay siege", "Go around it"],
+            "label and outcome required"
+        );
+        assert_eq!(choices[0].evidence[0].page, Some(7), "page from the source");
+        let step = |id: &str| steps.iter().find(|s| s.id == id);
+        let mut ids: Vec<&str> = steps.iter().map(|s| s.id.as_str()).collect();
+        ids.sort();
+        assert_eq!(
+            ids,
+            ["around", "deep1", "deep2", "siege"],
+            "unreached, thin and too-deep steps are dropped"
+        );
+        assert_eq!(step("siege").unwrap().choices[0].next, None, "a loop ends");
+        assert_eq!(
+            step("deep2").unwrap().choices[0].next,
+            None,
+            "depth limit ends"
+        );
+        let around = step("around").unwrap();
+        assert_eq!(
+            around.situation, "The road is open.",
+            "first of a duplicate id"
+        );
+        assert_eq!(around.choices[0].next, None, "an unknown step ends");
+        assert_eq!(around.choices[1].next, None, "a step used elsewhere ends");
+        // Every path ends: walk all of them.
+        fn paths(choices: &[ScenarioChoice], steps: &[ScenarioStep], depth: usize) -> usize {
+            assert!(depth <= MAX_SCENARIO_DEPTH);
+            choices
+                .iter()
+                .map(|c| match &c.next {
+                    None => 1,
+                    Some(id) => {
+                        let s = steps
+                            .iter()
+                            .find(|s| &s.id == id)
+                            .expect("next names a kept step");
+                        assert!(s.choices.len() >= 2);
+                        paths(&s.choices, steps, depth + 1)
+                    }
+                })
+                .sum()
+        }
+        assert_eq!(paths(choices, steps, 1), 6);
+    }
+
+    #[test]
+    fn a_simulation_follows_the_reference_calculation() {
+        let source = "[p. 1]\nA thousand ounces of silver per day is the cost of raising an army of 100,000 men.";
+        let out = r#"{"concept":"c","hook":"h","blocks":[
+          {"type":"scene","title":"Cost","controls":[
+             {"id":"days","label":"Days","min":0,"max":100,"value":10},
+             {"id":"armies","label":"Armies of 100,000","min":1,"max":5,"value":1}],
+           "values":[{"id":"silver","label":"Silver","expr":"1000 * days * armies"},
+                     {"id":"left","label":"Treasury left","expr":"max(0, 400000 - silver)"}],
+           "marks":[{"kind":"meter","value":"left","max":400000}]},
+          {"type":"analogy","text":"A"},{"type":"analogy","text":"B"}]}"#;
+        let lesson = parse_lesson(out, source).unwrap();
+        let Some(Block::Scene { values, .. }) = lesson
+            .blocks
+            .iter()
+            .find(|b| matches!(b, Block::Scene { .. }))
+        else {
+            panic!("scene kept")
+        };
+        // Change both parameters and compare with the hand calculation.
+        for (days, armies, silver, left) in [
+            (10.0, 1.0, 10_000.0, 390_000.0),
+            (30.0, 2.0, 60_000.0, 340_000.0),
+            (100.0, 5.0, 500_000.0, 0.0),
+        ] {
+            let mut env = std::collections::BTreeMap::from([
+                ("days".to_string(), days),
+                ("armies".to_string(), armies),
+            ]);
+            for v in values {
+                let r = formula::parse(&v.expr).unwrap().eval(&env);
+                env.insert(v.id.clone(), r);
+            }
+            assert_eq!(env["silver"], silver);
+            assert_eq!(env["left"], left);
+        }
     }
 
     #[test]

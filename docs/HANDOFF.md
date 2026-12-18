@@ -2,6 +2,41 @@
 
 Date: 2026-12-17. Phase: milestone 0.4 learning intelligence in progress. Milestones 0.1 to 0.3 signed off (gates #1 to #3 closed); 0.2 open items in #116.
 
+## 2026-12-17: V03 branching scenarios and declarative simulations (agent, branch agent/v03-scenarios, stacked on V01)
+
+- Issue #36 claimed. ADR 0007 (`docs/adr/0007-declarative-simulations.md`, accepted by the owner on 2026-12-17): simulations stay typed data plus formulas parsed by the safe evaluator; no model-written code runs, in a sandbox or anywhere else.
+- `crates/teaching/src/lib.rs`: `Block::Scenario` gains `steps` (`ScenarioStep`), and each `ScenarioChoice` gains `next` and `evidence`. `sanitize_scenario` keeps a finite tree: a `next` that names no step, loops back, reuses a step or goes past `MAX_SCENARIO_DEPTH` (4) becomes an ending; unreached steps are dropped; the opening and every step keep 2 to 4 choices; evidence is verified and cut to one passage. Older single-step scenarios still render.
+- `layout.rs`: the scenario guide asks for 2 or 3 steps with at least one choice leading on, exactly one best choice per step, and a cited 1 to 2 sentence outcome. `missing_blocks` asks for a scenario when the lesson model left it out (every recipe has one).
+- `formula.rs` refuses more payloads (constructor chains, eval, import, arrow functions, template strings, index access, Function). `ui/src/formula.ts` looks names up as own keys only and has a self-check (`node ui/src/formula.ts` prints "formula ok").
+- Evidence: `mastery.rs` command `scenario_path` stores the first run per situation (path capped at 4); `learning.rs` counts scenarios as practice, so the state is Developing and never Demonstrated.
+- UI (`ui/src/Lesson.tsx`): the scenario plays step by step with a trail of picks, a citation badge per consequence, an end panel ("You kept to the author's reasoning at every step." or "This path strays from the author's reasoning.") and "Try another path". The mastery line adds "X of Y scenarios on the best path".
+- Tests: `scenarios_are_finite_trees_with_cited_consequences` (6 paths), `a_simulation_follows_the_reference_calculation` (days and armies: 10,1 gives 10000/390000; 30,2 gives 60000/340000; 100,5 gives 500000/0), formula payload tests, the learning-state test for scenarios.
+- Live check 2026-12-17, debug app, local Qwen3 4B only, The Art of War:
+  - Single-step scenario: the wrong branch shows a cited consequence (Section 8) and the "strays" feedback; "Try another path" works; the right branch shows "kept to the author's reasoning". `docs/screenshots/v03-scenario.jpg`.
+  - Two-step scenario, "Seven Criteria for Victory": Decision 1 and Decision 2 each show a consequence with a Section 37 citation, then "You kept to the author's reasoning at every step. 2 decisions." `docs/screenshots/v03-branching.jpg`.
+  - Mastery line "Developing, 0 of 1 scenarios on the best path": the first run was stored and the replay was not counted. `docs/screenshots/v03-evidence.jpg`.
+  - Not done separately in the app: changing 2 simulation parameters and comparing with a hand calculation. The reference calculation is covered by the unit test above.
+- Owner approved ADR 0007 and the merge of #134 and #135 on 2026-12-17 ("Approve and merge"), then accepted V-03 ("Accept V-01 and V-03") and signed off the VD01 visuals ("VD01 is pretty good, i like it"). V03 complete; #36 closed.
+
+## 2026-12-17: V01 interactive visuals (agent, branch agent/v01-visuals)
+
+- Issue #34 claimed. The lesson model writes data only; code validates it, draws it and evaluates every formula with the existing safe evaluator (`formula.rs`, `formula.ts`). No model text runs as code.
+- New and changed blocks in `crates/teaching/src/lib.rs`:
+  - `plot`: curves over one quantity with up to two parameters. Curves that do not parse, read unknown names, leave the number range, are flat along x or feed each other are dropped, and so are parameters no curve reads. Axes stay fixed across parameter settings. A readout gives each curve's value at the cursor.
+  - `equation`: 1 to 4 inputs and a result, shown as the formula in words, with the current numbers, and the result.
+  - `diagram`: node kinds start, end and decision make it a flowchart. Arrow keys follow the arrows, "Linked only" keeps the boxes linked to the selected one, zoom in and out.
+  - `timeline`: proportional placement when dates are numbers, arrow-key stepping, period filter, a citation per event. Labels longer than 14 characters show the event number.
+  - Every visual has a text description written by code from its data and shows its verified page citation or the Interpretation label.
+- `layout.rs`: Quantity lessons ask for a plot and an equation, Process lessons for a diagram, Story lessons for a timeline when the lesson model left them out.
+- UI: `ui/src/Figures.tsx` (plot, equation, sliders, text descriptions), `ui/src/Lesson.tsx` (flowchart, timeline). Slider values snap to the precision they are shown at, so the formula uses the number on screen.
+- Checks at c130d82: `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (all pass), `npx tsc --noEmit` and `npm run build` pass. Test: `visuals_are_validated_and_cited`.
+- Live check 2026-12-17, debug app, local Qwen3 4B only, The Art of War:
+  - Plot: the slider changes the readout; text description present. `docs/screenshots/v01-plot.jpg`.
+  - Equation: Section 40 citation; "1,000 x 1.8 = 1,800" after the snap fix (it read 1,772 before). `docs/screenshots/v01-equation.jpg`.
+  - Timeline: "Sun Tzu's experiment with women", short "512 B.C." labels, 1 of 10 stepping, Section 8 citation, text description. `docs/screenshots/v01-timeline.jpg`.
+  - Not run in the app: the flowchart with "Linked only" and zoom. No Process-shape concept came up in the sessions run. V-01 is partly verified.
+- Owner approved the merge of #134 on 2026-12-17, accepted V-01 and signed off the VD01 visuals the same day. V01 complete; #34 closed. Known gap: the flowchart's "Linked only" filter and zoom were not run in the app.
+
 
 ## 2026-12-17: Night Chart design system (agent, branch agent/design-system)
 

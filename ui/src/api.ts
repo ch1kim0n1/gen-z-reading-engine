@@ -87,14 +87,15 @@ export type SourcePage = { page: number; text: string };
 export type Concept = { title: string; why: string; difficulty: number };
 export type ChapterPlan = { summary: string; concepts: Concept[] };
 
-export type DiagramNode = { id: string; label: string; detail: string };
+export type NodeKind = "step" | "start" | "end" | "decision";
+export type DiagramNode = { id: string; label: string; detail: string; kind?: NodeKind };
 export type DiagramEdge = { from: string; to: string; label: string };
 /** Exact words from the chapter that back a claim, and the page they are on (verified in Rust). */
 export type Evidence = { text: string; page?: number | null };
 export type Mastery = "unseen" | "explored" | "developing" | "demonstrated" | "review_suggested";
 export type RubricQuestion = { kind: "explain" | "apply" | "scenario"; question: string; rubric: { point: string; evidence: Evidence[] }[] };
 export type Judgement = { met: boolean; why: string };
-export type ConceptEvidence = { read: boolean; quizzes: number; first_try: number; assessments: [number, number][]; teach_backs: string[]; reviews: boolean[]; misconceptions: string[] };
+export type ConceptEvidence = { read: boolean; quizzes: number; first_try: number; assessments: [number, number][]; teach_backs: string[]; reviews: boolean[]; misconceptions: string[]; scenarios?: boolean[] };
 export type Arm = "adaptive" | "standard";
 export type ConceptState = { id: string; book_id: string; book_title: string; chapter: number; index: number; title: string; mastery: Mastery };
 export type KnowledgeView = {
@@ -151,11 +152,18 @@ export type PathEdit =
   | { kind: "open"; concept: string }
   | { kind: "delete" };
 export type Side = "left" | "even" | "right";
+/** A quantity the learner changes with a slider. */
+export type Control = { id: string; label: string; min: number; max: number; value?: number | null; unit?: string };
+/** Arithmetic over controls, evaluated by formula.ts; never run as code. */
+export type Formula = { id: string; label: string; expr: string; unit?: string };
+export type ScenarioChoice = { label: string; outcome: string; best: boolean; next?: string | null; evidence?: Evidence[] };
+export type ScenarioStep = { id: string; situation: string; choices: ScenarioChoice[] };
+export type TimelineEvent = { when: string; what: string; period?: string; evidence?: Evidence[] };
 export type Block =
   | { type: "explain"; title: string; paragraphs: string[]; /** The phrase the learner went deeper on or didn't get. */ asked?: string | null; /** Set when this is an accepted chat answer. */ question?: string | null; evidence?: Evidence[]; corrected?: boolean }
   | { type: "key_idea"; text: string; evidence?: Evidence[]; corrected?: boolean }
   | { type: "analogy"; text: string }
-  | { type: "diagram"; title: string; nodes: DiagramNode[]; edges: DiagramEdge[] }
+  | { type: "diagram"; title: string; nodes: DiagramNode[]; edges: DiagramEdge[]; evidence?: Evidence[] }
   | { type: "balance"; title: string; left: string; right: string; factors: { label: string; side: Side }[] }
   | { type: "dial"; title: string; input: string; low: string; high: string; stages: { label: string; detail: string }[] }
   | {
@@ -167,13 +175,15 @@ export type Block =
       marks: { kind: "count" | "meter" | "plot"; value: string; label?: string; glyph?: import("./Glyphs").GlyphName; per?: number; max?: number; x?: string }[];
       notes: { value: string; below?: number; above?: number; text: string }[];
     }
+  | { type: "plot"; title: string; caption?: string; x: Control; params: Control[]; curves: Formula[]; evidence?: Evidence[] }
+  | { type: "equation"; title: string; caption?: string; inputs: Control[]; result: Formula; evidence?: Evidence[] }
   | { type: "steps"; title: string; steps: { title: string; detail: string }[] }
   | { type: "compare"; title: string; columns: string[]; rows: { label: string; cells: string[] }[] }
-  | { type: "timeline"; title: string; events: { when: string; what: string }[] }
+  | { type: "timeline"; title: string; events: TimelineEvent[] }
   | { type: "quote"; text: string; page: number | null; verified: boolean }
   | { type: "quiz"; question: string; options: string[]; answer: number; explanation: string; stale?: boolean }
   | { type: "flashcards"; cards: { front: string; back: string }[]; stale?: boolean }
-  | { type: "scenario"; situation: string; choices: { label: string; outcome: string; best: boolean }[]; stale?: boolean }
+  | { type: "scenario"; situation: string; choices: ScenarioChoice[]; steps?: ScenarioStep[]; stale?: boolean }
   | { type: "counterpoint"; claim: string; page: number | null; counter: string };
 
 /** Blocks the learner can ask to make simpler or go deeper. */
@@ -445,6 +455,8 @@ export const api = {
     invoke<ExplainRecord>("explain_back", { bookId, chapter, concept, explanation }),
   reviewMissed: (bookId: string, chapter: number, concept: number, question: string) =>
     invoke<void>("review_missed", { bookId, chapter, concept, question }),
+  scenarioPath: (bookId: string, chapter: number, concept: number, situation: string, path: string[], best: boolean) =>
+    invoke<void>("scenario_path", { bookId, chapter, concept, situation, path, best }),
   reviewDue: () => invoke<ReviewQueue>("review_due"),
   reviewAnswer: (bookId: string, chapter: number, concept: number, question: string, correct: boolean) =>
     invoke<void>("review_answer", { bookId, chapter, concept, question, correct }),
