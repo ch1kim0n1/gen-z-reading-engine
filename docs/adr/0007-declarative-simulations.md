@@ -1,7 +1,7 @@
 # ADR 0007: Simulations are declarative data, never model-written code
 
 Date: 2026-12-17
-Status: Proposed (needs owner approval: security choice under AGENTS.md decision escalation)
+Status: Accepted (owner approved 2026-12-17)
 Related: issue #36 (V03), issue #34 (V01), VD01 rule against executing model-generated CSS or code, V-03 in MILESTONE-ACCEPTANCE.md
 
 ## Problem
@@ -56,4 +56,4 @@ Nothing to migrate. Older lessons keep their blocks; new optional fields default
 
 ## Owner approval
 
-Pending.
+Approved by the owner in chat on 2026-12-17 ("Approve and merge"), together with merging PRs #134 and #135.

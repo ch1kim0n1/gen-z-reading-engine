@@ -4,7 +4,7 @@ Date: 2026-12-17. Phase: milestone 0.4 learning intelligence in progress. Milest
 
 ## 2026-12-17: V03 branching scenarios and declarative simulations (agent, branch agent/v03-scenarios, stacked on V01)
 
-- Issue #36 claimed. ADR 0007 (`docs/adr/0007-declarative-simulations.md`, status Proposed, needs owner approval): simulations stay typed data plus formulas parsed by the safe evaluator; no model-written code runs, in a sandbox or anywhere else.
+- Issue #36 claimed. ADR 0007 (`docs/adr/0007-declarative-simulations.md`, accepted by the owner on 2026-12-17): simulations stay typed data plus formulas parsed by the safe evaluator; no model-written code runs, in a sandbox or anywhere else.
 - `crates/teaching/src/lib.rs`: `Block::Scenario` gains `steps` (`ScenarioStep`), and each `ScenarioChoice` gains `next` and `evidence`. `sanitize_scenario` keeps a finite tree: a `next` that names no step, loops back, reuses a step or goes past `MAX_SCENARIO_DEPTH` (4) becomes an ending; unreached steps are dropped; the opening and every step keep 2 to 4 choices; evidence is verified and cut to one passage. Older single-step scenarios still render.
 - `layout.rs`: the scenario guide asks for 2 or 3 steps with at least one choice leading on, exactly one best choice per step, and a cited 1 to 2 sentence outcome. `missing_blocks` asks for a scenario when the lesson model left it out (every recipe has one).
 - `formula.rs` refuses more payloads (constructor chains, eval, import, arrow functions, template strings, index access, Function). `ui/src/formula.ts` looks names up as own keys only and has a self-check (`node ui/src/formula.ts` prints "formula ok").
@@ -16,7 +16,7 @@ Date: 2026-12-17. Phase: milestone 0.4 learning intelligence in progress. Milest
   - Two-step scenario, "Seven Criteria for Victory": Decision 1 and Decision 2 each show a consequence with a Section 37 citation, then "You kept to the author's reasoning at every step. 2 decisions." `docs/screenshots/v03-branching.jpg`.
   - Mastery line "Developing, 0 of 1 scenarios on the best path": the first run was stored and the replay was not counted. `docs/screenshots/v03-evidence.jpg`.
   - Not done separately in the app: changing 2 simulation parameters and comparing with a hand calculation. The reference calculation is covered by the unit test above.
-- Not done: owner review, ADR 0007 approval, merge and V-03 acceptance.
+- Owner approved ADR 0007 and the merge of #134 and #135 on 2026-12-17 ("Approve and merge"). Still open: V-03 gate acceptance.
 
 ## 2026-12-17: V01 interactive visuals (agent, branch agent/v01-visuals)
 
@@ -35,7 +35,7 @@ Date: 2026-12-17. Phase: milestone 0.4 learning intelligence in progress. Milest
   - Equation: Section 40 citation; "1,000 x 1.8 = 1,800" after the snap fix (it read 1,772 before). `docs/screenshots/v01-equation.jpg`.
   - Timeline: "Sun Tzu's experiment with women", short "512 B.C." labels, 1 of 10 stepping, Section 8 citation, text description. `docs/screenshots/v01-timeline.jpg`.
   - Not run in the app: the flowchart with "Linked only" and zoom. No Process-shape concept came up in the sessions run. V-01 is partly verified.
-- Not done: owner review, merge and V-01 acceptance. VD01 visual signoff stays the owner's.
+- Owner approved the merge of #134 on 2026-12-17. Still open: the flowchart check in the app, V-01 gate acceptance and VD01 visual signoff.
 
 
 ## 2026-12-17: Night Chart design system (agent, branch agent/design-system)
