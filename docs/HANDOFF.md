@@ -15,7 +15,7 @@ Date: 2026-12-17. Phase: milestone 0.4 learning intelligence in progress. Milest
 - Ran the four acceptance cases in the debug desktop build with the local model and a scratch data folder, including a quit and reopen. All checks PASS; results and screenshots are in docs/evidence/v02, v04, v05 and v06 under "Desktop run".
 - Fixed what the runs found: the presentation title sat under the macOS window buttons (`.mac .present-bar`); an exported part lost the book's background color (`partPage` in ui/src/Parts.tsx); a restore label used the UTC date (Rust stores the full time, `changeLabel` in ui/src/api.ts shows it in local time); crowded timeline dates drew over each other (`labelled` in the Timeline component).
 - The timeline date fix was checked on the browser test page only. The last rebuild asked macOS for keychain access, which only the owner answers, so that launch was stopped.
-- Next: owner acceptance of V-02, V-04, V-05 and V-06, then the 0.5 gate cases.
+- Owner accepted V-02, V-04, V-05 and V-06 on 2026-12-17 ("Accept all four"). Next: the 0.5 gate cases.
 
 ## 2026-12-17: V06 presentation mode and translated parts (agent, branch agent/v06-present-translate)
 

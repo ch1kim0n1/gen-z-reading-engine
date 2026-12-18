@@ -1128,12 +1128,18 @@
         "F02"
       ],
       "title": "Educational animations and visual design",
-      "status": "in_review",
+      "status": "completed",
       "evidence": [
         {
           "type": "pull_request",
           "branch": "agent/v02-animation",
           "note": "Play, pause, restart and speed for steps, timelines and flowcharts (ui/src/Play.tsx, steps.ts, Lesson.tsx); Reading settings > Motion (System or Reduced) through CSS and MotionConfig; lesson keys ] [ Alt+arrows, F focus mode, ? keys list, Esc. V-02 run on the real components in a browser test page with a fixed lesson: all checks PASS (docs/evidence/v02/README.md). Desktop run 2026-12-17: play and pause a timeline, Motion Reduced (kept after restart), ] [ ? F Esc, Tab with no trapped focus all PASS; crowded timeline dates fixed. Owner acceptance pending"
+        },
+        {
+          "type": "verification",
+          "date": "2026-12-17",
+          "note": "Owner accepted V-02 in chat (\"Accept all four\", answering \"Accept V-02, V-04, V-05 and V-06?\"). Merged in PR #138; desktop run in PR #142. Known gap: the timeline date-overlap fix was checked on the browser test page, not in the app. VD01 visual signoff not given separately",
+          "pull_request": 138
         }
       ],
       "visual_direction": [
@@ -1177,10 +1183,16 @@
         "F04"
       ],
       "title": "Comic/manga storyboards and character consistency",
-      "status": "in_review",
+      "status": "completed",
       "evidence": [
         "docs/evidence/v04/README.md: storyboard model, approval before drawing, panels drawn as SVG in the book's colors, persistent cast, single-panel edit with history. Unit tests and 3 local-model runs pass; plan and approve ran in the desktop build with the local model. Desktop run 2026-12-17: a panel edit kept after a restart with the other panels unchanged; PASS. Owner acceptance pending.",
-        "docs/evidence/v04/README.md, Manga pages: after owner feedback, approved storyboards can be drawn as whole manga pages by OpenAI (API key and budget) or the learner's Codex CLI (ADR 0008). A real cast sheet and page were drawn through Codex; UI checked on the browser test page. OpenAI API run and desktop run NOT RUN. Owner acceptance pending."
+        "docs/evidence/v04/README.md, Manga pages: after owner feedback, approved storyboards can be drawn as whole manga pages by OpenAI (API key and budget) or the learner's Codex CLI (ADR 0008). A real cast sheet and page were drawn through Codex; UI checked on the browser test page. OpenAI API run and desktop run NOT RUN. Owner acceptance pending.",
+        {
+          "type": "verification",
+          "date": "2026-12-17",
+          "note": "Owner accepted V-04 in chat (\"Accept all four\"). Merged in PR #139, manga pages in PR #143 (ADR 0008); desktop run in PR #142. Known gaps: drawing through the OpenAI API and the manga flow in the desktop build were not run. VD01 visual signoff not given separately",
+          "pull_request": 143
+        }
       ],
       "visual_direction": [
         "VD01"
@@ -1196,9 +1208,15 @@
         "V04"
       ],
       "title": "Component composition editor and versioning",
-      "status": "in_review",
+      "status": "completed",
       "evidence": [
-        "docs/evidence/v05/README.md: hide and show parts in place, regenerate one part through the lesson checks (5 kinds PASS with the local model), export one part as a scriptless web page when its quoted book text is short (60 words a passage, 120 in all), save dialog opened from Rust with the page checked again. Unit, storage-restart and browser-page checks pass. Desktop run 2026-12-17: move, hide, regenerate (local model), restore the original, export and open the page, restart; all PASS. Fixed: export lost the book's color; restore label used the UTC date. Owner acceptance pending."
+        "docs/evidence/v05/README.md: hide and show parts in place, regenerate one part through the lesson checks (5 kinds PASS with the local model), export one part as a scriptless web page when its quoted book text is short (60 words a passage, 120 in all), save dialog opened from Rust with the page checked again. Unit, storage-restart and browser-page checks pass. Desktop run 2026-12-17: move, hide, regenerate (local model), restore the original, export and open the page, restart; all PASS. Fixed: export lost the book's color; restore label used the UTC date. Owner acceptance pending.",
+        {
+          "type": "verification",
+          "date": "2026-12-17",
+          "note": "Owner accepted V-05 in chat (\"Accept all four\"). Merged in PR #140; desktop run in PR #142. VD01 visual signoff not given separately",
+          "pull_request": 140
+        }
       ],
       "visual_direction": [
         "VD01"
@@ -1213,9 +1231,15 @@
         "V05"
       ],
       "title": "Presentation mode and multilingual learning",
-      "status": "in_review",
+      "status": "completed",
       "evidence": [
-        "docs/evidence/v06/README.md: presentation mode (one part per slide, Overview or Full depth, paragraph reveal, keys, read aloud with auto-advance) and translation of one part into 12 languages with the book's passages and pages kept in the original language and an AI label. Local model translations PASS for 5 parts in 4 languages; unit, storage-restart and browser-page checks pass; fluency not checked. Desktop run 2026-12-17: depth, reveal, keys, read aloud, slide citations, Spanish translation with the English passage kept, translation kept after restart; all PASS. Fixed: presentation title under the macOS window buttons. Owner acceptance pending."
+        "docs/evidence/v06/README.md: presentation mode (one part per slide, Overview or Full depth, paragraph reveal, keys, read aloud with auto-advance) and translation of one part into 12 languages with the book's passages and pages kept in the original language and an AI label. Local model translations PASS for 5 parts in 4 languages; unit, storage-restart and browser-page checks pass; fluency not checked. Desktop run 2026-12-17: depth, reveal, keys, read aloud, slide citations, Spanish translation with the English passage kept, translation kept after restart; all PASS. Fixed: presentation title under the macOS window buttons. Owner acceptance pending.",
+        {
+          "type": "verification",
+          "date": "2026-12-17",
+          "note": "Owner accepted V-06 in chat (\"Accept all four\"). Merged in PR #141; desktop run in PR #142. Known gap: translation quality was not checked by a fluent reader. VD01 visual signoff not given separately",
+          "pull_request": 141
+        }
       ],
       "visual_direction": [
         "VD01"
@@ -1656,5 +1680,5 @@
     ]
   },
   "last_updated": "2026-12-17T18:00Z",
-  "status_note": "0.1, 0.2 and 0.3 owner-accepted (gates #1 to #3 closed). 0.4 in progress: M02, M03 and M05 completed (#128, #127, #132; M-02, M-03, M-05, M-06 owner-accepted, M-07 approved). M04: only the VD01 visual signoff open. M01: M-01 owner-accepted, only the VD01 visual signoff open (needs Figma). 23/53 packages completed. Open: #116, DEC01, DEC02, DEC03, DEC05. Post-MVP: X01 mobile companion (#122). 0.5 in progress: V01 (#134) and V03 (#135) completed, V-01 and V-03 owner-accepted with VD01 signoff, ADR 0007 accepted."
+  "status_note": "0.1, 0.2 and 0.3 owner-accepted (gates #1 to #3 closed). 0.4 in progress: M02, M03 and M05 completed (#128, #127, #132; M-02, M-03, M-05, M-06 owner-accepted, M-07 approved). M04: only the VD01 visual signoff open. M01: M-01 owner-accepted, only the VD01 visual signoff open (needs Figma). 27/53 packages completed. Open: #116, DEC01, DEC02, DEC03, DEC05. Post-MVP: X01 mobile companion (#122). 0.5: all six packages completed and owner-accepted (V01 #134, V02 #138, V03 #135, V04 #139 and #143, V05 #140, V06 #141); ADR 0007 and ADR 0008 accepted; VD01 signoff given for V01 and V03; the 0.5 gate cases are next."
 }
