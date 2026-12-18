@@ -1,6 +1,15 @@
 # Current agent handoff
 
-Date: 2026-12-18. Phase: milestone 0.6 in progress. Milestones 0.1 to 0.3 and 0.5 signed off (gates #1, #2, #3 and #5 closed). Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
+Date: 2026-12-18. Phase: milestone 0.6 built, waiting for owner acceptance (gate #6). Milestones 0.1 to 0.3 and 0.5 signed off (gates #1, #2, #3 and #5 closed). Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
+
+## 2026-12-18: milestone 0.6, D01 to D05 (agent, branch agent/D01-narration, PR #148)
+
+- Built narration (D01), video parts (D02), lesson pictures (D03), arXiv papers with a checked report (D04) and outside sources for gaps (D05). Evidence and case results: docs/evidence/d01 to d06.
+- ADR 0009: arXiv, Open Library and YouTube, each off until turned on. `crates/desktop/src/outside.rs` is the only place that calls them, and it holds the address list.
+- The D-04 audit found a wrong claim with a real quote, so every claim is now compared with its passage in a second pass.
+- NOT RUN in the app: video recommendations by search (needs a YouTube Data API key) and the over-budget refusal (needs a saved OpenAI key). Agents do not enter keys.
+- Next: the owner tries D-01 to D-06, decides on gate #6 and ADR 0009, and gives or withholds the VD01 signoff. After that, milestone 0.7.
+- Known limits are listed in each evidence page. Lessons made before this work can show literal `*stars*`; new ones do not.
 
 ## 2026-12-18: gate 0.5 closed (agent, branch agent/gate-05)
 
@@ -12,7 +21,7 @@ Date: 2026-12-18. Phase: milestone 0.6 in progress. Milestones 0.1 to 0.3 and 0.
 
 - Owner feedback: the SVG comic panels must look like real manga; two reference pages supplied. Owner chose a cloud image API (OpenAI, medium quality), then asked for a button to connect a local Codex.
 - ADR 0008. `crates/desktop/src/manga.rs` draws a cast sheet per book and cast, then each page (up to 6 panels) with the sheet as reference. Engines: OpenAI Images API (key in the keychain, budget under provider `openai-images`, cost from the API's usage) or `manga/codex.rs`, which runs the learner's `codex exec` locked down (read-only, empty folder, tools other than image generation off).
-- UI: a draw card on approved comics, pages with a transcript under them (captions, dialogue, page badges, Edit), "Drawn before your edit" with Redraw, and Settings, Comic drawing with "Connect Codex".
+- UI: a draw card on approved comics, pages with a transcript under them (captions, dialogue, page badges, Edit), "Drawn before your edit" with Redraw, and Settings, Comics and pictures (then named Comic drawing) with "Connect Codex".
 - Verified: unit tests, a real Codex cast sheet and page (`docs/evidence/v04/codex-live-page.jpg`), browser test page. NOT RUN: OpenAI API drawing (needs the owner's key) and the desktop build (keychain prompt).
 - Next: owner looks at the page, connects Codex in Settings and draws a comic in the app.
 

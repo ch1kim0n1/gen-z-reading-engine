@@ -1277,8 +1277,10 @@
         "V06"
       ],
       "title": "Narration, conversational TTS and audio synchronization",
-      "status": "backlog",
-      "evidence": [],
+      "status": "in_review",
+      "evidence": [
+        "docs/evidence/d01/README.md: lessons read word for word, by one tutor or by three invented people, with voices on this computer; highlighting, transcript, passage links, speed, position kept after a restart, storage limit. Case D-01 PASS in the desktop build. Owner acceptance pending."
+      ],
       "visual_direction": [
         "VD01"
       ]
@@ -1293,8 +1295,10 @@
         "F05"
       ],
       "title": "Concept-matched video discovery and approval",
-      "status": "backlog",
-      "evidence": [],
+      "status": "in_review",
+      "evidence": [
+        "docs/evidence/d02/README.md: parts of YouTube videos, from a search with the learner's own key or a pasted link, attached only when accepted; no downloads. In the desktop build: accept, reject, play from the chosen moment, kept after a restart, and the state for an unreachable service, all PASS. A removed or private video: unit tests only. Recommending by search NOT RUN (needs the owner's YouTube key). Owner acceptance pending."
+      ],
       "visual_direction": [
         "VD01"
       ]
@@ -1308,8 +1312,10 @@
         "F05"
       ],
       "title": "Local/cloud illustration providers",
-      "status": "backlog",
-      "evidence": [],
+      "status": "in_review",
+      "evidence": [
+        "docs/evidence/d03/README.md: one picture per lesson idea through OpenAI or Codex, with prompt, destination and cost shown first; saved with engine, date and cost, and reused. One Codex picture drawn and shown again after restarts, PASS. Over budget: unit test and browser test page PASS, NOT RUN in the app (needs the owner's OpenAI key). Owner acceptance pending."
+      ],
       "visual_direction": [
         "VD01"
       ]
@@ -1324,8 +1330,10 @@
         "E05"
       ],
       "title": "arXiv imports and scientific research mode",
-      "status": "backlog",
-      "evidence": [],
+      "status": "in_review",
+      "evidence": [
+        "docs/evidence/d04/README.md: arXiv search and import with provenance and status; a report whose claims carry checked quotes and page links, with a second pass that drops unbacked claims; references read by code. Case D-04 PASS in the desktop build with arXiv 1602.07032; 8 claims audited. Owner acceptance pending."
+      ],
       "visual_direction": [
         "VD01"
       ]
@@ -1339,8 +1347,10 @@
         "D04"
       ],
       "title": "Book discovery and external evidence",
-      "status": "backlog",
-      "evidence": [],
+      "status": "in_review",
+      "evidence": [
+        "docs/evidence/d05/README.md: three sources from Open Library and arXiv for a topic no book covers, with reasons, angle and catalog facts; accepted ones kept apart from the books. Case D-05 PASS in the desktop build. Owner acceptance pending."
+      ],
       "visual_direction": [
         "VD01"
       ]
@@ -1702,5 +1712,5 @@
     ]
   },
   "last_updated": "2026-12-18",
-  "status_note": "0.1, 0.2 and 0.3 owner-accepted (gates #1 to #3 closed). 0.4 in progress: M02, M03 and M05 completed (#128, #127, #132; M-02, M-03, M-05, M-06 owner-accepted, M-07 approved). M04: only the VD01 visual signoff open. M01: M-01 owner-accepted, only the VD01 visual signoff open (needs Figma). 27/53 packages completed. Open: #116, DEC01, DEC02, DEC03, DEC05. Post-MVP: X01 mobile companion (#122). 0.5: all six packages completed and owner-accepted (V01 #134, V02 #138, V03 #135, V04 #139 and #143, V05 #140, V06 #141); ADR 0007 and ADR 0008 accepted; VD01 signoff given for V01 and V03; gate #5 accepted 2026-12-18, 0.6 in progress."
+  "status_note": "0.1, 0.2 and 0.3 owner-accepted (gates #1 to #3 closed). 0.4 in progress: M02, M03 and M05 completed (#128, #127, #132; M-02, M-03, M-05, M-06 owner-accepted, M-07 approved). M04: only the VD01 visual signoff open. M01: M-01 owner-accepted, only the VD01 visual signoff open (needs Figma). 27/53 packages completed. Open: #116, DEC01, DEC02, DEC03, DEC05. Post-MVP: X01 mobile companion (#122). 0.5: all six packages completed and owner-accepted (V01 #134, V02 #138, V03 #135, V04 #139 and #143, V05 #140, V06 #141); ADR 0007 and ADR 0008 accepted; VD01 signoff given for V01 and V03; gate #5 accepted 2026-12-18. 0.6: D01 to D05 built, cases D-01 to D-06 run in the desktop build, owner acceptance pending; two checks need the owner's YouTube and OpenAI keys."
 }
