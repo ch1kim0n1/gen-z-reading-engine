@@ -332,6 +332,7 @@ mod tests {
             stale: false,
         };
         let lesson = Lesson {
+            hidden: Vec::new(),
             concept: "c".into(),
             hook: "h".into(),
             objectives: vec![],

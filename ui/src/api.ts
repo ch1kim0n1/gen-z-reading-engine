@@ -270,7 +270,12 @@ export type Lesson = {
   /** The chapter passages the shape was read from. */
   basis?: { shape: Shape; evidence?: Evidence }[];
   blocks: Block[];
+  /** Parts the learner hid (V05), with the place each came from. */
+  hidden?: { at: number; block: Block }[];
 };
+
+/** V05: what exporting one part would carry, and whether it may. */
+export type ExportRights = { allowed: boolean; kind: string; passages: number; quoted_words: number; reason: string };
 
 /** V04: a storyboard the model wrote and the app draws (crates/teaching/src/comic.rs). */
 export type ComicLine = { speaker: string; text: string };
@@ -414,6 +419,17 @@ export const api = {
   deleteProfile: () => invoke<Profile>("delete_profile"),
   editLessonBlock: (bookId: string, chapter: number, concept: number, index: number, op: "up" | "down" | "remove", readFirst = false) =>
     invoke<Lesson>("edit_lesson_block", { bookId, chapter, concept, index, op, readFirst }),
+  hideLessonPart: (bookId: string, chapter: number, concept: number, index: number, readFirst = false) =>
+    invoke<Lesson>("hide_lesson_part", { bookId, chapter, concept, index, readFirst }),
+  showLessonPart: (bookId: string, chapter: number, concept: number, hidden: number, readFirst = false) =>
+    invoke<Lesson>("show_lesson_part", { bookId, chapter, concept, hidden, readFirst }),
+  regenerateLessonPart: (bookId: string, chapter: number, concept: number, index: number, readFirst = false) =>
+    invoke<Lesson>("regenerate_lesson_part", { bookId, chapter, concept, index, readFirst }),
+  partExportPreview: (bookId: string, chapter: number, concept: number, index: number, readFirst = false) =>
+    invoke<ExportRights>("part_export_preview", { bookId, chapter, concept, index, readFirst }),
+  /** Opens the save dialog in the app; resolves to the saved path, or null when cancelled. */
+  exportLessonPart: (bookId: string, chapter: number, concept: number, index: number, readFirst: boolean, html: string) =>
+    invoke<string | null>("export_lesson_part", { bookId, chapter, concept, index, readFirst, html }),
   readPages: (bookId: string, start: number, end: number) =>
     invoke<SourcePage[]>("read_pages", { bookId, start, end }),
   conceptPages: (bookId: string, chapter: number, concept: number) =>

@@ -7,11 +7,13 @@ mod comic;
 pub mod formula;
 mod layout;
 mod learning;
+mod parts;
 mod recommend;
 pub use comic::*;
 use gzre_ingestion::{TextUnit, TocEntry};
 pub use layout::*;
 pub use learning::*;
+pub use parts::*;
 pub use recommend::*;
 use serde::{Deserialize, Serialize};
 
@@ -585,6 +587,10 @@ pub struct Lesson {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub basis: Vec<ShapeBasis>,
     pub blocks: Vec<Block>,
+    /// Parts the learner hid (V05): out of the lesson, but kept, and shown
+    /// again at the place they came from.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hidden: Vec<HiddenPart>,
 }
 
 /// What a concept rests on in the chapter. Decides the lesson's layout.
@@ -1634,6 +1640,7 @@ fn salvage_lesson(json: &str) -> Option<Lesson> {
         }
     }
     (!blocks.is_empty()).then(|| Lesson {
+        hidden: Vec::new(),
         concept: field("concept").unwrap_or_default(),
         hook: field("hook").unwrap_or_default(),
         objectives: serde_json::from_str::<serde_json::Value>(json)
@@ -2319,7 +2326,7 @@ CHAPTER TEXT:
     )
 }
 
-fn block_type(block: &Block) -> String {
+pub fn block_type(block: &Block) -> String {
     serde_json::to_value(block)
         .ok()
         .and_then(|v| v.get("type")?.as_str().map(str::to_string))
@@ -2373,6 +2380,7 @@ pub fn parse_rewrite(model_output: &str, original: &Block, source: &str) -> Teac
         });
     }
     let lesson = strip_lesson_dashes(Lesson {
+        hidden: Vec::new(),
         concept: String::new(),
         hook: String::new(),
         objectives: Vec::new(),

@@ -8,6 +8,7 @@ mod graph;
 mod knowledge;
 mod mastery;
 mod models;
+mod parts;
 mod path;
 mod profile;
 mod remind;
@@ -3441,6 +3442,11 @@ fn main() {
             diagnose,
             profile::get_profile,
             mastery::concept_mastery,
+            parts::hide_lesson_part,
+            parts::show_lesson_part,
+            parts::regenerate_lesson_part,
+            parts::part_export_preview,
+            parts::export_lesson_part,
             comic::comic,
             comic::plan_comic,
             comic::approve_comic,
@@ -3642,6 +3648,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let mut storage = Storage::open(dir.join("db"), &StorageKey::generate()).unwrap();
         let lesson = |hook: &str| Lesson {
+            hidden: Vec::new(),
             concept: "c".into(),
             hook: hook.into(),
             objectives: vec![],

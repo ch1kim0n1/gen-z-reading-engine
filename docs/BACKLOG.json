@@ -1195,8 +1195,10 @@
         "V04"
       ],
       "title": "Component composition editor and versioning",
-      "status": "backlog",
-      "evidence": [],
+      "status": "in_review",
+      "evidence": [
+        "docs/evidence/v05/README.md: hide and show parts in place, regenerate one part through the lesson checks (5 kinds PASS with the local model), export one part as a scriptless web page when its quoted book text is short (60 words a passage, 120 in all), save dialog opened from Rust with the page checked again. Unit, storage-restart and browser-page checks pass; desktop run NOT RUN (keychain prompt for the new build needs the owner)."
+      ],
       "visual_direction": [
         "VD01"
       ]

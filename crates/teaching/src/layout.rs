@@ -715,6 +715,7 @@ pub fn parse_block(model_output: &str, kind: &str, source: &str) -> TeachingResu
         return Err(TeachingError::Invalid(format!("no usable {kind} block")));
     }
     let lesson = strip_lesson_dashes(Lesson {
+        hidden: Vec::new(),
         concept: String::new(),
         hook: String::new(),
         objectives: Vec::new(),

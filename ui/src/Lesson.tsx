@@ -36,6 +36,7 @@ import {
   ZoomOut,
   Keyboard,
   Focus,
+  Download,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { PlayControls, usePlayer } from "./Play";
@@ -81,6 +82,8 @@ import {
 } from "./api";
 import { ComfortButton } from "./Comfort";
 import { ComicSection } from "./Comic";
+import { ExportPart, HiddenParts, exportApi, partPage } from "./Parts";
+import type { ExportRights } from "./api";
 import { marked } from "./Reader";
 import { Tip } from "./Tip";
 import { Thinking } from "./App";
@@ -178,6 +181,30 @@ export function LessonView({
       .then(setLesson, fail)
       .finally(() => setRewriting(null));
   };
+  // V05: write a new part of the same kind in place; the old one stays in History.
+  const regenerate = (index: number) => {
+    setRewriting(index);
+    setExporting(null);
+    api
+      .regenerateLessonPart(bookId, chapter, concept, index, readFirst)
+      .then((l) => (setLesson(l), setShowHistory(false), setPartNote("Part regenerated. The old one is in History.")), fail)
+      .finally(() => setRewriting(null));
+  };
+  // A screen-reader note for part changes that move or remove the focused button.
+  const [partNote, setPartNote] = useState("");
+  const hidePart = (index: number) =>
+    api.hideLessonPart(bookId, chapter, concept, index, readFirst).then(
+      (l) => (setLesson(l), setShowHistory(false), setExporting(null), setPartNote("Part hidden. Show it again from Hidden parts.")),
+      fail,
+    );
+  const showPart = (hidden: number) =>
+    api.showLessonPart(bookId, chapter, concept, hidden, readFirst).then(
+      (l) => (setLesson(l), setShowHistory(false), setExporting(null), setPartNote("Part shown again.")),
+      fail,
+    );
+  const exporter = exportApi(bookId, chapter, concept, readFirst);
+  const [exporting, setExporting] = useState<{ index: number; rights: ExportRights } | null>(null);
+  const startExport = (index: number) => exporter.preview(index).then((rights) => setExporting({ index, rights }), fail);
   // The claim being corrected, and the draft.
   const [correcting, setCorrecting] = useState<{ index: number; text: string } | null>(null);
   const [showHistory, setShowHistory] = useState(false);
@@ -189,7 +216,7 @@ export function LessonView({
       return d.misunderstanding;
     });
   const editPart = (index: number, op: "up" | "down" | "remove") =>
-    api.editLessonBlock(bookId, chapter, concept, index, op, readFirst).then((l) => (setLesson(l), setShowHistory(false)), fail);
+    api.editLessonBlock(bookId, chapter, concept, index, op, readFirst).then((l) => (setLesson(l), setShowHistory(false), setExporting(null)), fail);
   const saveCorrection = () => {
     if (!correcting) return;
     api
@@ -735,7 +762,7 @@ export function LessonView({
                   <LessonHistory
                     load={() => api.lessonHistory(bookId, chapter, concept, readFirst)}
                     restore={(v) =>
-                      api.restoreLesson(bookId, chapter, concept, v, readFirst).then((l) => (setLesson(l), setShowHistory(false)), fail)
+                      api.restoreLesson(bookId, chapter, concept, v, readFirst).then((l) => (setLesson(l), setShowHistory(false), setExporting(null)), fail)
                     }
                   />
                 )}
@@ -779,14 +806,20 @@ export function LessonView({
                         ) : (
                           <>
                             <span className="part-tools">
-                              <button className="btn ghost icon-btn" aria-label="Move this part up" title="Move up" disabled={i === 0} onClick={() => editPart(i, "up")}>
+                              <button className="btn ghost icon-btn" aria-label="Move this part up" title="Move up" disabled={i === 0 || rewriting !== null} onClick={() => editPart(i, "up")}>
                                 <ArrowUp size={12} />
                               </button>
-                              <button className="btn ghost icon-btn" aria-label="Move this part down" title="Move down" disabled={i === lesson.blocks.length - 1} onClick={() => editPart(i, "down")}>
+                              <button className="btn ghost icon-btn" aria-label="Move this part down" title="Move down" disabled={i === lesson.blocks.length - 1 || rewriting !== null} onClick={() => editPart(i, "down")}>
                                 <ArrowDown size={12} />
                               </button>
-                              <button className="btn ghost icon-btn" aria-label="Remove this part (it stays in History)" title="Remove (kept in History)" disabled={lesson.blocks.length < 2} onClick={() => editPart(i, "remove")}>
+                              <button className="btn ghost icon-btn" aria-label="Hide this part (show it again from Hidden parts)" title="Hide" disabled={lesson.blocks.length < 2 || rewriting !== null} onClick={() => hidePart(i)}>
                                 <EyeOff size={12} />
+                              </button>
+                              <button className="btn ghost icon-btn" aria-label="Regenerate this part (the old one stays in History)" title="Regenerate" disabled={rewriting !== null || (block.type === "explain" && !!block.question)} onClick={() => regenerate(i)}>
+                                <RefreshCw size={12} />
+                              </button>
+                              <button className="btn ghost icon-btn" aria-label="Export this part" title="Export" aria-expanded={exporting?.index === i} aria-controls={`export-${i}`} disabled={rewriting !== null} onClick={() => (exporting?.index === i ? setExporting(null) : startExport(i))}>
+                                <Download size={12} />
                               </button>
                             </span>
                             {REWRITABLE.includes(block.type) && (<>
@@ -823,6 +856,22 @@ export function LessonView({
                         )}
                       </div>
                     )}
+                    {exporting?.index === i && (
+                      <ExportPart
+                        id={`export-${i}`}
+                        rights={exporting.rights}
+                        page={() =>
+                          partPage(
+                            document.querySelector<HTMLElement>(`[data-block="${i}"]`)!,
+                            block,
+                            `${lesson.concept}: ${exporting.rights.kind}`,
+                            `Exported from Gen Z Reading Engine. Book passages are short quotes with their pages.`,
+                          )
+                        }
+                        save={(html) => exporter.save(i, html)}
+                        onClose={() => setExporting(null)}
+                      />
+                    )}
                     {deepening?.after === i && (
                       <div className="deepening" role="status">
                         <Sparkles size={13} /> Going deeper on “
@@ -834,6 +883,8 @@ export function LessonView({
                     )}
                   </section>
                 ))}
+                <HiddenParts lesson={lesson} onShow={showPart} />
+                <p className="sr-only" role="status">{partNote}</p>
 
                 <MyHighlights
                   bookId={bookId}
