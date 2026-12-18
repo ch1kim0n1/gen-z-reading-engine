@@ -2,8 +2,8 @@ import * as ToggleGroup from "@radix-ui/react-toggle-group";
 import { Type } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-/** Reading comfort: text size, line spacing and a warm paper theme. */
-type Comfort = { size: string; spacing: string; paper: boolean };
+/** Reading comfort: text size, line spacing, a warm paper theme and motion (V02). */
+type Comfort = { size: string; spacing: string; paper: boolean; motion?: string };
 
 const SIZES: Record<string, number> = { S: 0.9, M: 1, L: 1.12, XL: 1.25 };
 const SPACING: Record<string, number> = { Compact: 0.9, Normal: 1, Relaxed: 1.18 };
@@ -23,6 +23,10 @@ export function applyComfort(c: Comfort = load()) {
   root.style.setProperty("--read-scale", String(SIZES[c.size] ?? 1));
   root.style.setProperty("--read-leading", String(SPACING[c.spacing] ?? 1));
   root.classList.toggle("paper", c.paper);
+  // "Reduced" drops movement everywhere; "System" follows the OS setting.
+  if (c.motion === "Reduced") root.dataset.motion = "reduce";
+  else delete root.dataset.motion;
+  window.dispatchEvent(new Event("motionpref"));
 }
 
 export function ComfortButton() {
@@ -78,6 +82,7 @@ export function ComfortButton() {
           {group("Size", c.size, Object.keys(SIZES), (size) => change({ size }))}
           {group("Spacing", c.spacing, Object.keys(SPACING), (spacing) => change({ spacing }))}
           {group("Theme", c.paper ? "Paper" : "Dark", ["Dark", "Paper"], (v) => change({ paper: v === "Paper" }))}
+          {group("Motion", c.motion ?? "System", ["System", "Reduced"], (motion) => change({ motion }))}
         </div>
       )}
     </div>

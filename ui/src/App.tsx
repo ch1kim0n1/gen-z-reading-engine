@@ -62,7 +62,8 @@ import {
   SwatchBook,
   X,
 } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
+import { useMotionSetting } from "./Play";
 import { Galaxy } from "./Galaxy";
 import { Stats } from "./Stats";
 import { Paths } from "./Paths";
@@ -117,6 +118,7 @@ function routeKey(r: Route): string {
 }
 
 export default function App() {
+  const reducedMotion = useMotionSetting();
   const [route, setRoute] = useState<Route>({ view: "library" });
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -175,6 +177,7 @@ export default function App() {
   }, []);
 
   return (
+    <MotionConfig reducedMotion={reducedMotion}>
     <Tooltip.Provider delayDuration={300}>
     <div
       className={`app ${IS_MAC ? "mac" : ""} ${tint ? "cover-tint" : ""} ${tint?.pal.light ? "on-light" : ""}`}
@@ -430,6 +433,7 @@ export default function App() {
       )}
     </div>
     </Tooltip.Provider>
+    </MotionConfig>
   );
 }
 
