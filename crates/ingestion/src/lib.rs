@@ -5,9 +5,11 @@
 //! limits. Original bytes are never modified; extraction output is derivative
 //! data and must never be treated as primary evidence over the source.
 
+mod arxiv;
 mod epub;
 mod pdf;
 
+pub use arxiv::{ArxivPaper, arxiv_id, parse_arxiv_feed};
 pub use epub::{epub_cover, parse_epub};
 pub use pdf::{PdfiumEngine, parse_pdf, rasterize_pdf_page};
 

@@ -3,6 +3,7 @@ import { Plus, Sparkles, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, type BookCard, type Organization, type RemovalPreview } from "./api";
 import { Cover } from "./App";
+import { player } from "./player";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -109,6 +110,7 @@ export default function BookSheet({
   const remove = async (keep: boolean) => {
     try {
       await api.removeBook(book.id, keep);
+      if (!keep) player.forgetBook(book.id);
       onClose(true);
     } catch (e) {
       fail(e);

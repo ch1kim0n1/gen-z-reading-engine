@@ -47,14 +47,17 @@ const hue = (concept: number) => HUES[concept % HUES.length];
  */
 
 export function marked(
-  text: string,
+  stored: string,
   highlights: Highlight[],
   onPick: (h: Highlight, el: HTMLElement) => void,
   tints: Tint[] = [],
 ): ReactNode {
   const spans: { start: number; end: number; h?: Highlight; t?: Tint }[] = [];
+  // Books imported before 0.6 keep PDFium's marks inside words split at a line end.
+  const plain = (s: string) => s.replace(/[\u0002\uFFFE]/g, "");
+  const text = plain(stored);
   const find = (needle: string) => {
-    const pattern = needle
+    const pattern = plain(needle)
       .split(/\s+/)
       .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
       .join("\\s+");

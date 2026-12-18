@@ -128,8 +128,15 @@ fn wav(samples: &[f32], rate: u32) -> Vec<u8> {
     out
 }
 
-/// `text` read by the TTS model `id` in `dir`, as a WAV file.
-fn synth(id: &str, dir: &Path, text: &str, speed: f32) -> CmdResult<Vec<u8>> {
+/// `text` read by the TTS model `id` in `dir`, as a WAV file. `speaker` picks
+/// one of the model's voices and wraps around when it has fewer.
+pub(crate) fn synth(
+    id: &str,
+    dir: &Path,
+    text: &str,
+    speed: f32,
+    speaker: i32,
+) -> CmdResult<Vec<u8>> {
     let mut slot = TTS.lock().map_err(|_| "voice lock poisoned".to_string())?;
     if slot.as_ref().is_none_or(|(loaded, _)| loaded != id) {
         *slot = None;
@@ -139,6 +146,7 @@ fn synth(id: &str, dir: &Path, text: &str, speed: f32) -> CmdResult<Vec<u8>> {
     let (_, tts) = slot.as_ref().ok_or("voice missing")?;
     let config = GenerationConfig {
         speed: speed.clamp(0.5, 2.0),
+        sid: speaker.rem_euclid(tts.num_speakers().max(1)),
         ..Default::default()
     };
     let audio = tts
@@ -159,9 +167,11 @@ pub async fn speak(
         return Err(format!("Unknown voice {id}"));
     }
     let dir = installed_dir(&state, &id).ok_or("That voice isn't downloaded yet.")?;
-    tauri::async_runtime::spawn_blocking(move || synth(&id, &dir, &text, speed).map(Response::new))
-        .await
-        .map_err(crate::err)?
+    tauri::async_runtime::spawn_blocking(move || {
+        synth(&id, &dir, &text, speed, 0).map(Response::new)
+    })
+    .await
+    .map_err(crate::err)?
 }
 
 /// Text from mono speech at `rate` Hz, by the STT model `id` in `dir`.
@@ -218,6 +228,7 @@ mod tests {
             &dir.join("kitten-nano"),
             "The reader learns one idea at a time.",
             1.0,
+            0,
         )
         .unwrap();
         let rate = u32::from_le_bytes(wav[24..28].try_into().unwrap()) as i32;
@@ -261,6 +272,7 @@ mod tests {
             &folder,
             "Here is how your lessons will sound.",
             1.0,
+            0,
         )
         .unwrap();
         assert!(wav.len() > 44 + 24_000, "only {} bytes of audio", wav.len());

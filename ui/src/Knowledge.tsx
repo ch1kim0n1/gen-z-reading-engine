@@ -1,6 +1,6 @@
-import { ArrowRight, CircleDashed, RotateCcw, UserRound } from "lucide-react";
+import { ArrowRight, CircleDashed, RotateCcw, Search, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
-import { api, type ConceptState, type KnowledgeView, type Mastery } from "./api";
+import { api, type AcceptedSource, type ConceptState, type KnowledgeView, type Mastery } from "./api";
 import { Legend, Ring, type Part } from "./Charts";
 import { MASTERY_LABEL } from "./Lesson";
 import { Phase } from "./Phase";
@@ -36,18 +36,23 @@ export function Knowledge({
   onOpen,
   onReview,
   onProfile,
+  onDiscover,
   fail,
 }: {
   onOpen: (c: ConceptState) => void;
   onReview: () => void;
   onProfile: () => void;
+  /** Look for outside sources on a topic no book covers. */
+  onDiscover: (topic: string, why: string) => void;
   fail: (e: unknown) => void;
 }) {
   const [k, setK] = useState<KnowledgeView | null>(null);
   const [due, setDue] = useState(0);
+  const [accepted, setAccepted] = useState<AcceptedSource[]>([]);
   const [filter, setFilter] = useState("all");
   useEffect(() => {
     api.knowledgeProfile().then(setK, fail);
+    api.acceptedSources().then(setAccepted, fail);
     api.reviewDue().then(
       (r) => setDue(r.due),
       () => {},
@@ -200,9 +205,33 @@ export function Knowledge({
                 <strong>{m.topic}</strong>
                 {m.why && <span>{m.why}</span>}
                 <span className="muted">Path "{m.path}"</span>
+                <button className="btn" onClick={() => onDiscover(m.topic, m.why)}>
+                  <Search size={13} /> Find sources
+                </button>
               </div>
             ))}
           </div>
+        </section>
+      )}
+
+      {accepted.length > 0 && (
+        <section className="stats-block">
+          <h2>
+            Outside sources you accepted <span className="count">{accepted.length}</span>
+          </h2>
+          <p className="muted small">Books and papers from outside your library, kept apart from what your books say.</p>
+          <ul className="audio-list">
+            {accepted.map((a) => (
+              <li key={a.record_id}>
+                <button className="btn ghost" onClick={() => onDiscover(a.topic, "")}>
+                  {a.source.title}
+                </button>
+                <span className="muted small">
+                  {a.source.by}, for {a.topic}
+                </span>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
     </section>

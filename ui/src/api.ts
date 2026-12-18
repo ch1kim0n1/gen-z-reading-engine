@@ -291,7 +291,149 @@ export type ComicSetting = "room" | "office" | "field" | "camp" | "road" | "hall
 export type ComicPanel = { id: string; setting: ComicSetting; caption: string; lines: ComicLine[]; evidence: Evidence[] };
 export type Comic = { title: string; cast: ComicCharacter[]; panels: ComicPanel[] };
 export type ComicRecord = { comic: Comic; approved: boolean; change: string; at: string };
+/** D03: what one picture shows, and who drew it at what cost. */
+export interface Scene {
+  scene: string;
+  alt: string;
+}
+/** A paper as arXiv lists it; empty fields are ones arXiv leaves out. */
+export interface ArxivPaper {
+  id: string;
+  version: number;
+  title: string;
+  authors: string[];
+  summary: string;
+  published: string;
+  updated: string;
+  category: string;
+  comment: string | null;
+  journal_ref: string | null;
+  doi: string | null;
+}
+export interface PaperStatus {
+  published: boolean;
+  text: string;
+}
+export interface FoundPaper {
+  paper: ArxivPaper;
+  status: PaperStatus;
+  book_id: string | null;
+}
+export interface PaperClaim {
+  text: string;
+  evidence: Evidence;
+}
+export interface PaperReport {
+  question: PaperClaim[];
+  hypotheses: PaperClaim[];
+  methods: PaperClaim[];
+  results: PaperClaim[];
+  limitations: PaperClaim[];
+  /** Claims left out because no passage backs them. */
+  dropped: number;
+  checked: boolean;
+}
+export interface PaperView {
+  paper: ArxivPaper;
+  status: PaperStatus;
+  source_url: string;
+  imported_at: string;
+  report: PaperReport | null;
+  /** Pages of a long paper the AI did not read. */
+  skipped: number[];
+  reported_at: string | null;
+  references: { text: string; arxiv: string | null }[];
+}
+/** Services outside this computer, each off until turned on. */
+export type OutsideService = "arxiv" | "open_library" | "youtube";
+/** D05: a book or paper as a catalog lists it, and why it was suggested. */
+export interface SuggestedSource {
+  source: {
+    id: string;
+    catalog: OutsideService;
+    title: string;
+    by: string;
+    year: number | null;
+    facts: string[];
+    url: string;
+    cover: string | null;
+  };
+  relevance: string | null;
+  view: string | null;
+}
+export type AcceptedSource = SuggestedSource & { record_id: string; topic: string; accepted_at: string };
+/** D02: a part of a YouTube video, in seconds. */
+export interface VideoSegment {
+  video: string;
+  title: string;
+  channel: string;
+  published: string | null;
+  chapter: string | null;
+  start: number;
+  end: number | null;
+  relevance: string | null;
+}
+export interface AttachedVideo {
+  record_id: string;
+  segment: VideoSegment;
+  note: string;
+  unavailable: string | null;
+  at: string;
+}
+
+export interface Illustration {
+  id: string;
+  scene: Scene;
+  engine: MangaEngine;
+  model: string;
+  quality: string;
+  cost_microusd: number | null;
+  digest: string;
+  at: string;
+}
+export interface IllustrationQuote {
+  engine: MangaEngine;
+  model: string;
+  quality: string;
+  prompt: string;
+  estimate_usd: number | null;
+  left_usd: number | null;
+  blocked: string | null;
+  saved: boolean;
+}
+
 /** One drawn manga page (ADR 0008): which storyboard panels it holds and its newest drawing. */
+export type NarrationMode = "exact" | "conversation" | "discussion";
+/** One spoken segment and its saved audio file. `part` is the lesson block it belongs to. */
+export type Clip = {
+  part: number | null;
+  /** The step, event or box of that part. */
+  item?: number;
+  speaker: string;
+  text: string;
+  evidence?: Evidence;
+  digest: string;
+  ms: number;
+};
+export type Narration = {
+  id: string;
+  book_id: string;
+  book_title: string;
+  chapter: number;
+  concept: number;
+  read_first: boolean;
+  title: string;
+  mode: NarrationMode;
+  clips: Clip[];
+  at: string;
+  /** The lesson changed after this was recorded. */
+  stale: boolean;
+  /** Where the learner stopped: clip and seconds into it. */
+  clip: number;
+  seconds: number;
+};
+export type AudioLibrary = { items: Narration[]; bytes: number; limit_mb: number };
+
 export type ComicPage = { page: number; panels: string[]; digest: string | null; current: boolean };
 export type MangaEngine = "openai" | "codex";
 /** One drawn page in the comic library; `earlier` holds older drawings, newest first. */
@@ -481,7 +623,57 @@ export const api = {
   drawComicPage: (bookId: string, chapter: number, concept: number, page: number) =>
     invoke<void>("draw_comic_page", { bookId, chapter, concept, page }),
   comicImage: (digest: string) => invoke<ArrayBuffer>("comic_image", { digest }),
+  narrations: (bookId: string, chapter: number, concept: number, readFirst = false) =>
+    invoke<Narration[]>("narrations", { bookId, chapter, concept, readFirst }),
+  narrate: (bookId: string, chapter: number, concept: number, readFirst: boolean, mode: NarrationMode, engine: string, voice: string) =>
+    invoke<Narration>("narrate", { bookId, chapter, concept, readFirst, mode, engine, voice }),
+  narrationAudio: (digest: string) => invoke<ArrayBuffer>("narration_audio", { digest }),
+  audioLibrary: () => invoke<AudioLibrary>("audio_library"),
+  saveAudioLimit: (limitMb: number) => invoke<void>("save_audio_limit", { limitMb }),
+  deleteNarration: (id: string) => invoke<void>("delete_narration", { id }),
+  saveNarrationPosition: (id: string | null, clip: number, seconds: number) =>
+    invoke<void>("save_narration_position", { id, clip, seconds }),
+  lastNarration: () => invoke<Narration | null>("last_narration"),
   mangaLibrary: (bookId?: string) => invoke<BookManga[]>("manga_library", { bookId: bookId ?? null }),
+  illustrations: (bookId: string, chapter: number, concept: number) =>
+    invoke<Illustration[]>("illustrations", { bookId, chapter, concept }),
+  planIllustration: (bookId: string, chapter: number, concept: number, readFirst: boolean) =>
+    invoke<Scene>("plan_illustration", { bookId, chapter, concept, readFirst }),
+  illustrationQuote: (bookId: string, chapter: number, concept: number, scene: string, color: string) =>
+    invoke<IllustrationQuote>("illustration_quote", { bookId, chapter, concept, scene, color }),
+  /** `agreed` is the quote the learner read: a changed setting refuses the draw. */
+  drawIllustration: (bookId: string, chapter: number, concept: number, scene: Scene, color: string, agreed: IllustrationQuote) =>
+    invoke<Illustration>("draw_illustration", { bookId, chapter, concept, scene, color, agreed }),
+  outsideAccess: () => invoke<OutsideService[]>("outside_access"),
+  allowOutside: (service: OutsideService, allowed: boolean) =>
+    invoke<OutsideService[]>("allow_outside", { service, allowed }),
+  openPage: (url: string) => invoke<void>("open_page", { url }),
+  outsidePicture: (service: OutsideService, id: string) => invoke<ArrayBuffer>("outside_picture", { service, id }),
+  findSources: (topic: string, why: string, words: string) =>
+    invoke<{ sources: SuggestedSource[]; problems: string[] }>("find_sources", { topic, why, words }),
+  acceptSource: (topic: string, suggested: SuggestedSource) => invoke<void>("accept_source", { topic, suggested }),
+  acceptedSources: () => invoke<AcceptedSource[]>("accepted_sources"),
+  removeSource: (recordId: string) => invoke<void>("remove_source", { recordId }),
+  hasVideoKey: () => invoke<boolean>("has_video_key"),
+  saveVideoKey: (key: string) => invoke<void>("save_video_key", { key }),
+  forgetVideoKey: () => invoke<void>("forget_video_key"),
+  findVideos: (bookId: string, chapter: number, concept: number, words: string) =>
+    invoke<VideoSegment[]>("find_videos", { bookId, chapter, concept, words }),
+  videoFromLink: (link: string) => invoke<VideoSegment>("video_from_link", { link }),
+  answerVideo: (bookId: string, chapter: number, concept: number, segment: VideoSegment, accept: boolean) =>
+    invoke<void>("answer_video", { bookId, chapter, concept, segment, accept }),
+  videos: (bookId: string, chapter: number, concept: number) =>
+    invoke<AttachedVideo[]>("videos", { bookId, chapter, concept }),
+  noteVideo: (recordId: string, note: string) => invoke<void>("note_video", { recordId, note }),
+  removeVideo: (recordId: string) => invoke<void>("remove_video", { recordId }),
+  /** Where the player for a part of a video lives, on this computer. */
+  videoPlayer: (video: string, start: number, end: number | null) => invoke<string>("video_player", { video, start, end }),
+  checkVideo: (recordId: string, video: string) => invoke<string | null>("check_video", { recordId, video }),
+  findPapers: (words: string) => invoke<FoundPaper[]>("find_papers", { words }),
+  importPaper: (id: string) => invoke<string>("import_paper", { id }),
+  paper: (bookId: string) => invoke<PaperView | null>("paper", { bookId }),
+  readPaper: (bookId: string) => invoke<void>("read_paper", { bookId }),
+  deleteIllustration: (id: string) => invoke<void>("delete_illustration", { id }),
   mangaSettings: () => invoke<MangaSettings>("manga_settings"),
   saveMangaSettings: (input: { engine: MangaEngine; api_key: string; model: string; quality: string; budget_usd: number }) =>
     invoke<void>("save_manga_settings", { input }),

@@ -1,5 +1,5 @@
 import { Pause, Play as PlayIcon, RotateCcw } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { MotionConfigProps } from "motion/react";
 
 /*
@@ -39,16 +39,29 @@ const SPEEDS = [0.5, 1, 2];
 /** Milliseconds a step stays on screen at speed 1. */
 export const STEP_MS = 2400;
 
+/** The step, event or box the narration is reading in this lesson part, if any. */
+export const SpokenItem = createContext<number | null>(null);
+
 /**
  * Autoplay over `count` steps. `at` and `go` are the figure's own step
- * state, so manual stepping and playback never disagree.
+ * state, so manual stepping and playback never disagree. Narration moves the
+ * figure too; `place` finds the step of an item when the figure orders them
+ * its own way (-1 when it is not on show).
  */
-export function usePlayer(count: number, at: number, go: (i: number) => void) {
+export function usePlayer(count: number, at: number, go: (i: number) => void, place: (item: number) => number = (i) => i) {
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
   // The latest `go`, so a new function each render does not restart the timer.
   const step = useRef(go);
   step.current = go;
+  const spoken = useContext(SpokenItem);
+  useEffect(() => {
+    const i = spoken === null ? -1 : place(spoken);
+    if (i < 0 || i >= count) return;
+    setPlaying(false);
+    step.current(i);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spoken]);
   useEffect(() => {
     if (!playing) return;
     if (at >= count - 1) return setPlaying(false);
