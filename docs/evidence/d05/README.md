@@ -3,7 +3,7 @@
 Date: 2026-12-18\
 Agent: Claude (branch `agent/D01-narration`, issue #44)\
 Environment: macOS 27.2, Darwin 27.2.0, Apple Silicon; local model Qwen3-4B-Instruct-2507 Q4_0 through llama-server on 127.0.0.1; debug desktop build (`tauri build --debug --bundles app`); data folder a scratch copy, not the owner's library\
-Owner acceptance: **PENDING, not claimed**
+Owner acceptance: accepted 2026-12-18 ("Accept 0.6"). VD01 signoff not given
 
 ## What was built
 

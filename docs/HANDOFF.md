@@ -1,6 +1,6 @@
 # Current agent handoff
 
-Date: 2026-12-18. Phase: milestone 0.6 built, waiting for owner acceptance (gate #6). Milestones 0.1 to 0.3 and 0.5 signed off (gates #1, #2, #3 and #5 closed). Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
+Date: 2026-12-18. Phase: milestone 0.6 accepted, 0.7 not started. Milestones 0.1 to 0.3, 0.5 and 0.6 signed off (gates #1, #2, #3, #5 and #6 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
 
 ## 2026-12-18: milestone 0.6, D01 to D05 (agent, branch agent/D01-narration, PR #148)
 
@@ -8,7 +8,8 @@ Date: 2026-12-18. Phase: milestone 0.6 built, waiting for owner acceptance (gate
 - ADR 0009: arXiv, Open Library and YouTube, each off until turned on. `crates/desktop/src/outside.rs` is the only place that calls them, and it holds the address list.
 - The D-04 audit found a wrong claim with a real quote, so every claim is now compared with its passage in a second pass.
 - NOT RUN in the app: video recommendations by search (needs a YouTube Data API key) and the over-budget refusal (needs a saved OpenAI key). Agents do not enter keys.
-- Next: the owner tries D-01 to D-06, decides on gate #6 and ADR 0009, and gives or withholds the VD01 signoff. After that, milestone 0.7.
+- Owner accepted milestone 0.6 on 2026-12-18 ("Accept 0.6"). ADR 0009 and the VD01 signoff were listed as separate decisions and are still open (#150).
+- Next: milestone 0.7, #45 to #50.
 - Known limits are listed in each evidence page. Lessons made before this work can show literal `*stars*`; new ones do not.
 
 ## 2026-12-18: gate 0.5 closed (agent, branch agent/gate-05)
