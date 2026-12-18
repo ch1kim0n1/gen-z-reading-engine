@@ -303,7 +303,7 @@ h1 { letter-spacing: -0.02em; }
 .tl-dot { position: absolute; top: 7px; width: 16px; height: 16px; margin-left: -8px; padding: 0; border-radius: 50%; border: 2px solid var(--accent); background: var(--bg); cursor: pointer; transition: transform 0.15s, background 0.15s; }
 .tl-dot.past { background: var(--accent); opacity: 0.6; }
 .tl-dot.on { background: var(--accent); transform: scale(1.3); opacity: 1; }
-.tl-when { position: absolute; top: 22px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; pointer-events: none; }
+.tl-when { position: absolute; top: 22px; left: 50%; transform: translateX(-50%); white-space: nowrap; max-width: 8em; overflow: hidden; text-overflow: ellipsis; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; pointer-events: none; }
 .tl-dot.on .tl-when { color: var(--text); font-weight: 600; transform: translateX(-50%) scale(0.77); }
 .tl-body { min-height: 96px; padding: 12px 16px; border-radius: var(--radius-sm); background: var(--glass); border: 0.5px solid var(--hairline); animation: fade-in 0.25s ease-out; }
 .tl-body .when { color: var(--accent); font-weight: 600; font-size: 13px; }

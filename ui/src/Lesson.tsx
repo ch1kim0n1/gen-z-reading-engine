@@ -1962,7 +1962,8 @@ function Timeline({
             onClick={() => setI(k)}
             title={`${x.when}: ${x.what}`}
           >
-            <span className="tl-when">{x.when}</span>
+            {/* A long "when" would collide with its neighbours under the dots; the body shows it whole. */}
+            <span className="tl-when">{x.when.length <= 14 ? x.when : k + 1}</span>
           </button>
         ))}
       </div>
