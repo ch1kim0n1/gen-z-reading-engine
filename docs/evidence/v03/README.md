@@ -9,4 +9,6 @@ Date: 2026-12-18. Debug build of main at 169eea8, macOS, local Qwen3 4B model on
 
 PASS. The second curve, the price index, reads 180 at 40 days (100 + 2 x 40 = 180), and the text description follows the inputs. Screenshot: `desktop-two-parameters.jpg`.
 
-This lesson had no simulation block with two inputs, so the check was run on the plot. The simulation block itself is covered by the unit test `a_simulation_follows_the_reference_calculation`.
+ADR 0007 defines a simulation as declarative data: a scene, plot or equation with ranged controls and formulas. This one is a plot. A scene with two inputs was not run in the app; the unit test `a_simulation_follows_the_reference_calculation` covers it with the same evaluator.
+
+The screenshot shows the second row. The first row was read from the screen and has no screenshot.
