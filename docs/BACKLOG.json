@@ -83,10 +83,12 @@
         "V05",
         "V06"
       ],
-      "owner_accepted": false,
+      "owner_accepted": true,
       "visual_direction": [
         "VD01"
-      ]
+      ],
+      "accepted_date": "2026-12-18",
+      "acceptance_note": "owner asked to close 0.5 on 2026-12-18 (\"close up 0,5\"); the two open checks were run in the app first and passed. Known gap: drawing manga pages through the OpenAI API was not run (needs the owner's key)"
     },
     {
       "version": "0.6",
@@ -1113,6 +1115,11 @@
           "date": "2026-12-17",
           "note": "Owner accepted V-01 in chat (\"Accept V-01 and V-03\") and signed off the VD01 visuals (\"VD01 is pretty good, i like it\"). Merged in PR #134. Known gap: the flowchart's \"Linked only\" filter and zoom were not run in the app",
           "pull_request": 134
+        },
+        {
+          "type": "verification",
+          "date": "2026-12-18",
+          "note": "flowchart \"Linked only\" and zoom run in the desktop app: PASS. The known gap above is closed. See docs/evidence/v01/README.md"
         }
       ],
       "visual_direction": [
@@ -1167,6 +1174,11 @@
           "date": "2026-12-17",
           "note": "Owner accepted V-03 in chat (\"Accept V-01 and V-03\"), approved ADR 0007 and signed off the VD01 visuals. Merged in PR #135. Known gap: two simulation parameters were checked against the reference by unit test, not by hand in the app",
           "pull_request": 135
+        },
+        {
+          "type": "verification",
+          "date": "2026-12-18",
+          "note": "two parameters of a plot changed in the desktop app (a simulation as ADR 0007 defines it; a two-input scene is covered by unit test only), results match the hand calculation: PASS. The known gap above is closed. See docs/evidence/v03/README.md"
         }
       ],
       "visual_direction": [
@@ -1689,6 +1701,6 @@
       59
     ]
   },
-  "last_updated": "2026-12-17T18:00Z",
-  "status_note": "0.1, 0.2 and 0.3 owner-accepted (gates #1 to #3 closed). 0.4 in progress: M02, M03 and M05 completed (#128, #127, #132; M-02, M-03, M-05, M-06 owner-accepted, M-07 approved). M04: only the VD01 visual signoff open. M01: M-01 owner-accepted, only the VD01 visual signoff open (needs Figma). 27/53 packages completed. Open: #116, DEC01, DEC02, DEC03, DEC05. Post-MVP: X01 mobile companion (#122). 0.5: all six packages completed and owner-accepted (V01 #134, V02 #138, V03 #135, V04 #139 and #143, V05 #140, V06 #141); ADR 0007 and ADR 0008 accepted; VD01 signoff given for V01 and V03; the 0.5 gate cases are next."
+  "last_updated": "2026-12-18",
+  "status_note": "0.1, 0.2 and 0.3 owner-accepted (gates #1 to #3 closed). 0.4 in progress: M02, M03 and M05 completed (#128, #127, #132; M-02, M-03, M-05, M-06 owner-accepted, M-07 approved). M04: only the VD01 visual signoff open. M01: M-01 owner-accepted, only the VD01 visual signoff open (needs Figma). 27/53 packages completed. Open: #116, DEC01, DEC02, DEC03, DEC05. Post-MVP: X01 mobile companion (#122). 0.5: all six packages completed and owner-accepted (V01 #134, V02 #138, V03 #135, V04 #139 and #143, V05 #140, V06 #141); ADR 0007 and ADR 0008 accepted; VD01 signoff given for V01 and V03; gate #5 accepted 2026-12-18, 0.6 in progress."
 }
