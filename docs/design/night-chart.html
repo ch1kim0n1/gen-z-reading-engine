@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Night Chart design system</title>
+<meta name="claude:search" content="A design proposal for a book-learning desktop app: a dark star-chart shell with gold accents, and lessons that take each book's colors. Shows before and after screenshots, the color scale, type, components and moon-phase mastery marks. A design system review page, like a style guide.">
+<style>
+:root{color-scheme:dark;--bg:#0c1421;--raised:#121927;--surface:#19202f;--line:#2f3745;--ink:#eef0f4;--ink2:#b9bec7;--ink3:#8c929e;--gold:#f3be55;--gold-ink:#f2cc7e;--chart:#68a6d1;--serif:Charter,"Bitstream Charter","Iowan Old Style",Cambria,Georgia,serif;--ui:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--ui);overflow-x:clip}
+.sky{position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.5}
+main{max-width:1180px;margin:0 auto;padding:56px 20px 96px}
+h1,h2,h3{font-family:var(--serif);font-weight:700;margin:0;line-height:1.1}
+h1{font-size:clamp(36px,6vw,52px);letter-spacing:-.02em}
+h2{font-size:28px;letter-spacing:-.015em;margin:72px 0 8px}
+h3{font-size:19px;margin:0 0 6px}
+p{margin:0 0 12px;max-width:68ch;color:var(--ink2)}
+.lead{font-family:var(--serif);font-size:21px;line-height:1.45;color:var(--ink);max-width:60ch;margin:16px 0 0}
+.status{display:inline-block;margin-top:20px;padding:4px 10px;border:1px solid var(--gold);border-radius:4px;color:var(--gold-ink);font-size:13px}
+figure{margin:0}
+img{display:block;width:100%;height:auto;border-radius:10px;border:1px solid var(--line)}
+figcaption{font-size:13px;color:var(--ink3);margin-top:8px}
+.hero{margin-top:40px}
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:20px;margin-top:20px}
+.pair.three{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.ideas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:28px;margin-top:24px}
+.ideas svg{display:block;margin-bottom:12px}
+.scale{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;margin:20px 0 6px}
+.scale i{height:56px;border-radius:6px;box-shadow:inset 0 0 0 1px var(--line)}
+.scale-legend{display:flex;justify-content:space-between;font-size:13px;color:var(--ink3)}
+.roles{display:flex;flex-wrap:wrap;gap:20px;margin-top:20px}
+.roles div{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--ink2)}
+.roles i{width:28px;height:28px;border-radius:50%}
+table{width:100%;border-collapse:collapse;font-size:14px;margin-top:16px}
+th,td{text-align:left;padding:10px 12px 10px 0;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--ink3);font-weight:500}
+td:first-child{color:var(--ink);font-weight:600;white-space:nowrap}
+td{color:var(--ink2)}
+.type p.s{font-family:var(--serif);color:var(--ink)}
+.decide{margin-top:24px;display:grid;gap:12px;padding:0;list-style:none;counter-reset:d}
+.decide li{padding:16px 18px;border:1px solid var(--line);border-radius:10px;background:var(--raised);color:var(--ink2)}
+.decide b{color:var(--ink);display:block;margin-bottom:2px}
+a{color:var(--chart)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<svg class="sky" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g fill="none" stroke="#345a73" stroke-width="1"><circle cx="1280" cy="-260" r="620"/><circle cx="1280" cy="-260" r="880"/><circle cx="1280" cy="-260" r="1140"/><line x1="1280" y1="-260" x2="-400" y2="900"/><line x1="1280" y1="-260" x2="200" y2="1400"/><line x1="1280" y1="-260" x2="900" y2="1500"/></g></svg>
+<main>
+<h1>Night Chart</h1>
+<p class="lead">A design system for Reading Engine. Outside a book you look at a star chart at night. Inside a book you are on its page, in its own colors. One set of components serves both.</p>
+<span class="status">Proposal for review, 17 December 2026. Built and running in the app on branch agent/design-system.</span>
+
+<figure class="hero"><img src="after/library.jpg" alt="The library in the new design: dark night-blue background with faint chart lines and stars, serif headings and one gold button."><figcaption>The library after. The shell is a night chart: graticule lines, plotted stars, serif headings, one gold action.</figcaption></figure>
+
+<h2>Before and after</h2>
+<p>The old look was the default style of AI dashboards: purple glow, frosted glass panels, tracked capitals, every block a rounded card. The new one gets its character from the subject and keeps everything else quiet.</p>
+<div class="pair">
+<figure><img src="before/library.jpg" alt="The library before: dark gray-purple glass, purple button, all-caps labels."><figcaption>Before: glass, purple glow, all-caps labels.</figcaption></figure>
+<figure><img src="after/library.jpg" alt="The library after."><figcaption>After: night chart, solid surfaces, sentence case.</figcaption></figure>
+<figure><img src="before/lesson.jpg" alt="A lesson before, on a light blue book theme."><figcaption>Lesson before.</figcaption></figure>
+<figure><img src="after/lesson-light-cover.jpg" alt="The same lesson after, with Charter headings and the book's own blue."><figcaption>Lesson after: Charter for reading, the book's palette for every control.</figcaption></figure>
+</div>
+
+<h2>Three ideas that make it ours</h2>
+<div class="ideas">
+<div><svg width="120" height="64" viewBox="0 0 120 64" aria-hidden="true"><g fill="none" stroke="#68a6d1" stroke-width="1"><circle cx="110" cy="-20" r="40"/><circle cx="110" cy="-20" r="70"/><circle cx="110" cy="-20" r="100"/><line x1="110" y1="-20" x2="0" y2="64"/><line x1="110" y1="-20" x2="60" y2="64"/></g><g fill="#b9bec7"><circle cx="20" cy="20" r="1.5"/><circle cx="48" cy="40" r="1"/><circle cx="84" cy="50" r="2"/></g></svg><h3>The graticule</h3><p>The shell's only decoration: the meridians and parallels of a star atlas, with stars plotted at fixed places. No nebula, no glow. It fades out when you enter a book.</p></div>
+<div><svg width="160" height="64" viewBox="0 0 160 64" aria-hidden="true"><g stroke="#68a6d1" stroke-width="1"><line x1="16" y1="40" x2="78" y2="16"/><line x1="78" y1="16" x2="144" y2="44"/></g><g fill="#0c1421" stroke="#68a6d1" stroke-width="1.25"><circle cx="16" cy="40" r="5"/><circle cx="78" cy="16" r="5"/><circle cx="144" cy="44" r="5"/></g></svg><h3>Constellation lines</h3><p>Every relationship (builds on, across books, learning paths) is drawn the same way: a hairline between ring nodes, like a constellation figure.</p></div>
+<div><svg width="170" height="64" viewBox="0 0 170 64" aria-hidden="true"><g transform="translate(16 32)"><circle r="10" fill="none" stroke="#8c929e"/></g><g transform="translate(50 32)"><circle r="10" fill="none" stroke="#8c929e"/><path d="M0 -10A10 10 0 0 1 0 10A5 10 0 0 0 0 -10Z" fill="#b9bec7"/></g><g transform="translate(84 32)"><circle r="10" fill="none" stroke="#8c929e"/><path d="M0 -10A10 10 0 0 1 0 10Z" fill="#b9bec7"/></g><g transform="translate(118 32)"><circle r="10" fill="#7dd89f"/></g><g transform="translate(152 32)"><circle r="10" fill="none" stroke="#f2cc7e"/><path d="M0 -10A10 10 0 0 0 0 10Z" fill="#f2cc7e"/></g></svg><h3>Moon phases for evidence</h3><p>Mastery reads like a phase: new moon for not started, full for demonstrated, waning for worth a review. A state, never a score, and always shown with its word.</p></div>
+</div>
+
+<h2>Color</h2>
+<p>Built in a perceptual color space and checked for contrast. The night scale gives every step one job, from app background to primary text. Gold is the one accent: a star on a chart, and the planet in the logo.</p>
+<div class="scale" aria-label="Night scale, 12 steps"><i style="background:#0c1421"></i><i style="background:#121927"></i><i style="background:#19202f"></i><i style="background:#202837"></i><i style="background:#272f3d"></i><i style="background:#2f3745"></i><i style="background:#3d4553"></i><i style="background:#565e6c"></i><i style="background:#747b87"></i><i style="background:#8c929e"></i><i style="background:#b9bec7"></i><i style="background:#eef0f4"></i></div>
+<div class="scale-legend"><span>1 background</span><span>3 to 5 controls</span><span>6 to 8 borders</span><span>10 to 12 text</span></div>
+<div class="roles">
+<div><i style="background:#f3be55"></i>Gold fill, one per screen</div>
+<div><i style="background:#68a6d1"></i>Chart blue, relationships</div>
+<div><i style="background:#7dd89f"></i>Evidence: good</div>
+<div><i style="background:#f98f87"></i>Evidence: problem</div>
+</div>
+<p style="margin-top:20px">Primary text is 16.2:1 on the background, secondary 9.9:1, tertiary 5.9:1. Inside a book the same roles come from the cover, mixed from the book's ink and paper, so no book needs its own stylesheet.</p>
+
+<h2>Type</h2>
+<div class="type">
+<p class="s" style="font-size:40px;line-height:1.1;font-weight:700;letter-spacing:-.02em;margin-top:16px">Zero to one versus one to n</p>
+<p class="s" style="font-size:19px;line-height:29px">Every moment in business happens only once. Reading text is Charter at 19 on 29, at most 68 characters a line. Charter was drawn for clarity at small sizes and stays calm over a whole chapter.</p>
+<p style="font-size:13px">Interface text is the system face at 13 on 18, as macOS recommends. Sentence case everywhere, no tracked capitals.</p>
+</div>
+
+<h2>The components</h2>
+<p>Every part reads the same semantic tokens, so it renders correctly in the shell and in any book. The in-app library page (Settings, then Component library) shows all of them live.</p>
+<div class="pair three">
+<figure><img src="after/kit-components.jpg" alt="Buttons, segmented control, switch, fields, phase marks and badges in the shell."><figcaption>In the shell.</figcaption></figure>
+<figure><img src="after/kit-book-world.jpg" alt="The same components inside a pale blue book world."><figcaption>The same parts inside a pale blue cover.</figcaption></figure>
+<figure><img src="after/lesson-dark-cover.jpg" alt="A lesson inside a dark red book."><figcaption>A real lesson inside a dark red cover.</figcaption></figure>
+</div>
+<table>
+<thead><tr><th>Component</th><th>Rule</th></tr></thead>
+<tbody>
+<tr><td>Button</td><td>Primary in gold, one per screen. Secondary on a solid surface with a 1 px ring. Quiet buttons are text only. No glow, nothing shrinks on press.</td></tr>
+<tr><td>Surfaces</td><td>Solid, one step lighter per layer. Shadows only on things that float: menus, dialogs, toasts. No blur behind content.</td></tr>
+<tr><td>Shape</td><td>Radius 4 for badges, 6 for buttons and fields, 10 for panels and dialogs. Book covers stay objects at 2 to 4.</td></tr>
+<tr><td>Motion</td><td>120 ms for hover and press, 200 ms for popovers, 320 ms for dialogs, 480 ms for entering a book. Ease out, no overshoot. Off under reduced motion.</td></tr>
+<tr><td>Evidence</td><td>The book's own words keep a quiet rule and their page. They are never restyled into a different meaning.</td></tr>
+</tbody>
+</table>
+
+<h2>What we studied</h2>
+<p>Linear, Vercel Geist, Apple's macOS guidelines, Radix Colors, Stripe and Stripe Press, IBM Carbon, GitHub Primer, Raycast, Things and Readwise Reader, read from their own pages and stylesheets. What they share: color carries meaning, structure comes from space and type, surfaces are solid and calm, motion is short and answers you. We took those rules, not their looks.</p>
+
+<h2>What you decide</h2>
+<ul class="decide">
+<li><b>The direction</b>Night chart outside, the book's world inside, gold as the one accent, Charter for reading, moon phases for mastery. Keep, change or reject.</li>
+<li><b>Fonts on Windows and Linux</b>Charter ships with macOS only. Bundling the open-licensed XCharter would make every platform match. That needs an ADR.</li>
+<li><b>Figma</b>The Figma connector is now available. Once you approve the direction, the kit can be mirrored there as variables and components and become the VD01 reference.</li>
+</ul>
+</main>
+</body>
+</html>

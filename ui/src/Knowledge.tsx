@@ -1,7 +1,7 @@
 import { ArrowRight, RotateCcw, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, type ConceptState, type KnowledgeView, type Mastery } from "./api";
-import { MASTERY_LABEL } from "./Lesson";
+import { Phase } from "./Phase";
 
 /*
  * The knowledge profile (M04) and what to study next (M05), across all books.
@@ -62,8 +62,9 @@ export function Knowledge({
             <button key={s.concept.id} className="stats-book knowledge-next" onClick={() => onOpen(s.concept)}>
               <span className="stats-book-title">
                 <strong>{s.concept.title}</strong>
-                <span className="muted">
-                  {s.concept.book_title} · {MASTERY_LABEL[s.concept.mastery]}
+                <span className="knowledge-meta">
+                  <span className="muted">{s.concept.book_title}</span>
+                  <Phase mastery={s.concept.mastery} />
                 </span>
                 <ul className="reasons">
                   {(s.reasons.length ? s.reasons : ["Not started yet, and nothing it needs is missing."]).map((r) => (
@@ -90,9 +91,9 @@ export function Knowledge({
               {list.map((c) => (
                 <button key={c.id} className={`knowledge-chip ${c.mastery}`} onClick={() => onOpen(c)}>
                   <strong>{c.title}</strong>
-                  <span className="muted">
-                    {c.book_title}
-                    {c.mastery === "review_suggested" ? " · worth a review" : ""}
+                  <span className="knowledge-meta">
+                    <span className="muted">{c.book_title}</span>
+                    <Phase mastery={c.mastery} label={c.mastery === "review_suggested"} />
                   </span>
                 </button>
               ))}

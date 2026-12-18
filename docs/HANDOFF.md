@@ -3,6 +3,20 @@
 Date: 2026-12-17. Phase: milestone 0.4 learning intelligence in progress. Milestones 0.1 to 0.3 signed off (gates #1 to #3 closed); 0.2 open items in #116.
 
 
+## 2026-12-17: Night Chart design system (agent, branch agent/design-system)
+
+- Owner approved the direction on 2026-12-17 ("Approve, mirror to Figma") and asked for the Figma mirror.
+- Figma mirror: https://www.figma.com/design/seW41K2kSAKECBh2LgM8rp (ACM team, the owner's choice). Variables (primitives, 25 semantic roles in Shell and two sample book modes, space and radius), text and effect styles, 11 components with variants bound to the variables, and a Book worlds page showing one panel in all three modes. Page and node mapping in `docs/design/DESIGN-SYSTEM.md` under Figma.
+
+- Owner asked the agent to do the design work itself: study designs regarded as benchmarks of quality and build a UI kit and component library unique to the app. The Figma connector was not signed in at the start, so the owner chose "code first, Figma later".
+- Research (read from the sources' own pages and CSS): Linear, Vercel Geist, Apple HIG for macOS, Radix Colors, Stripe and Stripe Press, IBM Carbon, GitHub Primer, Raycast, Things, Readwise Reader, Practical Typography, iA. Summary and the rules taken from each: `docs/design/DESIGN-SYSTEM.md`.
+- The system, "Night Chart": outside a book the shell is a star chart (graticule and plotted stars, `ui/src/Sky.tsx`), relationships are drawn as constellation lines, mastery is a moon phase with its word (`ui/src/Phase.tsx`, used on the Knowledge page). Gold is the one accent. Charter for display and reading, the system face for the interface.
+- Tokens: `ui/src/tokens.css`, three tiers (primitive night/star/chart/evidence scales in OKLCH, semantic roles, components). Inside a book the semantic roles are mixed from the cover palette (`palette.ts`, unchanged contrast rules); the paper reading mode sets the same roles. The older variable names in `styles.css` are now aliases of the roles, so every existing rule follows. Glass, blur, glow, overshoot springs and all-caps labels removed.
+- Component library page in the app: Settings > Component library (`ui/src/Kit.tsx`): color, type, space, shape, motion, and every component in the shell and in two sample book worlds (sample cover colors, labelled as samples).
+- Review page for the owner (private artifact): https://claude.ai/artifact/8R3bei5YqKAgcCn9oWno8z, source `docs/design/night-chart.html`, screenshots in `docs/design/before/` and `docs/design/after/`.
+- Checks: `npx tsc --noEmit` and `npm run build` pass; `node ui/src/palette.ts` prints "palette ok". No Rust changes. Live check 2026-12-17 on the debug app: library, Knowledge, a dark-cover and a light-cover lesson, Settings and the component library all render; screenshots above.
+- Not done: Settings and other dialogs render in the shell's colors even inside a book (they mount outside the book's element; same as before this change). Fonts on Windows and Linux fall back to Georgia until XCharter is bundled (needs an ADR). Figma mirror waits for the owner's approval of the direction. VD01 visual signoff is still the owner's.
+
 ## 2026-12-17: M05 recommendations and lesson comparison, M04 knowledge profile (agent, branch agent/m05-recommendations)
 
 - PR #131 (concept figures and layouts) merged to main as 64533e3 on the owner's instruction. Issue #130 left open for the owner to close.

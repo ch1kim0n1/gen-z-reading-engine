@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Kit } from "./Kit";
+import { Sky } from "./Sky";
 import { OnboardingCard, ProfileSettings } from "./Profile";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -57,6 +59,7 @@ import {
   ScanText,
   Search as SearchIcon,
   Square,
+  SwatchBook,
   X,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
@@ -64,7 +67,7 @@ import { Galaxy } from "./Galaxy";
 import { Stats } from "./Stats";
 import { Paths } from "./Paths";
 import { Knowledge } from "./Knowledge";
-import { palette, type Palette } from "./palette";
+import { palette, themeVars, type Palette } from "./palette";
 import { localVoices, saveVoicePrefs, say, voicePrefs, type VoicePrefs } from "./voice";
 import { Reader } from "./Reader";
 import { Recap } from "./Recap";
@@ -82,6 +85,7 @@ type Route =
   | { view: "stats" }
   | { view: "paths" }
   | { view: "knowledge" }
+  | { view: "kit" }
   | { view: "galaxy"; focus?: string }
   | { view: "across" }
   | { view: "book"; id: string; chapter: number }
@@ -103,6 +107,7 @@ function routeKey(r: Route): string {
     case "stats":
     case "paths":
     case "knowledge":
+    case "kit":
     case "galaxy":
     case "across":
       return r.view;
@@ -176,8 +181,7 @@ export default function App() {
       style={{ "--hue": tint?.hue ?? hue, ...(tint && themeVars(tint.pal)) } as CSSProperties}
     >
       <div className="cosmos" aria-hidden>
-        <div className="stars" />
-        <div className="stars-2" />
+        <Sky />
       </div>
       <header className="topbar" data-tauri-drag-region>
         {route.view !== "library" && (
@@ -332,6 +336,7 @@ export default function App() {
                 failOrSetup={failOrSetup}
               />
             )}
+            {route.view === "kit" && <Kit />}
             {route.view === "knowledge" && (
               <Knowledge
                 onOpen={(c) => {
@@ -387,7 +392,13 @@ export default function App() {
       </main>
 
       {settingsReason !== null && (
-        <SettingsModal reason={settingsReason} start={settingsTab} onClose={() => (setSettingsReason(null), setSettingsTab("ai"))} fail={fail} />
+        <SettingsModal
+          reason={settingsReason}
+          start={settingsTab}
+          onClose={() => (setSettingsReason(null), setSettingsTab("ai"))}
+          onKit={() => (setSettingsReason(null), setSettingsTab("ai"), setRoute({ view: "kit" }))}
+          fail={fail}
+        />
       )}
       {searching && (
         <Search
@@ -864,7 +875,7 @@ function Bookcase({ books, onOpen }: { books: BookCard[]; onOpen: () => void }) 
       aria-label={`Open your library: ${books.length} more book${books.length === 1 ? "" : "s"} on the shelf`}
     >
       <span className="bookcase-label">
-        <LibraryIcon size={14} /> {books.length ? `Your shelf · ${books.length} book${books.length === 1 ? "" : "s"}` : "Your shelf is empty"}
+        <LibraryIcon size={14} /> {books.length ? `${books.length} book${books.length === 1 ? "" : "s"} on your shelf` : "Your shelf is empty"}
       </span>
       <span className="spines" aria-hidden>
         {books.slice(0, SHELF).map((b) => (
@@ -1242,11 +1253,13 @@ function SettingsModal({
   reason,
   start = "ai",
   onClose,
+  onKit,
   fail,
 }: {
   reason: string;
   start?: SettingsTab;
   onClose: () => void;
+  onKit: () => void;
   fail: (e: unknown) => void;
 }) {
   const [problem, setProblem] = useState(reason);
@@ -1346,6 +1359,9 @@ function SettingsModal({
               </button>
               <button className={tab === "models" ? "on" : ""} aria-current={tab === "models"} onClick={() => setTab("models")}>
                 <HardDrive size={15} /> Models
+              </button>
+              <button className="settings-kit" onClick={onKit}>
+                <SwatchBook size={15} /> Component library
               </button>
             </nav>
             <div className="settings-pane">
@@ -1464,18 +1480,6 @@ function SettingsModal({
 }
 
 /** The window colors for a book: background, text and accent all derived from one softened cover color (see palette.ts). */
-function themeVars(p: Palette) {
-  return {
-    "--book-rgb": p.bg.join(" "),
-    "--text": p.text,
-    "--muted": p.muted,
-    "--faint": p.faint,
-    "--accent": p.accent,
-    "--accent-strong": p.accent,
-    "--accent-soft": `color-mix(in srgb, ${p.accent} 15%, transparent)`,
-    "--on-accent": `rgb(${p.bg.join(" ")})`,
-  };
-}
 
 /** Read aloud and answer by voice; applies at once. Models come from the Models tab. */
 function VoiceSettings({ onModels }: { onModels: () => void }) {

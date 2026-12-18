@@ -80,6 +80,21 @@ export function palette(cover: RGB): Palette {
   };
 }
 
+/** The cover palette as CSS variables; tokens.css turns them into the semantic roles. */
+export function themeVars(p: Palette) {
+  return {
+    "--book-rgb": p.bg.join(" "),
+    "--book-bg": `rgb(${p.bg.join(" ")})`,
+    "--text": p.text,
+    "--muted": p.muted,
+    "--faint": p.faint,
+    "--accent": p.accent,
+    "--accent-strong": p.accent,
+    "--accent-soft": `color-mix(in srgb, ${p.accent} 15%, transparent)`,
+    "--on-accent": `rgb(${p.bg.join(" ")})`,
+  };
+}
+
 // Self-check: `node ui/src/palette.ts`. Every cover color, however loud, must read comfortably.
 if ((globalThis as { process?: { argv: string[] } }).process?.argv[1]?.endsWith("palette.ts")) {
   const loud: RGB[] = [[255, 0, 0], [0, 255, 0], [255, 255, 0], [255, 0, 255], [0, 255, 255], [0, 0, 255], [255, 255, 255], [0, 0, 0], [128, 128, 128], [95, 150, 195], [140, 120, 100]];
