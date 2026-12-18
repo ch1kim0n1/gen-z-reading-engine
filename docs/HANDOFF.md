@@ -1,6 +1,12 @@
 # Current agent handoff
 
-Date: 2026-12-17. Phase: milestone 0.4 learning intelligence in progress. Milestones 0.1 to 0.3 signed off (gates #1 to #3 closed); 0.2 open items in #116.
+Date: 2026-12-18. Phase: milestone 0.6 in progress. Milestones 0.1 to 0.3 and 0.5 signed off (gates #1, #2, #3 and #5 closed). Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
+
+## 2026-12-18: gate 0.5 closed (agent, branch agent/gate-05)
+
+- Ran the two checks that were still open in the desktop app: the flowchart's "Linked only" filter and zoom (docs/evidence/v01) and a figure with two inputs against a hand calculation (docs/evidence/v03). Both PASS.
+- Fixed a defect the run showed: the rule that sizes a flowchart also stretched the icons of its card.
+- Still not run: drawing manga pages through the OpenAI API, which needs the owner's key. Codex drawing was run.
 
 ## 2026-12-17: V04 comics drawn as manga pages (agent, branch agent/v04-manga)
 

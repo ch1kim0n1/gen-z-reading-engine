@@ -244,7 +244,7 @@ h1 { letter-spacing: -0.02em; }
 .analogy p { margin: 0; font-size: 15.5px; line-height: 1.65; }
 
 /* diagram */
-.diagram svg { width: 100%; height: auto; display: block; overflow: visible; }
+.diagram-view svg { width: 100%; height: auto; display: block; overflow: visible; }
 .diagram .edge { stroke: hsl(var(--hue) 100% 75% / 0.5); stroke-width: 1.75; fill: none; stroke-dasharray: 600; stroke-dashoffset: 600; }
 .block.seen .diagram .edge { animation: draw 1.3s var(--ease) forwards; }
 @keyframes draw { to { stroke-dashoffset: 0; } }
