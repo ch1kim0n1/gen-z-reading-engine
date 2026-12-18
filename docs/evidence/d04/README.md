@@ -26,7 +26,7 @@ The workspace checks for all five packages are in [d06/README.md](../d06/README.
 
 ## Desktop run: case D-04
 
-`report-top.jpg` and `claim-opens-page.jpg` are from before the last fixes: the first has the older sentence about quotes, the second shows boxes inside words split at a line end. The split-word fix has a unit test and was not run in the app on a new import.
+`report-top.jpg` and `claim-opens-page.jpg` are from before the last fixes: the first has the older sentence about quotes, the second shows boxes inside words split at a line end. In the final build the sentence is corrected and the boxes are gone for this paper (`final-build-quote.jpg`). Importing a new paper with the final build was not run.
 
 Paper: arXiv 1602.07032, "Unbounded Human Learning: Optimal Scheduling for Spaced Repetition" (Reddy, Labutov, Banerjee, Joachims). Downloaded once from arxiv.org into the test library.
 
