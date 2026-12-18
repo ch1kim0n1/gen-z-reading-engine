@@ -89,3 +89,24 @@ Note on typing: in the background, the app ignores Cmd+A in a text field, so rep
 
 
 Not built: a style picker (the comic uses the book's own visual profile) and regenerating a single panel with the model.
+
+## Manga pages (ADR 0008)
+
+The owner rejected the SVG drawings ("it has to look like a real manga") and supplied two reference pages. An approved storyboard can now be drawn as whole black-and-white manga pages, by OpenAI's image API (key and budget) or by the learner's own Codex CLI (ChatGPT sign-in, "Connect Codex" in Settings, Comic drawing). The SVG drawings stay as the free fallback.
+
+Run on 2026-12-17, branch `agent/v04-manga`:
+
+| Check | Command or place | Result |
+|---|---|---|
+| Unit tests: page split, prompt content (storyboard in, evidence quotes out), edit changes the page hash, API answer and cost parsing, multipart body, budget gate, Codex event parsing, reference file types | `cargo test -p gzre-desktop manga` | PASS, 8 tests |
+| Real drawing through Codex (codex-cli 0.173.0, signed in with ChatGPT), tools other than image generation switched off | `GZRE_MANGA_OUT=<folder> cargo test -p gzre-desktop live_codex -- --ignored` | PASS: cast sheet 1536x1024 (`codex-live-cast-sheet.jpg`), page 1024x1536 in 144 s (`codex-live-page.jpg`) |
+| The page letters all five captions and lines exactly as written, and both characters match the sheet | by eye, `codex-live-page.jpg` | PASS |
+| Lesson view before drawing: draw card says what is sent and what it costs | browser test page with the real components and faked commands | PASS (`manga-draw-card.jpg`) |
+| After Draw: the page replaces the strip; under it, a transcript of each panel with its page badge and Edit | browser test page | PASS (`manga-page-in-lesson.jpg`, `manga-transcript.jpg`) |
+| Settings, Comic drawing: Codex found and signed in, connected | browser test page | PASS (`manga-settings-codex.jpg`) |
+| Drawing through the OpenAI API | needs the owner's API key | NOT RUN |
+| The same flow in the desktop build | a new build asks macOS for keychain access, which only the owner answers | NOT RUN |
+
+The first live page attempt failed: `codex exec -i <file>` takes several files, so the prompt was read as a second image. The prompt now follows `--`. Codex's error output is kept for the error message.
+
+The sample storyboard in the live test is made up for the test ("The Empty Fort"); no book text was sent.
