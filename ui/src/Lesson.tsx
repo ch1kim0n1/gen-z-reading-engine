@@ -119,6 +119,9 @@ export const QuizMemory = createContext<{
   played?: (situation: string, path: string[], best: boolean) => void;
 }>({ picks: () => [], pick: () => {} });
 
+/** Focus mode outlives one lesson: the next concept mounts a new LessonView. */
+let focusOn = false;
+
 const SHORTCUTS: [string, string][] = [
   ["] or Alt →", "Next concept"],
   ["[ or Alt ←", "Previous concept"],
@@ -524,16 +527,24 @@ export function LessonView({
   const title = plan?.concepts[concept]?.title;
 
   // V02: focus mode hides the app bar and side panels; the keys move between concepts.
-  const [focus, setFocus] = useState(false);
+  const [focus, setFocus] = useState(() => focusOn);
   const [keys, setKeys] = useState(false);
   useEffect(() => {
+    focusOn = focus;
     document.documentElement.classList.toggle("focus-mode", focus);
     if (focus) (setShowSource(false), setShowChatState(false));
     return () => document.documentElement.classList.remove("focus-mode");
   }, [focus]);
   useEffect(() => {
+    if (!keys) return;
+    const back = document.activeElement as HTMLElement | null;
+    return () => back?.focus?.();
+  }, [keys]);
+  useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
+      // Leave keys to an open modal or popover (Escape closes those first); the keys list is the exception.
+      if (e.defaultPrevented || document.querySelector(".modal") || (t?.closest("[role=dialog]") && !t.closest(".keys-pop"))) return;
       const field = !!t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable);
       const act = lessonKey({ key: e.key, altKey: e.altKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, field });
       if (act === "exit" && (keys || focus)) (setKeys(false), setFocus(false));
@@ -1904,8 +1915,8 @@ function Diagram({
                 role="button"
                 aria-label={`${kind === "step" ? "" : `${kind}: `}${n.label}`}
                 onClick={() => (player.stop(), setActive(n.id))}
-                onFocus={() => setActive(n.id)}
-                onMouseEnter={() => !only && setActive(n.id)}
+                onFocus={() => (player.stop(), setActive(n.id))}
+                onMouseEnter={() => !only && !player.playing && setActive(n.id)}
                 onKeyDown={(k) => onKey(n, k)}
               >
                 {kind === "decision" ? (
@@ -2039,11 +2050,11 @@ function Timeline({
           </button>
         ))}
       </div>
+      <div aria-live="polite">
       {e && (
         <motion.div
           className="tl-body"
           key={`${period}-${at}`}
-          aria-live={player.playing ? "polite" : undefined}
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ type: "spring", stiffness: 260, damping: 26 }}
@@ -2060,6 +2071,7 @@ function Timeline({
           )}
         </motion.div>
       )}
+      </div>
       <div className="step-nav">
         <button className="btn ghost" disabled={at <= 0} onClick={() => pick(at - 1)}>
           <ChevronLeft size={14} /> Earlier
@@ -2103,10 +2115,10 @@ function Steps({
           />
         ))}
       </div>
+      <div aria-live="polite">
       <motion.div
         className="step-body"
         key={i}
-        aria-live={player.playing ? "polite" : undefined}
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ type: "spring", stiffness: 260, damping: 26 }}
@@ -2116,6 +2128,7 @@ function Steps({
         </h4>
         <p>{m(step.detail)}</p>
       </motion.div>
+      </div>
       <div className="step-nav">
         <button
           className="btn ghost"

@@ -1373,7 +1373,9 @@ a.gap-tile:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px;
 .play-controls select { height: 26px; border-radius: var(--radius-xs); border: 1px solid var(--line-control); background: var(--surface); color: var(--fg); font-size: var(--text-sm); }
 .step-nav .play-controls { margin: 0 auto 0 8px; }
 /* V02: focus mode keeps only the lesson text. */
-.focus-mode .topbar, .focus-mode .chat-fab { display: none; }
+/* The bar keeps its space: it is the window drag region and clears the traffic lights. */
+.focus-mode .topbar > * { visibility: hidden; }
+.focus-mode .chat-fab { display: none; }
 .keys-pop { position: fixed; right: 24px; bottom: 24px; z-index: 40; width: min(380px, calc(100vw - 48px)); padding: 16px 18px; border-radius: var(--radius-md); }
 .keys-pop h3 { margin: 0 0 10px; font-size: var(--text-md, 15px); }
 .keys-pop dl { margin: 0 0 12px; display: grid; gap: 6px; }
