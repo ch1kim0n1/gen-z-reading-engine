@@ -2,6 +2,7 @@ import { BookOpen, Check, History, Loader2, PenLine, Plus, RefreshCw, Sparkles, 
 import { useEffect, useRef, useState } from "react";
 import {
   api,
+  changeLabel,
   type Comic,
   type ComicCharacter,
   type ComicLine,
@@ -420,14 +421,14 @@ export function ComicSection({
                 .reverse()
                 .map((v, n) => (
                   <li key={v.i}>
-                    <span>{v.change}</span>
+                    <span>{changeLabel(v.change)}</span>
                     <span className="muted">{v.at ? new Date(v.at).toLocaleString() : ""}</span>
                     {n === 0 ? (
                       <span className="badge good">Current</span>
                     ) : (
                       <button
                         className="btn ghost"
-                        aria-label={`Restore: ${v.change}`}
+                        aria-label={`Restore: ${changeLabel(v.change)}`}
                         onClick={() => run("approve", api.restoreComic(bookId, chapter, concept, v.i))}
                       >
                         Restore

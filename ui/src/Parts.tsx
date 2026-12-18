@@ -118,8 +118,9 @@ export function partPage(el: HTMLElement, block: Block, title: string, credit: s
     .replace(/<\/style/gi, "");
   const html = document.documentElement;
   const attrs = [...html.attributes].map((a) => ` ${a.name}="${escape(a.value)}"`).join("");
+  // The app paints the book's color on its .cosmos layer, which the page leaves out: paint it on .app.
   return `<!DOCTYPE html><html${attrs}><head><meta charset="utf-8"><title>${escape(title)}</title><style>${css}
-.export-credit{font-size:13px;opacity:.75}.export-list{margin:12px 0 0;padding-left:22px;display:grid;gap:8px;line-height:1.55}.export-list dt{font-weight:600;margin-top:8px}.export-list dd{margin:2px 0 0}</style></head><body class="${escape(document.body.className)}">${body}</body></html>`;
+body{margin:0}.app{background:var(--bg);min-height:100vh}.export-credit{font-size:13px;opacity:.75}.export-list{margin:12px 0 0;padding-left:22px;display:grid;gap:8px;line-height:1.55}.export-list dt{font-weight:600;margin-top:8px}.export-list dd{margin:2px 0 0}</style></head><body class="${escape(document.body.className)}">${body}</body></html>`;
 }
 
 /** Below a part: what exporting it carries, and the save button when the
