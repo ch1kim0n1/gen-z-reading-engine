@@ -12,7 +12,7 @@ use gzre_teaching::{Character, Comic, Extra, Hair, Panel, Setting};
 use sha2::{Digest, Sha256};
 
 use super::*;
-use crate::comic::{ComicRecord, latest};
+use crate::comic::{COMIC_KIND, ComicRecord, latest};
 
 mod codex;
 
@@ -622,18 +622,20 @@ pub(crate) fn manga_library(
     let records = cached::<ArtRecord>(&storage, ART_KIND, |r| {
         r.slot != "cast" && book_id.as_ref().is_none_or(|b| &r.book_id == b)
     })?;
+    // Comic titles in one pass over the storyboards; later versions win.
+    let titles: HashMap<(String, usize, usize), String> =
+        cached::<ComicRecord>(&storage, COMIC_KIND, |r| {
+            book_id.as_ref().is_none_or(|b| &r.book_id == b)
+        })?
+        .into_iter()
+        .map(|r| ((r.book_id, r.chapter, r.concept), r.comic.title))
+        .collect();
     let mut books = vec![];
     for (book, mut pages) in shelf(records) {
-        let mut titles: HashMap<(usize, usize), String> = HashMap::new();
         for p in &mut pages {
-            p.title = titles
-                .entry((p.chapter, p.concept))
-                .or_insert_with(|| {
-                    latest(&storage, &book, p.chapter, p.concept)
-                        .map(|r| r.comic.title)
-                        .unwrap_or_default()
-                })
-                .clone();
+            if let Some(t) = titles.get(&(book.clone(), p.chapter, p.concept)) {
+                p.title = t.clone();
+            }
         }
         let volumes = volumes(&pages)
             .into_iter()

@@ -156,3 +156,5 @@ Owner request: keep every generated comic page in a library, bound into volumes 
 | Book page shelf in the desktop build | | NOT RUN (the owner was using the app) |
 
 Found and fixed: with the new row, the home hint "Complete a concept in any book..." touched the bookshelf label. The hint now has space under it.
+
+Independent review: no blockers. Two notes fixed: comic titles now come from one pass over the storyboards instead of one full read per concept, and the volume reader moves focus to its close button, keeps Tab inside, and returns focus to the cover on close (checked on the browser test page).

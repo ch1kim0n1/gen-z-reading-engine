@@ -66,6 +66,13 @@ function VolumePage({ p, n, of }: { p: ShelfPage; n: number; of: number }) {
 }
 
 function VolumeReader({ title, volume, onClose }: { title: string; volume: MangaVolume; onClose: () => void }) {
+  const close = useRef<HTMLButtonElement>(null);
+  // Focus moves into the reader and returns to the cover that opened it.
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    close.current?.focus();
+    return () => opener?.focus();
+  }, []);
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", key);
@@ -78,6 +85,16 @@ function VolumeReader({ title, volume, onClose }: { title: string; volume: Manga
       aria-modal="true"
       aria-label={`${title}, volume ${volume.number}`}
       onClick={(e) => e.target === e.currentTarget && onClose()}
+      onKeyDown={(e) => {
+        // Keep Tab inside the reader: wrap from the last button to the first and back.
+        if (e.key !== "Tab") return;
+        const all = [...e.currentTarget.querySelectorAll("button")];
+        const edge = e.shiftKey ? all[0] : all[all.length - 1];
+        if (document.activeElement === edge || !e.currentTarget.contains(document.activeElement)) {
+          e.preventDefault();
+          (e.shiftKey ? all[all.length - 1] : all[0])?.focus();
+        }
+      }}
     >
       <div className="volume-reader">
         <header className="volume-head">
@@ -89,7 +106,7 @@ function VolumeReader({ title, volume, onClose }: { title: string; volume: Manga
               {chapters(volume)}, {pages(volume.pages.length)}
             </p>
           </div>
-          <button className="btn" onClick={onClose} aria-label="Close the volume">
+          <button ref={close} className="btn" onClick={onClose} aria-label="Close the volume">
             <X size={16} />
           </button>
         </header>
