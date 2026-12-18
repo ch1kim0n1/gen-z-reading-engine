@@ -34,8 +34,12 @@ import {
   Filter,
   ZoomIn,
   ZoomOut,
+  Keyboard,
+  Focus,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
+import { PlayControls, usePlayer } from "./Play";
+import { lessonKey, walkOrder } from "./steps";
 import { record, say, voicePrefs } from "./voice";
 import {
   createContext,
@@ -114,6 +118,20 @@ export const QuizMemory = createContext<{
   /** A scenario played to an end: the choices taken and whether all were best. */
   played?: (situation: string, path: string[], best: boolean) => void;
 }>({ picks: () => [], pick: () => {} });
+
+/** Focus mode outlives one lesson: the next concept mounts a new LessonView. */
+let focusOn = false;
+
+const SHORTCUTS: [string, string][] = [
+  ["] or Alt →", "Next concept"],
+  ["[ or Alt ←", "Previous concept"],
+  ["F", "Focus mode on or off"],
+  ["Esc", "Leave focus mode or close this list"],
+  ["?", "Show or hide this list"],
+  ["Tab", "Move between controls"],
+  ["← →", "Step through steps and timelines, follow a flowchart's arrows"],
+  ["Space", "Press the focused button, such as Play"],
+];
 
 export function LessonView({
   bookId,
@@ -508,6 +526,40 @@ export function LessonView({
   const next = concept + 1 < total ? concept + 1 : null;
   const title = plan?.concepts[concept]?.title;
 
+  // V02: focus mode hides the app bar and side panels; the keys move between concepts.
+  const [focus, setFocus] = useState(() => focusOn);
+  const [keys, setKeys] = useState(false);
+  useEffect(() => {
+    focusOn = focus;
+    document.documentElement.classList.toggle("focus-mode", focus);
+    if (focus) (setShowSource(false), setShowChatState(false));
+    return () => document.documentElement.classList.remove("focus-mode");
+  }, [focus]);
+  useEffect(() => {
+    if (!keys) return;
+    const back = document.activeElement as HTMLElement | null;
+    return () => back?.focus?.();
+  }, [keys]);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      // Leave keys to an open modal or popover (Escape closes those first); the keys list is the exception.
+      if (e.defaultPrevented || document.querySelector(".modal") || (t?.closest("[role=dialog]") && !t.closest(".keys-pop"))) return;
+      const field = !!t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable);
+      const act = lessonKey({ key: e.key, altKey: e.altKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, field });
+      if (act === "exit" && keys) setKeys(false);
+      else if (act === "exit" && focus) setFocus(false);
+      else if (act === "next" && next !== null) onNext(next);
+      else if (act === "prev" && concept > 0) onNext(concept - 1);
+      else if (act === "help") setKeys((k) => !k);
+      else if (act === "focus") setFocus((f) => !f);
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [next, concept, keys, focus, onNext]);
+
   // Wait for progress too: quizzes restore earlier answers when they mount.
   if (!lesson || !learnt) {
     return failed ? (
@@ -657,6 +709,12 @@ export function LessonView({
                   </button>
                   <ComfortButton />
                   <ListenButton round={round} fail={fail} />
+                  <button className={`btn ghost ${focus ? "on" : ""}`} aria-pressed={focus} onClick={() => setFocus((f) => !f)} title="Focus mode (F)">
+                    <Focus size={13} /> Focus
+                  </button>
+                  <button className="btn ghost" aria-expanded={keys} onClick={() => setKeys((k) => !k)} title="Keyboard shortcuts (?)">
+                    <Keyboard size={13} /> Keys
+                  </button>
                   <span className="regen">
                     <button className="btn ghost" onClick={() => load(true)}>
                       <RefreshCw size={13} /> Regenerate
@@ -999,6 +1057,24 @@ export function LessonView({
                 <MessageCircle size={15} />
                 Ask the book
               </button>
+            )}
+            {keys && (
+              <div className="keys-pop glass" role="dialog" aria-label="Keyboard shortcuts">
+                <h3>Keyboard shortcuts</h3>
+                <dl>
+                  {SHORTCUTS.map(([k, what]) => (
+                    <div key={k}>
+                      <dt>
+                        <kbd>{k}</kbd>
+                      </dt>
+                      <dd>{what}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <button className="btn" autoFocus onClick={() => setKeys(false)}>
+                  Close
+                </button>
+              </div>
             )}
           </div>
         </Marks.Provider>
@@ -1715,7 +1791,12 @@ function Diagram({
       ? [active, ...edges.flatMap((e) => (e.from === active ? [e.to] : e.to === active ? [e.from] : []))]
       : nodes.map((n) => n.id),
   );
-  const shown = (id: string) => !only || near.has(id);
+  // V02: play the chart box by box in the order the arrows lead.
+  const order = useMemo(() => walkOrder(nodes, edges), [nodes, edges]);
+  const at = active ? order.indexOf(active) : -1;
+  const player = usePlayer(order.length, at, (i) => setActive(order[i]));
+  const reached = new Set(order.slice(0, at + 1));
+  const shown = (id: string) => (!only || near.has(id)) && (!player.playing || reached.has(id));
   const flow = nodes.some((n) => n.kind && n.kind !== "step");
   const go = (id?: string) => id && refs.current.get(id)?.focus();
   const onKey = (n: DiagramNode, k: React.KeyboardEvent) => {
@@ -1741,6 +1822,7 @@ function Diagram({
       <div className="diagram-head">
         <h2 className="block-title">{title}</h2>
         <div className="diagram-tools" role="toolbar" aria-label="Diagram view">
+          {order.length > 1 && <PlayControls player={player} label={title} />}
           <button
             className={`chip ${only ? "on" : ""}`}
             aria-pressed={only}
@@ -1833,9 +1915,9 @@ function Diagram({
                 tabIndex={0}
                 role="button"
                 aria-label={`${kind === "step" ? "" : `${kind}: `}${n.label}`}
-                onClick={() => setActive(n.id)}
-                onFocus={() => setActive(n.id)}
-                onMouseEnter={() => !only && setActive(n.id)}
+                onClick={() => (player.stop(), setActive(n.id))}
+                onFocus={() => (player.stop(), setActive(n.id))}
+                onMouseEnter={() => !only && !player.playing && setActive(n.id)}
                 onKeyDown={(k) => onKey(n, k)}
               >
                 {kind === "decision" ? (
@@ -1908,6 +1990,8 @@ function Timeline({
   const [i, setI] = useState(0);
   const at = Math.min(i, list.length - 1);
   const e = list[at];
+  const player = usePlayer(list.length, at, setI);
+  const pick = (k: number) => (player.stop(), setI(k));
   const years = list.map((x) => yearOf(x.when));
   const numeric = years.every((y) => y != null) && new Set(years).size > 1;
   const [y0, y1] = numeric ? [Math.min(...(years as number[])), Math.max(...(years as number[]))] : [0, 1];
@@ -1917,7 +2001,7 @@ function Timeline({
     const next = { ArrowRight: at + 1, ArrowDown: at + 1, ArrowLeft: at - 1, ArrowUp: at - 1, Home: 0, End: list.length - 1 }[k.key];
     if (next == null) return;
     k.preventDefault();
-    setI(Math.max(0, Math.min(list.length - 1, next)));
+    pick(Math.max(0, Math.min(list.length - 1, next)));
   };
   const source = e?.evidence?.[0];
   return (
@@ -1933,7 +2017,7 @@ function Timeline({
               aria-pressed={period === p}
               onClick={() => {
                 setPeriod(p);
-                setI(0);
+                pick(0);
               }}
             >
               {p ?? "All"}
@@ -1959,7 +2043,7 @@ function Timeline({
             tabIndex={-1}
             className={`tl-dot ${k === at ? "on" : ""} ${k < at ? "past" : ""}`}
             style={{ left: `${left(k)}%` }}
-            onClick={() => setI(k)}
+            onClick={() => pick(k)}
             title={`${x.when}: ${x.what}`}
           >
             {/* A long "when" would collide with its neighbours under the dots; the body shows it whole. */}
@@ -1967,8 +2051,15 @@ function Timeline({
           </button>
         ))}
       </div>
+      <div aria-live="polite">
       {e && (
-        <div className="tl-body" key={`${period}-${at}`}>
+        <motion.div
+          className="tl-body"
+          key={`${period}-${at}`}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ type: "spring", stiffness: 260, damping: 26 }}
+        >
           <div className="when">
             {e.when}
             {e.period && !period && <span className="muted"> · {e.period}</span>}
@@ -1979,16 +2070,18 @@ function Timeline({
               <BookOpen size={11} /> {source.page != null ? `${Cap(unit)} ${source.page}` : "In the chapter"}
             </button>
           )}
-        </div>
+        </motion.div>
       )}
+      </div>
       <div className="step-nav">
-        <button className="btn ghost" disabled={at <= 0} onClick={() => setI(at - 1)}>
+        <button className="btn ghost" disabled={at <= 0} onClick={() => pick(at - 1)}>
           <ChevronLeft size={14} /> Earlier
         </button>
+        <PlayControls player={player} label={title} />
         <span>
           {at + 1} / {list.length}
         </span>
-        <button className="btn" disabled={at >= list.length - 1} onClick={() => setI(at + 1)}>
+        <button className="btn" disabled={at >= list.length - 1} onClick={() => pick(at + 1)}>
           Later <ChevronRight size={14} />
         </button>
       </div>
@@ -2007,6 +2100,8 @@ function Steps({
   const [i, setI] = useState(0);
   const m = useContext(Marks);
   const step = steps[i];
+  const player = usePlayer(steps.length, i, setI);
+  const pick = (j: number) => (player.stop(), setI(j));
   return (
     <div className="card">
       <div className="kicker">Step by step</div>
@@ -2017,31 +2112,40 @@ function Steps({
             key={j}
             aria-label={`Step ${j + 1}: ${s.title}`}
             className={j <= i ? "done" : ""}
-            onClick={() => setI(j)}
+            onClick={() => pick(j)}
           />
         ))}
       </div>
-      <div className="step-body" key={i}>
+      <div aria-live="polite">
+      <motion.div
+        className="step-body"
+        key={i}
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ type: "spring", stiffness: 260, damping: 26 }}
+      >
         <h4>
           {i + 1}. {step.title}
         </h4>
         <p>{m(step.detail)}</p>
+      </motion.div>
       </div>
       <div className="step-nav">
         <button
           className="btn ghost"
           disabled={i === 0}
-          onClick={() => setI(i - 1)}
+          onClick={() => pick(i - 1)}
         >
           <ChevronLeft size={14} /> Back
         </button>
+        <PlayControls player={player} label={title} />
         <span>
           {i + 1} / {steps.length}
         </span>
         <button
           className="btn"
           disabled={i === steps.length - 1}
-          onClick={() => setI(i + 1)}
+          onClick={() => pick(i + 1)}
         >
           Next <ChevronRight size={14} />
         </button>

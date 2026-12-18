@@ -1,0 +1,41 @@
+import "./styles.css";
+import { useMotionSetting } from "./Play";
+import { LessonView } from "./Lesson";
+import { applyComfort } from "./Comfort";
+import * as Tooltip from "@radix-ui/react-tooltip";
+import { MotionConfig } from "motion/react";
+import { useState } from "react";
+import { createRoot } from "react-dom/client";
+// Local test page for V02 (git-excluded). Fakes the Tauri backend with fixtures.
+const plan = { summary: "", concepts: [0, 1, 2].map((i) => ({ title: `Concept ${i + 1}`, why: "Because.", difficulty: 1 })) };
+const lesson = (c: number) => ({
+  concept: `Concept ${c + 1}`, hook: "A hook sentence.", blocks: [
+    { type: "explain", title: "Idea", paragraphs: ["Some words about the idea."], evidence: [] },
+    { type: "steps", title: "Planning a campaign", steps: [{ title: "Count", detail: "Weigh." }, { title: "Choose", detail: "Pick." }, { title: "Strike", detail: "Move." }] },
+    { type: "diagram", title: "Fight?", nodes: [{ id: "a", label: "Start", detail: "", kind: "start" }, { id: "b", label: "Compare", detail: "" }, { id: "e", label: "Attack", detail: "", kind: "end" }], edges: [{ from: "a", to: "b", label: "" }, { from: "b", to: "e", label: "" }] },
+  ] });
+(window as any).__TAURI_INTERNALS__ = {
+  transformCallback: () => 0,
+  invoke: async (cmd: string, args: any) => {
+    (window as any).calls = [...((window as any).calls ?? []), cmd];
+    if (cmd === "chapter_plan") return plan;
+    if (cmd === "lesson") return lesson(args.concept);
+    if (cmd === "get_progress") return { last: null, done: [], passed: [], quiz: {} };
+    if (cmd === "concept_mastery") return { mastery: "unseen", evidence: { read: false, quizzes: 0, first_try: 0, assessments: [], teach_backs: [], reviews: [], misconceptions: [] } };
+    if (cmd === "chapter_coverage") return { pages: [], cited: [] };
+    return [];
+  },
+};
+applyComfort();
+function H() {
+  const rm = useMotionSetting();
+  const [c, setC] = useState(0);
+  return (
+    <MotionConfig reducedMotion={rm}><Tooltip.Provider>
+      <div className="app"><header className="topbar">TOPBAR</header>
+        <LessonView key={c} bookId="b" chapter={0} concept={c} onNext={setC} onBack={() => {}} onRead={() => {}} onFullLesson={() => {}} fail={(e) => console.error(e)} />
+      </div>
+    </Tooltip.Provider></MotionConfig>
+  );
+}
+createRoot(document.getElementById("root")!).render(<H />);

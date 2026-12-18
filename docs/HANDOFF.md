@@ -2,6 +2,15 @@
 
 Date: 2026-12-17. Phase: milestone 0.4 learning intelligence in progress. Milestones 0.1 to 0.3 signed off (gates #1 to #3 closed); 0.2 open items in #116.
 
+## 2026-12-17: V02 animations, reduced motion and keyboard flow (agent, branch agent/v02-animation)
+
+- Issue #35 claimed. Owner asked to keep building while away; merges after checks and an independent review are allowed, gate acceptance stays the owner's.
+- `ui/src/Play.tsx`: `usePlayer` (play, pause, restart, 0.5x/1x/2x, one step every 2.4 s at 1x; manual stepping stops playback) and `PlayControls`. Steps, Timeline and Diagram use it. A flowchart plays in arrow order (`walkOrder` in `ui/src/steps.ts`) and dims boxes not reached yet. Step changes use a spring through motion/react.
+- Reading settings get Motion: System (follows the OS) or Reduced (CSS animations and transitions off, MotionConfig `reducedMotion="always"`).
+- Lessons: `]` and `[` (or Alt with the arrows) move between concepts, `F` toggles focus mode (app bar contents and chat button hidden, side panels closed; it survives the next concept), `?` lists the keys, Esc closes the list and then leaves focus mode. Keys do nothing while typing or while a modal or popover is open.
+- Checks and the V-02 run: `docs/evidence/v02/README.md`. All checks pass. V-02 ran on the real components in a browser test page, because the desktop window could not be shown on the owner's full-screen Space. NOT RUN in the desktop build; do that before asking for acceptance.
+
+
 ## 2026-12-17: Visual Stats, Knowledge and Paths pages (agent, branch agent/visual-pages)
 
 - Owner asked for the global pages to be visual instead of text, for a visual learner.
