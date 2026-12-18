@@ -3,6 +3,7 @@
 //! call and validation lives here.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod comic;
 mod graph;
 mod knowledge;
 mod mastery;
@@ -3440,6 +3441,12 @@ fn main() {
             diagnose,
             profile::get_profile,
             mastery::concept_mastery,
+            comic::comic,
+            comic::plan_comic,
+            comic::approve_comic,
+            comic::edit_comic_panel,
+            comic::comic_history,
+            comic::restore_comic,
             mastery::scenario_path,
             mastery::start_assessment,
             mastery::grade_assessment,

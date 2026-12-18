@@ -2,6 +2,14 @@
 
 Date: 2026-12-17. Phase: milestone 0.4 learning intelligence in progress. Milestones 0.1 to 0.3 signed off (gates #1 to #3 closed); 0.2 open items in #116.
 
+## 2026-12-17: V04 source-linked comics (agent, branch agent/v04-comics)
+
+- Issue #37 claimed. Each lesson gets a Comic section: Plan a storyboard (local model), review it, Approve and draw, edit one panel, history and restore.
+- `crates/teaching/src/comic.rs`: `Comic`, `Character` with a `Look` from fixed lists (color index, hair, extra), `Panel` with a `Setting` from a fixed list. `comic_prompt` and `parse_comic` (4 to 12 panels, passages verified word for word, a drifting quote cut back to its matching clause, at least half the panels cited). `edit_panel` keeps every other panel and the edited panel's ID, setting and passage.
+- `crates/desktop/src/comic.rs`: records of kind `teaching-comic`, one per change. Commands `comic`, `plan_comic`, `approve_comic`, `edit_comic_panel`, `comic_history`, `restore_comic`. The approved cast of a book goes into the next comic's prompt and parsing, so characters keep their look.
+- `ui/src/Comic.tsx`: panels drawn as SVG from the cast's looks with theme variables, so a book's visual profile colors them (VD01). No image provider: nothing leaves the machine. A cloud provider would need an ADR and a key from the owner.
+- Evidence: `docs/evidence/v04/README.md`. NOT RUN in the desktop build; the UI ran on a browser test page with a storyboard written by the local model.
+
 ## 2026-12-17: V02 animations, reduced motion and keyboard flow (agent, branch agent/v02-animation)
 
 - Issue #35 claimed. Owner asked to keep building while away; merges after checks and an independent review are allowed, gate acceptance stays the owner's.

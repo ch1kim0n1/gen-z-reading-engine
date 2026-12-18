@@ -1177,8 +1177,10 @@
         "F04"
       ],
       "title": "Comic/manga storyboards and character consistency",
-      "status": "backlog",
-      "evidence": [],
+      "status": "in_review",
+      "evidence": [
+        "docs/evidence/v04/README.md: storyboard model, approval before drawing, panels drawn as SVG in the book's colors, persistent cast, single-panel edit with history. Unit tests and 3 local-model runs pass; the UI ran on a browser test page. NOT RUN in the desktop build."
+      ],
       "visual_direction": [
         "VD01"
       ]

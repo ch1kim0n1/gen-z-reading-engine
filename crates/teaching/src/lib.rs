@@ -3,10 +3,12 @@
 //! interactive lesson. The model never emits HTML/JS: it emits typed JSON
 //! blocks that the UI renders with its own trusted components (rules.md).
 
+mod comic;
 pub mod formula;
 mod layout;
 mod learning;
 mod recommend;
+pub use comic::*;
 use gzre_ingestion::{TextUnit, TocEntry};
 pub use layout::*;
 pub use learning::*;

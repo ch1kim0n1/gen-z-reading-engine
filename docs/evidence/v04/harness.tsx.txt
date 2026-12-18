@@ -1,0 +1,30 @@
+// Local test page for V04 (git-excluded). Fakes the comic commands with a real local-model storyboard.
+import "./tokens.css";
+import "./styles.css";
+import * as Tooltip from "@radix-ui/react-tooltip";
+import { createRoot } from "react-dom/client";
+import { ComicSection } from "./Comic";
+import fixture from "./__comic-fixture.json";
+const versions: any[] = [];
+const push = (r: any, change: string) => (versions.push({ ...structuredClone(r), change, at: new Date().toISOString() }), versions.at(-1));
+(window as any).__TAURI_INTERNALS__ = {
+  transformCallback: () => 0,
+  invoke: async (cmd: string, a: any) => {
+    const last = versions.at(-1);
+    if (cmd === "comic") return last ?? null;
+    if (cmd === "plan_comic") { await new Promise((t) => setTimeout(t, 400)); return push({ comic: fixture, approved: false }, "Planned a storyboard"); }
+    if (cmd === "approve_comic") return push({ ...last, approved: true }, "Approved the storyboard");
+    if (cmd === "edit_comic_panel") { const r = structuredClone(last); const p = r.comic.panels.find((x: any) => x.id === a.panel); p.caption = a.caption; p.lines = a.lines; return push(r, `Edited panel ${a.panel.slice(1)}`); }
+    if (cmd === "comic_history") return versions.map((v) => ({ change: v.change, at: v.at, approved: v.approved }));
+    if (cmd === "restore_comic") return push(versions[a.version], "Restored");
+    return null;
+  },
+};
+(window as any).versions = versions;
+createRoot(document.getElementById("root")!).render(
+  <Tooltip.Provider>
+    <div className="app" style={{ padding: 24, maxWidth: 900 }}>
+      <ComicSection bookId="b" chapter={0} concept={0} onSource={(p, f) => ((window as any).src = [p, f])} fail={(e) => console.error(e)} />
+    </div>
+  </Tooltip.Provider>,
+);
