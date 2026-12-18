@@ -8,7 +8,7 @@ Date: 2026-12-18. Phase: milestone 0.6 accepted, 0.7 not started. Milestones 0.1
 - ADR 0009: arXiv, Open Library and YouTube, each off until turned on. `crates/desktop/src/outside.rs` is the only place that calls them, and it holds the address list.
 - The D-04 audit found a wrong claim with a real quote, so every claim is now compared with its passage in a second pass.
 - NOT RUN in the app: video recommendations by search (needs a YouTube Data API key) and the over-budget refusal (needs a saved OpenAI key). Agents do not enter keys.
-- Owner accepted milestone 0.6 on 2026-12-18 ("Accept 0.6"). ADR 0009 and the VD01 signoff were listed as separate decisions and are still open (#150).
+- Owner accepted milestone 0.6 on 2026-12-18 ("Accept 0.6"). ADR 0009 approved the same day ("Approve ADR 0009"). The VD01 signoff is still open (#150).
 - Next: milestone 0.7, #45 to #50.
 - Known limits are listed in each evidence page. Lessons made before this work can show literal `*stars*`; new ones do not.
 
