@@ -95,6 +95,7 @@ Found and fixed:
 
 - The exported page lost the book's color: the app paints it on a background layer the page leaves out, so the page fell back to the default dark. The page now paints the book's background itself. Rechecked in the app: a second export opens in the book's red.
 - After a restore, History said "Restored the version from 2026-12-18" while the list showed that version at 12/17/2026, 8:20 PM. The label took the UTC date. It now stores the full time, and History shows it in the reader's time zone, like the rest of the list. Labels saved before this change keep their old text.
+- Found by the independent review of these fixes: an exported page could not scroll or have its text selected, because it carried the app's own `body` rules (no scrolling, no selection, fixed height). A part longer than the window was cut off. The page now resets those rules. Checked in the browser pane on a copy of the saved page: the copy without the reset stops at the first screen; with it, it scrolls to the credit line (`export-scrolls-to-end.jpg`). NOT RUN as a new export from the app.
 
 ## Independent review
 
