@@ -10,13 +10,15 @@ use super::*;
 pub const BLOCK_CATALOGUE: &str = r##"{"type":"explain","title":"...","paragraphs":["...","..."],"sources":[{"text":"3 to 15 words copied exactly from the chapter that support this block","page":12}]}
 {"type":"key_idea","text":"the single most important takeaway","sources":[{"text":"exact words from the chapter","page":12}]}
 {"type":"analogy","text":"everyday analogy"}
-{"type":"diagram","title":"...","nodes":[{"id":"a","label":"short label","detail":"1 sentence"}],"edges":[{"from":"a","to":"b","label":"causes"}]}  (3-7 nodes)
+{"type":"diagram","title":"...","nodes":[{"id":"a","label":"short label","detail":"1 sentence","kind":"step"}],"edges":[{"from":"a","to":"b","label":"causes"}],"sources":[{"text":"exact words from the chapter","page":12}]}  (3-7 nodes; kind is "step", or for a flowchart "start", "end" and "decision"; a decision node has 2 or more edges out, each labelled with the answer, such as "yes" and "no")
 {"type":"balance","title":"...","left":"one side","right":"the other side","factors":[{"label":"a factor the author weighs","side":"left"}]}  (left and right are two rivals or two options being compared, such as two armies or two strategies, never two categories; factors are what decides between them; 3-8 factors; side is "left", "right" or "even" as the chapter judges it; use when the concept weighs factors to choose between two sides)
 {"type":"dial","title":"...","input":"the quantity that changes","low":"what little of it looks like","high":"what a lot of it looks like","stages":[{"label":"short stage name","detail":"1 sentence: what happens at this point, as the author describes it"}]}  (2-5 stages in order from low to high; use when more or less of something changes the outcome)
 {"type":"scene","title":"...","caption":"1 sentence: what to try","controls":[{"id":"water","label":"Water per week","min":0,"max":10,"value":2,"unit":"litres"}],"values":[{"id":"leaves","label":"Leaves grown","expr":"min(30, water * 6)","unit":"leaves"},{"id":"rot","label":"Root rot risk","expr":"max(0, (water - 6) * 25)","unit":"%"}],"marks":[{"kind":"count","value":"leaves","glyph":"tree"},{"kind":"plot","value":"rot","x":"water"}],"notes":[{"value":"rot","above":50,"text":"Too much of a good thing drowns the roots."}]}  (a live model of the concept the learner drives: 1-3 controls are quantities the learner changes; values are arithmetic over control ids and earlier value ids (+ - * / ^, parentheses, min max round abs sqrt floor ceil only; no other functions, no text); marks draw values: "count" repeats a glyph so amounts are seen, "plot" draws a value as a curve over a control, "meter" is a bar; glyph is one of soldier chariot horse coin grain cart tent city flag person building book idea clock heart shield tree spark; notes show the author's point when a value crosses a threshold. The example above is about gardening only to show the format: never reuse its ids, labels or formulas; build the controls, values and glyphs from this chapter's own quantities. Use the book's own numbers where it gives them; never invent a precise figure the book does not support, use simple proportions instead.)
 {"type":"steps","title":"...","steps":[{"title":"...","detail":"..."}]}
 {"type":"compare","title":"...","columns":["A","B"],"rows":[{"label":"aspect","cells":["...","..."]}]}
-{"type":"timeline","title":"...","events":[{"when":"...","what":"..."}]}  (only if the source has a sequence in time)
+{"type":"timeline","title":"...","events":[{"when":"...","what":"...","period":"the era or phase, shared by the events in it","sources":[{"text":"exact words from the chapter that tell of this event","page":12}]}]}  (only if the source has a sequence in time; "when" is a year, a date or a marker of 1 to 3 words such as "Day 1" or "Before the battle", never a sentence; the event itself goes in "what")
+{"type":"plot","title":"...","caption":"1 sentence: what to look for","x":{"id":"hours","label":"Hours of practice","min":0,"max":50,"unit":"hours"},"params":[{"id":"rest","label":"Rest days per week","min":0,"max":3,"value":1}],"curves":[{"id":"skill","label":"Skill","expr":"min(100, hours * 2 * (1 + rest / 4))","unit":"points"}],"sources":[{"text":"exact words from the chapter","page":12}]}  (a graph of how one quantity changes with another; x is the horizontal quantity, params are 0-2 quantities the learner changes, curves are 1-3 formulas over x and the params with the same arithmetic as scene. The example is about practice only to show the format: never reuse its ids, labels or formulas; build them from this chapter's own quantities and numbers)
+{"type":"equation","title":"...","caption":"1 sentence: what the formula says in words","inputs":[{"id":"cups","label":"Cups of flour","min":1,"max":6,"value":2,"unit":"cups"}],"result":{"id":"loaves","label":"Loaves","expr":"cups / 2","unit":"loaves"},"sources":[{"text":"exact words from the chapter","page":12}]}  (the rule behind the author's numbers as one formula the learner can try; 1-4 inputs; same arithmetic as scene; only when the chapter states or clearly implies the relationship; the example shows the format only, never reuse it)
 {"type":"quote","text":"EXACT words copied from the chapter text","page":12}
 {"type":"quiz","question":"...","options":["...","...","...","..."],"answer":0,"explanation":"why"}  (answer = index of the correct option; test understanding, not trivia)
 {"type":"flashcards","cards":[{"front":"...","back":"..."}]}
@@ -320,6 +322,14 @@ fn recipe(shape: Shape) -> &'static [Item] {
                 Both,
                 "compare: the amounts side by side, for example short against long or ours against theirs",
             ),
+            Item(
+                Both,
+                "plot: how the outcome the author cares about changes across the range of the main quantity",
+            ),
+            Item(
+                Both,
+                "equation: the rule behind the book's numbers, as one formula to try",
+            ),
             Item(Both, "scenario"),
             Item(Both, "quiz"),
             Item(Both, "quiz on a different point"),
@@ -334,7 +344,10 @@ fn recipe(shape: Shape) -> &'static [Item] {
             ),
             Item(Both, "quote: the passage that names the steps"),
             Item(Full, "explain: why the order matters, 2-3 paragraphs"),
-            Item(Both, "diagram: how each stage leads to the next"),
+            Item(
+                Both,
+                "diagram: a flowchart of how each stage leads to the next, with a start, an end and a decision node wherever the author names a choice",
+            ),
             Item(Both, "scenario"),
             Item(Both, "quiz"),
             Item(Both, "flashcards: one card per step"),
@@ -380,7 +393,10 @@ fn recipe(shape: Shape) -> &'static [Item] {
             Item(Full, "explain: the intuition, briefly"),
             Item(Read, "key_idea"),
             Item(Both, "quote: the heart of the story"),
-            Item(Both, "timeline: the story's events in order"),
+            Item(
+                Both,
+                "timeline: the story's events in order, each with the passage that tells it",
+            ),
             Item(
                 Full,
                 "explain: what the story teaches and why the author tells it, 2-3 paragraphs",
@@ -491,8 +507,8 @@ fn is_kind(b: &Block, kinds: &[&str]) -> bool {
 /// none came back.
 fn carriers(shape: Shape) -> &'static [&'static str] {
     match shape {
-        Shape::Quantity => &["scene"],
-        Shape::Process => &["steps", "timeline"],
+        Shape::Quantity => &["scene", "plot", "equation"],
+        Shape::Process => &["steps", "timeline", "diagram"],
         Shape::TradeOff => &["balance", "compare"],
         Shape::Spectrum => &["dial", "scene"],
         Shape::Story | Shape::Argument | Shape::Unknown => &["quote"],
@@ -517,8 +533,25 @@ pub fn missing_blocks(lesson: &Lesson) -> Vec<&'static str> {
         if kinds[0] != "quote" && !lesson.blocks.iter().any(|b| is_kind(b, kinds)) {
             out.push(kinds[0]);
         }
+        // The interactive visuals the shape is best seen through. Small
+        // models often stop before reaching them in the plan.
+        for &kind in visuals(lead) {
+            if !out.contains(&kind) && !lesson.blocks.iter().any(|b| is_kind(b, &[kind])) {
+                out.push(kind);
+            }
+        }
     }
     out
+}
+
+/// The visuals a shape asks for on top of the block that carries it.
+fn visuals(shape: Shape) -> &'static [&'static str] {
+    match shape {
+        Shape::Quantity => &["plot", "equation"],
+        Shape::Process => &["diagram"],
+        Shape::Story => &["timeline"],
+        _ => &[],
+    }
 }
 
 /// The sentence of the source a verified passage sits in, when it is short
@@ -830,9 +863,12 @@ mod tests {
         );
         assert_eq!(*page, Some(40));
         assert_eq!(lesson.shape, [Shape::Quantity]);
-        assert_eq!(missing_blocks(&lesson), ["scene"]);
+        assert_eq!(missing_blocks(&lesson), ["scene", "plot", "equation"]);
         lesson.blocks.retain(|b| block_type(b) != "explain");
-        assert_eq!(missing_blocks(&lesson), ["explain", "scene"]);
+        assert_eq!(
+            missing_blocks(&lesson),
+            ["explain", "scene", "plot", "equation"]
+        );
         settle(&mut lesson, &[], SOURCE);
         assert_eq!(
             lesson.shape,

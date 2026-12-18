@@ -87,7 +87,8 @@ export type SourcePage = { page: number; text: string };
 export type Concept = { title: string; why: string; difficulty: number };
 export type ChapterPlan = { summary: string; concepts: Concept[] };
 
-export type DiagramNode = { id: string; label: string; detail: string };
+export type NodeKind = "step" | "start" | "end" | "decision";
+export type DiagramNode = { id: string; label: string; detail: string; kind?: NodeKind };
 export type DiagramEdge = { from: string; to: string; label: string };
 /** Exact words from the chapter that back a claim, and the page they are on (verified in Rust). */
 export type Evidence = { text: string; page?: number | null };
@@ -151,11 +152,16 @@ export type PathEdit =
   | { kind: "open"; concept: string }
   | { kind: "delete" };
 export type Side = "left" | "even" | "right";
+/** A quantity the learner changes with a slider. */
+export type Control = { id: string; label: string; min: number; max: number; value?: number | null; unit?: string };
+/** Arithmetic over controls, evaluated by formula.ts; never run as code. */
+export type Formula = { id: string; label: string; expr: string; unit?: string };
+export type TimelineEvent = { when: string; what: string; period?: string; evidence?: Evidence[] };
 export type Block =
   | { type: "explain"; title: string; paragraphs: string[]; /** The phrase the learner went deeper on or didn't get. */ asked?: string | null; /** Set when this is an accepted chat answer. */ question?: string | null; evidence?: Evidence[]; corrected?: boolean }
   | { type: "key_idea"; text: string; evidence?: Evidence[]; corrected?: boolean }
   | { type: "analogy"; text: string }
-  | { type: "diagram"; title: string; nodes: DiagramNode[]; edges: DiagramEdge[] }
+  | { type: "diagram"; title: string; nodes: DiagramNode[]; edges: DiagramEdge[]; evidence?: Evidence[] }
   | { type: "balance"; title: string; left: string; right: string; factors: { label: string; side: Side }[] }
   | { type: "dial"; title: string; input: string; low: string; high: string; stages: { label: string; detail: string }[] }
   | {
@@ -167,9 +173,11 @@ export type Block =
       marks: { kind: "count" | "meter" | "plot"; value: string; label?: string; glyph?: import("./Glyphs").GlyphName; per?: number; max?: number; x?: string }[];
       notes: { value: string; below?: number; above?: number; text: string }[];
     }
+  | { type: "plot"; title: string; caption?: string; x: Control; params: Control[]; curves: Formula[]; evidence?: Evidence[] }
+  | { type: "equation"; title: string; caption?: string; inputs: Control[]; result: Formula; evidence?: Evidence[] }
   | { type: "steps"; title: string; steps: { title: string; detail: string }[] }
   | { type: "compare"; title: string; columns: string[]; rows: { label: string; cells: string[] }[] }
-  | { type: "timeline"; title: string; events: { when: string; what: string }[] }
+  | { type: "timeline"; title: string; events: TimelineEvent[] }
   | { type: "quote"; text: string; page: number | null; verified: boolean }
   | { type: "quiz"; question: string; options: string[]; answer: number; explanation: string; stale?: boolean }
   | { type: "flashcards"; cards: { front: string; back: string }[]; stale?: boolean }

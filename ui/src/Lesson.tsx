@@ -1,5 +1,5 @@
 import { play } from "./sound";
-import { Balance, Dial, Scene } from "./Figures";
+import { Balance, Describe, Dial, Equation, Plot, Scene } from "./Figures";
 import {
   ArrowRight,
   ArrowUp,
@@ -31,6 +31,9 @@ import {
   Square,
   Mic,
   Loader2,
+  Filter,
+  ZoomIn,
+  ZoomOut,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { record, say, voicePrefs } from "./voice";
@@ -66,6 +69,7 @@ import {
   type ChapterPlan,
   type DiagramEdge,
   type DiagramNode,
+  type TimelineEvent,
   type Lesson,
   type SourcePage,
 } from "./api";
@@ -1502,8 +1506,17 @@ function BlockView({
       );
     case "diagram":
       return (
-        <Diagram title={block.title} nodes={block.nodes} edges={block.edges} />
+        <Diagram
+          title={block.title}
+          nodes={block.nodes}
+          edges={block.edges}
+          footer={<Sources evidence={block.evidence} onSource={onSource} />}
+        />
       );
+    case "plot":
+      return <Plot {...block} footer={<Sources evidence={block.evidence} onSource={onSource} />} />;
+    case "equation":
+      return <Equation {...block} footer={<Sources evidence={block.evidence} onSource={onSource} />} />;
     case "balance":
       return <Balance title={block.title} left={block.left} right={block.right} factors={block.factors} />;
     case "dial":
@@ -1541,19 +1554,7 @@ function BlockView({
         </div>
       );
     case "timeline":
-      return (
-        <div className="card">
-          <h2 className="block-title">{block.title}</h2>
-          <div className="timeline">
-            {block.events.map((e, i) => (
-              <div className="event" key={i}>
-                <div className="when">{e.when}</div>
-                <p>{m(e.what)}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      );
+      return <Timeline title={block.title} events={block.events} onSource={onSource} />;
     case "quote":
       return (
         <figure className="card quote" style={{ margin: 0 }}>
@@ -1678,120 +1679,314 @@ function wrap(label: string, max = 20): string[] {
   return lines;
 }
 
+/** Boxes and arrows. Start, end and decision nodes make it a flowchart.
+    Arrow keys walk the arrows; a filter keeps only what touches the
+    selected box; zoom enlarges the drawing inside its frame. */
 function Diagram({
   title,
   nodes,
   edges,
+  footer,
 }: {
   title: string;
   nodes: DiagramNode[];
   edges: DiagramEdge[];
+  footer?: ReactNode;
 }) {
   const [active, setActive] = useState<string | null>(null);
+  const [only, setOnly] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const refs = useRef(new Map<string, SVGGElement>());
   const { pos, W, H, width, height } = useMemo(
     () => layout(nodes, edges),
     [nodes, edges],
   );
   const pad = 30;
   const activeNode = nodes.find((n) => n.id === active);
+  const label = (id: string) => nodes.find((n) => n.id === id)?.label ?? id;
+  const near = new Set(
+    active
+      ? [active, ...edges.flatMap((e) => (e.from === active ? [e.to] : e.to === active ? [e.from] : []))]
+      : nodes.map((n) => n.id),
+  );
+  const shown = (id: string) => !only || near.has(id);
+  const flow = nodes.some((n) => n.kind && n.kind !== "step");
+  const go = (id?: string) => id && refs.current.get(id)?.focus();
+  const onKey = (n: DiagramNode, k: React.KeyboardEvent) => {
+    const outs = edges.filter((e) => e.from === n.id).map((e) => e.to);
+    const ins = edges.filter((e) => e.to === n.id).map((e) => e.from);
+    if (k.key === "ArrowRight" || k.key === "ArrowDown") go(outs[0]);
+    else if (k.key === "ArrowLeft" || k.key === "ArrowUp") go(ins[0]);
+    else return;
+    k.preventDefault();
+  };
+  const describe = [
+    `${flow ? "Flowchart" : "Diagram"} with ${nodes.length} boxes.`,
+    ...nodes.map((n) => {
+      const outs = edges.filter((e) => e.from === n.id);
+      const kind = n.kind === "decision" ? "Decision" : n.kind === "start" ? "Start" : n.kind === "end" ? "End" : "";
+      const head = `${kind ? `${kind}: ` : ""}${n.label}${n.detail ? ` (${n.detail.replace(/\.$/, "")})` : ""}`;
+      if (!outs.length) return `${head}.`;
+      return `${head} ${outs.map((e) => `${e.label ? `${e.label}, ` : ""}leads to ${label(e.to)}`).join("; ")}.`;
+    }),
+  ].join(" ");
   return (
     <div className="card diagram">
-      <h2 className="block-title">{title}</h2>
-      <svg
-        viewBox={`${-pad} ${-pad} ${width + pad * 2} ${height + pad * 2}`}
-        role="img"
-        aria-label={title}
-      >
-        <defs>
-          <marker
-            id="arrow"
-            viewBox="0 0 10 10"
-            refX="9"
-            refY="5"
-            markerWidth="7"
-            markerHeight="7"
-            orient="auto-start-reverse"
+      <div className="diagram-head">
+        <h2 className="block-title">{title}</h2>
+        <div className="diagram-tools" role="toolbar" aria-label="Diagram view">
+          <button
+            className={`chip ${only ? "on" : ""}`}
+            aria-pressed={only}
+            disabled={!active}
+            onClick={() => setOnly(!only)}
+            title="Show only the boxes linked to the selected one"
           >
-            <path
-              d="M0 0L10 5L0 10z"
-              fill="currentColor"
-              style={{ color: "var(--accent)" }}
-            />
-          </marker>
-        </defs>
-        {edges.map((e, i) => {
-          const a = pos.get(e.from)!,
-            b = pos.get(e.to)!;
-          const forward = b.x > a.x;
-          const [x1, y1] = forward
-            ? [a.x + W, a.y + H / 2]
-            : [a.x + W / 2, a.y + H];
-          const [x2, y2] = forward
-            ? [b.x, b.y + H / 2]
-            : [b.x + W / 2, b.y + H];
-          const d = forward
-            ? `M${x1} ${y1} C${x1 + 40} ${y1} ${x2 - 40} ${y2} ${x2} ${y2}`
-            : `M${x1} ${y1} C${x1} ${y1 + 50} ${x2} ${y2 + 50} ${x2} ${y2}`;
-          return (
-            <g key={i}>
-              <path
-                className="edge"
-                d={d}
-                markerEnd="url(#arrow)"
-                style={{ animationDelay: `${i * 120}ms` }}
-              />
-              {e.label && (
-                <text
-                  className="edge-label"
-                  x={(x1 + x2) / 2}
-                  y={(y1 + y2) / 2 - 6 + (forward ? 0 : 36)}
-                  textAnchor="middle"
-                >
-                  {e.label}
-                </text>
-              )}
-            </g>
-          );
-        })}
-        {nodes.map((n) => {
-          const p = pos.get(n.id)!;
-          const lines = wrap(n.label);
-          return (
-            <g
-              key={n.id}
-              className={`node ${active === n.id ? "active" : ""}`}
-              transform={`translate(${p.x} ${p.y})`}
-              tabIndex={0}
-              role="button"
-              aria-label={n.label}
-              onClick={() => setActive(n.id)}
-              onFocus={() => setActive(n.id)}
-              onMouseEnter={() => setActive(n.id)}
+            <Filter size={12} /> Linked only
+          </button>
+          <button className="chip" aria-label="Zoom out" disabled={zoom <= 1} onClick={() => setZoom(Math.max(1, zoom - 0.5))}>
+            <ZoomOut size={13} />
+          </button>
+          <button className="chip" aria-label="Zoom in" disabled={zoom >= 3} onClick={() => setZoom(Math.min(3, zoom + 0.5))}>
+            <ZoomIn size={13} />
+          </button>
+        </div>
+      </div>
+      <div className="diagram-view">
+        <svg
+          viewBox={`${-pad} ${-pad} ${width + pad * 2} ${height + pad * 2}`}
+          style={{ width: `${zoom * 100}%` }}
+          role="group"
+          aria-label={`${title}. Use the arrow keys to follow the arrows.`}
+        >
+          <defs>
+            <marker
+              id="arrow"
+              viewBox="0 0 10 10"
+              refX="9"
+              refY="5"
+              markerWidth="7"
+              markerHeight="7"
+              orient="auto-start-reverse"
             >
-              <rect width={W} height={H} rx={14} />
-              {lines.map((l, i) => (
-                <text
-                  key={i}
-                  x={W / 2}
-                  y={H / 2 + (i - (lines.length - 1) / 2) * 17 + 5}
-                  textAnchor="middle"
-                >
-                  {l}
-                </text>
-              ))}
-            </g>
-          );
-        })}
-      </svg>
+              <path
+                d="M0 0L10 5L0 10z"
+                fill="currentColor"
+                style={{ color: "var(--accent)" }}
+              />
+            </marker>
+          </defs>
+          {edges.map((e, i) => {
+            const a = pos.get(e.from)!,
+              b = pos.get(e.to)!;
+            const forward = b.x > a.x;
+            const [x1, y1] = forward
+              ? [a.x + W, a.y + H / 2]
+              : [a.x + W / 2, a.y + H];
+            const [x2, y2] = forward
+              ? [b.x, b.y + H / 2]
+              : [b.x + W / 2, b.y + H];
+            const d = forward
+              ? `M${x1} ${y1} C${x1 + 40} ${y1} ${x2 - 40} ${y2} ${x2} ${y2}`
+              : `M${x1} ${y1} C${x1} ${y1 + 50} ${x2} ${y2 + 50} ${x2} ${y2}`;
+            const dim = !(shown(e.from) && shown(e.to)) || (only && e.from !== active && e.to !== active);
+            return (
+              <g key={i} className={dim ? "dim" : ""}>
+                <path
+                  className="edge"
+                  d={d}
+                  markerEnd="url(#arrow)"
+                  style={{ animationDelay: `${i * 120}ms` }}
+                />
+                {e.label && (
+                  <text
+                    className="edge-label"
+                    x={(x1 + x2) / 2}
+                    y={(y1 + y2) / 2 - 6 + (forward ? 0 : 36)}
+                    textAnchor="middle"
+                  >
+                    {e.label}
+                  </text>
+                )}
+              </g>
+            );
+          })}
+          {nodes.map((n) => {
+            const p = pos.get(n.id)!;
+            const lines = wrap(n.label, n.kind === "decision" ? 16 : 20);
+            const kind = n.kind ?? "step";
+            return (
+              <g
+                key={n.id}
+                ref={(el) => {
+                  if (el) refs.current.set(n.id, el);
+                  else refs.current.delete(n.id);
+                }}
+                className={`node ${kind} ${active === n.id ? "active" : ""} ${shown(n.id) ? "" : "dim"}`}
+                transform={`translate(${p.x} ${p.y})`}
+                tabIndex={0}
+                role="button"
+                aria-label={`${kind === "step" ? "" : `${kind}: `}${n.label}`}
+                onClick={() => setActive(n.id)}
+                onFocus={() => setActive(n.id)}
+                onMouseEnter={() => !only && setActive(n.id)}
+                onKeyDown={(k) => onKey(n, k)}
+              >
+                {kind === "decision" ? (
+                  <polygon points={`${W / 2},-8 ${W},${H / 2} ${W / 2},${H + 8} 0,${H / 2}`} />
+                ) : (
+                  <rect width={W} height={H} rx={kind === "step" ? 14 : H / 2} />
+                )}
+                {lines.map((l, i) => (
+                  <text
+                    key={i}
+                    x={W / 2}
+                    y={H / 2 + (i - (lines.length - 1) / 2) * 17 + 5}
+                    textAnchor="middle"
+                  >
+                    {l}
+                  </text>
+                ))}
+              </g>
+            );
+          })}
+        </svg>
+      </div>
       <div className="node-detail" aria-live="polite">
         {activeNode ? (
           <>
             <strong>{activeNode.label}.</strong> {activeNode.detail}
+            {edges.some((e) => e.from === activeNode.id && e.label) && (
+              <span className="node-ways">
+                {edges
+                  .filter((e) => e.from === activeNode.id)
+                  .map((e) => `${e.label || "next"}: ${label(e.to)}`)
+                  .join(" · ")}
+              </span>
+            )}
           </>
         ) : (
-          <span className="hint">Hover or tap a box to see what it means.</span>
+          <span className="hint">Hover, tap or tab to a box to see what it means.</span>
         )}
       </div>
+      <Describe text={describe} />
+      {footer}
+    </div>
+  );
+}
+
+/** Leading number in a date, for placing events in proportion; BC counts down. */
+function yearOf(when: string): number | null {
+  const m = when.match(/(\d[\d,]*)/);
+  if (!m) return null;
+  const n = Number(m[1].replace(/,/g, ""));
+  return /\bB\.?C/i.test(when) ? -n : n;
+}
+
+/** Events on a line, in proportion when every date has a number. The arrow
+    keys step through them; a period filter narrows the line. */
+function Timeline({
+  title,
+  events,
+  onSource,
+}: {
+  title: string;
+  events: TimelineEvent[];
+  onSource: (page?: number | null, find?: string) => void;
+}) {
+  const m = useContext(Marks);
+  const unit = useContext(Unit);
+  const periods = [...new Set(events.map((e) => e.period).filter((p): p is string => !!p))];
+  const [period, setPeriod] = useState<string | null>(null);
+  const list = events.filter((e) => !period || e.period === period);
+  const [i, setI] = useState(0);
+  const at = Math.min(i, list.length - 1);
+  const e = list[at];
+  const years = list.map((x) => yearOf(x.when));
+  const numeric = years.every((y) => y != null) && new Set(years).size > 1;
+  const [y0, y1] = numeric ? [Math.min(...(years as number[])), Math.max(...(years as number[]))] : [0, 1];
+  const left = (k: number) =>
+    list.length === 1 ? 50 : numeric ? ((years[k]! - y0) / (y1 - y0)) * 100 : (k / (list.length - 1)) * 100;
+  const key = (k: React.KeyboardEvent) => {
+    const next = { ArrowRight: at + 1, ArrowDown: at + 1, ArrowLeft: at - 1, ArrowUp: at - 1, Home: 0, End: list.length - 1 }[k.key];
+    if (next == null) return;
+    k.preventDefault();
+    setI(Math.max(0, Math.min(list.length - 1, next)));
+  };
+  const source = e?.evidence?.[0];
+  return (
+    <div className="card timeline-card">
+      <div className="kicker">Timeline</div>
+      <h2 className="block-title">{title}</h2>
+      {periods.length > 1 && (
+        <div className="chips" role="group" aria-label="Period">
+          {[null, ...periods].map((p) => (
+            <button
+              key={p ?? "all"}
+              className={`chip ${period === p ? "on" : ""}`}
+              aria-pressed={period === p}
+              onClick={() => {
+                setPeriod(p);
+                setI(0);
+              }}
+            >
+              {p ?? "All"}
+            </button>
+          ))}
+        </div>
+      )}
+      <div
+        className="tl-track"
+        role="listbox"
+        tabIndex={0}
+        aria-label={`${title}. Use the arrow keys to step through the events.`}
+        aria-activedescendant={`tl-${title.length}-${at}`}
+        onKeyDown={key}
+      >
+        <div className="tl-line" />
+        {list.map((x, k) => (
+          <button
+            key={k}
+            id={`tl-${title.length}-${k}`}
+            role="option"
+            aria-selected={k === at}
+            tabIndex={-1}
+            className={`tl-dot ${k === at ? "on" : ""} ${k < at ? "past" : ""}`}
+            style={{ left: `${left(k)}%` }}
+            onClick={() => setI(k)}
+            title={`${x.when}: ${x.what}`}
+          >
+            {/* A long "when" would collide with its neighbours under the dots; the body shows it whole. */}
+            <span className="tl-when">{x.when.length <= 14 ? x.when : k + 1}</span>
+          </button>
+        ))}
+      </div>
+      {e && (
+        <div className="tl-body" key={`${period}-${at}`}>
+          <div className="when">
+            {e.when}
+            {e.period && !period && <span className="muted"> · {e.period}</span>}
+          </div>
+          <p>{m(e.what)}</p>
+          {source && (
+            <button className="badge link" title={`“${source.text}”`} onClick={() => onSource(source.page, source.text)}>
+              <BookOpen size={11} /> {source.page != null ? `${Cap(unit)} ${source.page}` : "In the chapter"}
+            </button>
+          )}
+        </div>
+      )}
+      <div className="step-nav">
+        <button className="btn ghost" disabled={at <= 0} onClick={() => setI(at - 1)}>
+          <ChevronLeft size={14} /> Earlier
+        </button>
+        <span>
+          {at + 1} / {list.length}
+        </span>
+        <button className="btn" disabled={at >= list.length - 1} onClick={() => setI(at + 1)}>
+          Later <ChevronRight size={14} />
+        </button>
+      </div>
+      <Describe text={list.map((x) => `${x.when}: ${x.what}${x.evidence?.[0]?.page != null ? ` (${unit} ${x.evidence[0].page})` : ""}`).join(". ")} />
     </div>
   );
 }
