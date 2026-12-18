@@ -293,6 +293,17 @@ fn parse_image(status: u16, body: &str) -> CmdResult<(Vec<u8>, Usage)> {
         .decode(b64)
         .map_err(|_| "OpenAI sent an image that could not be read.".to_string())?;
     let u = &v["usage"];
+    if !u.is_object() {
+        // No usage reported: book the most a call can cost, never nothing.
+        let out = (CALL_MARGIN * 1_000_000 + IMAGE_OUT - 1) / IMAGE_OUT;
+        return Ok((
+            bytes,
+            Usage {
+                out,
+                ..Usage::default()
+            },
+        ));
+    }
     let d = &u["input_tokens_details"];
     let total_in = u["input_tokens"].as_i64().unwrap_or(0);
     let image_in = d["image_tokens"].as_i64().unwrap_or(0);
@@ -305,6 +316,8 @@ fn parse_image(status: u16, body: &str) -> CmdResult<(Vec<u8>, Usage)> {
 }
 
 fn multipart(boundary: &str, fields: &[(&str, &str)], image: &[u8]) -> Vec<u8> {
+    // A sheet drawn by Codex is PNG; one from the API is WebP.
+    let kind = codex::extension(image);
     let mut body = Vec::new();
     for (name, value) in fields {
         body.extend_from_slice(
@@ -316,8 +329,8 @@ fn multipart(boundary: &str, fields: &[(&str, &str)], image: &[u8]) -> Vec<u8> {
     }
     body.extend_from_slice(
         format!(
-            "--{boundary}\r\nContent-Disposition: form-data; name=\"image[]\"; filename=\"cast.webp\"\r\n\
-             Content-Type: image/webp\r\n\r\n"
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"image[]\"; filename=\"cast.{kind}\"\r\n\
+             Content-Type: image/{kind}\r\n\r\n"
         )
         .as_bytes(),
     );
@@ -551,17 +564,30 @@ fn draw_page(
     concept: usize,
     page: usize,
 ) -> CmdResult<()> {
-    let (comic, settings, engine) = {
+    // One drawing at a time: two at once would draw the cast sheet twice and
+    // could both pass the budget check before either is booked.
+    static DRAWING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = DRAWING
+        .try_lock()
+        .map_err(|_| "Another page is being drawn. Wait for it to finish.".to_string())?;
+    let settings: MangaSettings = state
+        .storage()?
+        .setting(SETTINGS_KEY)
+        .map_err(err)?
+        .unwrap_or_default();
+    // Finding Codex runs the login shell: never with the storage lock held.
+    let cli = if settings.engine == "codex" {
+        Some(codex::find().ok_or(
+            "Codex isn't installed on this computer any more. Pick another engine in Settings.",
+        )?)
+    } else {
+        None
+    };
+    let (comic, engine) = {
         let storage = state.storage()?;
         let record = approved(&storage, book_id, chapter, concept)?;
-        let settings: MangaSettings = storage
-            .setting(SETTINGS_KEY)
-            .map_err(err)?
-            .unwrap_or_default();
-        let engine = if settings.engine == "codex" {
-            Engine::Codex(codex::find().ok_or(
-                "Codex isn't installed on this computer any more. Pick another engine in Settings.",
-            )?)
+        let engine = if let Some(cli) = cli {
+            Engine::Codex(cli)
         } else {
             check_budget(&storage)?;
             Engine::Api(
@@ -572,7 +598,7 @@ fn draw_page(
                     .ok_or("Add an OpenAI key in Settings to draw manga pages.")?,
             )
         };
-        (record.comic, settings, engine)
+        (record.comic, engine)
     };
     let label = match &engine {
         Engine::Codex(_) => "codex".to_string(),
@@ -700,7 +726,12 @@ pub(crate) async fn save_manga_settings(
     if engine != "openai" && engine != "codex" {
         return Err("Unknown drawing engine.".into());
     }
-    if engine == "codex" && codex::find().is_none() {
+    if engine == "codex"
+        && tauri::async_runtime::spawn_blocking(codex::find)
+            .await
+            .map_err(err)?
+            .is_none()
+    {
         return Err("Codex wasn't found on this computer.".into());
     }
     let quality = input.quality.trim().to_string();
@@ -864,16 +895,24 @@ mod tests {
                 .contains("key")
         );
         assert!(parse_image(502, "<html>").is_err());
+        let (_, unknown) = parse_image(200, r#"{"data":[{"b64_json":"aGk="}]}"#).unwrap();
+        assert!(unknown.cost_microusd() >= CALL_MARGIN);
     }
 
     #[test]
     fn multipart_body_has_fields_and_the_image() {
-        let body = multipart("B", &[("model", "m"), ("size", "1024x1536")], b"IMG");
+        let body = multipart(
+            "B",
+            &[("model", "m"), ("size", "1024x1536")],
+            b"RIFF\0\0\0\0WEBPIMG",
+        );
         let text = String::from_utf8_lossy(&body);
         assert!(
             text.starts_with("--B\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\nm\r\n")
         );
-        assert!(text.contains("name=\"image[]\"; filename=\"cast.webp\"\r\nContent-Type: image/webp\r\n\r\nIMG\r\n--B--\r\n"));
+        assert!(text.contains("name=\"image[]\"; filename=\"cast.webp\"\r\nContent-Type: image/webp\r\n\r\nRIFF\0\0\0\0WEBPIMG\r\n--B--\r\n"));
+        let png = String::from_utf8_lossy(&multipart("B", &[], b"\x89PNG")).into_owned();
+        assert!(png.contains("filename=\"cast.png\"\r\nContent-Type: image/png"));
     }
 
     /// Draws a real cast sheet and page with the learner's Codex. Needs Codex

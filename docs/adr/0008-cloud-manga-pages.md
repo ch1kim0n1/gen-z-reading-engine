@@ -39,11 +39,13 @@ Option 3 with OpenAI's Images API (`gpt-image-2.6-sunburst` by default; the mode
 
 The owner asked for a button that connects to a local Codex. Codex CLI (signed in with a ChatGPT account) has a built-in image generation tool, so it can draw the same sheet and pages with no API key, counted against the learner's ChatGPT plan instead of a budget here.
 
-- **Connect.** Settings, Comic drawing, "Codex on this computer". The app finds `codex` through the login shell (`zsh -ilc`, because an app opened from Finder has no `node` or nvm on its PATH) and checks `codex login status`. "Connect Codex" saves the engine choice; that click is the learner's permission.
+- **Connect.** Settings, Comic drawing, "Codex on this computer". The app finds `codex` through the login shell (`zsh -ilc`, because an app opened from Finder has no `node` or nvm on its PATH) and checks `codex login status`. Both run off the UI thread, without the database lock, and are stopped after 10 seconds, so a slow or stuck shell start-up file cannot freeze the app. "Connect Codex" saves the engine choice; that click is the learner's permission.
 - **One run per drawing.** `codex exec --json --ephemeral --skip-git-repo-check --ignore-user-config --ignore-rules -s read-only` in a new empty temporary folder, with the cast sheet attached by `-i` and the prompt after `--`. These tools are switched off: shell, unified exec, apps, plugins, browser use, computer use, memories, multi-agent, hooks, view image, web search. Image generation stays on; it needs Codex's code-mode host, so that stays on too.
 - **Result.** Codex saves the image under `$CODEX_HOME/generated_images/<thread id>/`. The app reads the newest image in that thread's folder and copies it into its own data folder. A run longer than 10 minutes is stopped.
 - **Risk that stays.** The storyboard is written from book text, so a crafted book could put instructions into it. With the tools above off and a read-only sandbox in an empty folder, such a prompt can at most change the drawing. The Codex agent itself is OpenAI's software running with the learner's sign-in; the app does not read Codex's credentials.
 - **Checked on 2026-12-17** with codex-cli 0.173.0: a probe with those tools off drew an image; with the code-mode host off it could not draw, which is why it stays on.
+
+- **One drawing at a time.** The app draws one page at a time, for either engine. A second request while one is running is refused, so a cast sheet is never drawn twice and two calls cannot both pass the budget check before either is booked. If the API answer has no usage figures, the call is booked at the per-call margin, never at zero.
 
 ## What is sent, and when
 
@@ -63,7 +65,7 @@ Not sent: the chapter text, the evidence quotes, the book title, file names, not
 ## Security and rights
 
 - The key is stored with `KeyringSecretStore` under its own provider id, checked with `GET /v1/models` before saving, never logged.
-- Images are written under the app's data folder (`assets/comic-art/<sha256>.webp`), next to the stored books, and indexed in the encrypted database.
+- Images are written under the app's data folder (`assets/comic-art/<sha256>.img`: WebP from the API, PNG from Codex), next to the stored books, and indexed in the encrypted database.
 - OpenAI's moderation runs on every prompt and image. A blocked page shows the API's reason; nothing is retried automatically.
 - Generated images are for the learner's own study. Export and sharing are out of scope here.
 

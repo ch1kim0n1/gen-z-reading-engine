@@ -4,15 +4,15 @@
 //! except image generation, so storyboard text (written from the book) can't
 //! steer it into reading or sending anything else.
 
-use std::io::Read as _;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
-
-use sha2::{Digest, Sha256};
 
 /// Codex agent runs take longer than API calls.
 const TIMEOUT: Duration = Duration::from_secs(600);
+/// Finding Codex runs the login shell, which runs the learner's rc files.
+const QUICK: Duration = Duration::from_secs(10);
 
 /// Tools Codex turns off for a drawing. Image generation goes through its
 /// code-mode host, so that one stays on.
@@ -30,6 +30,67 @@ const OFF: [&str; 11] = [
     "view_image",
 ];
 
+/// A new empty folder for one run, removed when dropped, on every path out.
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new() -> Result<Self, String> {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "gzre-codex-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        Ok(Self(dir))
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// Run to the end or until `limit`, then kill it. Output goes to files, not
+/// pipes, so a helper process that keeps a pipe open can't stall the read.
+fn run(
+    mut cmd: Command,
+    dir: &Path,
+    limit: Duration,
+) -> Result<(ExitStatus, String, String), String> {
+    let out = dir.join("stdout");
+    let err = dir.join("stderr");
+    let file = |p: &Path| std::fs::File::create(p).map_err(|e| e.to_string());
+    let mut child = cmd
+        .stdin(Stdio::null())
+        .stdout(file(&out)?)
+        .stderr(file(&err)?)
+        .spawn()
+        .map_err(|e| {
+            format!(
+                "Couldn't start {}: {e}",
+                cmd.get_program().to_string_lossy()
+            )
+        })?;
+    let started = Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
+            break status;
+        }
+        if started.elapsed() > limit {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(format!("stopped after {} seconds", limit.as_secs()));
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    };
+    let read =
+        |p: &Path| String::from_utf8_lossy(&std::fs::read(p).unwrap_or_default()).into_owned();
+    Ok((status, read(&out), read(&err)))
+}
+
 pub(crate) struct Cli {
     path: PathBuf,
     /// The login shell's PATH: Codex is a Node script and the app, opened
@@ -37,18 +98,16 @@ pub(crate) struct Cli {
     env_path: String,
 }
 
-/// Codex, if the learner's login shell can find it.
+/// Codex, if the learner's login shell finds it within a few seconds.
+/// Blocking: call it off the async runtime and without the storage lock.
 pub(crate) fn find() -> Option<Cli> {
-    let out = Command::new("/bin/zsh")
-        .args([
-            "-ilc",
-            r#"printf '\nGZRE_CODEX=%s\nGZRE_PATH=%s\n' "$(command -v codex)" "$PATH""#,
-        ])
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
-    let text = String::from_utf8_lossy(&out.stdout);
+    let dir = Scratch::new().ok()?;
+    let mut cmd = Command::new("/bin/zsh");
+    cmd.args([
+        "-ilc",
+        r#"printf '\nGZRE_CODEX=%s\nGZRE_PATH=%s\n' "$(command -v codex)" "$PATH""#,
+    ]);
+    let (_, text, _) = run(cmd, &dir.0, QUICK).ok()?;
     let field = |name: &str| {
         text.lines()
             .rev()
@@ -67,22 +126,20 @@ pub(crate) fn find() -> Option<Cli> {
 impl Cli {
     fn command(&self) -> Command {
         let mut c = Command::new(&self.path);
-        c.env("PATH", &self.env_path).stdin(Stdio::null());
+        c.env("PATH", &self.env_path);
         c
     }
 
     /// Whether Codex has a ChatGPT sign-in ("Logged in using ChatGPT").
     pub(crate) fn signed_in(&self) -> bool {
-        self.command()
-            .args(["login", "status"])
-            .output()
-            .map(|o| {
-                let all = format!(
-                    "{}{}",
-                    String::from_utf8_lossy(&o.stdout),
-                    String::from_utf8_lossy(&o.stderr)
-                );
-                o.status.success() && all.contains("Logged in")
+        let Ok(dir) = Scratch::new() else {
+            return false;
+        };
+        let mut cmd = self.command();
+        cmd.args(["login", "status"]);
+        run(cmd, &dir.0, QUICK)
+            .map(|(status, out, err)| {
+                status.success() && format!("{out}{err}").contains("Logged in")
             })
             .unwrap_or(false)
     }
@@ -94,13 +151,14 @@ fn codex_home() -> Option<PathBuf> {
         .or_else(|| std::env::var_os("HOME").map(|h| Path::new(&h).join(".codex")))
 }
 
-fn extension(image: &[u8]) -> &'static str {
+/// The image type from its first bytes: Codex answers PNG, the API WebP.
+pub(crate) fn extension(image: &[u8]) -> &'static str {
     if image.starts_with(b"\x89PNG") {
         "png"
     } else if image.len() > 12 && &image[8..12] == b"WEBP" {
         "webp"
     } else {
-        "jpg"
+        "jpeg"
     }
 }
 
@@ -130,7 +188,7 @@ fn newest_image(dir: &Path) -> Option<PathBuf> {
         .filter(|e| {
             e.path()
                 .extension()
-                .is_some_and(|x| x == "png" || x == "webp" || x == "jpg")
+                .is_some_and(|x| x == "png" || x == "webp" || x == "jpg" || x == "jpeg")
         })
         .max_by_key(|e| e.metadata().and_then(|m| m.modified()).ok())
         .map(|e| e.path())
@@ -148,12 +206,10 @@ pub(crate) fn draw(
     } else {
         "a landscape image, 3:2"
     };
-    let run = std::env::temp_dir().join(format!(
-        "gzre-codex-{}",
-        &hex::encode(Sha256::digest(prompt.as_bytes()))[..16]
-    ));
-    let _ = std::fs::remove_dir_all(&run);
-    std::fs::create_dir_all(&run).map_err(|e| e.to_string())?;
+    let scratch = Scratch::new()?;
+    // Codex works in an empty folder of its own; its output files sit next to it.
+    let work = scratch.0.join("work");
+    std::fs::create_dir_all(&work).map_err(|e| e.to_string())?;
     let mut cmd = cli.command();
     cmd.args([
         "exec",
@@ -172,9 +228,9 @@ pub(crate) fn draw(
     for f in OFF {
         cmd.args(["--disable", f]);
     }
-    cmd.arg("-C").arg(&run);
+    cmd.arg("-C").arg(&work);
     if let Some(image) = reference {
-        let file = run.join(format!("cast.{}", extension(image)));
+        let file = work.join(format!("cast.{}", extension(image)));
         std::fs::write(&file, image).map_err(|e| e.to_string())?;
         cmd.arg("-i").arg(&file);
     }
@@ -183,40 +239,9 @@ pub(crate) fn draw(
         "Use your image generation tool once to draw the image described below as {shape}. \
          Draw it exactly as described. Reply with only the word done.\n\n{prompt}"
     ));
-    let mut child = cmd
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("Couldn't start Codex: {e}"))?;
-    // Read stdout on its own thread so a full pipe never stalls the run.
-    let mut stdout = child.stdout.take().ok_or("Codex gave no output.")?;
-    let reader = std::thread::spawn(move || {
-        let mut s = String::new();
-        let _ = stdout.read_to_string(&mut s);
-        s
-    });
-    let mut stderr = child.stderr.take().ok_or("Codex gave no output.")?;
-    let errors = std::thread::spawn(move || {
-        let mut s = String::new();
-        let _ = stderr.read_to_string(&mut s);
-        s
-    });
-    let started = Instant::now();
-    let status = loop {
-        if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
-            break status;
-        }
-        if started.elapsed() > TIMEOUT {
-            let _ = child.kill();
-            let _ = child.wait();
-            let _ = std::fs::remove_dir_all(&run);
-            return Err("Codex took more than 10 minutes and was stopped.".into());
-        }
-        std::thread::sleep(Duration::from_millis(500));
-    };
-    let _ = std::fs::remove_dir_all(&run);
-    let (thread, last) = read_events(&reader.join().unwrap_or_default());
-    let errors = errors.join().unwrap_or_default();
+    let (status, events, errors) =
+        run(cmd, &scratch.0, TIMEOUT).map_err(|e| format!("Codex {e} and was stopped."))?;
+    let (thread, last) = read_events(&events);
     let said = last
         .or_else(|| {
             errors
@@ -261,6 +286,26 @@ not json
     fn reference_files_get_their_real_extension() {
         assert_eq!(extension(b"\x89PNG\r\n\x1a\n"), "png");
         assert_eq!(extension(b"RIFF\0\0\0\0WEBPVP8 "), "webp");
-        assert_eq!(extension(b"\xff\xd8\xff"), "jpg");
+        assert_eq!(extension(b"\xff\xd8\xff"), "jpeg");
+    }
+
+    #[test]
+    fn a_slow_command_is_stopped_and_its_folder_removed() {
+        let dir = Scratch::new().unwrap();
+        let path = dir.0.clone();
+        let mut cmd = Command::new("/bin/sleep");
+        cmd.arg("5");
+        let started = Instant::now();
+        assert!(
+            run(cmd, &path, Duration::from_millis(300))
+                .unwrap_err()
+                .contains("stopped")
+        );
+        assert!(started.elapsed() < Duration::from_secs(3));
+        let mut echo = Command::new("/bin/echo");
+        echo.arg("hi");
+        assert_eq!(run(echo, &path, QUICK).unwrap().1, "hi\n");
+        drop(dir);
+        assert!(!path.exists());
     }
 }
