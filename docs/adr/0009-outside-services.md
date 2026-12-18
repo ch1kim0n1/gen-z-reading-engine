@@ -1,7 +1,7 @@
 # ADR 0009: Papers, book catalogs and videos come from three outside services, each off by default
 
 Date: 2026-12-18
-Status: Proposed (built for D02, D04 and D05 at the owner's request "do D01 to D06 + milestone 0.6"; gate #6 was accepted 2026-12-18; approval of this ADR is open in #150)
+Status: Accepted (owner approved 2026-12-18, "Approve ADR 0009")
 Related: issues #41 (D02), #43 (D04), #44 (D05), ADR 0003, ADR 0008
 
 ## Problem
