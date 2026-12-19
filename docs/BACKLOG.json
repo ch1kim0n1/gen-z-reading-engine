@@ -1422,7 +1422,7 @@
       ],
       "title": "Versioned backups, recovery and migrations",
       "status": "testing",
-      "evidence": ["docs/evidence/p02/README.md, PR #158. Repair and restore passed. Automatic relaunch and visual review open."],
+      "evidence": ["docs/evidence/p02/README.md, PR #158. Repair, restore, automatic restart and restore from the damaged-library alert passed. Checks not run are listed in the README. VD01 signoff and owner acceptance pending."],
       "visual_direction": [
         "VD01"
       ]
