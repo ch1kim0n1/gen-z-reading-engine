@@ -24,6 +24,7 @@
 | Download page: four steps, 375 px wide, without JavaScript, with reduced motion | PASS in the browser |
 | Contrast of every text on the download page, all four steps | PASS: 4.5:1 or more |
 | Independent review | Two blockers (a privacy sentence that left out drawing, SQLCipher's license) and seven findings, all fixed |
+| Published file downloaded again from the release page, checksum compared; every link of the download page answers | PASS |
 | Release build started on this Mac | NOT RUN: it would use the owner's real keychain entry |
 | First launch through Privacy & Security, on a Mac without the developer tools | NOT RUN |
 | macOS 13.3, the stated minimum | NOT RUN: taken from what the libraries and WebKit need |
