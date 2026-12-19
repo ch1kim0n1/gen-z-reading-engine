@@ -747,8 +747,8 @@ export const api = {
     invoke<Highlight>("add_highlight", { bookId, page: 0, text, lesson: [chapter, concept], note }),
   setHighlightNote: (bookId: string, id: string, note: string, expected?: string) =>
     invoke<Highlight[]>("edit_highlight", { bookId, id, note, expected }),
-  deleteHighlight: (bookId: string, id: string) =>
-    invoke<Highlight[]>("edit_highlight", { bookId, id, delete: true }),
+  deleteHighlight: (bookId: string, id: string, expected?: string) =>
+    invoke<Highlight[]>("edit_highlight", { bookId, id, delete: true, expected }),
   explanations: (bookId: string, chapter: number, concept: number) =>
     invoke<ExplainRecord[]>("explanations", { bookId, chapter, concept }),
   conceptMastery: (bookId: string, chapter: number, concept: number) =>

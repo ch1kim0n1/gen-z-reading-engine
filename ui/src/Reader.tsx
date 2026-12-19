@@ -308,7 +308,7 @@ export function Reader({
     if (!open) return;
     setHighlights(
       await api
-        .deleteHighlight(bookId, open.h.id)
+        .deleteHighlight(bookId, open.h.id, open.h.note)
         .catch((e) => (fail(e), highlights)),
     );
     setOpen(null);
