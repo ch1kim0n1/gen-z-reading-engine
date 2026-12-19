@@ -3,6 +3,7 @@
 //! call and validation lives here.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod backup;
 mod comic;
 mod discover;
 mod graph;
@@ -14,10 +15,12 @@ mod narration;
 mod outside;
 mod parts;
 mod path;
+mod plugins;
 mod portable;
 mod profile;
 mod remind;
 mod research;
+mod sync;
 mod translate;
 mod videos;
 mod voice;
@@ -114,7 +117,8 @@ impl Drop for InFlight<'_> {
 }
 
 impl AppState {
-    fn start() -> CmdResult<Self> {
+    /// Where the library is, and what opens it.
+    fn find() -> CmdResult<(PathBuf, KeyringSecretStore, StorageKey)> {
         let data_dir = match std::env::var_os("GZRE_DATA_DIR") {
             Some(path) if !path.is_empty() => PathBuf::from(path),
             _ => default_data_dir().map_err(err)?,
@@ -122,14 +126,27 @@ impl AppState {
         std::fs::create_dir_all(&data_dir).map_err(err)?;
         // Local AI models run on the llama.cpp the app downloads (Settings > AI provider).
         gzre_inference::use_llama_server(models::llama_server_path(&data_dir.join("models")));
-        let secrets = KeyringSecretStore::new(SECRET_SERVICE);
+        let mut service = SECRET_SERVICE.to_string();
+        if cfg!(debug_assertions)
+            && let Some(value) = std::env::var_os("GZRE_SECRET_SERVICE")
+        {
+            service = value.into_string().map_err(|_| "Invalid smoke service.")?;
+            if std::env::var_os("GZRE_DATA_DIR").is_none_or(|s| s.is_empty())
+                || !(service == "dev.gen-z-reading-engine.smoke"
+                    || service.starts_with("dev.gen-z-reading-engine.smoke."))
+            {
+                return Err("Set a separate smoke data folder and service.".into());
+            }
+        }
+        let secrets = KeyringSecretStore::new(service);
         let key = secrets.get_or_create_database_key().map_err(err)?;
-        Self::open(&data_dir, secrets, key)
+        Ok((data_dir, secrets, key))
     }
 
     fn open(data_dir: &Path, secrets: KeyringSecretStore, key: StorageKey) -> CmdResult<Self> {
+        backup::at_start(data_dir)?;
         let db_path = data_dir.join("foundation.sqlite");
-        let storage = Storage::open(&db_path, &key).map_err(err)?;
+        let storage = Storage::open(&db_path, &key).map_err(|e| backup::why_closed(&e))?;
         let assets = AssetStore::new(data_dir.join("assets"), ASSET_QUOTA_BYTES).map_err(err)?;
         Ok(Self {
             db_path,
@@ -239,6 +256,70 @@ impl AppState {
             .lock()
             .map_err(|_| "storage lock poisoned".to_string())
     }
+}
+
+#[derive(Serialize)]
+struct AssetUsage {
+    used: u64,
+    limit: u64,
+}
+
+#[tauri::command]
+fn asset_usage(state: State<'_, Shared>) -> CmdResult<AssetUsage> {
+    let storage = state.storage()?;
+    Ok(AssetUsage {
+        used: u64::try_from(storage.total_asset_bytes().map_err(err)?).map_err(err)?,
+        limit: state.assets.quota(&storage).map_err(err)?,
+    })
+}
+
+#[tauri::command]
+fn set_asset_quota(state: State<'_, Shared>, limit: u64) -> CmdResult<AssetUsage> {
+    if !(1_048_576..=107_374_182_400).contains(&limit) {
+        return Err("Choose a limit between 1 MiB and 100 GiB.".into());
+    }
+    {
+        let mut storage = state.storage()?;
+        storage
+            .set_setting("asset-quota-bytes", &limit)
+            .map_err(err)?;
+    }
+    asset_usage(state)
+}
+
+/// Remove only locally regenerated cover thumbnails.
+fn clear_cover_cache(root: &Path) -> CmdResult<usize> {
+    let folder = root.join("covers");
+    match std::fs::symlink_metadata(&folder) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+        Err(e) => return Err(err(e)),
+        Ok(m) if !m.is_dir() => return Err("The cover folder is not a directory.".into()),
+        Ok(_) => (),
+    }
+    let mut removed = 0;
+    for entry in std::fs::read_dir(folder).map_err(err)? {
+        let entry = entry.map_err(err)?;
+        let path = entry.path();
+        if entry.file_type().map_err(err)?.is_file()
+            && path.extension().is_some_and(|e| e == "img")
+            && path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .is_some_and(portable::is_hash)
+        {
+            std::fs::remove_file(path).map_err(err)?;
+            removed += 1;
+        }
+    }
+    Ok(removed)
+}
+
+#[tauri::command]
+async fn clear_cached_covers(state: State<'_, Shared>) -> CmdResult<usize> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || clear_cover_cache(state.assets.root()))
+        .await
+        .map_err(err)?
 }
 
 // ---------------------------------------------------------------- library
@@ -1821,9 +1902,15 @@ fn edit_highlight(
     id: String,
     note: Option<String>,
     delete: Option<bool>,
+    expected: Option<String>,
 ) -> CmdResult<Vec<Highlight>> {
     let mut storage = state.storage()?;
     let mut all = load_highlights(&storage, &book_id)?;
+    if let Some(previous) = expected
+        && !all.iter().any(|h| h.id == id && h.note == previous)
+    {
+        return Err("This note changed. Reopen it before saving.".into());
+    }
     if delete == Some(true) {
         all.retain(|h| h.id != id);
     } else if let Some(note) = note {
@@ -3536,13 +3623,19 @@ async fn save_settings(state: State<'_, Shared>, input: SettingsInput) -> CmdRes
     Ok(())
 }
 
+/// Called from two places, so the pages are in the program once.
+fn context() -> tauri::Context {
+    tauri::generate_context!()
+}
+
 fn main() {
-    let state = match AppState::start() {
+    let (data_dir, secrets, key) = match AppState::find() {
+        Ok(found) => found,
+        Err(error) => backup::rescue(error, None),
+    };
+    let state = match AppState::open(&data_dir, secrets, key.clone()) {
         Ok(state) => Arc::new(state),
-        Err(error) => {
-            eprintln!("failed to start: {error}");
-            std::process::exit(1);
-        }
+        Err(error) => backup::rescue(error, Some((data_dir, key))),
     };
     state.start_indexer();
     tauri::Builder::default()
@@ -3550,7 +3643,8 @@ fn main() {
         .plugin(tauri_plugin_notification::init())
         .manage(state.clone())
         .setup(move |app| {
-            remind::start(app.handle().clone(), state);
+            remind::start(app.handle().clone(), state.clone());
+            backup::start(app.handle().clone(), state);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -3655,6 +3749,26 @@ fn main() {
             path::create_path,
             profile::save_profile,
             profile::delete_profile,
+            backup::backups_view,
+            sync::sync_notes,
+            clear_cached_covers,
+            asset_usage,
+            set_asset_quota,
+            plugins::installed_plugins,
+            plugins::install_plugin,
+            plugins::change_plugin,
+            plugins::run_plugin,
+            sync::sync_key,
+            sync::exchange_note,
+            sync::apply_note,
+            backup::choose_backup_folder,
+            backup::back_up_now,
+            backup::stop_backups,
+            backup::repair_files,
+            backup::check_backup,
+            backup::forget_checked_backup,
+            backup::restore_library,
+            backup::delete_kept_library,
             portable::save_library_copy,
             portable::open_library_copy,
             portable::bring_in_library_copy,
@@ -3682,7 +3796,7 @@ fn main() {
             get_settings,
             save_settings
         ])
-        .run(tauri::generate_context!())
+        .run(context())
         .unwrap_or_else(|error| {
             eprintln!("tauri runtime error: {error}");
             std::process::exit(1);
@@ -3691,6 +3805,22 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn clearing_cover_cache_keeps_book_files_and_unrelated_data() {
+        let root = std::env::temp_dir().join(gzre_domain::RecordId::new().to_string());
+        let covers = root.join("covers");
+        let books = root.join("objects");
+        std::fs::create_dir_all(&covers).unwrap();
+        std::fs::create_dir_all(&books).unwrap();
+        let name = "a".repeat(64);
+        std::fs::write(covers.join(format!("{name}.img")), b"cached").unwrap();
+        std::fs::write(covers.join("keep.txt"), b"user").unwrap();
+        std::fs::write(books.join(&name), b"book").unwrap();
+        assert_eq!(super::clear_cover_cache(&root).unwrap(), 1);
+        assert_eq!(std::fs::read(covers.join("keep.txt")).unwrap(), b"user");
+        assert_eq!(std::fs::read(books.join(&name)).unwrap(), b"book");
+        std::fs::remove_dir_all(root).unwrap();
+    }
     use super::*;
 
     /// Two editions (same PDF, one byte apart) with app data each. Removing one

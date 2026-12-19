@@ -553,6 +553,17 @@ export type VoiceModel = {
 };
 export type ModelProgress = { id: string; done: number; total: number; stage: "engine" | "download" | "unpack" };
 
+export type Backups = {
+  folder: string | null;
+  /** The folder can be reached now. */
+  there: boolean;
+  last: number | null;
+  problem: string | null;
+  damaged: { what: string; place: string; saved: boolean }[];
+  backups: { path: string; name: string; made_at: string | null; books: number }[];
+  kept: { name: string; at: number; bytes: number }[];
+};
+export type CheckedBackup = { stage: string; made_at: string; books: string[]; lost: string[] };
 /** Something a library copy does not hold, and the reason. */
 export type LeftOut = { what: string; why: string };
 export type SavedCopy = { path: string; bytes: number; books: number; left_out: LeftOut[] };
@@ -582,6 +593,15 @@ export const api = {
   saveCopy: (books: string[], sharing: boolean) =>
     // en-CA writes the date as 2026-12-18.
     invoke<SavedCopy | null>("save_library_copy", { books, sharing, day: new Date().toLocaleDateString("en-CA") }),
+  backups: () => invoke<Backups>("backups_view"),
+  chooseBackupFolder: () => invoke<Backups | null>("choose_backup_folder"),
+  backUpNow: () => invoke<Backups>("back_up_now"),
+  stopBackups: () => invoke<Backups>("stop_backups"),
+  repairFiles: () => invoke<Backups>("repair_files"),
+  checkBackup: (path?: string) => invoke<CheckedBackup | null>("check_backup", { path: path ?? null }),
+  forgetCheckedBackup: (stage: string) => invoke<void>("forget_checked_backup", { stage }),
+  restoreLibrary: (name: string) => invoke<void>("restore_library", { name }),
+  deleteKeptLibrary: (name: string) => invoke<Backups>("delete_kept_library", { name }),
   openCopy: () => invoke<ComingCopy | null>("open_library_copy"),
   bringInCopy: (path: string) => invoke<{ books: number; here: string[] }>("bring_in_library_copy", { path }),
   importBook: (path: string) => invoke<BookCard>("import_book_file", { path }),
@@ -735,10 +755,10 @@ export const api = {
     invoke<Highlight>("add_highlight", { bookId, page, text }),
   annotateLesson: (bookId: string, chapter: number, concept: number, text: string, note = "") =>
     invoke<Highlight>("add_highlight", { bookId, page: 0, text, lesson: [chapter, concept], note }),
-  setHighlightNote: (bookId: string, id: string, note: string) =>
-    invoke<Highlight[]>("edit_highlight", { bookId, id, note }),
-  deleteHighlight: (bookId: string, id: string) =>
-    invoke<Highlight[]>("edit_highlight", { bookId, id, delete: true }),
+  setHighlightNote: (bookId: string, id: string, note: string, expected?: string) =>
+    invoke<Highlight[]>("edit_highlight", { bookId, id, note, expected }),
+  deleteHighlight: (bookId: string, id: string, expected?: string) =>
+    invoke<Highlight[]>("edit_highlight", { bookId, id, delete: true, expected }),
   explanations: (bookId: string, chapter: number, concept: number) =>
     invoke<ExplainRecord[]>("explanations", { bookId, chapter, concept }),
   conceptMastery: (bookId: string, chapter: number, concept: number) =>

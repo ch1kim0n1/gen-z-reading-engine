@@ -1,6 +1,26 @@
 # Current agent handoff
 
-Date: 2026-12-18. Phase: milestone 0.6 accepted, 0.7 in progress (P01 merged). Milestones 0.1 to 0.3, 0.5 and 0.6 signed off (gates #1, #2, #3, #5 and #6 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
+Date: 2026-12-18. Phase: milestone 0.6 accepted, 0.7 in progress (P01 and P02 accepted). Milestones 0.1 to 0.3, 0.5 and 0.6 signed off (gates #1, #2, #3, #5 and #6 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
+
+## P05 cover cleanup
+
+The codex/p05-cleanup branch adds confirmed removal of generated cover thumbnails. Tests and the isolated empty-cache desktop flow passed. See docs/evidence/p05. The rest of #49 and #50 remains open.
+
+## P05 storage quota increment
+
+Codex on codex/p05-controls, issue #49. A book-file limit and usage panel is implemented and the isolated Mac desktop save/reopen check passed. Independent review found and rechecked the library-copy transaction fix. See docs/evidence/p05. Remaining P05 privacy, accessible navigation and cleanup work is not complete. P06 remains open.
+
+## P04 plugin work in progress
+
+PR #160 contains the plugin runtime. The desktop install, run, disable and uninstall flow passed. See docs/evidence/p04/README.md. P05 and P06 remain open.
+
+## 2026-12-18 P03, PR #159
+
+Two isolated clients retained both offline edits. Remote mount and desktop checks remain. See docs/evidence/p03.
+
+## 2026-12-18 P02 (#46, PR #158)
+
+Owner approved ADR 0011. See docs/evidence/p02 for the desktop recovery drills. Automatic restart, restore into an empty library and restore from the damaged-library alert pass on main at bb7335a. Not run: "Go back and restart" on the merged build, VoiceOver, full keyboard, full disk, two app instances, a failed upgrade in the desktop app. Owner accepted P-02 on 2026-12-18 ("Accept P-02") with these checks open. They are listed on gate #7. VD01 signoff is still open. The owner approved optional encrypted note sync via a self-hosted folder with separate recovery key and manual conflicts, executable plugins via wasmi with bounded plain text and no system imports, and temporary test signing only for stable and preview update drills. Production signing and release remain outside this approval.
 
 ## 2026-12-18: nothing is saved for a removed book (agent, branch agent/late-saves-after-removal, issue #157)
 

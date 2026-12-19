@@ -19,7 +19,7 @@ mod codex;
 pub(crate) mod illustration;
 
 pub(crate) const ART_KIND: &str = "comic-art";
-const SETTINGS_KEY: &str = "manga-settings";
+pub(crate) const SETTINGS_KEY: &str = "manga-settings";
 const API: &str = "https://api.openai.com/v1";
 const PROVIDER: &str = "openai-images";
 /// More than this and a page's panels get too small to read.

@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { FolderInput, FolderOutput } from "lucide-react";
 import { api, errorText, type BookCard, type ComingCopy, type LeftOut, type SavedCopy } from "./api";
 
-const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const size = (bytes: number) => (bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1e3))} KB` : `${(bytes / 1e6).toFixed(1)} MB`);
+export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+export const size = (bytes: number) => (bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1e3))} KB` : `${(bytes / 1e6).toFixed(1)} MB`);
 
 function Reasons({ items }: { items: LeftOut[] }) {
   if (!items.length) return null;

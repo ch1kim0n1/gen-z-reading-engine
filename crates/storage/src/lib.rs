@@ -1,6 +1,8 @@
+mod backup;
 mod secrets;
 mod store;
 
+pub use backup::Sealer;
 pub use secrets::{KeyringSecretStore, MemorySecretStore, SecretStore, StorageKey};
 pub use store::{
     AssetReference, ProviderPolicy, Record, Storage, StorageError, StorageResult, StoredAsset,
