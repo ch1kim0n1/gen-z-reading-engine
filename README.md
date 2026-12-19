@@ -16,9 +16,11 @@
 
 <sub>Screenshots from the desktop app with public-domain books from Project Gutenberg. Logo, icons and sounds: [brand kit](brand/README.md).</sub>
 
+**[Download the beta for Mac](https://github.com/ch1kim0n1/gen-z-reading-engine/releases)** (Apple silicon, macOS 13.3 or later). Install steps and known limits are in the [release notes](docs/releases/v1.0.0-beta.1.md).
+
 An independent, Rust-first, local-first, open-source personal knowledge and education operating system for nonfiction books, research papers and authorized multimedia. Books are the input; understanding is the output.
 
-> Product design baseline: 2026-12-13. Discovery complete (134 decisions); primary UI/UX direction approved (24 decisions), refined by VD01 (cosmos / book worlds). Implementation and educational effectiveness are not yet validated.
+> Product design baseline: 2026-12-13. Discovery complete (134 decisions); primary UI/UX direction approved (24 decisions), refined by VD01 (cosmos / book worlds). Educational effectiveness is not yet validated.
 
 ## What it will do
 - Import PDF/EPUB libraries and research papers, organize collections, and preserve original source documents.
@@ -44,9 +46,10 @@ An independent, Rust-first, local-first, open-source personal knowledge and educ
 | [Open decisions and risks](docs/OPEN-DECISIONS.md) | Proposed additions, unresolved tradeoffs, research gates |
 
 ## Status
-**MVP in progress (ADR 0006):** upload a PDF → chapters from its outline → AI concept map per chapter → interactive visual lesson per concept (diagrams, steppers, quizzes, flashcards, scenarios, source-verified quotes), in a Tauri + React desktop app with bring-your-own-key AI. See [BUILD](docs/BUILD.md) to run it. Educational effectiveness is not yet validated.
+**Public beta.** 1.0.0 beta 1 for macOS is the first public build. It runs lessons, review, learning paths, search, narration, comics, papers, backups and library copies, with AI on your Mac or through your own API key. The [progress dashboard](docs/PROGRESS.md) says what is checked and what is open. Educational effectiveness is not yet validated. To run it from source, see [BUILD](docs/BUILD.md).
 
-Underneath: library import, encrypted storage, durable jobs, budgeted BYOK/local inference and hybrid retrieval exist from milestones 0.1–0.2. No public release, final license or release date is claimed. Copyleft is the approved licensing philosophy; the exact license remains pending.
+## License
+[AGPL-3.0](LICENSE). Libraries inside the app: [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). Books, generated lessons and AI models keep their own terms.
 
 Education adapts to the individual, not the individual to education.
 
@@ -55,6 +58,6 @@ Education adapts to the individual, not the individual to education.
 - [rules.md](rules.md) — mandatory engineering, quality, security and approval rules
 - [Progress dashboard](docs/PROGRESS.md) and [machine-readable backlog](docs/BACKLOG.json)
 - [Project management](docs/PROJECT-MANAGEMENT.md), [native project setup](docs/PROJECT-BOOTSTRAP.md), [handoff](docs/HANDOFF.md), [ADRs](docs/adr/README.md)
-- [Live GitHub issues](https://github.com/ch1kim0n1/gen-z-reading-engine/issues): 10 gate issues, 53 implementation packages, 5 owner decisions. No implementation verified yet.
+- [Live GitHub issues](https://github.com/ch1kim0n1/gen-z-reading-engine/issues): 10 gate issues, 53 implementation packages, 5 owner decisions.
 
 - [Milestone acceptance tests](docs/MILESTONE-ACCEPTANCE.md) — 58 planned hands-on app tests across ten gates.

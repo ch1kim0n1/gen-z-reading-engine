@@ -10,3 +10,4 @@ vendor/embed-models/
 crates/desktop/gen/
 ui/node_modules/
 ui/dist/
+/release/

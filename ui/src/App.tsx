@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { Kit } from "./Kit";
 import { Sky } from "./Sky";
 import { OnboardingCard, ProfileSettings } from "./Profile";
+import Guide, { guideSeen } from "./Guide";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
@@ -53,6 +54,7 @@ import {
   FolderOutput,
   Globe,
   Sparkles,
+  Compass,
   BookOpen,
   Check,
   ChevronRight,
@@ -184,6 +186,10 @@ export default function App() {
   // null = closed; "" = opened by the user; text = opened because a request failed.
   const [settingsReason, setSettingsReason] = useState<string | null>(null);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("ai");
+  // The guide opens Settings on the AI the reader picked there.
+  const [settingsLocal, setSettingsLocal] = useState<boolean | null>(null);
+  // Asked for from Settings; the Library also shows it on the first run.
+  const [guide, setGuide] = useState(false);
   const [hue, setHue] = useState(258);
   // Inside a book, the app takes its background from the cover's main color.
   const [tint, setTint] = useState<CoverColor | null>(null);
@@ -307,6 +313,9 @@ export default function App() {
                 }}
                 onHue={resetHue}
                 onProfile={() => (setSettingsTab("you"), setSettingsReason(""))}
+                guide={guide}
+                onGuideDone={() => setGuide(false)}
+                onSetUpAi={(local) => (setSettingsLocal(local), setSettingsTab("ai"), setSettingsReason(""))}
                 onResume={(c) => {
                   touchBook(c.book_id);
                   setHue(bookHue(c.title));
@@ -481,8 +490,10 @@ export default function App() {
         <SettingsModal
           reason={settingsReason}
           start={settingsTab}
-          onClose={() => (setSettingsReason(null), setSettingsTab("ai"), window.dispatchEvent(new Event("settings-closed")))}
-          onKit={() => (setSettingsReason(null), setSettingsTab("ai"), setRoute({ view: "kit" }))}
+          startLocal={settingsLocal}
+          onGuide={() => (setSettingsReason(null), setSettingsTab("ai"), setSettingsLocal(null), setRoute({ view: "library" }), setGuide(true))}
+          onClose={() => (setSettingsReason(null), setSettingsTab("ai"), setSettingsLocal(null), window.dispatchEvent(new Event("settings-closed")))}
+          onKit={() => (setSettingsReason(null), setSettingsTab("ai"), setSettingsLocal(null), setRoute({ view: "kit" }))}
           fail={fail}
         />
       )}
@@ -637,7 +648,13 @@ function Library({
   onResume,
   notify,
   fail,
+  guide,
+  onGuideDone,
+  onSetUpAi,
 }: {
+  guide: boolean;
+  onGuideDone: () => void;
+  onSetUpAi: (local: boolean) => void;
   onProfile: () => void;
   onResume: (c: ContinueItem) => void;
   onOpen: (b: BookCard) => void;
@@ -655,6 +672,7 @@ function Library({
   const [all, setAll] = useState(false);
   const [managing, setManaging] = useState<BookCard | null>(null);
   const [picked, setFilter] = useState<string | null>(null);
+  const [seen, setSeen] = useState(guideSeen);
 
   useEffect(() => {
     onHue();
@@ -733,6 +751,10 @@ function Library({
       }}
     />
   );
+  // Someone with books already, or who closed it once, only gets the guide by asking for it.
+  const tour = (guide || (!seen && books.length === 0)) && (
+    <Guide onSettings={onSetUpAi} onAdd={add} onClose={() => (setSeen(true), onGuideDone())} fail={fail} />
+  );
   if (importing) {
     return (
       <Thinking title="Opening your book…" tip="Reading the pages and finding the chapters." />
@@ -755,6 +777,7 @@ function Library({
             + Add a book
           </button>
         </div>
+        {tour}
       </div>
     );
   }
@@ -847,6 +870,7 @@ function Library({
       </section>
       <MangaShelf titles={Object.fromEntries(books.map((b) => [b.id, b.title]))} />
       {sheet}
+      {tour}
     </div>
   );
 }
@@ -1346,17 +1370,31 @@ const DEFAULT_BUDGET_USD = 5;
 
 type SettingsTab = "ai" | "manga" | "you" | "voice" | "models" | "internet" | "copy" | "sync" | "plugins" | "storage" | "backups";
 
+// URL.canParse needs Safari 17, and macOS 13.3 has 16.4.
+function hostOf(address: string) {
+  try {
+    return new URL(address).host;
+  } catch {
+    return "this address";
+  }
+}
+
 function SettingsModal({
   reason,
   start = "ai",
+  startLocal = null,
   onClose,
   onKit,
+  onGuide,
   fail,
 }: {
   reason: string;
   start?: SettingsTab;
+  /** Open on the local AI (true) or the cloud one (false); null shows the saved choice. */
+  startLocal?: boolean | null;
   onClose: () => void;
   onKit: () => void;
+  onGuide: () => void;
   fail: (e: unknown) => void;
 }) {
   const [problem, setProblem] = useState(reason);
@@ -1386,12 +1424,12 @@ function SettingsModal({
       }
       if (loaded.budget_usd === null) loaded = { ...loaded, budget_usd: DEFAULT_BUDGET_USD };
       setS(loaded);
-      setLocal(!!loaded.local_model);
+      setLocal(startLocal ?? !!loaded.local_model);
       // The address may be another one now: a key typed for the last one must not go to it.
       setKey("");
       setLooks((n) => n + 1);
     }, fail);
-  }, [fail]);
+  }, [fail, startLocal]);
   useEffect(load, [load]);
   // Each address has its own key, so look again whenever the address changes.
   const address = s?.base_url;
@@ -1424,7 +1462,7 @@ function SettingsModal({
     const match = PRESETS.find((p) => p.keyPrefix && value.trim().startsWith(p.keyPrefix));
     if (match && match !== preset) choose(match);
   };
-  const host = preset?.name ?? (URL.canParse(s.base_url) ? new URL(s.base_url).host : "this address");
+  const host = preset?.name ?? hostOf(s.base_url);
   const forget = async () => {
     try {
       await api.forgetProviderKey(stored.saved ? s.base_url : null);
@@ -1476,7 +1514,8 @@ function SettingsModal({
             // Start in the key field, not on the first provider chip.
             onOpenAutoFocus={(e) => {
               e.preventDefault();
-              (e.currentTarget as HTMLElement).querySelector<HTMLInputElement>("input[type=password]")?.focus();
+              const dialog = e.currentTarget as HTMLElement;
+              (dialog.querySelector<HTMLElement>("input[type=password]") ?? dialog).focus();
             }}
           >
             <nav className="settings-nav" aria-label="Settings sections">
@@ -1516,7 +1555,10 @@ function SettingsModal({
               <button className={tab === "storage" ? "on" : ""} aria-current={tab === "storage"} onClick={() => setTab("storage")}>
                 <HardDrive size={15} /> Storage
               </button>
-              <button className="settings-kit" disabled={saving} onClick={onKit}>
+              <button className="settings-kit" disabled={saving} onClick={onGuide}>
+                <Compass size={15} /> Getting started
+              </button>
+              <button disabled={saving} onClick={onKit}>
                 <SwatchBook size={15} /> Component library
               </button>
             </nav>

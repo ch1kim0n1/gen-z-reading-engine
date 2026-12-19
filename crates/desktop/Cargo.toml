@@ -1,6 +1,7 @@
 [package]
 name = "gzre-desktop"
 version.workspace = true
+license.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 repository.workspace = true
@@ -25,7 +26,7 @@ gzre-teaching = { path = "../teaching" }
 base64 = "=0.22.1"
 hex.workspace = true
 ring = "=0.17.14"
-wasmi = { version = "=2.0.6", default-features = false, features = ["stable","std","validate","portable-dispatch"] }
+wasmi = { version = "=2.0.6", default-features = false, features = ["stable", "std", "validate", "portable-dispatch"] }
 image = { version = "=0.25.10", default-features = false, features = ["png"] }
 serde.workspace = true
 serde_json.workspace = true
