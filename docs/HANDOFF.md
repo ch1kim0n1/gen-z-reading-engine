@@ -20,7 +20,7 @@ Two isolated clients retained both offline edits. Remote mount and desktop check
 
 ## 2026-12-18 P02 (#46, PR #158)
 
-Owner approved ADR 0011. See docs/evidence/p02 for the desktop recovery drills. Automatic restart, restore into an empty library and restore from the damaged-library alert pass on main at bb7335a. Not run: VoiceOver, full keyboard, full disk, two app instances. Owner acceptance of P-02 is pending. Next is #47. The owner approved optional encrypted note sync via a self-hosted folder with separate recovery key and manual conflicts, executable plugins via wasmi with bounded plain text and no system imports, and temporary test signing only for stable and preview update drills. Production signing and release remain outside this approval.
+Owner approved ADR 0011. See docs/evidence/p02 for the desktop recovery drills. Automatic restart, restore into an empty library and restore from the damaged-library alert pass on main at bb7335a. Not run: "Go back and restart" on the merged build, VoiceOver, full keyboard, full disk, two app instances, a failed upgrade in the desktop app. VD01 signoff and owner acceptance of P-02 are pending. The owner approved optional encrypted note sync via a self-hosted folder with separate recovery key and manual conflicts, executable plugins via wasmi with bounded plain text and no system imports, and temporary test signing only for stable and preview update drills. Production signing and release remain outside this approval.
 
 ## 2026-12-18: removing a book removes all of it (agent, branch agent/remove-book-leftovers, issue #154, PR #156)
 

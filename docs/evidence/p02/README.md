@@ -21,7 +21,7 @@ The native accessibility tree exposed settings, repair, check and restore contro
 2. PASS. Delete for good on the library that was set aside. The button asks first, and its folder was gone afterwards.
 3. PASS. Start with a damaged database. The alert "Your library can't be opened" appeared. The owner pressed Choose a backup, picked the file and pressed Restore it. The app restarted by itself with the books, all 60 files matched, internet services were off, and the damaged library was kept beside the new one. Pressing Quit in the alert closes the app and changes nothing.
 
-At e948310, before the last review fixes, two more cases passed: restore over a library that had changed, and "Go back and restart". Both restarted by themselves.
+At e948310, before the last review fixes, two more cases passed: restore over a library that had changed, and "Go back and restart". Both restarted by themselves. They were not run again on bb7335a, where both also check that the two libraries open before the swap.
 
 This settles the open point on automatic relaunch. Step 3 of the first drill ended with its launcher, so the app could not be seen starting again.
 
@@ -31,4 +31,4 @@ Checks on bb7335a: exit 0 for cargo fmt --all -- --check, cargo clippy --workspa
 
 Seen in the picture's state: text and buttons are readable and nothing overlaps. With more than one library set aside, the Done button is below the fold until the page is scrolled.
 
-Still not run: VoiceOver, a full keyboard run, a full disk, two app instances at once, and a failed upgrade in the desktop app (storage test only). VD01 signoff is the owner's.
+Still not run: "Go back and restart" on the merged build, VoiceOver, a full keyboard run, a full disk, two app instances at once, and a failed upgrade in the desktop app (storage test only). VD01 signoff is the owner's.
