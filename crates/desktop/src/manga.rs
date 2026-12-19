@@ -979,7 +979,8 @@ pub(crate) async fn save_manga_settings(
     let key = input.api_key.trim().to_string();
     let p = provider();
     let seen = state.storage()?.provider_revision(&p).map_err(err)?;
-    if !key.is_empty() {
+    // At a limit of zero nothing is sent, not even the key to check it.
+    if budget > 0 && !key.is_empty() {
         let check = key.clone();
         tauri::async_runtime::spawn_blocking(move || gzre_inference::check_cloud_key(API, &check))
             .await

@@ -142,6 +142,12 @@ impl FoundationApp {
             .unwrap_or_default();
         match Runtime::start() {
             Ok(runtime) => {
+                // Read first: a save elsewhere while this loads makes this form out of date.
+                let settings_revision = runtime
+                    .scheduler
+                    .storage()
+                    .provider_revision(&ProviderId::openai_compatible())
+                    .unwrap_or(0);
                 let mut inference_settings = runtime
                     .scheduler
                     .storage()
@@ -173,11 +179,6 @@ impl FoundationApp {
                     .and_then(|slot| runtime.secrets.provider_secret(&slot).ok())
                     .flatten()
                     .is_some();
-                let settings_revision = runtime
-                    .scheduler
-                    .storage()
-                    .provider_revision(&ProviderId::openai_compatible())
-                    .unwrap_or(0);
                 let jobs = runtime.scheduler.list_jobs(12).unwrap_or_default();
                 Self {
                     screen: Screen::Home,
@@ -336,6 +337,11 @@ impl FoundationApp {
         let cleared = cloud_slot(&self.inference_settings.cloud_base_url)
             .map_err(|error| error.to_string())
             .and_then(|slot| {
+                // And the one an earlier version saved without its address.
+                runtime
+                    .secrets
+                    .delete_provider_secret(&provider)
+                    .map_err(|error| error.to_string())?;
                 runtime
                     .scheduler
                     .storage_mut()
@@ -350,8 +356,6 @@ impl FoundationApp {
             });
         match cleared {
             Ok(()) => {
-                // And the one an earlier version saved without its address.
-                let _ = runtime.secrets.delete_provider_secret(&provider);
                 self.settings_revision += 1;
                 self.api_key_configured = false;
                 self.api_key_input.clear();
@@ -2433,6 +2437,8 @@ fn save_settings(
                 budget_microusd: budget,
                 updated_at: utc_now_iso(),
             })?;
+            // An earlier version would still go by this one.
+            storage.end_provider_permission(&provider)?;
             storage.audit(
                 "settings",
                 "foundation settings and cloud provider policy updated; secret value omitted",

@@ -1411,6 +1411,9 @@ function SettingsModal({
       if (loaded.budget_usd === null) loaded = { ...loaded, budget_usd: DEFAULT_BUDGET_USD };
       setS(loaded);
       setLocal(!!loaded.local_model);
+      // The address may be another one now: a key typed for the last one must not go to it.
+      setKey("");
+      setLooks((n) => n + 1);
     }, fail);
   }, [fail]);
   useEffect(load, [load]);
@@ -1537,7 +1540,7 @@ function SettingsModal({
               <button className={tab === "storage" ? "on" : ""} aria-current={tab === "storage"} onClick={() => setTab("storage")}>
                 <HardDrive size={15} /> Storage
               </button>
-              <button className="settings-kit" onClick={onKit}>
+              <button className="settings-kit" disabled={saving} onClick={onKit}>
                 <SwatchBook size={15} /> Component library
               </button>
             </nav>
@@ -1679,7 +1682,7 @@ function SettingsModal({
             <div className="modal-actions">
               <Dialog.Close className="btn ghost" disabled={saving}>Cancel</Dialog.Close>
               <button className="btn primary" disabled={saving} onClick={save}>
-                {saving ? ((key.trim() || useOld) && !local ? "Checking key…" : "Saving…") : "Save"}
+                {saving ? ((key.trim() || useOld) && !local && s.budget_usd ? "Checking key…" : "Saving…") : "Save"}
               </button>
             </div>
             )}

@@ -46,6 +46,10 @@ pub(crate) fn get_settings(state: State<'_, Shared>) -> CmdResult<SettingsView> 
 }
 
 fn settings_view(storage: &Storage) -> CmdResult<SettingsView> {
+    // Read first: if another copy saves in between, this form is refused.
+    let revision = storage
+        .provider_revision(&ProviderId::openai_compatible())
+        .map_err(err)?;
     let s: FoundationInferenceSettings = storage
         .setting(INFERENCE_SETTINGS_KEY)
         .map_err(err)?
@@ -70,9 +74,7 @@ fn settings_view(storage: &Storage) -> CmdResult<SettingsView> {
             .spent_microusd(&ProviderId::openai_compatible())
             .map_err(err)? as f64
             / 1e6,
-        revision: storage
-            .provider_revision(&ProviderId::openai_compatible())
-            .map_err(err)?,
+        revision,
         local_model: (s.active_provider == LOCAL_PROVIDER)
             .then(|| {
                 let path = PathBuf::from(s.local_model_path?);
@@ -109,7 +111,7 @@ fn key_view(secrets: &dyn SecretStore, base_url: &str) -> CmdResult<KeyView> {
 }
 
 /// Remove the key for this address, or the one without an address.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn forget_provider_key(
     state: State<'_, Shared>,
     base_url: Option<String>,
@@ -245,12 +247,7 @@ fn save_provider_settings(
                     updated_at: utc_now_iso(),
                 })?;
                 // An earlier version of the app would still go by this one.
-                if let Some(old) = s.provider_policy(&provider)? {
-                    s.upsert_provider_policy(&ProviderPolicy {
-                        cloud_allowed: false,
-                        ..old
-                    })?;
-                }
+                s.end_provider_permission(&provider)?;
                 s.audit(
                     "settings",
                     "desktop provider settings updated; secret value omitted",
