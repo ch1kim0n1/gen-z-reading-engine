@@ -81,6 +81,8 @@ export type Outline = {
   title: string;
   creators: string[];
   format: BookFormat;
+  /** The book came without its text: only what was made from it is here. */
+  text_gone: boolean;
   chapters: ChapterView[];
 };
 export type SourcePage = { page: number; text: string };

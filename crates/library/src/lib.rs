@@ -248,7 +248,9 @@ pub fn import_book(
             if existing.source_unavailable {
                 existing.source_unavailable = false;
                 if existing.units.iter().all(|u| u.text.is_empty()) {
+                    existing.toc = parsed.toc;
                     existing.units = parsed.units;
+                    existing.page_or_chapter_count = parsed.page_or_chapter_count;
                     existing.requires_ocr = parsed.requires_ocr;
                 }
                 storage.update_record(&record.id, &existing)?;

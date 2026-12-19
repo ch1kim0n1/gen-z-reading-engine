@@ -203,7 +203,7 @@ pub(crate) async fn start_assessment(
 ) -> CmdResult<Vec<RubricQuestion>> {
     let (record, ch, target, _) =
         concept_context(&*state.storage()?, &book_id, chapter, concept, false)?;
-    let source = chapter_text(&record.units, &ch);
+    let source = source_text(&record, &ch)?;
     let focused = gzre_teaching::focus_source(&source, &target, MAX_SOURCE_CHARS);
     let prompt = gzre_teaching::assessment_prompt(
         &gzre_teaching::clean_title(&record.title),
@@ -252,7 +252,7 @@ pub(crate) async fn grade_assessment(
     }
     let (record, ch, target, _) =
         concept_context(&*state.storage()?, &book_id, chapter, concept, false)?;
-    let source = chapter_text(&record.units, &ch);
+    let source = source_text(&record, &ch)?;
     // The rubric came back from the page: keep only points still backed by the chapter.
     let haystack_ok = questions.iter().all(|q| {
         !q.rubric.is_empty()

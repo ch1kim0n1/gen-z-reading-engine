@@ -1158,9 +1158,13 @@ function BookView({
             <div className="by">{outline.creators.join(", ") || "Unknown author"}</div>
           </div>
         </div>
-        <button className="btn read-book" onClick={() => onRead(null)}>
-          <BookOpen size={14} /> Read the book
-        </button>
+        {outline.text_gone ? (
+          <p className="by">Without the book's text. Add the same book file to read it and make new lessons.</p>
+        ) : (
+          <button className="btn read-book" onClick={() => onRead(null)}>
+            <BookOpen size={14} /> Read the book
+          </button>
+        )}
         <button className="btn read-book" onClick={onMap}>
           <Orbit size={14} /> Book galaxy
         </button>
@@ -1238,9 +1242,11 @@ function BookView({
                 <button className="btn ghost" onClick={onRecap}>
                   <FileText size={13} /> Chapter recap
                 </button>
-                <button className="btn ghost" disabled={mapping} onClick={() => map(true)}>
-                  <RefreshCw size={13} /> Re-map concepts
-                </button>
+                {!outline.text_gone && (
+                  <button className="btn ghost" disabled={mapping} onClick={() => map(true)}>
+                    <RefreshCw size={13} /> Re-map concepts
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -1294,17 +1300,24 @@ function BookView({
                   </span>
                   <ChevronRight className="go" size={18} />
                 </button>
-                <Tip text="Read the pages this concept comes from">
-                  <button className="btn ghost read-pages" onClick={() => onRead(i)}>
-                    <BookOpen size={13} /> Read pages
-                  </button>
-                </Tip>
+                {!outline.text_gone && (
+                  <Tip text="Read the pages this concept comes from">
+                    <button className="btn ghost read-pages" onClick={() => onRead(i)}>
+                      <BookOpen size={13} /> Read pages
+                    </button>
+                  </Tip>
+                )}
               </div>
             ))}
           </div>
         ) : (
           current && (
-            !current.teachable ? (
+            outline.text_gone ? (
+              <div className="map-cta">
+                <h3>No lessons for this chapter</h3>
+                <p>The copy you brought in has none, and it came without the book's text to make them from.</p>
+              </div>
+            ) : !current.teachable ? (
               <div className="map-cta">
                 <h3>Not a chapter</h3>
                 <p>

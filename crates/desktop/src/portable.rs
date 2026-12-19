@@ -526,10 +526,12 @@ fn pack_book(
         };
         out.leave(what, why);
         if owner_kind == "book-record" {
-            book.source_unavailable = true;
             if text_too {
+                // An EPUB's chapters and section numbers come from its text.
+                book = crate::numbered(book);
                 book.units.iter_mut().for_each(|u| u.text.clear());
             }
+            book.source_unavailable = true;
         }
     }
     if sharing {
@@ -1729,6 +1731,52 @@ mod tests {
         remove(&mut to.storage, &to.assets, &a, false).unwrap();
         let digest = AssetDigest::from_sha256_hex(book.asset_digest).unwrap();
         assert!(!to.assets.object_path(&digest).exists());
+    }
+
+    /// An EPUB's chapters are worked out from its text, which stays behind.
+    #[test]
+    fn lessons_of_a_shared_epub_keep_their_chapters() {
+        let (mut from, a, _) = full();
+        let mut book = from.book(&a);
+        let count = book.page_or_chapter_count;
+        let sentence = "A sentence of the book. ".repeat(400);
+        let entry = |title: &str, anchor: &str| serde_json::json!({"title": title, "anchor": anchor, "children": []});
+        book.format = gzre_ingestion::BookFormat::Epub;
+        book.toc = serde_json::from_value(serde_json::json!([
+            entry("One", "1.xhtml"),
+            entry("Two", "2.xhtml")
+        ]))
+        .unwrap();
+        for (unit, anchor) in book.units.iter_mut().zip(["1.xhtml", "2.xhtml"]) {
+            (unit.anchor, unit.text) = (anchor.into(), sentence.clone());
+        }
+        from.storage
+            .update_record(&RecordId::parse(a.as_str()).unwrap(), &book)
+            .unwrap();
+        let chapters = |s: &Shelf| {
+            let b = crate::load(&s.storage, &a).unwrap();
+            gzre_teaching::chapters(&b.toc, b.page_or_chapter_count)
+        };
+        let before = chapters(&from);
+        assert!(before.len() == 2 && before[1].start_page > 1);
+
+        // The same holds for a copy of the copy.
+        let mut to = shelf("epub");
+        to.bring(&from.copy(std::slice::from_ref(&a), true).0)
+            .unwrap();
+        let mut again = shelf("epub-again");
+        again
+            .bring(&to.copy(std::slice::from_ref(&a), true).0)
+            .unwrap();
+        for s in [&to, &again] {
+            assert_eq!(chapters(s), before);
+            let b = crate::load(&s.storage, &a).unwrap();
+            assert!(crate::source_text(&b, &before[0]).is_err());
+        }
+        // With the file, the chapters come from the file again.
+        to.import("mine.pdf", b"");
+        let b = to.book(&a);
+        assert!(b.toc.is_empty() && b.page_or_chapter_count == count);
     }
 
     /// Only what the lessons and comics say now goes, not what the learner

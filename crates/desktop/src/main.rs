@@ -365,7 +365,11 @@ fn book_progress(storage: &Storage, book_id: &str) -> CmdResult<BookProgress> {
     let teachable: Vec<usize> = chapters(&record.toc, record.page_or_chapter_count)
         .into_iter()
         .filter(|c| {
-            gzre_teaching::is_teachable(&c.title, chapter_text(&record.units, c).chars().count())
+            plans.contains_key(&c.index)
+                || gzre_teaching::is_teachable(
+                    &c.title,
+                    chapter_text(&record.units, c).chars().count(),
+                )
         })
         .map(|c| c.index)
         .collect();
@@ -873,16 +877,36 @@ async fn search(
 /// A book with page-numbered units. EPUBs are split into page-sized sections
 /// here, so everything downstream treats both formats the same way.
 fn load(storage: &Storage, book_id: &str) -> CmdResult<BookRecord> {
-    let mut record = load_book(storage, book_id)
+    let record = load_book(storage, book_id)
         .map_err(err)?
         .ok_or_else(|| "Book not found.".to_string())?;
-    if record.format == BookFormat::Epub {
+    Ok(numbered(record))
+}
+
+/// The book with page-numbered units. One without its text is numbered
+/// already: the copy it came from kept the numbers (see `portable`).
+fn numbered(mut record: BookRecord) -> BookRecord {
+    if record.format == BookFormat::Epub && !text_gone(&record) {
         let (toc, units, count) = gzre_teaching::paginate_epub(&record.toc, &record.units);
         record.toc = toc;
         record.units = units;
         record.page_or_chapter_count = count;
     }
-    Ok(record)
+    record
+}
+
+/// A book that came in a library copy without its file and text.
+fn text_gone(record: &BookRecord) -> bool {
+    record.source_unavailable && record.units.iter().all(|u| u.text.trim().is_empty())
+}
+
+/// The chapter's text, to write something from. Without it the AI would make
+/// things up.
+fn source_text(record: &BookRecord, chapter: &Chapter) -> CmdResult<String> {
+    if text_gone(record) {
+        return Err("This book came without its text, so nothing new can be made from it. Add the same book file to your library first.".into());
+    }
+    Ok(chapter_text(&record.units, chapter))
 }
 
 fn chapter_of(record: &BookRecord, index: usize) -> CmdResult<Chapter> {
@@ -912,6 +936,8 @@ struct Outline {
     creators: Vec<String>,
     /// "pdf" (real pages) or "epub" (page-sized sections).
     format: &'static str,
+    /// The book came without its text: only what was made from it is here.
+    text_gone: bool,
     chapters: Vec<ChapterView>,
 }
 
@@ -930,15 +956,18 @@ fn outline(state: State<'_, Shared>, book_id: String) -> CmdResult<Outline> {
         title: gzre_teaching::clean_title(&record.title),
         creators: record.creators.clone(),
         format: format_name(record.format),
+        text_gone: text_gone(&record),
         chapters: chapters(&record.toc, record.page_or_chapter_count)
             .into_iter()
             .map(|c| ChapterView {
                 mapped: plans.contains_key(&c.index),
                 concepts: plans.get(&c.index).copied().unwrap_or(0),
-                teachable: gzre_teaching::is_teachable(
-                    &c.title,
-                    chapter_text(&record.units, &c).chars().count(),
-                ),
+                // A mapped chapter stays one when the book's text is not here.
+                teachable: plans.contains_key(&c.index)
+                    || gzre_teaching::is_teachable(
+                        &c.title,
+                        chapter_text(&record.units, &c).chars().count(),
+                    ),
                 index: c.index,
                 title: c.title,
                 start_page: c.start_page,
@@ -1951,7 +1980,7 @@ async fn chapter_plan(
         let ch = chapter_of(&record, chapter)?;
         (record, ch)
     };
-    let source = chapter_text(&record.units, &ch);
+    let source = source_text(&record, &ch)?;
     if !gzre_teaching::is_teachable(&ch.title, source.chars().count()) {
         return Err("This isn't a chapter, so it's skipped.".to_string());
     }
@@ -2100,7 +2129,7 @@ fn lesson_with(
     if let Some(d) = &depth {
         learner.depth = d.clone();
     }
-    let source = chapter_text(&record.units, &ch);
+    let source = source_text(&record, &ch)?;
     let book_title = gzre_teaching::clean_title(&record.title);
     // The prompt gets the pages most relevant to this concept; quotes are still
     // verified against the whole chapter.
@@ -2298,7 +2327,7 @@ async fn ask(
         };
         (record, ch, concept_title, thread)
     };
-    let source = chapter_text(&record.units, &ch);
+    let source = source_text(&record, &ch)?;
     let book_title = gzre_teaching::clean_title(&record.title);
     // The model sees the thread and the passage; the record keeps the
     // learner's own words.
@@ -2417,7 +2446,7 @@ async fn rewrite_block(
     if !gzre_teaching::is_rewritable(&original) {
         return Err("This part of the lesson can't be rewritten.".to_string());
     }
-    let source = chapter_text(&record.units, &ch);
+    let source = source_text(&record, &ch)?;
     let focused = gzre_teaching::focus_source(&source, &target, MAX_SOURCE_CHARS);
     let prompt = gzre_teaching::rewrite_prompt(
         &gzre_teaching::clean_title(&record.title),
@@ -2505,7 +2534,7 @@ async fn diagnose(
             _ => None,
         })
         .ok_or("That quiz answer wasn't found, or it was right.")?;
-    let source = chapter_text(&record.units, &ch);
+    let source = source_text(&record, &ch)?;
     let focused = gzre_teaching::focus_source(&source, &target, MAX_SOURCE_CHARS);
     let prompt = gzre_teaching::diagnose_prompt(
         &gzre_teaching::clean_title(&record.title),
@@ -2585,7 +2614,7 @@ async fn expand_phrase(
         .get(after)
         .and_then(|b| serde_json::to_string(b).ok())
         .unwrap_or_else(|| lesson.hook.clone());
-    let source = chapter_text(&record.units, &ch);
+    let source = source_text(&record, &ch)?;
     let focused = gzre_teaching::focus_source(&source, &target, MAX_SOURCE_CHARS);
     let prompt = gzre_teaching::expand_prompt(
         &gzre_teaching::clean_title(&record.title),
@@ -2910,7 +2939,7 @@ async fn explain_back(
     }
     let (record, ch, target, _) =
         concept_context(&*state.storage()?, &book_id, chapter, concept, false)?;
-    let source = chapter_text(&record.units, &ch);
+    let source = source_text(&record, &ch)?;
     let focused = gzre_teaching::focus_source(&source, &target, MAX_SOURCE_CHARS);
     let prompt = gzre_teaching::explain_back_prompt(
         &gzre_teaching::clean_title(&record.title),

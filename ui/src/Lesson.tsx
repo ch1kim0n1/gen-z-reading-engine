@@ -1523,6 +1523,8 @@ function SourceDrawer({
       <div className="source-body" ref={body}>
         {!pages ? (
           <p className="hint">Loading…</p>
+        ) : pages.every((p) => !p.text.trim()) ? (
+          <p className="hint">The book's text isn't here. Add the same book file to your library to see it.</p>
         ) : (
           pages.map((p) => (
             <div className="source-page" key={p.page} data-page={p.page}>

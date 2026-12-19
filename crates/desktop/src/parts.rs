@@ -100,7 +100,7 @@ pub(crate) async fn regenerate_lesson_part(
         );
     }
     let kind = gzre_teaching::block_type(&original);
-    let source = chapter_text(&record.units, &ch);
+    let source = source_text(&record, &ch)?;
     let focused = gzre_teaching::focus_source(&source, &target, MAX_SOURCE_CHARS);
     let prompt = gzre_teaching::block_prompt(
         &gzre_teaching::clean_title(&record.title),
