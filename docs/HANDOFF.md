@@ -2,6 +2,17 @@
 
 Date: 2026-12-18. Phase: milestone 0.6 accepted, 0.7 in progress (P01 merged). Milestones 0.1 to 0.3, 0.5 and 0.6 signed off (gates #1, #2, #3, #5 and #6 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
 
+## 2026-12-18: nothing is saved for a removed book (agent, branch agent/late-saves-after-removal, issue #157)
+
+- Builds on PR #156, which is merged.
+- A lesson, answer, translation, comic plan or map that was still being made when its book was removed used to be saved afterwards, where no screen could delete it. Now the save is refused, and a message at the bottom of the window says so on any page.
+- One check: `still_here` in `crates/desktop/src/main.rs`, called with the app's storage held. New code that saves something for a book should use `save_record` or `save_setting`, which call it.
+- The search indexer reads through its own connection and saves through the app's storage (`save_index`), because a removal clears the index first and deletes the book last. The wait for the search model is outside the lock.
+- A comparison of books or a new learning path leaves out a book removed while the AI worked and keeps the rest. Paths made earlier keep their steps, as before.
+- Audio and drawings still block the removal, so they have no check of their own here.
+- Tests: `nothing_is_saved_for_a_book_removed_meanwhile`, `a_book_removed_while_it_is_indexed_leaves_no_index`, `a_book_removed_during_a_comparison_stays_out`, `a_new_path_has_no_steps_in_a_removed_book`. NOT RUN in the desktop app.
+- Data that came back before this fix stays in the database. Nothing cleans it up.
+
 ## 2026-12-18: removing a book removes all of it (agent, branch agent/remove-book-leftovers, issue #154, PR #156)
 
 - "Remove everything" now deletes every record and setting that names the book, found by the book's id instead of a list of kinds. A new kind goes too, as long as its record has `book_id` or its setting key ends in `:<book id>`. Code: `remove` and `records_of` in `crates/desktop/src/main.rs`.
@@ -12,7 +23,8 @@ Date: 2026-12-18. Phase: milestone 0.6 accepted, 0.7 in progress (P01 merged). M
 - "Keep my lessons and notes" (decision 29) works as before.
 - ADR 0008 said the app never deletes drawings. The owner approved an exception for a book removed with "Remove everything" on 2026-12-18 ("Delete them too").
 - Left as it is, because no document says otherwise: a learning path keeps its steps, shown as "No longer in your library". The change history of Across books, and the misunderstandings noted in the profile, do not say which book they came from.
-- Not fixed: a lesson, translation or search index being made while its book is removed can still be saved afterwards. Codex keeps its own copy of each drawing in its folder, outside the app. Old scan jobs of the first desktop app keep the book's id.
+- Found here, fixed in #157: a lesson, translation or search index being made while its book is removed could still be saved afterwards.
+- Not fixed: Codex keeps its own copy of each drawing in its folder, outside the app. Old scan jobs of the first desktop app keep the book's id.
 - Tests: `removing_a_book_leaves_nothing_of_it`. NOT RUN in the desktop app.
 
 ## 2026-12-18: P01 library copy (agent, branch agent/P01-portable-library, PR #153)

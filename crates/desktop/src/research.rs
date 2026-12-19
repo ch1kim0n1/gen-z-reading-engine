@@ -211,18 +211,14 @@ fn keep(state: &Shared, paper: ArxivPaper, source_url: String, pdf: &[u8]) -> Cm
         let id = gzre_domain::RecordId::parse(&book_id).map_err(err)?;
         storage.update_record(&id, &book).map_err(err)?;
     }
-    storage
-        .put_record(
-            PAPER_KIND,
-            &PaperRecord {
-                book_id: book_id.clone(),
-                paper,
-                source_url,
-                imported_at: utc_now_iso(),
-            },
-        )
-        .map_err(err)?;
     drop(storage);
+    let record = PaperRecord {
+        book_id: book_id.clone(),
+        paper,
+        source_url,
+        imported_at: utc_now_iso(),
+    };
+    save_record(&mut *state.storage()?, &book_id, PAPER_KIND, &record)?;
     state.reindex();
     Ok(book_id)
 }
@@ -304,24 +300,18 @@ pub(crate) async fn read_paper(state: State<'_, Shared>, book_id: String) -> Cmd
             );
         }
         let mut storage = shared.storage()?;
-        // Gone if the book was removed while the AI was reading.
-        load(&storage, &book_id)?;
+        still_here(&storage, &book_id)?;
         let old = cached::<ReportRecord>(&storage, REPORT_KIND, |r| r.book_id == book_id)?.pop();
         if !report.checked && old.is_some_and(|r| r.report.checked) {
             return Err("The claims of this new reading could not be checked, so the earlier report stays. Try again.".into());
         }
-        storage
-            .put_record(
-                REPORT_KIND,
-                &ReportRecord {
-                    book_id,
-                    report,
-                    skipped,
-                    at: utc_now_iso(),
-                },
-            )
-            .map(|_| ())
-            .map_err(err)
+        let record = ReportRecord {
+            book_id,
+            report,
+            skipped,
+            at: utc_now_iso(),
+        };
+        save_record(&mut storage, &record.book_id, REPORT_KIND, &record)
     })
     .await
     .map_err(err)?

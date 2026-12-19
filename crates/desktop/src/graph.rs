@@ -624,7 +624,7 @@ pub(crate) async fn compare_books(
             .collect();
         let prompt = gzre_teaching::compare_prompt(&groups, &known);
         let ids: Vec<String> = real.keys().cloned().collect();
-        (prompt, ids, real, order.len())
+        (prompt, ids, real, order)
     };
     let comparison = retry_once(|| {
         gzre_teaching::parse_comparison(
@@ -633,9 +633,23 @@ pub(crate) async fn compare_books(
         )
         .map_err(err)
     })?;
-    let mut storage = state.storage()?;
-    let mut g = load_graph(&storage)?;
-    g.merge(comparison, &real, books, &utc_now_iso());
+    save_comparison(&mut *state.storage()?, comparison, &real, &books)
+}
+
+/// What the AI found, without the books removed while it compared.
+fn save_comparison(
+    storage: &mut Storage,
+    found: Comparison,
+    real: &HashMap<String, String>,
+    books: &[String],
+) -> CmdResult<()> {
+    let mut g = load_graph(storage)?;
+    g.merge(found, real, books.len(), &utc_now_iso());
+    for book in books {
+        if !is_here(storage, book)? {
+            g.keep(|b| b != book);
+        }
+    }
     storage.set_setting(GRAPH_KEY, &g).map_err(err)
 }
 
@@ -821,5 +835,35 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    /// Issue #157: a book removed while the AI compared it stays out; what
+    /// was found about the other two is kept.
+    #[test]
+    fn a_book_removed_during_a_comparison_stays_out() {
+        let dir = std::env::temp_dir().join(format!("gzre-compare-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut storage = Storage::open(dir.join("db"), &StorageKey::generate()).unwrap();
+        let books = [0; 3].map(|_| crate::tests::a_book(&mut storage));
+        let ids = ["1:0.0", "2:0.0", "3:0.0"];
+        let real: HashMap<String, String> = ids
+            .iter()
+            .zip(&books)
+            .map(|(id, book)| (id.to_string(), format!("{book}/0.0")))
+            .collect();
+        let found = comparison(
+            r#"{"shared": [{"name": "Monopoly", "members": [{"id": "1:0.0", "view": "A"}, {"id": "2:0.0", "view": "B"}, {"id": "3:0.0", "view": "C"}]}],
+            "links": [{"from": "1:0.0", "to": "2:0.0", "kind": "agrees", "why": "x"}, {"from": "1:0.0", "to": "3:0.0", "kind": "agrees", "why": "y"}]}"#,
+            &ids,
+        );
+        let gone = gzre_domain::RecordId::parse(books[2].as_str()).unwrap();
+        storage.delete_record(&gone).unwrap();
+        save_comparison(&mut storage, found, &real, &books).unwrap();
+        let g = load_graph(&storage).unwrap();
+        assert_eq!((g.ideas.len(), g.ideas[0].members.len()), (1, 2));
+        assert_eq!(g.links.len(), 1);
+        assert!(!serde_json::to_string(&g).unwrap().contains(&books[2]));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

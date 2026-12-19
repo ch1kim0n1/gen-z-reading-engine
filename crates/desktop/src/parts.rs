@@ -122,6 +122,7 @@ pub(crate) async fn regenerate_lesson_part(
     // Re-read: the lesson may have changed while the model wrote. Replace
     // the part only if it is still the same part at the same place.
     let mut storage = state.storage()?;
+    still_here(&storage, &book_id)?;
     let mut lesson = current(&storage, &book_id, chapter, concept, read_first)?;
     let same = |b: &gzre_teaching::Block| {
         serde_json::to_value(b).ok() == serde_json::to_value(&original).ok()
@@ -320,25 +321,27 @@ mod tests {
             blocks: vec![key_idea("a"), key_idea("b"), key_idea("c")],
             hidden: vec![],
         };
+        let book;
         {
             let mut storage = Storage::open(dir.join("db"), &key).unwrap();
-            save_lesson(&mut storage, "b", 0, 1, false, &original, "Generated").unwrap();
+            book = crate::tests::a_book(&mut storage);
+            save_lesson(&mut storage, &book, 0, 1, false, &original, "Generated").unwrap();
             let mut l = original.clone();
             gzre_teaching::hide_part(&mut l, 1).unwrap();
-            save_lesson(&mut storage, "b", 0, 1, false, &l, "Hid a part").unwrap();
+            save_lesson(&mut storage, &book, 0, 1, false, &l, "Hid a part").unwrap();
             edit_blocks(&mut l.blocks, 1, "up").unwrap();
-            save_lesson(&mut storage, "b", 0, 1, false, &l, "Moved a part").unwrap();
+            save_lesson(&mut storage, &book, 0, 1, false, &l, "Moved a part").unwrap();
         }
         let mut storage = Storage::open(dir.join("db"), &key).unwrap();
-        let versions = lesson_versions(&storage, "b", 0, 1, false).unwrap();
+        let versions = lesson_versions(&storage, &book, 0, 1, false).unwrap();
         let mut l = versions.last().unwrap().lesson.clone();
         assert_eq!(texts(&l), ["c", "a"]);
         assert_eq!(l.hidden.len(), 1, "the hidden part is kept");
         gzre_teaching::show_part(&mut l, 0).unwrap();
         assert_eq!(texts(&l), ["c", "b", "a"]);
-        save_lesson(&mut storage, "b", 0, 1, false, &l, "Showed a hidden part").unwrap();
+        save_lesson(&mut storage, &book, 0, 1, false, &l, "Showed a hidden part").unwrap();
         // The original revision is still there to restore.
-        let versions = lesson_versions(&storage, "b", 0, 1, false).unwrap();
+        let versions = lesson_versions(&storage, &book, 0, 1, false).unwrap();
         let changes: Vec<_> = versions.iter().map(|v| v.change.as_str()).collect();
         assert_eq!(
             changes,

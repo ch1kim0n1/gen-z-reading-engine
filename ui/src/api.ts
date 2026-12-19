@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 // Typed wrappers over the Rust commands in crates/desktop/src/main.rs.
-import { invoke } from "@tauri-apps/api/core";
+import { invoke as call } from "@tauri-apps/api/core";
+
+/** What the app answers when a book was removed while something was made for
+ * it (same words in main.rs). The page that asked is often closed by then, so
+ * `App` shows it. */
+export const BOOK_GONE = "This book is no longer in your library, so what was made for it wasn't kept.";
+const invoke = <T>(command: string, args?: Record<string, unknown>): Promise<T> =>
+  call<T>(command, args).catch((e) => {
+    if (e === BOOK_GONE) window.dispatchEvent(new Event("book-gone"));
+    throw e;
+  });
 
 export type BookFormat = "pdf" | "epub";
 export type BookCard = {

@@ -51,19 +51,14 @@ pub(crate) fn add(
     concept: usize,
     item: Item,
 ) -> CmdResult<()> {
-    storage
-        .put_record(
-            EVIDENCE_KIND,
-            &EvidenceRecord {
-                book_id: book_id.to_string(),
-                chapter,
-                concept,
-                at: utc_now_iso(),
-                item,
-            },
-        )
-        .map(drop)
-        .map_err(err)
+    let record = EvidenceRecord {
+        book_id: book_id.to_string(),
+        chapter,
+        concept,
+        at: utc_now_iso(),
+        item,
+    };
+    save_record(storage, book_id, EVIDENCE_KIND, &record)
 }
 
 /// Everything known about one concept, oldest first.
@@ -324,6 +319,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let mut storage = Storage::open(dir.join("db"), &StorageKey::generate()).unwrap();
+        let b = crate::tests::a_book(&mut storage);
         let quiz = |q: &str| gzre_teaching::Block::Quiz {
             question: q.into(),
             options: vec!["a".into(), "b".into()],
@@ -341,21 +337,21 @@ mod tests {
             basis: vec![],
             blocks: vec![quiz("q1"), quiz("q2"), quiz("q3")],
         };
-        save_lesson(&mut storage, "b", 0, 2, false, &lesson, "Generated").unwrap();
+        save_lesson(&mut storage, &b, 0, 2, false, &lesson, "Generated").unwrap();
         // Read to the end only: explored, not mastered.
         let mut p = Progress {
             done: vec!["0/2".into()],
             ..Default::default()
         };
-        storage.set_setting(&progress_key("b"), &p).unwrap();
+        storage.set_setting(&progress_key(&b), &p).unwrap();
         assert_eq!(
-            gzre_teaching::mastery(&evidence(&storage, "b", 0, 2).unwrap()),
+            gzre_teaching::mastery(&evidence(&storage, &b, 0, 2).unwrap()),
             Mastery::Explored
         );
         p.quiz.insert("0/2/q1".into(), vec![1]);
         p.quiz.insert("0/2/q2".into(), vec![0, 1]);
-        storage.set_setting(&progress_key("b"), &p).unwrap();
-        let e = evidence(&storage, "b", 0, 2).unwrap();
+        storage.set_setting(&progress_key(&b), &p).unwrap();
+        let e = evidence(&storage, &b, 0, 2).unwrap();
         assert_eq!(
             (e.quizzes, e.first_try),
             (2, 1),
@@ -367,7 +363,7 @@ mod tests {
         };
         add(
             &mut storage,
-            "b",
+            &b,
             0,
             2,
             Item::Assessment {
@@ -383,7 +379,7 @@ mod tests {
         .unwrap();
         add(
             &mut storage,
-            "b",
+            &b,
             0,
             2,
             Item::Misconception {
@@ -391,15 +387,15 @@ mod tests {
             },
         )
         .unwrap();
-        add(&mut storage, "b", 0, 9, Item::Review { correct: false }).unwrap();
-        let e = evidence(&storage, "b", 0, 2).unwrap();
+        add(&mut storage, &b, 0, 9, Item::Review { correct: false }).unwrap();
+        let e = evidence(&storage, &b, 0, 2).unwrap();
         assert_eq!(e.assessments, vec![(5, 6)]);
         assert_eq!(e.misconceptions, vec!["mixed up".to_string()]);
         assert!(e.reviews.is_empty(), "another concept's review stays there");
         assert_eq!(gzre_teaching::mastery(&e), Mastery::Demonstrated);
-        add(&mut storage, "b", 0, 2, Item::Review { correct: false }).unwrap();
+        add(&mut storage, &b, 0, 2, Item::Review { correct: false }).unwrap();
         assert_eq!(
-            gzre_teaching::mastery(&evidence(&storage, "b", 0, 2).unwrap()),
+            gzre_teaching::mastery(&evidence(&storage, &b, 0, 2).unwrap()),
             Mastery::ReviewSuggested
         );
         drop(storage);

@@ -35,7 +35,7 @@ fn versions(
 fn save(storage: &mut Storage, mut record: ComicRecord, change: &str) -> CmdResult<ComicRecord> {
     record.change = change.to_string();
     record.at = utc_now_iso();
-    storage.put_record(COMIC_KIND, &record).map_err(err)?;
+    save_record(storage, &record.book_id, COMIC_KIND, &record)?;
     Ok(record)
 }
 
@@ -295,10 +295,12 @@ mod tests {
                 extra: Extra::Glasses,
             },
         };
+        let book;
         {
             let mut storage = Storage::open(dir.join("db"), &key).unwrap();
+            book = crate::tests::a_book(&mut storage);
             let draft = ComicRecord {
-                book_id: "b".into(),
+                book_id: book.clone(),
                 chapter: 0,
                 concept: 1,
                 comic: Comic {
@@ -312,20 +314,20 @@ mod tests {
             };
             save(&mut storage, draft, "Planned a storyboard").unwrap();
             // A draft is not part of the book's cast yet.
-            assert!(book_cast(&storage, "b").unwrap().is_empty());
-            assert!(approve(&mut storage, "b", 0, 1, "not shown").is_err());
-            let shown = latest(&storage, "b", 0, 1).unwrap().at;
-            approve(&mut storage, "b", 0, 1, &shown).unwrap();
+            assert!(book_cast(&storage, &book).unwrap().is_empty());
+            assert!(approve(&mut storage, &book, 0, 1, "not shown").is_err());
+            let shown = latest(&storage, &book, 0, 1).unwrap().at;
+            approve(&mut storage, &book, 0, 1, &shown).unwrap();
             let line = vec![Line {
                 speaker: "Lin".into(),
                 text: "Seem unable.".into(),
             }];
-            edit(&mut storage, "b", 0, 1, "p2", "Edited", line).unwrap();
-            assert!(edit(&mut storage, "b", 0, 1, "p9", "x", vec![]).is_err());
+            edit(&mut storage, &book, 0, 1, "p2", "Edited", line).unwrap();
+            assert!(edit(&mut storage, &book, 0, 1, "p9", "x", vec![]).is_err());
         }
         // Reopen the encrypted database, as a restart does.
         let mut storage = Storage::open(dir.join("db"), &key).unwrap();
-        let now = latest(&storage, "b", 0, 1).unwrap();
+        let now = latest(&storage, &book, 0, 1).unwrap();
         assert!(now.approved);
         assert_eq!(now.change, "Edited panel 2");
         let ids: Vec<_> = now.comic.panels.iter().map(|p| p.id.as_str()).collect();
@@ -334,13 +336,19 @@ mod tests {
         assert_eq!(now.comic.panels[1].evidence, panel(2).evidence);
         assert_eq!(now.comic.panels[2], panel(3));
         // The approved cast comes back, look and all, for the next comic.
-        assert_eq!(book_cast(&storage, "b").unwrap(), vec![lin]);
-        assert_eq!(versions(&storage, "b", 0, 1).unwrap().len(), 3);
+        assert_eq!(book_cast(&storage, &book).unwrap(), vec![lin]);
+        assert_eq!(versions(&storage, &book, 0, 1).unwrap().len(), 3);
         // Restoring the draft brings back its panels as a new version.
-        let back = restore(&mut storage, "b", 0, 1, 0).unwrap();
+        let back = restore(&mut storage, &book, 0, 1, 0).unwrap();
         assert!(!back.approved);
         assert_eq!(back.comic.panels[1].caption, "Caption 2");
-        assert_eq!(versions(&storage, "b", 0, 1).unwrap().len(), 4);
+        assert_eq!(versions(&storage, &book, 0, 1).unwrap().len(), 4);
+        // A storyboard that arrives after its book was removed is not kept.
+        let id = gzre_domain::RecordId::parse(book.as_str()).unwrap();
+        storage.delete_record(&id).unwrap();
+        let late = save(&mut storage, back, "Planned a storyboard");
+        assert_eq!(late.err().as_deref(), Some(BOOK_GONE));
+        assert_eq!(versions(&storage, &book, 0, 1).unwrap().len(), 4);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

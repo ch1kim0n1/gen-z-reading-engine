@@ -401,7 +401,27 @@ pub(crate) async fn create_path(
             .unwrap_or_default()
     });
     let mut storage = state.storage()?;
-    let mut paths = load_paths(&storage)?;
+    save_path(&mut storage, objective, steps, missing)?;
+    views(&storage)
+}
+
+/// Keep a new path, without steps in books removed while the AI chose them.
+fn save_path(
+    storage: &mut Storage,
+    objective: String,
+    steps: Vec<PathStep>,
+    missing: Vec<MissingTopic>,
+) -> CmdResult<()> {
+    let mut here = Vec::with_capacity(steps.len());
+    for s in steps {
+        if is_here(storage, s.concept.split('/').next().unwrap_or_default())? {
+            here.push(s);
+        }
+    }
+    if here.is_empty() && missing.is_empty() {
+        return Err(BOOK_GONE.into());
+    }
+    let mut paths = load_paths(storage)?;
     paths.insert(
         0,
         LearningPath {
@@ -409,15 +429,14 @@ pub(crate) async fn create_path(
             name: objective.clone(),
             objective,
             parent: None,
-            suggested: steps.clone(),
-            steps,
+            suggested: here.clone(),
+            steps: here,
             missing,
             current: None,
             at: utc_now_iso(),
         },
     );
-    storage.set_setting(PATHS_KEY, &paths).map_err(err)?;
-    views(&storage)
+    storage.set_setting(PATHS_KEY, &paths).map_err(err)
 }
 
 #[cfg(test)]
@@ -703,6 +722,31 @@ pub(crate) mod tests {
         storage.set_setting(PATHS_KEY, &paths).unwrap();
         let view = views(&storage).unwrap().remove(0);
         assert_eq!(view.gaps.len(), 1, "only the missing topic is left");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Issue #157: a path made while a book was removed has no steps in it.
+    #[test]
+    fn a_new_path_has_no_steps_in_a_removed_book() {
+        let dir = std::env::temp_dir().join(format!("gzre-late-path-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut storage = Storage::open(dir.join("db"), &StorageKey::generate()).unwrap();
+        let [gone, stays] = [0; 2].map(|_| crate::tests::a_book(&mut storage));
+        let steps = |books: &[&String]| -> Vec<PathStep> {
+            let chosen: Vec<String> = books.iter().map(|b| concept_id(b, 0, 0)).collect();
+            gzre_teaching::order_path(&chosen, &BTreeMap::new(), |id| id.to_string())
+        };
+        let id = gzre_domain::RecordId::parse(gone.as_str()).unwrap();
+        storage.delete_record(&id).unwrap();
+
+        save_path(&mut storage, "Win".into(), steps(&[&gone, &stays]), vec![]).unwrap();
+        let paths = load_paths(&storage).unwrap();
+        assert_eq!(order(&paths[0]), [concept_id(&stays, 0, 0)]);
+        assert_eq!(paths[0].suggested, paths[0].steps);
+        let nothing = save_path(&mut storage, "Win".into(), steps(&[&gone]), vec![]);
+        assert_eq!(nothing, Err(BOOK_GONE.into()));
+        assert_eq!(load_paths(&storage).unwrap().len(), 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

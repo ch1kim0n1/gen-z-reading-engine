@@ -149,10 +149,12 @@ pub(crate) async fn translate_part(
         block,
         at: utc_now_iso(),
     };
-    state
-        .storage()?
-        .put_record(TRANSLATION_KIND, &record)
-        .map_err(err)?;
+    save_record(
+        &mut *state.storage()?,
+        &record.book_id,
+        TRANSLATION_KIND,
+        &record,
+    )?;
     Ok(to_translation(record))
 }
 

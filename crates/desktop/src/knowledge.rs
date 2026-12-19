@@ -58,18 +58,14 @@ pub(crate) fn arm_for_lesson(
     let adaptive = all.iter().filter(|r| r.arm == Arm::Adaptive).count();
     let id = path::concept_id(book_id, chapter, concept);
     let arm = gzre_teaching::next_arm(adaptive, all.len() - adaptive, &id);
-    storage
-        .put_record(
-            ARM_KIND,
-            &ArmRecord {
-                book_id: book_id.into(),
-                chapter,
-                concept,
-                arm,
-                at: utc_now_iso(),
-            },
-        )
-        .map_err(err)?;
+    let record = ArmRecord {
+        book_id: book_id.into(),
+        chapter,
+        concept,
+        arm,
+        at: utc_now_iso(),
+    };
+    save_record(storage, book_id, ARM_KIND, &record)?;
     Ok(Some(arm))
 }
 
