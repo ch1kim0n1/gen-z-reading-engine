@@ -1,6 +1,6 @@
 import * as ToggleGroup from "@radix-ui/react-toggle-group";
 import { Type } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 /** Reading comfort: text size, line spacing, a warm paper theme and motion (V02). */
 type Comfort = { size: string; spacing: string; paper: boolean; motion?: string };
@@ -29,10 +29,45 @@ export function applyComfort(c: Comfort = load()) {
   window.dispatchEvent(new Event("motionpref"));
 }
 
-export function ComfortButton() {
+/** A button with a small panel under it. Escape closes the panel and gives the focus back; a click outside closes it too. */
+export function Pop({ name, label, children }: { name: string; label: ReactNode; children: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false);
-  const [c, setC] = useState(load);
   const box = useRef<HTMLDivElement>(null);
+  const close = () => {
+    setOpen(false);
+    box.current?.querySelector("button")?.focus();
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    // Focus moves in, so the page's own shortcuts leave Escape to the panel.
+    box.current?.querySelector<HTMLElement>(".comfort-pop button")?.focus();
+    const away = (e: PointerEvent) => box.current?.contains(e.target as Node) || setOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && close();
+    window.addEventListener("pointerdown", away);
+    window.addEventListener("keydown", esc);
+    return () => {
+      window.removeEventListener("pointerdown", away);
+      window.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+
+  return (
+    <div className="comfort" ref={box}>
+      <button className={`btn ghost ${open ? "on" : ""}`} aria-expanded={open} aria-label={name} onClick={() => setOpen(!open)}>
+        {label}
+      </button>
+      {open && (
+        <div className="comfort-pop" role="dialog" aria-label={name}>
+          {children(close)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function ComfortButton() {
+  const [c, setC] = useState(load);
 
   const change = (next: Partial<Comfort>) =>
     setC((prev) => {
@@ -41,18 +76,6 @@ export function ComfortButton() {
       applyComfort(merged);
       return merged;
     });
-
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: PointerEvent) => box.current?.contains(e.target as Node) || setOpen(false);
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    window.addEventListener("pointerdown", away);
-    window.addEventListener("keydown", esc);
-    return () => {
-      window.removeEventListener("pointerdown", away);
-      window.removeEventListener("keydown", esc);
-    };
-  }, [open]);
 
   const group = (label: string, value: string, options: string[], set: (v: string) => void) => (
     <div className="comfort-row">
@@ -68,23 +91,22 @@ export function ComfortButton() {
   );
 
   return (
-    <div className="comfort" ref={box}>
-      <button
-        className={`btn ghost ${open ? "on" : ""}`}
-        aria-expanded={open}
-        aria-label="Reading settings"
-        onClick={() => setOpen(!open)}
-      >
-        <Type size={14} /> Text
-      </button>
-      {open && (
-        <div className="comfort-pop glass" role="dialog" aria-label="Reading settings">
+    <Pop
+      name="Reading settings"
+      label={
+        <>
+          <Type size={14} /> Text
+        </>
+      }
+    >
+      {() => (
+        <>
           {group("Size", c.size, Object.keys(SIZES), (size) => change({ size }))}
           {group("Spacing", c.spacing, Object.keys(SPACING), (spacing) => change({ spacing }))}
           {group("Theme", c.paper ? "Paper" : "Dark", ["Dark", "Paper"], (v) => change({ paper: v === "Paper" }))}
           {group("Motion", c.motion ?? "System", ["System", "Reduced"], (motion) => change({ motion }))}
-        </div>
+        </>
       )}
-    </div>
+    </Pop>
   );
 }

@@ -96,7 +96,7 @@
 }
 
 /* ---- semantic roles: inside a book, from the cover palette ----
-   palette.ts guarantees --text >= 7:1, --muted >= 4.5:1, --accent >= 4.5:1 on --book-bg.
+   palette.ts guarantees --text >= 10:1, --muted >= 6:1, --faint and --accent >= 5:1 on --book-bg.
    Surfaces are the book's ink laid thinly over its paper. */
 .app.cover-tint, .book-world {
   --bg: var(--book-bg);
