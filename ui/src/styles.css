@@ -669,7 +669,7 @@ button.review-card:hover { background: var(--surface-hover); }
 /* Paper: a warm light page for the reading surfaces; app chrome stays dark. */
 .paper :is(.lesson-scroll, .reader-page) {
   --paper: #f4ecdb; --bg: var(--paper);
-  --fg: #2f261c; --fg-2: #5f5140; --fg-3: #75664f; --fg-disabled: #a39684;
+  --fg: #2f261c; --fg-2: #5f5140; --fg-3: #6d5e48; --fg-disabled: #a39684;
   --text: var(--fg); --muted: var(--fg-2); --faint: var(--fg-3);
   --bg-raised: color-mix(in oklab, var(--fg) 4%, var(--paper));
   --surface: color-mix(in oklab, var(--fg) 7%, var(--paper));
