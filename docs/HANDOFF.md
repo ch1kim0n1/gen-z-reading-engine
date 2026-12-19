@@ -365,7 +365,7 @@ Not verified live: the AI comparison against a real model (the stand-in was used
 - **Library**: per-book progress bar and "X of about N concepts completed" (N is estimated from the mapped chapters). "AI Settings" is now "Settings". A Stats page placeholder is in the top bar.
 - **Non-chapters** (title page, copyright, contents) say "Not a chapter" and cannot be mapped (`chapter_plan` refuses them).
 - **Look**: book-like covers on the shelf, squarer controls instead of pills, "Read pages" no longer overlaps the concept description.
-- **Home**: "Reading now" shows covers of up to 7 books with at least one completed concept, last opened first (order kept in localStorage). Every other book stands as a spine on a shelf at the foot of the page (28 fit; it fills as the library grows). Hover lifts the shelf, click opens all books.
+- **Home**: rebuilt in issue 169. The newest lesson in progress comes first, in its book's own colors, then every book as a cover, last opened first (order kept in localStorage), with the collection and tag filters beside the heading. The first 12 covers show, then "Show all". The earlier spine shelf and its "All your books" window are gone.
 - **Settings** is one window with sections: AI provider and Voice (read aloud on or off, voice, speed, test; "Answer by voice" shown as coming soon). Voice choices live in localStorage (`ui/src/voice.ts`).
 - **Your notes** on a lesson have a Remove button.
 - **Layout at any width**: the home shelf is in the page flow (never pinned over the books); the hero, settings window, galaxy card and top bar wrap or stack under 760 px / 600 px. Checked for overlaps from 340 px phones to 1440 px desktops, including short windows.
