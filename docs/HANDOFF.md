@@ -1,6 +1,14 @@
 # Current agent handoff
 
-Date: 2026-12-18. Phase: milestone 0.6 accepted, 0.7 in progress (P01 and P02 accepted). Milestones 0.1 to 0.3, 0.5 and 0.6 signed off (gates #1, #2, #3, #5 and #6 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
+Date: 2026-12-19. Phase: milestone 0.6 accepted, 0.7 in progress (P01 and P02 accepted). Milestones 0.1 to 0.3, 0.5 and 0.6 signed off (gates #1, #2, #3, #5 and #6 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
+
+## 2026-12-19: UI upgrade, Home and top bar (Claude, branch agent/ui-home, issue #169)
+
+- Home starts with the newest lesson in progress (`ContinueLearning` in `ui/src/App.tsx`), in its book's own colors. It uses `.book-world` and `themeVars`, which give any element a book's palette.
+- Every book is a cover. The spine shelf is gone. Page entries of the top bar live in `PAGES`.
+- The words in the top bar hide under 980 px. Back, the words and the Windows window buttons need about 950 px.
+- Next parts: lesson header and contrast, then Paths, Knowledge, Stats, Across and Settings, then one set of text sizes.
+- Evidence and checks not run: docs/evidence/ui-home.
 
 ## 2026-12-18: provider keys belong to one address (Claude, branch agent/key-per-endpoint, issue #163)
 
