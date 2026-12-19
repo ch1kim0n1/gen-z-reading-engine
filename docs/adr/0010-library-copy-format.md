@@ -35,7 +35,7 @@ The file ends in `.gzre` and holds:
 There are two kinds of copy.
 
 - **For me** holds the chosen books and everything that belongs to them, including notes, answers, progress, audio, learning paths, the graph and the learner's profile.
-- **To share** holds lessons, maps, comics, drawings and paper readings as they are now: the newest version of each lesson, lesson picture, chapter map and paper reading, the newest approved comic, and the drawings of that comic. The words that asked for a lesson picture stay out, because the learner can write them. It has no book file, page text, notes, answers, progress, profile, audio, earlier versions or prices. Lesson parts that answer the learner's question or quiz answer, or that the learner corrected, stay out. Book quotes follow the limits that already apply when one lesson part is exported (60 words in a passage, 120 in a part). A paper reading often quotes more than that, and then it stays out. Only kinds of record named in a list go in, so a new kind stays out until someone adds it.
+- **To share** holds lessons, maps, comics, drawings and paper readings as they are now: the newest version of each lesson, lesson picture, chapter map and paper reading, the newest approved comic, and the drawings of that comic. The words that asked for a lesson picture stay out, because the learner can write them. Its description goes along, as the caption and for screen readers. It has no book file, page text, notes, answers, progress, profile, audio, earlier versions or prices. Lesson parts that answer the learner's question or quiz answer, or that the learner corrected, stay out. Book quotes follow the limits that already apply when one lesson part is exported (60 words in a passage, 120 in a part). A paper reading often quotes more than that, and then it stays out. Only kinds of record named in a list go in, so a new kind stays out until someone adds it.
 
 A shared lesson was still written for one learner's goals and interests, and its examples can show that. The screen says so before saving.
 
@@ -65,7 +65,7 @@ Merging two versions of the same book is sync, which is P03.
 - The mark "Found in the book" on a quote was set on the computer that made the lesson. A harmful file can set it falsely.
 - A stored file may only belong to the book it comes with. When the same file is already here, its recorded rights and origin stay.
 - A file marked as made to share is refused when it holds settings, book files or private kinds of record.
-- Files are put in place first. The records then go in with one short transaction. If anything fails, it is undone and the files it added are deleted, except a file that a book added in the meantime uses. If the app is closed in between, a file without a record can stay behind. It takes space and changes nothing else.
+- Files are put in place first. The records then go in with one short transaction. If anything fails, it is undone and the files it added are deleted, except a file that a book added in the meantime uses. The same arXiv paper, added by hand in the moment of that cleanup, could lose its file; adding it again brings it back. If the app is closed or stops working in between, a file without a record can stay behind. It takes space and changes nothing else.
 - The file is saved under a temporary name and moved into place when complete.
 
 ## Dependencies
@@ -78,7 +78,7 @@ Merging two versions of the same book is sync, which is P03.
 
 ## Consequences and rollback
 
-- A record or setting that this version cannot read stays out of a saved copy, and the list says so.
+- A record or setting that this version cannot read stays out of a saved copy, and the list says so. Shared ideas with links, and learning paths, are the exception: when they cannot be read, saving stops with a message, as their own pages do.
 - Entries are read into memory whole, so a single file near 1 GB needs that much memory.
 - The search index is built again after a copy is brought in.
 - Removing the feature removes three commands and one settings page. Libraries filled from a copy keep working, because their records are ordinary records.

@@ -866,6 +866,8 @@ impl Written {
     /// Delete them again because the copy was not brought in. A file that a
     /// book here owns by now stays. `storage` is the app's own connection: a
     /// book being added holds it, so none can arrive in between.
+    // shortcut: a paper is added through its own connection, so the same paper
+    // arriving in this very moment can lose its file; share a lock if it does.
     fn undo(&self, storage: &Storage) {
         for f in &self.0 {
             let name = f.file_name().and_then(|n| n.to_str()).unwrap_or_default();
