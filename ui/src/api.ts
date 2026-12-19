@@ -523,13 +523,17 @@ export type Settings = {
   model: string;
   input_price: number;
   output_price: number;
-  budget_usd: number;
+  /** null until a limit was saved; a saved 0 means the provider is off. */
+  budget_usd: number | null;
   spent_usd: number;
-  has_key: boolean;
+  /** Sent back with a save, which is refused if the settings changed since. */
+  revision: number;
   /** Installed local AI model in use (catalog id), or null for the cloud provider. */
   local_model: string | null;
 };
-export type SettingsInput = Omit<Settings, "spent_usd" | "has_key"> & { api_key: string };
+export type SettingsInput = Omit<Settings, "spent_usd"> & { api_key: string; use_old_key: boolean };
+/** `old`: an earlier version saved a key without saying which address it is for. */
+export type ProviderKey = { saved: boolean; old: boolean };
 
 /** A downloadable local model (catalog in crates/desktop/src/models.rs). */
 export type VoiceModel = {
@@ -785,6 +789,8 @@ export const api = {
   saveProgress: (bookId: string, progress: Progress) =>
     invoke<void>("save_progress", { bookId, progress }),
   getSettings: () => invoke<Settings>("get_settings"),
+  providerKey: (baseUrl: string) => invoke<ProviderKey>("provider_key", { baseUrl }),
+  forgetProviderKey: (baseUrl: string | null) => invoke<void>("forget_provider_key", { baseUrl }),
   saveSettings: (input: SettingsInput) => invoke<void>("save_settings", { input }),
 };
 

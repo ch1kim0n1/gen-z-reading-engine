@@ -18,6 +18,7 @@ mod path;
 mod plugins;
 mod portable;
 mod profile;
+mod provider;
 mod remind;
 mod research;
 mod sync;
@@ -33,8 +34,8 @@ use std::time::Duration;
 use gzre_assets::AssetStore;
 use gzre_domain::{ProviderId, utc_now_iso};
 use gzre_inference::{
-    CLOUD_PROVIDER, FoundationInferenceSettings, InferenceRequest, InferenceService,
-    LOCAL_PROVIDER, LocalBackendPool,
+    CLOUD_PROVIDER, FoundationInferenceSettings, InferenceError, InferenceRequest,
+    InferenceService, LOCAL_PROVIDER, LocalBackendPool,
 };
 use gzre_ingestion::{BookFormat, PdfiumEngine};
 use gzre_library::{BookRecord, ImportOutcomeKind, import_book, list_books, load_book};
@@ -2142,7 +2143,17 @@ fn generate(state: &AppState, task: &str, prompt: String, max_tokens: u32) -> Cm
         let mut pool = LocalBackendPool::new();
         InferenceService::new(&mut storage, &state.secrets, &mut pool).execute(&request, &settings)
     }
-    .map_err(err)?;
+    .map_err(|e| match e {
+        InferenceError::CloudDenied(_) => format!(
+            "Nothing was sent: {} isn't allowed yet. Check the provider, key and spending limit in Settings, then save.",
+            settings.cloud_base_url
+        ),
+        InferenceError::MissingSecret(_) => format!(
+            "Nothing was sent: no key is saved for {}. Add one in Settings.",
+            settings.cloud_base_url
+        ),
+        e => err(e),
+    })?;
     Ok(response.output_text)
 }
 
@@ -3478,152 +3489,11 @@ fn continue_learning(state: State<'_, Shared>) -> CmdResult<Vec<ContinueItem>> {
 
 // ---------------------------------------------------------------- settings
 
-#[derive(Serialize, Deserialize)]
-struct SettingsView {
-    base_url: String,
-    model: String,
-    /// USD per million tokens, as providers publish them.
-    input_price: f64,
-    output_price: f64,
-    budget_usd: f64,
-    spent_usd: f64,
-    has_key: bool,
-    /// The installed local AI model in use, by catalog id; None when a cloud provider is.
-    local_model: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct SettingsInput {
-    base_url: String,
-    model: String,
-    input_price: f64,
-    output_price: f64,
-    budget_usd: f64,
-    /// Empty keeps the stored key.
-    api_key: String,
-    /// Use this installed local AI model instead of the cloud provider.
-    #[serde(default)]
-    local_model: Option<String>,
-}
-
 fn to_micro(usd: f64) -> CmdResult<i64> {
     if !usd.is_finite() || !(0.0..=1_000_000.0).contains(&usd) {
         return Err("Amounts must be between 0 and 1,000,000.".to_string());
     }
     Ok((usd * 1_000_000.0).round() as i64)
-}
-
-#[tauri::command]
-fn get_settings(state: State<'_, Shared>) -> CmdResult<SettingsView> {
-    let storage = state.storage()?;
-    let provider = ProviderId::openai_compatible();
-    let s: FoundationInferenceSettings = storage
-        .setting(INFERENCE_SETTINGS_KEY)
-        .map_err(err)?
-        .unwrap_or_default();
-    let policy = storage.provider_policy(&provider).map_err(err)?;
-    Ok(SettingsView {
-        base_url: s.cloud_base_url,
-        model: s.cloud_model,
-        input_price: s.cloud_input_price_microusd_per_million as f64 / 1e6,
-        output_price: s.cloud_output_price_microusd_per_million as f64 / 1e6,
-        budget_usd: policy
-            .map(|p| p.budget_microusd as f64 / 1e6)
-            .unwrap_or(0.0),
-        spent_usd: storage.spent_microusd(&provider).map_err(err)? as f64 / 1e6,
-        has_key: state
-            .secrets
-            .provider_secret(&provider)
-            .map_err(err)?
-            .is_some(),
-        local_model: (s.active_provider == LOCAL_PROVIDER)
-            .then(|| {
-                let path = PathBuf::from(s.local_model_path?);
-                Some(path.parent()?.file_name()?.to_string_lossy().to_string())
-            })
-            .flatten(),
-    })
-}
-
-#[tauri::command]
-async fn save_settings(state: State<'_, Shared>, input: SettingsInput) -> CmdResult<()> {
-    // Check a new key with the provider first (network, so off the UI thread).
-    let key = input.api_key.trim().to_string();
-    if !key.is_empty() {
-        let base_url = input.base_url.trim().to_string();
-        tauri::async_runtime::spawn_blocking(move || {
-            gzre_inference::check_cloud_key(&base_url, &key)
-        })
-        .await
-        .map_err(err)?
-        .map_err(|_| {
-            "This provider didn't accept that key. Check that you picked the provider the \
-             key is from, and that the whole key was pasted."
-                .to_string()
-        })?;
-    }
-    let provider = ProviderId::openai_compatible();
-    let local_model_path = match &input.local_model {
-        Some(id) => {
-            if !models::is_llm(id) {
-                return Err(format!("Unknown local model {id}"));
-            }
-            let path = models::llm_path(
-                &state
-                    .db_path
-                    .parent()
-                    .unwrap_or(std::path::Path::new("."))
-                    .join("models"),
-                id,
-            );
-            if !path.is_file() {
-                return Err("That local model isn't downloaded yet.".to_string());
-            }
-            Some(path.to_string_lossy().to_string())
-        }
-        None => None,
-    };
-    let settings = FoundationInferenceSettings {
-        active_provider: if local_model_path.is_some() {
-            LOCAL_PROVIDER
-        } else {
-            CLOUD_PROVIDER
-        }
-        .to_string(),
-        local_model_path,
-        cloud_base_url: input.base_url.trim().to_string(),
-        cloud_model: input.model.trim().to_string(),
-        cloud_input_price_microusd_per_million: to_micro(input.input_price)?,
-        cloud_output_price_microusd_per_million: to_micro(input.output_price)?,
-    };
-    let mut storage = state.storage()?;
-    let budget = to_micro(input.budget_usd)?;
-    storage
-        .set_setting(INFERENCE_SETTINGS_KEY, &settings)
-        .map_err(err)?;
-    // Saving a provider with a budget is the user's explicit cloud permission.
-    storage
-        .upsert_provider_policy(&ProviderPolicy {
-            provider_id: provider.clone(),
-            cloud_allowed: budget > 0,
-            budget_microusd: budget,
-            updated_at: utc_now_iso(),
-        })
-        .map_err(err)?;
-    let key = input.api_key.trim();
-    if !key.is_empty() {
-        state
-            .secrets
-            .set_provider_secret(&provider, key)
-            .map_err(err)?;
-    }
-    storage
-        .audit(
-            "settings",
-            "desktop provider settings updated; secret value omitted",
-        )
-        .map_err(err)?;
-    Ok(())
 }
 
 /// Called from two places, so the pages are in the program once.
@@ -3796,8 +3666,10 @@ fn main() {
             ask,
             get_progress,
             save_progress,
-            get_settings,
-            save_settings
+            provider::get_settings,
+            provider::provider_key,
+            provider::forget_provider_key,
+            provider::save_settings
         ])
         .run(context())
         .unwrap_or_else(|error| {

@@ -233,6 +233,10 @@ pub(crate) async fn save_video_key(state: State<'_, Shared>, key: String) -> Cmd
         if key.is_empty() {
             return Err("Paste the key first.".into());
         }
+        let seen = shared
+            .storage()?
+            .provider_revision(&provider())
+            .map_err(err)?;
         get_with_key(
             &shared,
             Service::Youtube,
@@ -241,10 +245,7 @@ pub(crate) async fn save_video_key(state: State<'_, Shared>, key: String) -> Cmd
             MAX_ANSWER_BYTES,
             Some(key),
         )?;
-        shared
-            .secrets
-            .set_provider_secret(&provider(), key)
-            .map_err(err)
+        store_key(&shared, seen, Some(key))
     })
     .await
     .map_err(err)?
@@ -252,11 +253,19 @@ pub(crate) async fn save_video_key(state: State<'_, Shared>, key: String) -> Cmd
 
 #[tauri::command]
 pub(crate) fn forget_video_key(state: State<'_, Shared>) -> CmdResult<()> {
+    let seen = state
+        .storage()?
+        .provider_revision(&provider())
+        .map_err(err)?;
+    store_key(&state, seen, None)
+}
+
+fn store_key(state: &AppState, seen: i64, key: Option<&str>) -> CmdResult<()> {
+    let p = provider();
     state
-        .secrets
-        .delete_provider_secret(&provider())
-        .map(|_| ())
-        .map_err(err)
+        .storage()?
+        .save_provider(&state.secrets, &p, seen, Some((&p, key)), |_| Ok(()))
+        .map_err(crate::provider::not_saved)
 }
 
 #[tauri::command]
