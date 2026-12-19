@@ -10,9 +10,8 @@
 //! here are never touched.
 
 use super::*;
-use gzre_assets::ImportRequest;
 use gzre_domain::{AssetDigest, BookVisualProfile, RecordId, SCHEMA_VERSION};
-use gzre_storage::{Record, StorageError};
+use gzre_storage::{Record, StorageError, StoredAsset};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::fs::File;
@@ -145,13 +144,43 @@ fn object_entry(digest: &str) -> String {
 
 /// The book a record is about; a book's record is about itself.
 fn book_of(record: &Record, payload: &Value) -> Option<String> {
-    if record.kind == BOOK {
-        return Some(record.id.to_string());
+    let key = match record.kind.as_str() {
+        BOOK => return Some(record.id.to_string()),
+        gzre_library::ANNOTATION_KIND => "book_record_id",
+        _ => "book_id",
+    };
+    payload[key].as_str().map(str::to_string)
+}
+
+/// Whether this app can read a record: one it can't would break the page that
+/// shows its kind. None for a kind it does not know.
+fn readable(record: &Record) -> Option<bool> {
+    fn is<T: for<'de> Deserialize<'de>>(json: &str) -> bool {
+        serde_json::from_str::<T>(json).is_ok()
     }
-    ["book_id", "book_record_id"]
-        .iter()
-        .find_map(|k| payload[*k].as_str())
-        .map(str::to_string)
+    let json = record.payload_json.as_str();
+    Some(match record.kind.as_str() {
+        BOOK => serde_json::from_str::<BookRecord>(json)
+            .is_ok_and(|b| b.page_or_chapter_count <= b.units.len()),
+        PLAN_KIND => is::<PlanRecord>(json),
+        LESSON_KIND => is::<LessonRecord>(json),
+        QA_KIND => is::<QaRecord>(json),
+        MAP_KIND => is::<MapRecord>(json),
+        EXPLAIN_KIND => is::<ExplainRecord>(json),
+        gzre_library::ANNOTATION_KIND => is::<gzre_library::AnnotationRecord>(json),
+        comic::COMIC_KIND => is::<comic::ComicRecord>(json),
+        manga::ART_KIND => is::<manga::ArtRecord>(json),
+        manga::illustration::KIND => is::<manga::illustration::Illustration>(json),
+        narration::NARRATION_KIND => is::<narration::Narration>(json),
+        mastery::EVIDENCE_KIND => is::<mastery::EvidenceRecord>(json),
+        knowledge::ARM_KIND => is::<knowledge::ArmRecord>(json),
+        research::PAPER_KIND => is::<research::PaperRecord>(json),
+        research::REPORT_KIND => is::<research::ReportRecord>(json),
+        discover::SOURCE_KIND => is::<discover::SourceRecord>(json),
+        videos::VIDEO_KIND => is::<videos::VideoRecord>(json),
+        translate::TRANSLATION_KIND => is::<translate::TranslationRecord>(json),
+        _ => return None,
+    })
 }
 
 /// The audio or drawings a record shows: entry name and place on disk. A
@@ -249,29 +278,13 @@ fn pack(
         .into_iter()
         .map(|b| (b.record_id, gzre_teaching::clean_title(&b.title)))
         .collect();
-    // Sharing gives the lesson as it is now, not how it changed for this
-    // learner, and a drawing only with the comic it belongs to.
-    let mut newest: HashMap<(String, usize, usize, bool), RecordId> = HashMap::new();
-    let mut comics: HashSet<[String; 3]> = HashSet::new();
-    let place = |v: &Value| ["book_id", "chapter", "concept"].map(|k| v[k].to_string());
-    for r in records.iter().filter(|_| sharing) {
-        if r.kind == LESSON_KIND
-            && let Ok(l) = serde_json::from_str::<LessonRecord>(&r.payload_json)
-        {
-            newest.insert(
-                (l.book_id, l.chapter, l.concept, l.read_first),
-                r.id.clone(),
-            );
-        } else if r.kind == comic::COMIC_KIND
-            && let Ok(v) = serde_json::from_str::<Value>(&r.payload_json)
-            && gzre_teaching::too_much_quoted(&v).is_none()
-        {
-            comics.insert(place(&v));
-        }
-    }
-    let newest: HashSet<RecordId> = newest.into_values().collect();
+    let shared = if sharing {
+        as_they_are_now(&records)
+    } else {
+        HashSet::new()
+    };
     for mut record in records {
-        let Ok(payload) = serde_json::from_str::<Value>(&record.payload_json) else {
+        let Ok(mut payload) = serde_json::from_str::<Value>(&record.payload_json) else {
             continue;
         };
         let book = book_of(&record, &payload);
@@ -288,26 +301,40 @@ fn pack(
             .and_then(|id| titles.get(id))
             .cloned()
             .unwrap_or_default();
+        if readable(&record) != Some(true) {
+            out.leave(
+                format!("A record ({}) of {title}", record.kind),
+                "This version of the app can't read it.",
+            );
+            continue;
+        }
+        let versions = [LESSON_KIND, comic::COMIC_KIND, manga::ART_KIND];
+        if sharing && versions.contains(&record.kind.as_str()) && !shared.contains(&record.id) {
+            continue;
+        }
         if record.kind == BOOK {
             pack_book(&mut out, storage, assets, &mut record, &title, sharing)?;
         } else if record.kind == LESSON_KIND && sharing {
-            if !newest.contains(&record.id) || !share_lesson(&mut out, &mut record, &title)? {
+            if !share_lesson(&mut out, &mut record, &title)? {
                 continue;
             }
-        } else if sharing && record.kind == manga::ART_KIND && !comics.contains(&place(&payload)) {
-            out.leave(
-                format!("A drawing of {title}"),
-                "The comic it belongs to is left out.",
-            );
-            continue;
-        } else if sharing && let Some(why) = gzre_teaching::too_much_quoted(&payload) {
-            let what = match record.kind.as_str() {
-                comic::COMIC_KIND => "A comic",
-                research::REPORT_KIND => "The reading of the paper",
-                _ => "A part",
-            };
-            out.leave(format!("{what} of {title}"), &why);
-            continue;
+        } else if sharing {
+            if let Some(why) = gzre_teaching::too_much_quoted(&payload) {
+                let what = match record.kind.as_str() {
+                    comic::COMIC_KIND => "A comic and its drawings",
+                    research::REPORT_KIND => "The reading of the paper",
+                    _ => "A part",
+                };
+                out.leave(format!("{what} of {title}"), &why);
+                continue;
+            }
+            // What the learner asked to change and what they paid stay here.
+            for (key, none) in [("change", "".into()), ("cost_microusd", Value::Null)] {
+                if let Some(value) = payload.get_mut(key) {
+                    *value = none;
+                }
+            }
+            record.payload_json = payload.to_string();
         }
         match media(assets, &record.kind, &payload) {
             Ok(files) if files.iter().all(|(e, p)| whole(p, named_hash(e))) => {
@@ -340,6 +367,10 @@ fn pack(
             "Audio, translations, and the videos and outside sources you picked",
             "Voices may be licensed for your own use only, and the rest was chosen for you.",
         );
+        out.leave(
+            "Earlier versions of lessons and comics, and storyboards you have not approved",
+            "The copy has each one as it is now.",
+        );
     } else {
         pack_learner(&mut out, storage, &chosen)?;
         out.leave(
@@ -348,7 +379,12 @@ fn pack(
         );
     }
     out.leave(
-        "API keys, spending limits and what was spent",
+        if sharing {
+            "API keys, spending limits and what was spent"
+        } else {
+            // A drawing keeps its own price.
+            "API keys, spending limits and the list of what was spent"
+        },
         "They belong to your accounts and this computer.",
     );
     out.leave(
@@ -357,6 +393,46 @@ fn pack(
     );
     out.leave("The search index", "It is built again from the books.");
     Ok(out)
+}
+
+/// The records of lessons, comics and drawings that show them as they are now:
+/// the newest lesson, the newest approved comic, and the drawings of that comic.
+fn as_they_are_now(records: &[Record]) -> HashSet<RecordId> {
+    let mut lessons = HashMap::new();
+    let mut comics = HashMap::new();
+    let mut art = vec![];
+    for (at, r) in records.iter().enumerate() {
+        let json = &r.payload_json;
+        match r.kind.as_str() {
+            LESSON_KIND => {
+                if let Ok(l) = serde_json::from_str::<LessonRecord>(json) {
+                    lessons.insert((l.book_id, l.chapter, l.concept, l.read_first), &r.id);
+                }
+            }
+            comic::COMIC_KIND => {
+                if let Ok(c) = serde_json::from_str::<comic::ComicRecord>(json)
+                    && c.approved
+                {
+                    comics.insert((c.book_id.clone(), c.chapter, c.concept), (at, &r.id, c));
+                }
+            }
+            manga::ART_KIND => {
+                if let Ok(a) = serde_json::from_str(json) {
+                    art.push((at, r.id.clone(), a));
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut now: HashSet<RecordId> = lessons.into_values().cloned().collect();
+    for (at, id, c) in comics.into_values() {
+        now.insert(id.clone());
+        let quoted = serde_json::to_value(&c).unwrap_or_default();
+        if gzre_teaching::too_much_quoted(&quoted).is_none() {
+            now.extend(manga::drawings_of(&c, at, &art).into_iter().cloned());
+        }
+    }
+    now
 }
 
 /// The book's record, its look, and its file when its rights allow a copy.
@@ -446,12 +522,30 @@ fn pack_book(
     Ok(())
 }
 
-/// The lesson without parts that quote too much, and without its history.
+/// The lesson without parts that quote too much or hold the learner's own
+/// words, and without its history.
 /// False when nothing of it may go.
 fn share_lesson(out: &mut Packed, record: &mut Record, title: &str) -> CmdResult<bool> {
     let mut l: LessonRecord = serde_json::from_str(&record.payload_json).map_err(err)?;
     let concept = l.lesson.concept.clone();
     l.lesson.blocks.retain(|b| {
+        let yours = match b {
+            gzre_teaching::Block::Explain {
+                asked,
+                question,
+                corrected,
+                ..
+            } => asked.is_some() || question.is_some() || *corrected,
+            gzre_teaching::Block::KeyIdea { corrected, .. } => *corrected,
+            _ => false,
+        };
+        if yours {
+            out.leave(
+                format!("A part of the lesson {concept} in {title}"),
+                "It answers your question or quiz answer, or you corrected it.",
+            );
+            return false;
+        }
         let rights = gzre_teaching::export_rights(b);
         if !rights.allowed {
             let what = rights.kind.replace('_', " ");
@@ -631,11 +725,24 @@ impl Opened {
     fn data(&mut self) -> CmdResult<Data> {
         let data: Data = serde_json::from_slice(&self.bytes(DATA)?).map_err(|_| DAMAGED)?;
         for r in &data.records {
-            if r.schema_version > SCHEMA_VERSION {
+            let known = readable(r);
+            if r.schema_version > SCHEMA_VERSION || known.is_none() {
                 return Err(
                     "A newer version of the app made this file. Update the app first.".into(),
                 );
             }
+            if known == Some(false) {
+                return Err(DAMAGED.into());
+            }
+        }
+        // A file that says it was made to share holds nothing about a learner.
+        let private = |r: &Record| !SHARED_KINDS.contains(&r.kind.as_str());
+        if self.manifest.sharing
+            && (data.records.iter().any(private)
+                || !data.settings.is_empty()
+                || !data.objects.is_empty())
+        {
+            return Err(DAMAGED.into());
         }
         Ok(data)
     }
@@ -730,16 +837,28 @@ impl Drop for Written {
 }
 
 impl Written {
-    fn put(&mut self, path: PathBuf, bytes: &[u8]) -> CmdResult<()> {
+    /// Written beside its place and moved there when complete, so a crash
+    /// never leaves half a file under a name the app trusts.
+    fn put(&mut self, path: &Path, bytes: &[u8]) -> CmdResult<()> {
         let digest = path.file_stem().and_then(|n| n.to_str());
-        if digest.is_some_and(|d| whole(&path, d)) {
+        if digest.is_some_and(|d| whole(path, d)) {
             return Ok(());
         }
-        if let Some(folder) = path.parent() {
-            std::fs::create_dir_all(folder).map_err(err)?;
+        let part = path.with_extension("part");
+        self.files.push(part.clone());
+        if !path.exists() {
+            self.files.push(path.to_path_buf());
         }
-        self.files.push(path.clone());
-        std::fs::write(&path, bytes).map_err(|e| format!("Couldn't save a file: {e}"))
+        let work = || {
+            if let Some(folder) = path.parent() {
+                std::fs::create_dir_all(folder)?;
+            }
+            let mut file = File::create(&part)?;
+            file.write_all(bytes)?;
+            file.sync_all()?;
+            std::fs::rename(&part, path)
+        };
+        work().map_err(|e: std::io::Error| format!("Couldn't save a file: {e}"))
     }
 }
 
@@ -752,115 +871,209 @@ fn typed<T: for<'de> Deserialize<'de>>(data: &Data, key: &str) -> CmdResult<Opti
         .transpose()
 }
 
-fn bring_in(storage: &mut Storage, assets: &AssetStore, path: &Path) -> CmdResult<Brought> {
+/// A copy that was checked and whose files are in place; only the records
+/// are still to be added. Dropping it deletes the files again.
+struct Ready {
+    data: Data,
+    new: HashSet<String>,
+    brought: Brought,
+    written: Written,
+}
+
+/// Check a copy, keep what is about books that are not here yet, and put its
+/// files in place. The slow part: it changes no record, so the app stays free.
+fn prepare(storage: &Storage, assets: &AssetStore, path: &Path) -> CmdResult<Ready> {
     let mut file = Opened::open(path)?;
-    let data = file.data()?;
+    let mut data = file.data()?;
     let (new, here) = split_books(storage, &data)?;
-    let mut written = Written {
-        files: vec![],
-        keep: false,
-    };
-    let mut records = vec![];
-    for r in &data.records {
-        let payload: Value = serde_json::from_str(&r.payload_json).map_err(|_| DAMAGED)?;
-        match book_of(r, &payload) {
-            Some(id) if new.contains(&id) => {}
-            None if r.kind == discover::SOURCE_KIND => {}
-            _ => continue,
-        }
-        for (entry, to) in media(assets, &r.kind, &payload)? {
-            let bytes = file.bytes(&entry)?;
-            if hash(&bytes) != named_hash(&entry) {
-                return Err(DAMAGED.into());
-            }
-            written.put(to, &bytes)?;
-        }
-        if r.kind == BOOK {
-            let book: BookRecord = serde_json::from_str(&r.payload_json).map_err(|_| DAMAGED)?;
-            let has_file = data
-                .objects
-                .iter()
-                .any(|o| o.book_id == r.id.as_str() && o.digest == book.asset_digest);
-            if !book.source_unavailable && !has_file {
-                return Err(DAMAGED.into());
-            }
-        }
-        records.push(r);
+    let mut books: HashMap<String, BookRecord> = HashMap::new();
+    for r in data.records.iter().filter(|r| r.kind == BOOK) {
+        let book = serde_json::from_str(&r.payload_json).map_err(|_| DAMAGED)?;
+        books.insert(r.id.to_string(), book);
     }
-    for id in &new {
+    let mut ready = Ready {
+        brought: Brought {
+            books: new.len(),
+            here: here
+                .iter()
+                .filter_map(|id| books.get(id))
+                .map(|b| gzre_teaching::clean_title(&b.title))
+                .collect(),
+        },
+        data: Data::default(),
+        written: Written {
+            files: vec![],
+            keep: false,
+        },
+        new,
+    };
+    let new = &ready.new;
+    if new.is_empty() {
+        return Ok(ready);
+    }
+    let source = |r: &Record| {
+        let v: Value = serde_json::from_str(&r.payload_json).unwrap_or_default();
+        [&v["topic"], &v["source"]["catalog"], &v["source"]["id"]].map(Value::to_string)
+    };
+    let sources: HashSet<_> = storage
+        .records_by_kind(discover::SOURCE_KIND)
+        .map_err(err)?
+        .iter()
+        .map(source)
+        .collect();
+    let mut files: BTreeMap<String, PathBuf> = BTreeMap::new();
+    let mut records = vec![];
+    for r in data.records {
+        let payload: Value = serde_json::from_str(&r.payload_json).map_err(|_| DAMAGED)?;
+        let wanted = match book_of(&r, &payload) {
+            Some(id) => new.contains(&id),
+            None => r.kind == discover::SOURCE_KIND && !sources.contains(&source(&r)),
+        };
+        if wanted {
+            files.extend(media(assets, &r.kind, &payload)?);
+            records.push(r);
+        }
+    }
+    data.records = records;
+    data.profiles.retain(|p| new.contains(p.book_id.as_str()));
+    data.objects.retain(|o| new.contains(&o.book_id));
+    for o in &data.objects {
+        // A file may only come as the book itself or a picture of its look.
+        let theirs = match o.owner_kind.as_str() {
+            "book-record" => books
+                .get(&o.book_id)
+                .is_some_and(|b| b.asset_digest == o.digest),
+            "visual-profile" => data
+                .profiles
+                .iter()
+                .any(|p| p.book_id.as_str() == o.book_id && p.asset_digests.contains(&o.digest)),
+            _ => false,
+        };
+        if !theirs || !is_hash(&o.digest) || o.provenance.trim().is_empty() {
+            return Err(DAMAGED.into());
+        }
+        let digest = AssetDigest::from_sha256_hex(&o.digest).map_err(err)?;
+        files.insert(object_entry(&o.digest), assets.object_path(&digest));
+    }
+    for id in new {
+        let book = &books[id];
+        if !book.source_unavailable && !files.contains_key(&object_entry(&book.asset_digest)) {
+            return Err(DAMAGED.into());
+        }
         let [highlights, review, progress, position] = book_settings_of(id);
         typed::<Vec<Highlight>>(&data, &highlights)?;
         typed::<Vec<ReviewItem>>(&data, &review)?;
         typed::<Progress>(&data, &progress)?;
         typed::<usize>(&data, &position)?;
     }
-    let mut objects = vec![];
-    for o in data.objects.iter().filter(|o| new.contains(&o.book_id)) {
-        let bytes = file.bytes(&object_entry(&o.digest))?;
-        if !is_hash(&o.digest) || hash(&bytes) != o.digest {
+    enough_room(storage, assets, &file, &files)?;
+    for (entry, to) in &files {
+        let bytes = file.bytes(entry)?;
+        if hash(&bytes) != named_hash(entry) {
             return Err(DAMAGED.into());
         }
-        let from = assets.root().join("tmp").join(format!("{}.in", o.digest));
-        std::fs::write(&from, &bytes).map_err(|e| format!("Couldn't save a file: {e}"))?;
-        // Only a step on the way: gone afterwards either way.
-        objects.push((
-            o,
-            Written {
-                files: vec![from],
-                keep: false,
-            },
-        ));
+        ready.written.put(to, &bytes)?;
     }
-    let brought = Brought {
-        books: new.len(),
-        here: data
-            .records
-            .iter()
-            .filter(|r| here.contains(r.id.as_str()))
-            .filter_map(|r| serde_json::from_str::<BookRecord>(&r.payload_json).ok())
-            .map(|b| gzre_teaching::clean_title(&b.title))
-            .collect(),
-    };
-    storage.all_or_nothing(|s| -> Result<(), Trouble> {
-        for r in records {
-            s.insert_record(r)?;
+    ready.data = data;
+    Ok(ready)
+}
+
+/// The limits that hold for books and audio made here hold for a copy too.
+fn enough_room(
+    storage: &Storage,
+    assets: &AssetStore,
+    file: &Opened,
+    files: &BTreeMap<String, PathBuf>,
+) -> CmdResult<()> {
+    let books = assets.room(storage).map_err(err)?;
+    let audio = narration::room(storage)?;
+    for (folder, what, room, how) in [
+        ("objects/", "books", books, "Remove a book you don't need"),
+        (
+            "narration/",
+            "recordings",
+            audio,
+            "Raise the audio limit under Voice and sound",
+        ),
+        // shortcut: drawings made here have no limit, so this only stops a
+        // harmful file; use their own limit once there is one.
+        (
+            "comic-art/",
+            "drawings",
+            ASSET_QUOTA_BYTES,
+            "Pick another file",
+        ),
+    ] {
+        let mut need = 0;
+        for (entry, to) in files {
+            if entry.starts_with(folder) && !to.is_file() {
+                let size = file.entries.get(entry).ok_or(DAMAGED)?.bytes;
+                need += size.min(MAX_ENTRY_BYTES + 1);
+            }
         }
-        for p in &data.profiles {
-            if new.contains(p.book_id.as_str()) {
+        if need > room {
+            return Err(format!(
+                "The {what} in this copy need {} MB and there is room for {} MB. {how}, then try again.",
+                need.div_ceil(narration::MB),
+                room / narration::MB,
+            ));
+        }
+    }
+    Ok(())
+}
+
+impl Ready {
+    /// Add the records, all or none.
+    fn add(mut self, storage: &mut Storage, assets: &AssetStore) -> CmdResult<Brought> {
+        if self.new.is_empty() {
+            return Ok(self.brought);
+        }
+        let mut objects = vec![];
+        for o in &self.data.objects {
+            let digest = AssetDigest::from_sha256_hex(&o.digest).map_err(err)?;
+            let path = assets.object_path(&digest);
+            let known = storage.asset(&digest).map_err(err)?.is_some();
+            if known {
+                // Something here owns this file, perhaps since a moment ago.
+                self.written.files.retain(|f| f != &path);
+            }
+            objects.push((o, digest, path, known));
+        }
+        if split_books(storage, &self.data)?.0 != self.new {
+            return Err("Your library changed while the copy was being read. Try again.".into());
+        }
+        storage.all_or_nothing(|s| -> Result<(), Trouble> {
+            for r in &self.data.records {
+                s.insert_record(r)?;
+            }
+            for p in &self.data.profiles {
                 s.save_visual_profile(p)?;
             }
-        }
-        for (o, from) in &objects {
-            let digest = AssetDigest::from_sha256_hex(&o.digest).map_err(err)?;
-            let to = assets.object_path(&digest);
-            if !to.exists() {
-                written.files.push(to);
+            for (o, digest, path, known) in objects {
+                let size = path.metadata().map_err(err)?.len();
+                if !known {
+                    s.upsert_asset(&StoredAsset {
+                        digest: digest.clone(),
+                        size_bytes: i64::try_from(size).map_err(err)?,
+                        mime_type: o.mime_type.clone(),
+                        rights_json: o.rights.to_string(),
+                        provenance: o.provenance.clone(),
+                        path: path.to_string_lossy().into_owned(),
+                        created_at: utc_now_iso(),
+                    })?;
+                }
+                s.add_asset_reference(&digest, &o.owner_kind, &o.book_id)?;
             }
-            assets
-                .import_file(
-                    s,
-                    ImportRequest {
-                        mime_type: o.mime_type.as_deref(),
-                        ..ImportRequest::new(
-                            &from.files[0],
-                            &o.owner_kind,
-                            &o.book_id,
-                            &o.rights,
-                            &o.provenance,
-                        )
-                    },
-                )
-                .map_err(err)?;
-        }
-        add_settings(s, &data, &new)?;
-        s.audit(
-            "library",
-            &format!("{} books brought in from a library copy", new.len()),
-        )?;
-        Ok(())
-    })?;
-    written.keep = true;
-    Ok(brought)
+            add_settings(s, &self.data, &self.new)?;
+            s.audit(
+                "library",
+                &format!("{} books brought in from a library copy", self.new.len()),
+            )?;
+            Ok(())
+        })?;
+        self.written.keep = true;
+        Ok(self.brought)
+    }
 }
 
 fn add_settings(storage: &mut Storage, data: &Data, new: &HashSet<String>) -> CmdResult<()> {
@@ -877,13 +1090,14 @@ fn add_settings(storage: &mut Storage, data: &Data, new: &HashSet<String>) -> Cm
     if let Some(mut coming) = typed::<graph::Graph>(data, graph::GRAPH_KEY)? {
         coming.keep(|b| books.contains(b));
         let mut mine = graph::load_graph(storage)?;
-        mine.add(coming);
+        mine.add(coming, |b| new.contains(b));
         storage.set_setting(graph::GRAPH_KEY, &mine).map_err(err)?;
     }
     if let Some(coming) = typed::<Vec<path::LearningPath>>(data, path::PATHS_KEY)? {
         let mut mine = path::load_paths(storage)?;
         for p in coming {
-            if p.fits(|b| books.contains(b)) && !mine.iter().any(|m| m.id == p.id) {
+            let old_only = p.fits(|b| !new.contains(b));
+            if p.fits(|b| books.contains(b)) && !old_only && !mine.iter().any(|m| m.id == p.id) {
                 mine.push(p);
             }
         }
@@ -901,7 +1115,14 @@ fn add_settings(storage: &mut Storage, data: &Data, new: &HashSet<String>) -> Cm
             .setting(narration::RESUME_KEY)
             .map_err(err)?
             .unwrap_or_default();
-        mine.add(coming);
+        let recordings: HashSet<String> = data
+            .records
+            .iter()
+            .filter(|r| r.kind == narration::NARRATION_KIND)
+            .filter_map(|r| serde_json::from_str::<Value>(&r.payload_json).ok())
+            .filter_map(|v| v["id"].as_str().map(str::to_string))
+            .collect();
+        mine.add(coming, |id| recordings.contains(id));
         storage
             .set_setting(narration::RESUME_KEY, &mine)
             .map_err(err)?;
@@ -931,6 +1152,10 @@ impl From<Trouble> for String {
 }
 
 // ---------------------------------------------------------------- commands
+
+fn quiet() -> CmdResult<std::sync::MutexGuard<'static, ()>> {
+    narration::busy().map_err(|_| "Wait until the audio or the other copy is done.".into())
+}
 
 /// Save the chosen books to a file the learner picks. The dialog opens here,
 /// so the page never chooses the path. Nothing when they cancel.
@@ -968,7 +1193,7 @@ pub(crate) async fn save_library_copy(
             }
         }
         // Audio being made or deleted now would change what is copied.
-        let _quiet = narration::busy()?;
+        let _quiet = quiet()?;
         // Own connection: a large library must not keep the app waiting.
         let storage = Storage::open(&state.db_path, &state.key).map_err(err)?;
         let packed = pack(&storage, &state.assets, &books, sharing)?;
@@ -1019,9 +1244,13 @@ pub(crate) async fn bring_in_library_copy(
     let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         // Audio made now would clear files that no record names yet.
-        let _quiet = narration::busy()?;
-        let mut storage = Storage::open(&state.db_path, &state.key).map_err(err)?;
-        let brought = bring_in(&mut storage, &state.assets, Path::new(&path))?;
+        let _quiet = quiet()?;
+        // Own connection for the slow part. The records go in through the
+        // app's, so no page writes an older graph or list over them.
+        let own = Storage::open(&state.db_path, &state.key).map_err(err)?;
+        let ready = prepare(&own, &state.assets, Path::new(&path))?;
+        drop(own);
+        let brought = ready.add(&mut *state.storage()?, &state.assets)?;
         state.reindex();
         Ok(brought)
     })
@@ -1087,7 +1316,7 @@ mod tests {
         }
 
         fn bring(&mut self, path: &Path) -> CmdResult<Brought> {
-            bring_in(&mut self.storage, &self.assets, path)
+            prepare(&self.storage, &self.assets, path)?.add(&mut self.storage, &self.assets)
         }
 
         fn files(&self) -> usize {
@@ -1114,6 +1343,17 @@ mod tests {
 
     const AUDIO: &[u8] = b"RIFF audio";
     const DRAWING: &[u8] = b"PNG drawing";
+
+    fn storyboard(book: &str, title: &str, approved: bool) -> Value {
+        serde_json::json!({"book_id": book, "chapter": 0, "concept": 0, "approved": approved,
+            "comic": {"title": title, "cast": [], "panels": [{"id": "p1"}]},
+            "change": "my own change", "at": "t"})
+    }
+
+    fn page(book: &str, drawing: &[u8]) -> Value {
+        serde_json::json!({"book_id": book, "chapter": 0, "concept": 0, "slot": "page-1",
+            "hash": "h", "digest": hash(drawing), "at": "t"})
+    }
 
     /// Two books with a lesson, notes, links, a comic, a drawing, audio and
     /// progress, as case P-01 asks, and things that must stay behind.
@@ -1152,27 +1392,26 @@ mod tests {
         }
         s.put(
             narration::NARRATION_KIND,
-            serde_json::json!({"id": "n1", "book_id": a, "clips": [{"digest": hash(AUDIO)}]}),
+            serde_json::json!({"id": "n1", "book_id": a, "chapter": 0, "concept": 0, "title": "T", "mode": "exact",
+                "lesson": "h", "clips": [{"text": "Hi", "digest": hash(AUDIO), "ms": 1, "bytes": AUDIO.len()}], "at": "t"}),
         );
-        s.put(
-            comic::COMIC_KIND,
-            serde_json::json!({"book_id": a, "chapter": 0, "concept": 0, "comic": {}}),
-        );
-        s.put(
-            manga::ART_KIND,
-            serde_json::json!({"book_id": a, "chapter": 0, "concept": 0, "digest": hash(DRAWING)}),
-        );
+        s.put(comic::COMIC_KIND, storyboard(&a, "Comic", true));
+        s.put(manga::ART_KIND, page(&a, DRAWING));
         s.put(
             QA_KIND,
-            serde_json::json!({"book_id": a, "question": "my own question"}),
+            serde_json::json!({"book_id": a, "chapter": 0, "concept": null, "question": "my own question",
+                "answer": {"paragraphs": ["Yes."]}, "asked_at": "t"}),
         );
         s.put(
             "annotation",
-            serde_json::json!({"book_record_id": b, "note": "my own note"}),
+            serde_json::json!({"schema": 1, "book_record_id": b, "unit_anchor": "0", "char_start": 0, "char_end": 4,
+                "quote": "Page", "note": "my own note", "created_at": "t", "updated_at": "t"}),
         );
         s.put(
             discover::SOURCE_KIND,
-            serde_json::json!({"topic": "supply"}),
+            serde_json::json!({"topic": "supply", "source": {"id": "OL1", "catalog": "open_library", "title": "T",
+                "by": "B", "year": null, "facts": [], "url": "u", "cover": null},
+                "relevance": null, "view": null, "accepted_at": "t"}),
         );
         s.set(
             &progress_key(&a),
@@ -1183,7 +1422,7 @@ mod tests {
         s.set(
             graph::GRAPH_KEY,
             serde_json::json!({"ideas": [], "split": [], "history": [], "links": [
-                {"id": "l1", "from": ca, "to": cb, "kind": "supports", "why": "w", "by": "you", "at": "t"}]}),
+                {"id": "l1", "from": ca, "to": cb, "kind": "agrees", "why": "w", "by": "you", "at": "t"}]}),
         );
         let step = |c: &str| serde_json::json!({"concept": c, "reason": "w"});
         s.set(
@@ -1426,10 +1665,136 @@ mod tests {
         assert!(!to.assets.object_path(&digest).exists());
     }
 
+    /// Only what the lessons and comics say now goes, not what the learner
+    /// asked, answered, corrected or paid on the way there.
+    #[test]
+    fn a_copy_to_share_leaves_out_your_words_and_old_versions() {
+        let (mut from, a, _) = full();
+        let older = b"PNG older drawing";
+        let picture = b"PNG picture";
+        for bytes in [&older[..], &picture[..]] {
+            let file = manga::art_dir(&from.assets).join(format!("{}.img", hash(bytes)));
+            std::fs::write(file, bytes).unwrap();
+        }
+        let part = |extra: Value| {
+            let mut p = serde_json::json!({"type": "explain", "title": "T", "paragraphs": ["private part"]});
+            p.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            p
+        };
+        from.put(
+            LESSON_KIND,
+            serde_json::json!({"book_id": a, "chapter": 0, "concept": 0, "lesson": {"concept": "C", "hook": "h", "blocks": [
+                {"type": "key_idea", "text": "Public part."},
+                {"type": "key_idea", "text": "private part", "corrected": true},
+                part(serde_json::json!({"question": "private part"})),
+                part(serde_json::json!({"asked": "private part"})),
+                part(serde_json::json!({"corrected": true}))]}}),
+        );
+        from.put(manga::ART_KIND, page(&a, older));
+        from.put(comic::COMIC_KIND, storyboard(&a, "Newest", true));
+        from.put(manga::ART_KIND, page(&a, DRAWING));
+        from.put(comic::COMIC_KIND, storyboard(&a, "Draft", false));
+        from.put(
+            manga::illustration::KIND,
+            serde_json::json!({"id": "i", "book_id": a, "chapter": 0, "concept": 0,
+                "scene": {"scene": "s", "alt": "a"}, "prompt": "p", "engine": "openai", "model": "m",
+                "quality": "medium", "cost_microusd": 41234, "digest": hash(picture), "at": "t"}),
+        );
+
+        let (path, left_out) = from.copy(std::slice::from_ref(&a), true);
+        let mut file = Opened::open(&path).unwrap();
+        let text = String::from_utf8(file.bytes(DATA).unwrap()).unwrap();
+        for gone in ["private part", "my own change", "41234", "Draft"] {
+            assert!(!text.contains(gone), "{gone}");
+        }
+        assert!(text.contains("Public part.") && text.contains("Newest"));
+        let mut drawings: Vec<&str> = file
+            .entries
+            .keys()
+            .filter(|e| e.starts_with("comic-art/"))
+            .map(|e| named_hash(e))
+            .collect();
+        drawings.sort_unstable();
+        let mut expected = [hash(DRAWING), hash(picture)];
+        expected.sort_unstable();
+        assert_eq!(drawings, expected);
+        assert!(left_out.iter().any(|l| l.why.contains("you corrected it")));
+
+        let mut to = shelf("now");
+        assert_eq!(to.bring(&path).unwrap().books, 1);
+    }
+
+    #[test]
+    fn sources_come_once_and_a_file_here_keeps_its_rights() {
+        let (mut from, a, b) = full();
+        // The second book's look uses the first book's file.
+        let digest = AssetDigest::from_sha256_hex(from.book(&a).asset_digest).unwrap();
+        from.storage
+            .save_visual_profile(&BookVisualProfile {
+                schema_version: 1,
+                book_id: gzre_domain::BookId::parse(b.as_str()).unwrap(),
+                edition_id: None,
+                palette_roles: vec!["ink".into()],
+                typography_roles: vec![],
+                motif: None,
+                asset_digests: vec![digest.to_string()],
+                provenance: "test".into(),
+                revision: 1,
+            })
+            .unwrap();
+        let mut to = shelf("rights");
+        to.bring(&from.copy(std::slice::from_ref(&a), false).0)
+            .unwrap();
+        let mut asset = to.storage.asset(&digest).unwrap().unwrap();
+        asset.rights_json = serde_json::json!({"rights": "lent, no copies"}).to_string();
+        to.storage.upsert_asset(&asset).unwrap();
+
+        to.bring(&from.copy(std::slice::from_ref(&b), false).0)
+            .unwrap();
+        assert_eq!(to.storage.asset(&digest).unwrap().unwrap(), asset);
+        let sources = to.storage.records_by_kind(discover::SOURCE_KIND).unwrap();
+        assert_eq!(sources.len(), 1);
+    }
+
+    #[test]
+    fn a_copy_that_needs_too_much_room_adds_nothing() {
+        let (from, a, b) = full();
+        let (path, _) = from.copy(&[a, b], false);
+        let mut to = shelf("room");
+        let before = to.files();
+        to.set("narration-limit-mb", serde_json::json!(0));
+        assert!(to.bring(&path).unwrap_err().contains("recordings"));
+        to.set("narration-limit-mb", serde_json::json!(10));
+        let assets = AssetStore::new(to.dir.join("assets"), 100).unwrap();
+        let full = std::mem::replace(&mut to.assets, assets);
+        assert!(to.bring(&path).unwrap_err().contains("books"));
+        assert_eq!(to.files(), before);
+        to.assets = full;
+        assert_eq!(to.bring(&path).unwrap().books, 2);
+    }
+
+    #[test]
+    fn a_book_added_while_the_copy_is_read_stays() {
+        let (from, a, _) = full();
+        let (path, _) = from.copy(std::slice::from_ref(&a), false);
+        let mut to = shelf("meanwhile");
+        let ready = prepare(&to.storage, &to.assets, &path).unwrap();
+        let own = to.import("a.pdf", b"");
+        assert!(ready.add(&mut to.storage, &to.assets).is_err());
+        let digest = AssetDigest::from_sha256_hex(to.book(&own).asset_digest).unwrap();
+        assert!(to.assets.verify(&digest).unwrap());
+        assert_eq!(list_books(&to.storage).unwrap().len(), 1);
+    }
+
     #[test]
     fn a_damaged_or_harmful_file_adds_nothing() {
         let (from, a, b) = full();
         let (path, _) = from.copy(&[a.clone(), b], false);
+        let qa = from.storage.records_by_kind(QA_KIND).unwrap()[0]
+            .id
+            .to_string();
         let mut to = shelf("bad");
         let before = to.files();
         let flip = |start: &'static str| {
@@ -1476,6 +1841,44 @@ mod tests {
                 "a path in place of a name",
                 true,
                 Box::new(edit(hash(AUDIO), "../../../escape".into())),
+            ),
+            (
+                "a record id that is not an id",
+                true,
+                Box::new(edit(qa.clone(), "not-an-id".into())),
+            ),
+            (
+                "a kind this app does not know",
+                true,
+                Box::new(edit("teaching-qa".into(), "teaching-quack".into())),
+            ),
+            (
+                "a record the app can't read",
+                true,
+                Box::new(edit("teaching-qa".into(), "teaching-plan".into())),
+            ),
+            (
+                "a book with more pages than it has",
+                true,
+                Box::new(edit(
+                    "\\\"page_or_chapter_count\\\":2".into(),
+                    "\\\"page_or_chapter_count\\\":9999999999".into(),
+                )),
+            ),
+            (
+                "a file that belongs to something else",
+                true,
+                Box::new(edit("\"book-record\"".into(), "\"job\"".into())),
+            ),
+            (
+                "a copy to share with the learner's things in it",
+                true,
+                Box::new(|name, bytes| {
+                    if name == MANIFEST {
+                        replaced(bytes, "\"sharing\": false", "\"sharing\": true");
+                    }
+                    true
+                }),
             ),
             (
                 "progress the app can't read",

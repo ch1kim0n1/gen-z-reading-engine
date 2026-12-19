@@ -18,7 +18,7 @@ const REPORT_MAX_TOKENS: u32 = 4096;
 
 /// Where a paper came from, kept apart from the paper's own text.
 #[derive(Serialize, Deserialize, Clone)]
-struct PaperRecord {
+pub(crate) struct PaperRecord {
     book_id: String,
     paper: ArxivPaper,
     source_url: String,
@@ -26,7 +26,7 @@ struct PaperRecord {
 }
 
 #[derive(Serialize, Deserialize, Clone)]
-struct ReportRecord {
+pub(crate) struct ReportRecord {
     book_id: String,
     report: PaperReport,
     /// Pages of a long paper the model did not read.

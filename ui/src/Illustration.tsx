@@ -11,8 +11,8 @@ const usd = (n: number) => `$${n.toFixed(n < 0.1 ? 3 : 2)}`;
 
 /** Who drew a picture, when, and what it cost. */
 const credit = (p: Picture) =>
-  `Drawn by ${ENGINE[p.engine]}${p.engine === "openai" ? ` (${p.model}, ${p.quality} quality)` : ""} on ${new Date(p.at).toLocaleDateString()}, ${
-    p.cost_microusd == null ? "counted against your ChatGPT plan" : `cost ${usd(p.cost_microusd / 1e6)}`
+  `Drawn by ${ENGINE[p.engine]}${p.engine === "openai" ? ` (${p.model}, ${p.quality} quality)` : ""} on ${new Date(p.at).toLocaleDateString()}${
+    p.cost_microusd != null ? `, cost ${usd(p.cost_microusd / 1e6)}` : p.engine === "codex" ? ", with a ChatGPT plan" : ""
   }.`;
 
 export function LessonPicture({

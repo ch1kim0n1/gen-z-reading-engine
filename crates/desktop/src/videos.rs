@@ -41,7 +41,7 @@ enum Choice {
 }
 
 #[derive(Serialize, Deserialize)]
-struct VideoRecord {
+pub(crate) struct VideoRecord {
     book_id: String,
     chapter: usize,
     concept: usize,

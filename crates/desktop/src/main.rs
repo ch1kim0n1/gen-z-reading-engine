@@ -292,12 +292,17 @@ fn books(state: State<'_, Shared>) -> CmdResult<Vec<BookCard>> {
     let edition =
         |e: &gzre_library::LibraryEntry| gzre_library::edition_group_key(&e.title, &e.creators);
     for entry in entries.iter().cloned() {
+        let source_removed = load_book(&storage, &entry.record_id)
+            .ok()
+            .flatten()
+            .is_some_and(|b| b.source_unavailable);
         let editions = entries
             .iter()
             .filter(|e| edition(e) == edition(&entry))
             .count()
             - 1;
-        let scanning = if entry.requires_ocr {
+        // Without its file there is nothing to read yet.
+        let scanning = if entry.requires_ocr && !source_removed {
             match state.scan(&entry.record_id, entry.page_or_chapter_count) {
                 Some((done, total)) if done < total => Some([done, total]),
                 Some(_) => None,
@@ -313,7 +318,7 @@ fn books(state: State<'_, Shared>) -> CmdResult<Vec<BookCard>> {
             collections: entry.collections,
             tags: entry.tags,
             editions,
-            source_removed: false,
+            source_removed,
             id: entry.record_id,
             title: gzre_teaching::clean_title(&entry.title),
             creators: entry.creators,
@@ -327,10 +332,6 @@ fn books(state: State<'_, Shared>) -> CmdResult<Vec<BookCard>> {
             estimated: false,
         };
         // A book that can't be read still lists; it just shows no progress.
-        card.source_removed = load_book(&storage, &card.id)
-            .ok()
-            .flatten()
-            .is_some_and(|b| b.source_unavailable);
         if let Ok(p) = book_progress(&storage, &card.id) {
             (card.started, card.finished, card.progress) = (p.started, p.finished, p.share);
             (card.passed, card.concepts, card.estimated) = (p.passed, p.concepts, p.estimated);

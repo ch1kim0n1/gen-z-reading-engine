@@ -4,7 +4,16 @@ use uuid::Uuid;
 macro_rules! typed_id {
     ($name:ident) => {
         #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+        #[serde(try_from = "String")]
         pub struct $name(String);
+
+        impl TryFrom<String> for $name {
+            type Error = uuid::Error;
+
+            fn try_from(value: String) -> Result<Self, Self::Error> {
+                Self::parse(value)
+            }
+        }
 
         impl $name {
             pub fn new() -> Self {
@@ -146,6 +155,15 @@ mod tests {
     fn stable_provider_slugs_are_valid() {
         assert_eq!(ProviderId::local_llamacpp().as_str(), "local-llamacpp");
         assert!(ProviderId::parse("openai-compatible").is_ok());
+    }
+
+    #[test]
+    fn an_id_that_is_read_must_be_an_id() {
+        use serde::de::{IntoDeserializer, value::Error};
+        let read = |s: &str| RecordId::deserialize(IntoDeserializer::<Error>::into_deserializer(s));
+        let id = RecordId::new();
+        assert_eq!(read(id.as_str()).unwrap(), id);
+        assert!(read("not-an-id").is_err());
     }
 
     #[test]

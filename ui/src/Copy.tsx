@@ -92,7 +92,7 @@ export function CopySettings({ fail }: { fail: (e: unknown) => void }) {
         </div>
         <p className="muted">
           {sharing
-            ? "Lessons, maps, comics and drawings, with short quotes only. The books stay out, and so do your notes, answers, progress and audio. The other person adds their own copy of each book."
+            ? "Lessons, maps, comics and drawings, with short quotes only. The books stay out, and so do your notes, questions, answers, progress and audio. Lessons were written for your goals and interests, so read them before you share. To read along, the other person adds the same file of each book."
             : "Books, lessons, comics, audio, notes, answers and progress. The file is not locked: anyone who gets it can read it, so keep it to yourself."}
         </p>
         {books.length > 0 ? (

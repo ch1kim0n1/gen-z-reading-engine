@@ -42,7 +42,7 @@ pub(crate) struct Discovery {
 }
 
 #[derive(Serialize, Deserialize)]
-struct SourceRecord {
+pub(crate) struct SourceRecord {
     topic: String,
     #[serde(flatten)]
     suggested: Suggested,
