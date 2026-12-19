@@ -1,6 +1,6 @@
 # Current agent handoff
 
-Date: 2026-12-18. Phase: milestone 0.6 accepted, 0.7 in progress (P01 merged). Milestones 0.1 to 0.3, 0.5 and 0.6 signed off (gates #1, #2, #3, #5 and #6 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
+Date: 2026-12-18. Phase: milestone 0.6 accepted, 0.7 in progress (P01 and P02 accepted). Milestones 0.1 to 0.3, 0.5 and 0.6 signed off (gates #1, #2, #3, #5 and #6 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
 
 ## P05 cover cleanup
 
@@ -20,7 +20,7 @@ Two isolated clients retained both offline edits. Remote mount and desktop check
 
 ## 2026-12-18 P02 (#46, PR #158)
 
-Owner approved ADR 0011. See docs/evidence/p02 for the desktop recovery drills. Automatic restart, restore into an empty library and restore from the damaged-library alert pass on main at bb7335a. Not run: "Go back and restart" on the merged build, VoiceOver, full keyboard, full disk, two app instances, a failed upgrade in the desktop app. VD01 signoff and owner acceptance of P-02 are pending. The owner approved optional encrypted note sync via a self-hosted folder with separate recovery key and manual conflicts, executable plugins via wasmi with bounded plain text and no system imports, and temporary test signing only for stable and preview update drills. Production signing and release remain outside this approval.
+Owner approved ADR 0011. See docs/evidence/p02 for the desktop recovery drills. Automatic restart, restore into an empty library and restore from the damaged-library alert pass on main at bb7335a. Not run: "Go back and restart" on the merged build, VoiceOver, full keyboard, full disk, two app instances, a failed upgrade in the desktop app. Owner accepted P-02 on 2026-12-18 ("Accept P-02") with these checks open. They are listed on gate #7. VD01 signoff is still open. The owner approved optional encrypted note sync via a self-hosted folder with separate recovery key and manual conflicts, executable plugins via wasmi with bounded plain text and no system imports, and temporary test signing only for stable and preview update drills. Production signing and release remain outside this approval.
 
 ## 2026-12-18: removing a book removes all of it (agent, branch agent/remove-book-leftovers, issue #154, PR #156)
 
