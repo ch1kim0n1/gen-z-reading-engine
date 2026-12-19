@@ -30,6 +30,20 @@ Two isolated clients retained both offline edits. Remote mount and desktop check
 
 Owner approved ADR 0011. See docs/evidence/p02 for the desktop recovery drills. Automatic restart, restore into an empty library and restore from the damaged-library alert pass on main at bb7335a. Not run: "Go back and restart" on the merged build, VoiceOver, full keyboard, full disk, two app instances, a failed upgrade in the desktop app. Owner accepted P-02 on 2026-12-18 ("Accept P-02") with these checks open. They are listed on gate #7. VD01 signoff is still open. The owner approved optional encrypted note sync via a self-hosted folder with separate recovery key and manual conflicts, executable plugins via wasmi with bounded plain text and no system imports, and temporary test signing only for stable and preview update drills. Production signing and release remain outside this approval.
 
+## 2026-12-18: nothing is saved for a removed book (agent, branch agent/late-saves-after-removal, issue #157, PR #167)
+
+- Builds on PR #156, which is merged.
+- A lesson, answer, translation, comic plan or map that was still being made when its book was removed used to be saved afterwards, where no screen could delete it. Now the save is refused, and a message at the bottom of the window says so on any page.
+- One check: `still_here` in `crates/desktop/src/main.rs`, called with the app's storage held. New code that saves something for a book should use `save_record` or `save_setting`, which call it.
+- The search indexer reads through its own connection and saves through the app's storage (`save_index`), because a removal clears the index first and deletes the book last. The wait for the search model is outside the lock.
+- A comparison of books or a new learning path leaves out a book removed while the AI worked and keeps the rest. The page shows the result, also when the learner left and opened it again meanwhile, and a message says that a book was left out. When nothing is left to keep, it shows the message above. Paths made earlier keep their steps, as before.
+- Settings, Backups, Repair used the list of damaged files from the last backup. It put back the file of a book removed since then, with no record to delete it by. `repair` now skips files the library no longer needs, and no book can be removed while it runs. The list itself can name a removed book until the next backup or repair.
+- Audio and drawings still block the removal, so they have no check of their own here. Note sync looks the book up before it saves. Plugins save nothing for a book.
+- Tests: `nothing_is_saved_for_a_book_removed_meanwhile`, `a_book_removed_while_it_is_indexed_leaves_no_index`, `a_book_removed_during_a_comparison_stays_out`, `a_new_path_has_no_steps_in_a_removed_book`, `a_repair_does_not_bring_back_the_files_of_a_removed_book`. NOT RUN in the desktop app.
+- Data that came back before this fix stays in the database. Nothing cleans it up.
+- Found in review: a path or comparison that was saved without a removed book came back as an error, so the page hid it and the learner could build it again. `save_path` and `save_comparison` now return whether a book was left out. An open Paths or Across page loads again when the result is saved. Checked in a browser with made-up answers, for a learner who stayed and one who left and came back. NOT RUN in the desktop app.
+- Two tests failed once each in one full run and passed in the three full runs after it. `a_copy_to_share_has_no_book_and_nothing_about_the_learner` failed once more in 354 runs of it alone. `records()` sorts `created_at` as text and the dates drop trailing zeros, so two records written within microseconds can swap. `a_backup_restores_into_an_empty_library` found the four bytes `%PDF` in about 246 KB of encrypted files. It did not fail again in 100 runs, and a chance match is the likely cause, not a proven one. Neither is fixed here.
+
 ## 2026-12-18: removing a book removes all of it (agent, branch agent/remove-book-leftovers, issue #154, PR #156)
 
 - "Remove everything" now deletes every record and setting that names the book, found by the book's id instead of a list of kinds. A new kind goes too, as long as its record has `book_id` or its setting key ends in `:<book id>`. Code: `remove` and `records_of` in `crates/desktop/src/main.rs`.
@@ -40,7 +54,8 @@ Owner approved ADR 0011. See docs/evidence/p02 for the desktop recovery drills. 
 - "Keep my lessons and notes" (decision 29) works as before.
 - ADR 0008 said the app never deletes drawings. The owner approved an exception for a book removed with "Remove everything" on 2026-12-18 ("Delete them too").
 - Left as it is, because no document says otherwise: a learning path keeps its steps, shown as "No longer in your library". The change history of Across books, and the misunderstandings noted in the profile, do not say which book they came from.
-- Not fixed: a lesson, translation or search index being made while its book is removed can still be saved afterwards. Codex keeps its own copy of each drawing in its folder, outside the app. Old scan jobs of the first desktop app keep the book's id.
+- Found here, fixed in #157: a lesson, translation or search index being made while its book is removed could still be saved afterwards.
+- Not fixed: Codex keeps its own copy of each drawing in its folder, outside the app. Old scan jobs of the first desktop app keep the book's id.
 - Tests: `removing_a_book_leaves_nothing_of_it`. NOT RUN in the desktop app.
 
 ## 2026-12-18: P01 library copy (agent, branch agent/P01-portable-library, PR #153)

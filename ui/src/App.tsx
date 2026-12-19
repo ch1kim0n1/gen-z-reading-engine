@@ -6,6 +6,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   api,
+  BOOK_GONE,
   bookHue,
   errorText,
   pageWord,
@@ -189,6 +190,11 @@ export default function App() {
     };
   }, [bookId]);
   const fail = useCallback((e: unknown) => setError(errorText(e)), []);
+  useEffect(() => {
+    const gone = () => setError(BOOK_GONE);
+    window.addEventListener("book-gone", gone);
+    return () => window.removeEventListener("book-gone", gone);
+  }, []);
   const resetHue = useCallback(() => setHue(258), []);
 
   // Provider errors are most often "not configured": open settings directly.

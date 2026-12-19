@@ -592,7 +592,9 @@ fn organize(
     collections: Vec<String>,
     tags: Vec<String>,
 ) -> CmdResult<()> {
-    gzre_library::update_book_organization(&mut *state.storage()?, &book_id, &tags, &collections)
+    let mut storage = state.storage()?;
+    still_here(&storage, &book_id)?;
+    gzre_library::update_book_organization(&mut storage, &book_id, &tags, &collections)
         .map_err(err)?;
     Ok(())
 }
@@ -765,6 +767,53 @@ fn remove(storage: &mut Storage, assets: &AssetStore, book_id: &str, keep: bool)
     Ok(())
 }
 
+// ---------------------------------------------------------------- saving
+
+/// The page shows this wherever the learner is by then (`BOOK_GONE` in api.ts).
+const BOOK_GONE: &str =
+    "This book is no longer in your library, so what was made for it wasn't kept.";
+
+/// Whether the book is in the library, with or without its original file.
+fn is_here(storage: &Storage, book_id: &str) -> CmdResult<bool> {
+    let Ok(id) = gzre_domain::RecordId::parse(book_id) else {
+        return Ok(false);
+    };
+    let found = storage.record(&id).map_err(err)?;
+    Ok(found.is_some_and(|r| r.kind == portable::BOOK))
+}
+
+/// Every save for one book asks this first, with the app's storage held. A
+/// removal holds it from start to end, so nothing that took a while to make
+/// is saved after its book is gone.
+fn still_here(storage: &Storage, book_id: &str) -> CmdResult<()> {
+    if is_here(storage, book_id)? {
+        Ok(())
+    } else {
+        Err(BOOK_GONE.into())
+    }
+}
+
+fn save_record(
+    storage: &mut Storage,
+    book_id: &str,
+    kind: &str,
+    payload: &impl Serialize,
+) -> CmdResult<()> {
+    still_here(storage, book_id)?;
+    storage.put_record(kind, payload).map(drop).map_err(err)
+}
+
+/// `key` makes the setting's key from the book's id.
+fn save_setting(
+    storage: &mut Storage,
+    book_id: &str,
+    key: fn(&str) -> String,
+    value: &impl Serialize,
+) -> CmdResult<()> {
+    still_here(storage, book_id)?;
+    storage.set_setting(&key(book_id), value).map_err(err)
+}
+
 // ---------------------------------------------------------------- search
 
 /// What a book's index was built from; a change means reindex.
@@ -777,9 +826,22 @@ fn index_signature(record: &BookRecord) -> String {
 /// numbers), highlights and notes, and, when the search model is downloaded,
 /// a vector per page for search by meaning. Unchanged books are skipped.
 fn index_library(state: &AppState) -> CmdResult<()> {
-    let mut storage = Storage::open(&state.db_path, &state.key).map_err(err)?;
-    gzre_retrieval::ensure_index(&storage).map_err(err)?;
     let model = models::embed_path(&state.models_dir());
+    let embed = |texts: &[String]| {
+        let model = model.as_deref().ok_or("The search model is gone.")?;
+        let mut pool = state.embed.lock().map_err(|_| "lock poisoned")?;
+        pool.embed(model, texts).map_err(err)
+    };
+    index_books(state, model.is_some().then_some(&embed))
+}
+
+/// The search model: one vector for each text.
+type Embed<'a> = &'a dyn Fn(&[String]) -> CmdResult<Vec<Vec<f32>>>;
+
+fn index_books(state: &AppState, embed: Option<Embed>) -> CmdResult<()> {
+    // Own connection for reading: a long book must not keep the app waiting.
+    let storage = Storage::open(&state.db_path, &state.key).map_err(err)?;
+    gzre_retrieval::ensure_index(&storage).map_err(err)?;
     for entry in list_books(&storage).map_err(err)? {
         let id = entry.record_id;
         let Ok(mut record) = load(&storage, &id) else {
@@ -788,64 +850,78 @@ fn index_library(state: &AppState) -> CmdResult<()> {
         for (i, unit) in record.units.iter_mut().enumerate() {
             unit.anchor = (i + 1).to_string();
         }
-        let sig = index_signature(&record);
-        let pages_key = format!("search-index:{id}");
-        if storage
-            .setting::<String>(&pages_key)
-            .map_err(err)?
-            .as_deref()
-            != Some(sig.as_str())
+        // A book removed meanwhile must not stop the pass for the others.
+        if let Err(e) = index_book(state, &storage, &id, &record, embed)
+            && is_here(&storage, &id)?
         {
-            gzre_retrieval::reindex_book(&storage, &id, &record).map_err(err)?;
-            storage
-                .set_setting(&format!("search-notes:{id}"), &"")
-                .map_err(err)?;
-            storage.set_setting(&pages_key, &sig).map_err(err)?;
-        }
-        let notes: Vec<(String, String, String)> = load_highlights(&storage, &id)?
-            .into_iter()
-            .filter(|h| h.page > 0)
-            .map(|h| (h.id, h.page.to_string(), format!("{}\n{}", h.text, h.note)))
-            .collect();
-        let notes_sig = {
-            use std::hash::{Hash, Hasher};
-            let mut h = std::collections::hash_map::DefaultHasher::new();
-            notes.hash(&mut h);
-            h.finish().to_string()
-        };
-        let notes_key = format!("search-notes:{id}");
-        if storage
-            .setting::<String>(&notes_key)
-            .map_err(err)?
-            .as_deref()
-            != Some(notes_sig.as_str())
-        {
-            gzre_retrieval::reindex_notes(&storage, &id, &notes).map_err(err)?;
-            storage.set_setting(&notes_key, &notes_sig).map_err(err)?;
-        }
-        let vectors_key = format!("search-vectors:{id}");
-        if let Some(model) = &model
-            && storage
-                .setting::<String>(&vectors_key)
-                .map_err(err)?
-                .as_deref()
-                != Some(sig.as_str())
-        {
-            embed_pages(&storage, &state.embed, model, &id, &record)?;
-            storage.set_setting(&vectors_key, &sig).map_err(err)?;
+            return Err(e);
         }
     }
     Ok(())
 }
 
-/// Stores a meaning vector for each page (`unit.anchor` is the page number).
-fn embed_pages(
+/// Save a piece of a book's index, all of it or none. Through the app's
+/// storage, never the indexer's own connection, which a removal can't hold.
+fn save_index(
+    state: &AppState,
+    id: &str,
+    save: impl FnOnce(&mut Storage) -> Result<(), Box<dyn std::error::Error>>,
+) -> CmdResult<()> {
+    let mut storage = state.storage()?;
+    still_here(&storage, id)?;
+    storage.all_or_nothing(save).map_err(err)
+}
+
+/// `storage` is only read.
+fn index_book(
+    state: &AppState,
     storage: &Storage,
-    pool: &Mutex<gzre_inference::EmbeddingPool>,
-    model: &Path,
     id: &str,
     record: &BookRecord,
+    embed: Option<Embed>,
 ) -> CmdResult<()> {
+    let sig = index_signature(record);
+    let is = |key: &str, sig: &str| -> CmdResult<bool> {
+        Ok(storage.setting::<String>(key).map_err(err)?.as_deref() == Some(sig))
+    };
+    let pages_key = format!("search-index:{id}");
+    let notes_key = format!("search-notes:{id}");
+    if !is(&pages_key, &sig)? {
+        save_index(state, id, |s| {
+            gzre_retrieval::reindex_book(s, id, record)?;
+            s.set_setting(&notes_key, &"")?;
+            Ok(s.set_setting(&pages_key, &sig)?)
+        })?;
+    }
+    let notes: Vec<(String, String, String)> = load_highlights(storage, id)?
+        .into_iter()
+        .filter(|h| h.page > 0)
+        .map(|h| (h.id, h.page.to_string(), format!("{}\n{}", h.text, h.note)))
+        .collect();
+    let notes_sig = {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        notes.hash(&mut h);
+        h.finish().to_string()
+    };
+    if !is(&notes_key, &notes_sig)? {
+        save_index(state, id, |s| {
+            gzre_retrieval::reindex_notes(s, id, &notes)?;
+            Ok(s.set_setting(&notes_key, &notes_sig)?)
+        })?;
+    }
+    let vectors_key = format!("search-vectors:{id}");
+    if let Some(embed) = embed
+        && !is(&vectors_key, &sig)?
+    {
+        embed_pages(state, id, record, embed)?;
+        save_index(state, id, |s| Ok(s.set_setting(&vectors_key, &sig)?))?;
+    }
+    Ok(())
+}
+
+/// Stores a meaning vector for each page (`unit.anchor` is the page number).
+fn embed_pages(state: &AppState, id: &str, record: &BookRecord, embed: Embed) -> CmdResult<()> {
     let pages: Vec<(String, String)> = record
         .units
         .iter()
@@ -858,23 +934,21 @@ fn embed_pages(
     // ponytail: 4 pages per call keeps each request inside the 2048-token context.
     for batch in pages.chunks(4) {
         let inputs: Vec<String> = batch.iter().map(|(_, t)| t.clone()).collect();
-        let vectors = pool
-            .lock()
-            .map_err(|_| "lock poisoned")?
-            .embed(model, &inputs)
-            .map_err(err)?;
-        for ((anchor, _), v) in batch.iter().zip(&vectors) {
-            let key = format!("unit:{id}:{anchor}");
-            gzre_retrieval::upsert_embedding(
-                storage,
-                &key,
-                gzre_retrieval::KIND_UNIT,
-                id,
-                anchor,
-                v,
-            )
-            .map_err(err)?;
-        }
+        let vectors = embed(&inputs)?;
+        save_index(state, id, |s| {
+            for ((anchor, _), v) in batch.iter().zip(&vectors) {
+                let key = format!("unit:{id}:{anchor}");
+                gzre_retrieval::upsert_embedding(
+                    s,
+                    &key,
+                    gzre_retrieval::KIND_UNIT,
+                    id,
+                    anchor,
+                    v,
+                )?;
+            }
+            Ok(())
+        })?;
     }
     Ok(())
 }
@@ -1684,16 +1758,11 @@ async fn book_map(state: State<'_, Shared>, book_id: String, build: bool) -> Cmd
         })
         .await
         .map_err(err)??;
-        state
-            .storage()?
-            .put_record(
-                MAP_KIND,
-                &MapRecord {
-                    book_id: book_id.clone(),
-                    links: fresh.clone(),
-                },
-            )
-            .map_err(err)?;
+        let record = MapRecord {
+            book_id: book_id.clone(),
+            links: fresh.clone(),
+        };
+        save_record(&mut *state.storage()?, &book_id, MAP_KIND, &record)?;
         return Ok(BookMap {
             chapters,
             nodes,
@@ -1823,9 +1892,7 @@ fn add_highlight(
         created_at,
     };
     all.push(highlight.clone());
-    storage
-        .set_setting(&highlights_key(&book_id), &all)
-        .map_err(err)?;
+    save_setting(&mut storage, &book_id, highlights_key, &all)?;
     state.reindex();
     Ok(highlight)
 }
@@ -1841,6 +1908,7 @@ fn edit_highlight(
     expected: Option<String>,
 ) -> CmdResult<Vec<Highlight>> {
     let mut storage = state.storage()?;
+    still_here(&storage, &book_id)?;
     let mut all = load_highlights(&storage, &book_id)?;
     if let Some(previous) = expected
         && !all.iter().any(|h| h.id == id && h.note == previous)
@@ -1859,9 +1927,7 @@ fn edit_highlight(
             .ok_or("Highlight not found.")?;
         h.note = note.trim().to_string();
     }
-    storage
-        .set_setting(&highlights_key(&book_id), &all)
-        .map_err(err)?;
+    save_setting(&mut storage, &book_id, highlights_key, &all)?;
     state.reindex();
     Ok(all)
 }
@@ -1913,6 +1979,17 @@ fn cover_file(assets: &AssetStore, digest: &str) -> PathBuf {
     assets.root().join("covers").join(format!("{digest}.img"))
 }
 
+/// Keep the cover next to the stored book. `storage` is the app's, held while
+/// the file is written.
+// ponytail: best-effort cache; a failed write just renders again next time.
+fn keep_cover(storage: &Storage, book_id: &str, file: &Path, cover: &[u8]) -> CmdResult<()> {
+    if is_here(storage, book_id)? {
+        let _ = std::fs::create_dir_all(file.parent().unwrap_or(file))
+            .and_then(|_| std::fs::write(file, cover));
+    }
+    Ok(())
+}
+
 /// The book's cover: an EPUB's own cover image, or a PDF's first page,
 /// rendered once and kept next to the stored book.
 #[tauri::command]
@@ -1948,9 +2025,7 @@ async fn book_cover(state: State<'_, Shared>, book_id: String) -> CmdResult<taur
                 png.into_inner()
             }
         };
-        // ponytail: best-effort cache; a failed write just renders again next time.
-        let _ = std::fs::create_dir_all(cached.parent().unwrap_or(&cached))
-            .and_then(|_| std::fs::write(&cached, &cover));
+        keep_cover(&*state.storage()?, &book_id, &cached, &cover)?;
         Ok(tauri::ipc::Response::new(cover))
     })
     .await
@@ -1994,21 +2069,16 @@ fn save_lesson(
     lesson: &Lesson,
     change: &str,
 ) -> CmdResult<()> {
-    storage
-        .put_record(
-            LESSON_KIND,
-            &LessonRecord {
-                book_id: book_id.to_string(),
-                chapter,
-                concept,
-                lesson: lesson.clone(),
-                read_first,
-                change: change.to_string(),
-                at: utc_now_iso(),
-            },
-        )
-        .map(drop)
-        .map_err(err)
+    let record = LessonRecord {
+        book_id: book_id.to_string(),
+        chapter,
+        concept,
+        lesson: lesson.clone(),
+        read_first,
+        change: change.to_string(),
+        at: utc_now_iso(),
+    };
+    save_record(storage, book_id, LESSON_KIND, &record)
 }
 
 /// All cached generations matching `keep`, oldest first. Regeneration appends a
@@ -2152,18 +2222,13 @@ async fn chapter_plan(
     })
     .await
     .map_err(err)??;
-    state
-        .storage()?
-        .put_record(
-            PLAN_KIND,
-            &PlanRecord {
-                book_id,
-                chapter,
-                plan: plan.clone(),
-            },
-        )
-        .map_err(err)?;
-    Ok(plan)
+    let record = PlanRecord {
+        book_id,
+        chapter,
+        plan,
+    };
+    save_record(&mut *state.storage()?, &record.book_id, PLAN_KIND, &record)?;
+    Ok(record.plan)
 }
 
 #[tauri::command]
@@ -2512,7 +2577,7 @@ async fn ask(
     };
     {
         let mut storage = state.storage()?;
-        storage.put_record(QA_KIND, &qa).map_err(err)?;
+        save_record(&mut storage, &qa.book_id, QA_KIND, &qa)?;
         profile::record(&mut storage, profile::Event::Question);
     }
     Ok(qa)
@@ -2602,14 +2667,6 @@ async fn rewrite_block(
     .map_err(err)??;
     lesson.blocks[index] = block;
     let mut storage = state.storage()?;
-    profile::record(
-        &mut storage,
-        if deeper {
-            profile::Event::Deeper
-        } else {
-            profile::Event::Simpler
-        },
-    );
     save_lesson(
         &mut storage,
         &book_id,
@@ -2623,6 +2680,14 @@ async fn rewrite_block(
             "Made a part simpler"
         },
     )?;
+    profile::record(
+        &mut storage,
+        if deeper {
+            profile::Event::Deeper
+        } else {
+            profile::Event::Simpler
+        },
+    );
     Ok(lesson)
 }
 
@@ -2692,10 +2757,6 @@ async fn diagnose(
     .map_err(err)??;
     lesson.blocks.insert(at + 1, block);
     let mut storage = state.storage()?;
-    profile::record(
-        &mut storage,
-        profile::Event::Confusion(misunderstanding.clone()),
-    );
     // Kept as evidence regardless of the profile's opt-in: it is about the
     // concept, used for mastery and gaps, and stays on this device.
     mastery::add(
@@ -2716,6 +2777,10 @@ async fn diagnose(
         &lesson,
         "Re-explained a missed quiz",
     )?;
+    profile::record(
+        &mut storage,
+        profile::Event::Confusion(misunderstanding.clone()),
+    );
     Ok(Diagnosis {
         misunderstanding,
         lesson,
@@ -3100,10 +3165,7 @@ async fn explain_back(
         feedback,
         at: utc_now_iso(),
     };
-    state
-        .storage()?
-        .put_record(EXPLAIN_KIND, &saved)
-        .map_err(err)?;
+    save_record(&mut *state.storage()?, &saved.book_id, EXPLAIN_KIND, &saved)?;
     Ok(saved)
 }
 
@@ -3141,9 +3203,7 @@ fn review_missed(
         .any(|i| i.chapter == chapter && i.concept == concept && i.question == question);
     if !known && items.len() < MAX_PROGRESS_ENTRIES {
         items.push(ReviewItem::missed(chapter, concept, question, now_secs()));
-        storage
-            .set_setting(&review_key(&book_id), &items)
-            .map_err(err)?;
+        save_setting(&mut storage, &book_id, review_key, &items)?;
     }
     Ok(())
 }
@@ -3267,9 +3327,7 @@ fn review_answer(
             }
         })
         .collect();
-    storage
-        .set_setting(&review_key(&book_id), &items)
-        .map_err(err)
+    save_setting(&mut storage, &book_id, review_key, &items)
 }
 
 // ---------------------------------------------------------------- progress
@@ -3335,9 +3393,7 @@ fn save_progress(
         &mut progress.last,
         utc_now_iso(),
     );
-    storage
-        .set_setting(&progress_key(&book_id), &progress)
-        .map_err(err)
+    save_setting(&mut storage, &book_id, progress_key, &progress)
 }
 
 /// Time-stamp the position when the learner moved; keep the old time otherwise.
@@ -3977,6 +4033,166 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// The smallest record that counts as a book.
+    pub(crate) fn a_book(storage: &mut Storage) -> String {
+        let id = storage.put_record(portable::BOOK, &serde_json::json!({}));
+        id.unwrap().to_string()
+    }
+
+    fn test_state(dir: &Path) -> AppState {
+        let secrets = KeyringSecretStore::new("gzre-test-no-such-service");
+        AppState::open(dir, secrets, StorageKey::generate()).unwrap()
+    }
+
+    /// An app with two books of two pages each, in a temporary folder.
+    fn two_books(name: &str) -> (PathBuf, AppState, [String; 2]) {
+        let dir =
+            std::env::temp_dir().join(format!("gzre-{name}-{}", gzre_domain::RecordId::new()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let state = test_state(&dir);
+        gzre_retrieval::ensure_index(&state.storage().unwrap()).unwrap();
+        let engine = PdfiumEngine::shared().unwrap();
+        let pdf = include_bytes!("../../library/tests/fixtures/scanned-two-pages.pdf");
+        let books = ["", "\n"].map(|extra| {
+            let file = dir.join("book.pdf");
+            std::fs::write(&file, [&pdf[..], extra.as_bytes()].concat()).unwrap();
+            let mut storage = state.storage().unwrap();
+            let id = import_book(&file, Some(&engine), &state.assets, &mut storage)
+                .unwrap()
+                .entry
+                .record_id;
+            let mut book = load_book(&storage, &id).unwrap().unwrap();
+            for unit in &mut book.units {
+                unit.text = "A habit forms when a cue and a reward repeat.".into();
+            }
+            let record = gzre_domain::RecordId::parse(id.as_str()).unwrap();
+            storage.update_record(&record, &book).unwrap();
+            id
+        });
+        (dir, state, books)
+    }
+
+    /// Every row that names the book: records, settings and the search index.
+    fn naming(storage: &Storage, book: &str) -> Vec<String> {
+        let mut out = vec![];
+        for sql in [
+            "SELECT kind || ' ' || id || ' ' || payload_json FROM records",
+            "SELECT key || ' ' || value_json FROM settings",
+            "SELECT 'search ' || book_record_id FROM retrieval_index",
+            "SELECT 'vector ' || book_record_id FROM retrieval_embeddings",
+        ] {
+            let mut found = storage.connection().prepare(sql).unwrap();
+            let found = found.query_map([], |r| r.get::<_, String>(0)).unwrap();
+            out.extend(found.map(Result::unwrap).filter(|r| r.contains(book)));
+        }
+        out
+    }
+
+    /// Issue #157: the book goes while something is made for it, and then the
+    /// save comes. Each way to save refuses, and says so.
+    #[test]
+    fn nothing_is_saved_for_a_book_removed_meanwhile() {
+        type Save = fn(&mut Storage, &str) -> CmdResult<()>;
+        let saves: [(&str, Save); 5] = [
+            ("a record", |s, id| {
+                save_record(s, id, QA_KIND, &serde_json::json!({ "book_id": id }))
+            }),
+            ("a setting", |s, id| save_setting(s, id, review_key, &"x")),
+            ("a lesson", |s, id| {
+                let lesson = serde_json::json!({ "concept": "c", "hook": "", "blocks": [] });
+                let lesson = serde_json::from_value(lesson).unwrap();
+                save_lesson(s, id, 0, 0, false, &lesson, "Generated")
+            }),
+            ("learning evidence", |s, id| {
+                mastery::add(s, id, 0, 0, mastery::Item::Review { correct: true })
+            }),
+            ("a comparison arm", |s, id| {
+                let on = serde_json::json!({ "compare": true });
+                s.set_setting(profile::PROFILE_KEY, &on).unwrap();
+                knowledge::arm_for_lesson(s, id, 0, 0, true).map(drop)
+            }),
+        ];
+        let (dir, state, [gone, stays]) = two_books("late-save");
+        let mut storage = state.storage().unwrap();
+        for (_, save) in saves {
+            save(&mut storage, &gone).unwrap();
+        }
+        assert!(naming(&storage, &gone).len() > saves.len());
+        remove(&mut storage, &state.assets, &gone, false).unwrap();
+        for (what, save) in saves {
+            assert_eq!(save(&mut storage, &gone), Err(BOOK_GONE.into()), "{what}");
+            assert_eq!(save(&mut storage, &stays), Ok(()), "{what}");
+        }
+        assert_eq!(naming(&storage, &gone), [""; 0]);
+
+        let file = dir.join("covers").join("late.img");
+        keep_cover(&storage, &gone, &file, b"cover").unwrap();
+        assert!(!file.exists(), "nor its cover");
+        keep_cover(&storage, &stays, &file, b"cover").unwrap();
+        assert!(file.exists());
+
+        // Keeping the lessons keeps the book, so results still come in.
+        remove(&mut storage, &state.assets, &stays, true).unwrap();
+        assert_eq!(saves[0].1(&mut storage, &stays), Ok(()));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Issue #157: the indexer has read a book, or is waiting for the search
+    /// model, when the book goes. The other book is still indexed.
+    #[test]
+    fn a_book_removed_while_it_is_indexed_leaves_no_index() {
+        let (dir, state, books) = two_books("late-index");
+        let remove_one = |id: &str| {
+            let mut storage = state.storage().unwrap();
+            remove(&mut storage, &state.assets, id, false).unwrap();
+        };
+        let gone = std::cell::RefCell::new(None);
+        let embed = |texts: &[String]| {
+            let first = gone.borrow().is_none();
+            if first {
+                let storage = state.storage().unwrap();
+                let pages = |id: &&String| {
+                    naming(&storage, id)
+                        .iter()
+                        .any(|r| r.starts_with("search "))
+                };
+                let reading = books.iter().find(pages);
+                *gone.borrow_mut() = reading.cloned();
+                drop(storage);
+                remove_one(gone.borrow().as_ref().unwrap());
+            }
+            Ok(vec![vec![1.0_f32; 4]; texts.len()])
+        };
+        index_books(&state, Some(&embed)).unwrap();
+        let gone = gone.borrow().clone().unwrap();
+        let stays = books.iter().find(|id| **id != gone).unwrap();
+        {
+            let storage = state.storage().unwrap();
+            assert_eq!(naming(&storage, &gone), [""; 0]);
+            let indexed = naming(&storage, stays);
+            let count = |what: &str| indexed.iter().filter(|r| r.starts_with(what)).count();
+            assert_eq!(
+                (count("search "), count("vector "), count("search-")),
+                (2, 2, 3)
+            );
+        }
+
+        // Read before the removal, saved after it.
+        let reader = Storage::open(&state.db_path, &state.key).unwrap();
+        let record = load(&reader, stays).unwrap();
+        remove_one(stays);
+        let late = index_book(&state, &reader, stays, &record, Some(&embed));
+        assert_eq!(late, Err(BOOK_GONE.into()));
+        assert_eq!(naming(&reader, stays), [""; 0]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The page tells this message from others by its words.
+    #[test]
+    fn the_page_knows_the_message() {
+        assert!(include_str!("../../../ui/src/api.ts").contains(BOOK_GONE));
+    }
+
     /// 20 passages (pages 1 to 20) and 20 labeled queries: the first 10 reuse the
     /// passage's words, the last 10 are paraphrases sharing no content words.
     const PASSAGES: [&str; 20] = [
@@ -4049,11 +4265,12 @@ mod tests {
             .count()
     }
 
-    fn corpus(name: &str) -> (std::path::PathBuf, Storage, BookRecord) {
+    fn corpus(name: &str) -> (PathBuf, AppState, String, BookRecord) {
         let dir = std::env::temp_dir().join(format!("gzre-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let storage = Storage::open(dir.join("db"), &StorageKey::generate()).unwrap();
+        let state = test_state(&dir);
+        let mut storage = state.storage().unwrap();
         let record: BookRecord = serde_json::from_value(serde_json::json!({
             "schema": 2, "format": "Epub", "title": "fixture", "creators": [], "language": null,
             "asset_digest": "x", "page_or_chapter_count": 20, "requires_ocr": false, "toc": [],
@@ -4062,8 +4279,10 @@ mod tests {
                 .collect::<Vec<_>>(),
         }))
         .unwrap();
-        gzre_retrieval::reindex_book(&storage, "b", &record).unwrap();
-        (dir, storage, record)
+        let id = storage.put_record(portable::BOOK, &record).unwrap();
+        drop(storage);
+        index_books(&state, None).unwrap();
+        (dir, state, id.to_string(), record)
     }
 
     /// Word search alone finds every query that uses the passage's words.
@@ -4073,6 +4292,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let mut storage = Storage::open(dir.join("db"), &StorageKey::generate()).unwrap();
+        let b = a_book(&mut storage);
         let lesson = |hook: &str| Lesson {
             hidden: Vec::new(),
             concept: "c".into(),
@@ -4083,19 +4303,10 @@ mod tests {
             basis: vec![],
             blocks: vec![],
         };
+        save_lesson(&mut storage, &b, 0, 1, false, &lesson("first"), "Generated").unwrap();
         save_lesson(
             &mut storage,
-            "b",
-            0,
-            1,
-            false,
-            &lesson("first"),
-            "Generated",
-        )
-        .unwrap();
-        save_lesson(
-            &mut storage,
-            "b",
+            &b,
             0,
             1,
             false,
@@ -4105,7 +4316,7 @@ mod tests {
         .unwrap();
         save_lesson(
             &mut storage,
-            "b",
+            &b,
             0,
             1,
             true,
@@ -4115,7 +4326,7 @@ mod tests {
         .unwrap();
         save_lesson(
             &mut storage,
-            "b",
+            &b,
             0,
             2,
             false,
@@ -4123,7 +4334,7 @@ mod tests {
             "Generated",
         )
         .unwrap();
-        let versions = lesson_versions(&storage, "b", 0, 1, false).unwrap();
+        let versions = lesson_versions(&storage, &b, 0, 1, false).unwrap();
         let hooks: Vec<_> = versions
             .iter()
             .map(|v| (v.lesson.hook.as_str(), v.change.as_str()))
@@ -4136,7 +4347,7 @@ mod tests {
         // A restore is one more version; the newest is what opens next time.
         save_lesson(
             &mut storage,
-            "b",
+            &b,
             0,
             1,
             false,
@@ -4144,7 +4355,7 @@ mod tests {
             "Restored",
         )
         .unwrap();
-        let after = lesson_versions(&storage, "b", 0, 1, false).unwrap();
+        let after = lesson_versions(&storage, &b, 0, 1, false).unwrap();
         assert_eq!(after.len(), 3);
         assert_eq!(after.last().unwrap().lesson.hook, "first");
         drop(storage);
@@ -4240,8 +4451,11 @@ mod tests {
 
     #[test]
     fn word_search_recall() {
-        let (dir, storage, _) = corpus("recall-words");
-        assert!(recall(&storage, None) >= 10, "word queries must all hit");
+        let (dir, state, ..) = corpus("recall-words");
+        assert!(
+            recall(&state.storage().unwrap(), None) >= 10,
+            "word queries must all hit"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -4253,9 +4467,11 @@ mod tests {
         let models = PathBuf::from(std::env::var("GZRE_MODELS_DIR").unwrap());
         gzre_inference::use_llama_server(models::llama_server_path(&models));
         let model = models::embed_path(&models).expect("nomic-embed downloaded");
-        let (dir, storage, record) = corpus("recall-meaning");
+        let (dir, state, id, record) = corpus("recall-meaning");
         let pool = Mutex::new(gzre_inference::EmbeddingPool::new());
-        embed_pages(&storage, &pool, &model, "b", &record).unwrap();
+        let embed = |texts: &[String]| pool.lock().unwrap().embed(&model, texts).map_err(err);
+        embed_pages(&state, &id, &record, &embed).unwrap();
+        let storage = state.storage().unwrap();
         let (words, both) = (
             recall(&storage, None),
             recall(&storage, Some((&pool, &model))),

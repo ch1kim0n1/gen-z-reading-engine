@@ -48,6 +48,8 @@ export default function Across({
   const load = useCallback(() => api.graphView(scope).then(setView, fail), [scope, fail]);
   useEffect(() => {
     load();
+    window.addEventListener("comparison-saved", load);
+    return () => window.removeEventListener("comparison-saved", load);
   }, [load]);
   useEffect(() => {
     api.books().then((b) => setCollections([...new Set(b.flatMap((x) => x.collections))].sort()), () => {});
@@ -64,8 +66,9 @@ export default function Across({
   const compare = async () => {
     setBusy(true);
     try {
-      await api.compareBooks(scope);
+      const leftOut = await api.compareBooks(scope);
       await load();
+      if (leftOut) fail("Your comparison was saved. It leaves out a book removed while the AI worked.");
     } catch (e) {
       fail(e);
     }

@@ -361,7 +361,7 @@ pub(crate) fn edit_path(
 pub(crate) async fn create_path(
     state: State<'_, Shared>,
     objective: String,
-) -> CmdResult<Vec<PathView>> {
+) -> CmdResult<(Vec<PathView>, bool)> {
     let objective = objective.trim().to_string();
     if objective.is_empty() || objective.chars().count() > MAX_OBJECTIVE_CHARS {
         return Err("Describe your objective in under 300 characters.".into());
@@ -401,7 +401,30 @@ pub(crate) async fn create_path(
             .unwrap_or_default()
     });
     let mut storage = state.storage()?;
-    let mut paths = load_paths(&storage)?;
+    let left_out = save_path(&mut storage, objective, steps, missing)?;
+    Ok((views(&storage)?, left_out))
+}
+
+/// Keep a new path, without steps in books removed while the AI chose them.
+/// True when some were left out; an error when nothing is left to keep.
+fn save_path(
+    storage: &mut Storage,
+    objective: String,
+    steps: Vec<PathStep>,
+    missing: Vec<MissingTopic>,
+) -> CmdResult<bool> {
+    let chosen = steps.len();
+    let mut here = Vec::with_capacity(chosen);
+    for s in steps {
+        if is_here(storage, s.concept.split('/').next().unwrap_or_default())? {
+            here.push(s);
+        }
+    }
+    if here.is_empty() && missing.is_empty() {
+        return Err(BOOK_GONE.into());
+    }
+    let left_out = here.len() < chosen;
+    let mut paths = load_paths(storage)?;
     paths.insert(
         0,
         LearningPath {
@@ -409,15 +432,15 @@ pub(crate) async fn create_path(
             name: objective.clone(),
             objective,
             parent: None,
-            suggested: steps.clone(),
-            steps,
+            suggested: here.clone(),
+            steps: here,
             missing,
             current: None,
             at: utc_now_iso(),
         },
     );
     storage.set_setting(PATHS_KEY, &paths).map_err(err)?;
-    views(&storage)
+    Ok(left_out)
 }
 
 #[cfg(test)]
@@ -703,6 +726,34 @@ pub(crate) mod tests {
         storage.set_setting(PATHS_KEY, &paths).unwrap();
         let view = views(&storage).unwrap().remove(0);
         assert_eq!(view.gaps.len(), 1, "only the missing topic is left");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Issue #157: a path made while a book was removed has no steps in it.
+    #[test]
+    fn a_new_path_has_no_steps_in_a_removed_book() {
+        let dir = std::env::temp_dir().join(format!("gzre-late-path-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut storage = Storage::open(dir.join("db"), &StorageKey::generate()).unwrap();
+        let [gone, stays] = [0; 2].map(|_| crate::tests::a_book(&mut storage));
+        let steps = |books: &[&String]| -> Vec<PathStep> {
+            let chosen: Vec<String> = books.iter().map(|b| concept_id(b, 0, 0)).collect();
+            gzre_teaching::order_path(&chosen, &BTreeMap::new(), |id| id.to_string())
+        };
+        let id = gzre_domain::RecordId::parse(gone.as_str()).unwrap();
+        storage.delete_record(&id).unwrap();
+
+        let left_out = save_path(&mut storage, "Win".into(), steps(&[&gone, &stays]), vec![]);
+        assert_eq!(left_out, Ok(true), "the path is kept, so it is no error");
+        let paths = load_paths(&storage).unwrap();
+        assert_eq!(order(&paths[0]), [concept_id(&stays, 0, 0)]);
+        assert_eq!(paths[0].suggested, paths[0].steps);
+        let nothing = save_path(&mut storage, "Win".into(), steps(&[&gone]), vec![]);
+        assert_eq!(nothing, Err(BOOK_GONE.into()));
+        assert_eq!(load_paths(&storage).unwrap().len(), 1);
+        let whole = save_path(&mut storage, "Win".into(), steps(&[&stays]), vec![]);
+        assert_eq!(whole, Ok(false));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

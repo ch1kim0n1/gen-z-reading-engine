@@ -240,7 +240,9 @@ pub(crate) async fn outside_picture(
             return Ok(tauri::ipc::Response::new(bytes));
         }
         let bytes = get(&shared, service, &url, "picture", MAX_PICTURE_BYTES)?;
-        if shown_pictures(&*shared.storage()?)?.contains(&name) {
+        // Held while the file is written: a removal deletes what nothing shows.
+        let storage = shared.storage()?;
+        if shown_pictures(&storage)?.contains(&name) {
             std::fs::create_dir_all(&dir).map_err(err)?;
             std::fs::write(&file, &bytes).map_err(err)?;
         }
