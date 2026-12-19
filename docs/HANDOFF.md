@@ -8,7 +8,7 @@ Date: 2026-12-19. Phase: milestone 0.6 accepted, 0.7 in progress (P01 and P02 ac
 - The first run shows a five-step guide (`ui/src/Guide.tsx`). It opens by itself only in an empty library, once; Settings, Getting started shows it again.
 - Owner decisions of 2026-12-19: unsigned with first-launch steps, AGPL-3.0 (ADR 0015), a beta before 1.0.0, the download page (`site/`) as files only.
 - The app now asks for the microphone with a reason. Without that text macOS closes an installed app when voice answers start. The minimum is macOS 13.3, because the PDF library needs 13.0 and the interface needs the WebKit of 13.3.
-- P06 (updates, production signing) is untouched. Publishing the release and the page is the owner's step.
+- P06 (updates, production signing) is untouched. The release was published on 2026-12-19 with the owner's approval, from merge bca38b3. Hosting the page is the owner's step.
 - Evidence and checks not run: docs/evidence/beta1.
 
 ## 2026-12-19: UI upgrade, lesson header and contrast (Claude, branch agent/ui-lesson, issue #169)
