@@ -287,6 +287,41 @@ fn set_asset_quota(state: State<'_, Shared>, limit: u64) -> CmdResult<AssetUsage
     asset_usage(state)
 }
 
+/// Remove only locally regenerated cover thumbnails.
+fn clear_cover_cache(root: &Path) -> CmdResult<usize> {
+    let folder = root.join("covers");
+    match std::fs::symlink_metadata(&folder) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+        Err(e) => return Err(err(e)),
+        Ok(m) if !m.is_dir() => return Err("The cover folder is not a directory.".into()),
+        Ok(_) => (),
+    }
+    let mut removed = 0;
+    for entry in std::fs::read_dir(folder).map_err(err)? {
+        let entry = entry.map_err(err)?;
+        let path = entry.path();
+        if entry.file_type().map_err(err)?.is_file()
+            && path.extension().is_some_and(|e| e == "img")
+            && path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .is_some_and(portable::is_hash)
+        {
+            std::fs::remove_file(path).map_err(err)?;
+            removed += 1;
+        }
+    }
+    Ok(removed)
+}
+
+#[tauri::command]
+async fn clear_cached_covers(state: State<'_, Shared>) -> CmdResult<usize> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || clear_cover_cache(state.assets.root()))
+        .await
+        .map_err(err)?
+}
+
 // ---------------------------------------------------------------- library
 
 #[derive(Serialize)]
@@ -3663,6 +3698,7 @@ fn main() {
             profile::delete_profile,
             backup::backups_view,
             sync::sync_notes,
+            clear_cached_covers,
             asset_usage,
             set_asset_quota,
             plugins::installed_plugins,
@@ -3716,6 +3752,22 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn clearing_cover_cache_keeps_book_files_and_unrelated_data() {
+        let root = std::env::temp_dir().join(gzre_domain::RecordId::new().to_string());
+        let covers = root.join("covers");
+        let books = root.join("objects");
+        std::fs::create_dir_all(&covers).unwrap();
+        std::fs::create_dir_all(&books).unwrap();
+        let name = "a".repeat(64);
+        std::fs::write(covers.join(format!("{name}.img")), b"cached").unwrap();
+        std::fs::write(covers.join("keep.txt"), b"user").unwrap();
+        std::fs::write(books.join(&name), b"book").unwrap();
+        assert_eq!(super::clear_cover_cache(&root).unwrap(), 1);
+        assert_eq!(std::fs::read(covers.join("keep.txt")).unwrap(), b"user");
+        assert_eq!(std::fs::read(books.join(&name)).unwrap(), b"book");
+        std::fs::remove_dir_all(root).unwrap();
+    }
     use super::*;
 
     /// Two editions (same PDF, one byte apart) with app data each. Removing one
