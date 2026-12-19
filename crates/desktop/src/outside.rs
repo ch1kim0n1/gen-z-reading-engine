@@ -8,6 +8,9 @@ use std::time::Duration;
 use super::*;
 
 pub(crate) const ACCESS_KEY: &str = "outside-access-v1";
+/// Set to true when the learner turned the check for new versions off. It has
+/// its own setting because it starts on (ADR 0016).
+pub(crate) const UPDATES_OFF: &str = "update-check-off-v1";
 const TIMEOUT: Duration = Duration::from_secs(45);
 const MAX_HOPS: usize = 3;
 const COVERS: &str = "https://covers.openlibrary.org/";
@@ -18,6 +21,8 @@ pub(crate) enum Service {
     Arxiv,
     OpenLibrary,
     Youtube,
+    /// Asks only whether a newer version of this app is out.
+    Github,
 }
 
 impl Service {
@@ -26,6 +31,7 @@ impl Service {
             Service::Arxiv => "arXiv",
             Service::OpenLibrary => "Open Library",
             Service::Youtube => "YouTube",
+            Service::Github => "GitHub",
         }
     }
 
@@ -44,6 +50,7 @@ impl Service {
                 "https://www.youtube.com/oembed",
                 "https://i.ytimg.com/vi/",
             ],
+            Service::Github => &[crate::updates::RELEASES],
         }
     }
 
@@ -68,13 +75,27 @@ fn access(storage: &Storage) -> CmdResult<BTreeMap<Service, String>> {
 }
 
 pub(crate) fn is_on(storage: &Storage, service: Service) -> CmdResult<bool> {
+    if service == Service::Github {
+        return Ok(!storage
+            .setting::<bool>(UPDATES_OFF)
+            .map_err(err)?
+            .unwrap_or(false));
+    }
     Ok(access(storage)?.contains_key(&service))
 }
 
-/// The services the learner turned on.
+fn all_on(storage: &Storage) -> CmdResult<Vec<Service>> {
+    let mut on: Vec<_> = access(storage)?.into_keys().collect();
+    if is_on(storage, Service::Github)? {
+        on.push(Service::Github);
+    }
+    Ok(on)
+}
+
+/// The services that are on.
 #[tauri::command]
 pub(crate) fn outside_access(state: State<'_, Shared>) -> CmdResult<Vec<Service>> {
-    Ok(access(&*state.storage()?)?.into_keys().collect())
+    all_on(&*state.storage()?)
 }
 
 #[tauri::command]
@@ -84,13 +105,17 @@ pub(crate) fn allow_outside(
     allowed: bool,
 ) -> CmdResult<Vec<Service>> {
     let mut storage = state.storage()?;
-    let mut on = access(&storage)?;
-    if allowed {
-        on.insert(service, utc_now_iso());
+    if service == Service::Github {
+        storage.set_setting(UPDATES_OFF, &!allowed).map_err(err)?;
     } else {
-        on.remove(&service);
+        let mut on = access(&storage)?;
+        if allowed {
+            on.insert(service, utc_now_iso());
+        } else {
+            on.remove(&service);
+        }
+        storage.set_setting(ACCESS_KEY, &on).map_err(err)?;
     }
-    storage.set_setting(ACCESS_KEY, &on).map_err(err)?;
     storage
         .audit(
             "outside",
@@ -101,7 +126,7 @@ pub(crate) fn allow_outside(
             ),
         )
         .map_err(err)?;
-    Ok(on.into_keys().collect())
+    all_on(&storage)
 }
 
 /// Refuses before any request when the service is off or the address is not
@@ -298,7 +323,7 @@ fn picture_url(service: Service, id: &str) -> Option<String> {
         _ if !plain(id) => None,
         Service::OpenLibrary => Some(format!("https://covers.openlibrary.org/b/id/{id}-M.jpg")),
         Service::Youtube => Some(format!("https://i.ytimg.com/vi/{id}/mqdefault.jpg")),
-        Service::Arxiv => None,
+        Service::Arxiv | Service::Github => None,
     }
 }
 
@@ -372,6 +397,13 @@ mod tests {
                 "videos and captions are never downloaded: {video_file}"
             );
         }
+        // The check for new versions starts on, stays at its own address, and stops.
+        assert!(gate(&mut s, Service::Github, crate::updates::RELEASES, "x").is_ok());
+        assert!(gate(&mut s, Service::Github, "https://api.github.com/user", "x").is_err());
+        assert_eq!(all_on(&s).unwrap(), [Service::Youtube, Service::Github]);
+        s.set_setting(UPDATES_OFF, &true).unwrap();
+        assert!(gate(&mut s, Service::Github, crate::updates::RELEASES, "x").is_err());
+        assert_eq!(all_on(&s).unwrap(), [Service::Youtube]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

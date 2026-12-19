@@ -556,6 +556,7 @@ fn refresh_permissions(storage: &mut Storage, live: Option<&Storage>) -> CmdResu
     storage.take_permissions(live).map_err(err)?;
     let keys = [
         crate::outside::ACCESS_KEY,
+        crate::outside::UPDATES_OFF,
         crate::plugins::KEY,
         "asset-quota-bytes",
         crate::INFERENCE_SETTINGS_KEY,
@@ -572,6 +573,12 @@ fn refresh_permissions(storage: &mut Storage, live: Option<&Storage>) -> CmdResu
             Some(value) => storage.set_setting(k, &value).map_err(err)?,
             None => drop(storage.delete_setting(k).map_err(err)?),
         }
+    }
+    if live.is_none() {
+        // The learner may have turned it off in the library that can't be read.
+        storage
+            .set_setting(crate::outside::UPDATES_OFF, &true)
+            .map_err(err)?;
     }
     let mut status = load_status(storage)?;
     status.damaged.clear();
@@ -1349,6 +1356,8 @@ mod tests {
         let ready = prepare(&h.lib(), &h.key, &h.newest(), Some(&live)).unwrap();
         live.delete_setting(crate::outside::ACCESS_KEY).unwrap();
         live.delete_setting(PLAN_KEY).unwrap();
+        live.set_setting(crate::outside::UPDATES_OFF, &true)
+            .unwrap();
         live.upsert_provider_policy(&cloud_policy(false)).unwrap();
         drop(live);
         let stage = h.lib().join(&ready.stage);
@@ -1368,6 +1377,8 @@ mod tests {
                 .is_none()
         );
         assert!(load_plan(&live).unwrap().is_none());
+        let updates_off = |s: &Storage| s.setting::<bool>(crate::outside::UPDATES_OFF).unwrap();
+        assert_eq!(updates_off(&live), Some(true));
         let kept = entries(&h.lib())
             .unwrap()
             .into_iter()

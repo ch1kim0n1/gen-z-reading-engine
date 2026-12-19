@@ -62,6 +62,13 @@ blocks its first launch until the reader allows it in System Settings. The
 installer window picture comes from `brand/build.py`. `site/` is the download
 page: plain files with no build step, not hosted yet.
 
+Installed apps read the list of GitHub releases and show "Update available" (ADR
+0016). Tag the release `v<version>` and upload the installer before publishing:
+a release without one for the reader's system does not count. From the version after
+1.0.0-beta.1, the release notes and `site/index.html` must say that the app asks
+GitHub for new versions at the start and every 6 hours, that Settings, Internet
+turns it off, and that updates are still installed by hand.
+
 ### Installers
 
 ```sh

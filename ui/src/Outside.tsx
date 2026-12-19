@@ -17,6 +17,10 @@ const SERVICES: Record<OutsideService, { name: string; sends: string }> = {
     name: "YouTube",
     sends: "The words you search for, the videos you look at, and your YouTube key if you add one. A video plays from YouTube only after you press Play.",
   },
+  github: {
+    name: "Check for new versions",
+    sends: "A question to GitHub for the list of this app's versions, when the app starts and every 6 hours. GitHub sees your internet address, as any website does. Nothing is downloaded or installed.",
+  },
 };
 
 export function useOutside(fail: (e: unknown) => void) {
@@ -24,7 +28,11 @@ export function useOutside(fail: (e: unknown) => void) {
   useEffect(() => {
     api.outsideAccess().then(setOn, fail);
   }, [fail]);
-  const allow = (service: OutsideService, allowed: boolean) => api.allowOutside(service, allowed).then(setOn, fail);
+  const allow = (service: OutsideService, allowed: boolean) =>
+    api.allowOutside(service, allowed).then((now) => {
+      setOn(now);
+      if (service === "github") window.dispatchEvent(new Event("updates-changed"));
+    }, fail);
   return [on, allow] as const;
 }
 
@@ -66,7 +74,10 @@ export function OutsideSettings({ fail }: { fail: (e: unknown) => void }) {
   return (
     <>
       <h3>Internet services</h3>
-      <p className="sub">Each one is off until you turn it on. Your books, notes and answers are never sent to them.</p>
+      <p className="sub">
+        Only the check for new versions starts on. The others are off until you turn them on. Your books, notes and answers are never sent to
+        any of them.
+      </p>
       {(Object.keys(SERVICES) as OutsideService[]).map((s) => (
         <section className="setting" key={s}>
           <label className="switch-row">

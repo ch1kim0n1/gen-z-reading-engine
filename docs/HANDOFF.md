@@ -2,6 +2,14 @@
 
 Date: 2026-12-19. Phase: milestone 0.6 accepted, 0.7 in progress (P01 and P02 accepted). Milestones 0.1 to 0.3, 0.5 and 0.6 signed off (gates #1, #2, #3, #5 and #6 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
 
+## 2026-12-19: version mark and update notice (Claude, branch agent/update-notice, issue #175)
+
+- The version stands at the bottom left. When GitHub has a newer release with an installer for this system, "Update available" with a turning icon appears in the top bar and opens the release page. Code: `crates/desktop/src/updates.rs`, `ui/src/Updates.tsx`.
+- The check starts on at the owner's request, the one exception to ADR 0009. The switch is in Settings, Internet. Decision: ADR 0016.
+- Published beta 1 does not have this. The next release needs new text in its notes and in `site/index.html`; docs/BUILD.md says which. Publishing it needs the owner's approval.
+- P06 keeps signed updates that install themselves.
+- Evidence and checks not run: docs/evidence/update-notice.
+
 ## 2026-12-19: first public beta for macOS (Claude, branch agent/release-beta, issue #172)
 
 - Version 1.0.0-beta.1. `scripts/release-macos.sh` builds the installer; docs/BUILD.md says what to update for the next one.
