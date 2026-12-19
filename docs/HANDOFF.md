@@ -4,7 +4,7 @@ Date: 2026-12-18. Phase: milestone 0.6 accepted, 0.7 in progress (P01 merged). M
 
 ## P04 plugin work in progress
 
-PR #160 remains draft. See docs/evidence/p04/README.md. The desktop file picker needs another test with a uniquely identified build. P05 and P06 remain open.
+PR #160 contains the plugin runtime. The desktop install, run, disable and uninstall flow passed. See docs/evidence/p04/README.md. P05 and P06 remain open.
 
 ## 2026-12-18 P03, PR #159
 
