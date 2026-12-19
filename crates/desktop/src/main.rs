@@ -362,14 +362,17 @@ fn book_progress(storage: &Storage, book_id: &str) -> CmdResult<BookProgress> {
             .iter()
             .map(|r| (r.chapter, r.plan.concepts.len()))
             .collect();
+    let gone = text_gone(&record);
     let teachable: Vec<usize> = chapters(&record.toc, record.page_or_chapter_count)
         .into_iter()
         .filter(|c| {
-            plans.contains_key(&c.index)
-                || gzre_teaching::is_teachable(
-                    &c.title,
-                    chapter_text(&record.units, c).chars().count(),
-                )
+            // Without the text its length is not known, so only titles count.
+            let chars = if gone {
+                usize::MAX
+            } else {
+                chapter_text(&record.units, c).chars().count()
+            };
+            plans.contains_key(&c.index) || gzre_teaching::is_teachable(&c.title, chars)
         })
         .map(|c| c.index)
         .collect();
@@ -384,8 +387,7 @@ fn book_progress(storage: &Storage, book_id: &str) -> CmdResult<BookProgress> {
         (passed as f32 * mapped as f32 / (concepts as f32 * teachable.len() as f32)).min(1.0)
     };
     let started = progress.last.is_some() || !progress.done.is_empty();
-    // Without the book's text, its unmapped chapters are not known.
-    let whole = mapped == teachable.len() && !text_gone(&record);
+    let whole = mapped == teachable.len();
     let finished = whole && concepts > 0 && passed >= concepts;
     let total = if mapped == 0 {
         0
@@ -908,7 +910,11 @@ fn source_text(record: &BookRecord, chapter: &Chapter) -> CmdResult<String> {
     if text_gone(record) {
         return Err("This book's text isn't here, so nothing new can be made from it. Add the same book file to your library first.".into());
     }
-    Ok(chapter_text(&record.units, chapter))
+    let text = chapter_text(&record.units, chapter);
+    if text.trim().is_empty() {
+        return Err("There is no text for this chapter yet, so nothing new can be made from it. If the book is still being scanned, try again when that is done.".into());
+    }
+    Ok(text)
 }
 
 fn chapter_of(record: &BookRecord, index: usize) -> CmdResult<Chapter> {
@@ -1768,7 +1774,10 @@ async fn page_image(
             return Err("Only PDFs have printed pages.".to_string());
         }
         if record.source_unavailable {
-            return Err("The original file was removed from the library.".to_string());
+            return Err(
+                "The original file isn't in your library. Add the same book file to see its pages."
+                    .to_string(),
+            );
         }
         let digest =
             gzre_domain::AssetDigest::from_sha256_hex(record.asset_digest.clone()).map_err(err)?;

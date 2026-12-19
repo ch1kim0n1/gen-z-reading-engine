@@ -276,7 +276,7 @@ pub(crate) async fn read_paper(state: State<'_, Shared>, book_id: String) -> Cmd
         };
         let (excerpt, skipped) = gzre_teaching::paper_excerpt(&marked);
         if excerpt.trim().is_empty() {
-            return Err("This paper has no text to read yet.".into());
+            return Err("This paper's text isn't here yet. If it came in a library copy, add the same PDF to your library first.".into());
         }
         let prompt = gzre_teaching::paper_prompt(&title, &excerpt);
         let read = || {

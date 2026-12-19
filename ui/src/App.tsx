@@ -683,7 +683,7 @@ function Library({
     try {
       const book = await api.importBook(path);
       touchBook(book.id);
-      if (book.duplicate) notify(`${book.title} is already in your library, so it wasn't added twice.`);
+      if (book.duplicate) notify(`${book.title} was already in your library. It is still one book, and its file is in place.`);
       else play("ready");
       if (book.scanning) api.books().then(setBooks, fail);
       else onOpen(book);
@@ -930,7 +930,7 @@ function BookTile({
           {b.creators[0] ? `${b.creators[0]} · ` : ""}
           {b.format === "epub" ? "EPUB" : `${b.pages} pages`}
           {b.editions > 0 && ` · ${b.editions + 1} editions`}
-          {b.source_removed && " · original file removed"}
+          {b.source_removed && " · no original file"}
         </div>
         <div
           className="cover-progress"

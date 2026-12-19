@@ -1759,6 +1759,12 @@ mod tests {
         };
         let before = chapters(&from);
         assert!(before.len() == 2 && before[1].start_page > 1);
+        from.put(
+            PLAN_KIND,
+            serde_json::json!({"book_id": a, "chapter": 0, "plan": {"summary": "One", "concepts": [
+                {"title": "C", "why": "W"}
+            ]}}),
+        );
 
         // The same holds for a copy of the copy.
         let mut to = shelf("epub");
@@ -1773,10 +1779,20 @@ mod tests {
             let b = crate::load(&s.storage, &a).unwrap();
             assert!(crate::source_text(&b, &before[0]).is_err());
         }
-        // With the file, the chapters come from the file again.
+        // One chapter of two is done, not the whole book.
+        to.set(
+            &crate::progress_key(&a),
+            serde_json::json!({"passed": ["0/0"]}),
+        );
+        let p = crate::book_progress(&to.storage, &a).unwrap();
+        assert!(p.passed == 1 && p.share == 0.5 && p.concepts == 2 && !p.finished);
+
+        // With the file, the chapters come from the file again. These pages
+        // are scans, so there is nothing to write from until they are read.
         to.import("mine.pdf", b"");
         let b = to.book(&a);
-        assert!(b.toc.is_empty() && b.page_or_chapter_count == count);
+        assert!(b.toc.is_empty() && b.page_or_chapter_count == count && !b.source_unavailable);
+        assert!(crate::source_text(&b, &before[0]).is_err());
     }
 
     /// Only what the lessons and comics say now goes, not what the learner
