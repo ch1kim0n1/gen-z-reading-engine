@@ -384,7 +384,9 @@ fn book_progress(storage: &Storage, book_id: &str) -> CmdResult<BookProgress> {
         (passed as f32 * mapped as f32 / (concepts as f32 * teachable.len() as f32)).min(1.0)
     };
     let started = progress.last.is_some() || !progress.done.is_empty();
-    let finished = mapped == teachable.len() && concepts > 0 && passed >= concepts;
+    // Without the book's text, its unmapped chapters are not known.
+    let whole = mapped == teachable.len() && !text_gone(&record);
+    let finished = whole && concepts > 0 && passed >= concepts;
     let total = if mapped == 0 {
         0
     } else {
@@ -396,7 +398,7 @@ fn book_progress(storage: &Storage, book_id: &str) -> CmdResult<BookProgress> {
         share,
         passed,
         concepts: total.max(passed),
-        estimated: mapped < teachable.len(),
+        estimated: !whole,
     })
 }
 
@@ -895,7 +897,7 @@ fn numbered(mut record: BookRecord) -> BookRecord {
     record
 }
 
-/// A book that came in a library copy without its file and text.
+/// A book without its file and text, as one from a library copy made to share.
 fn text_gone(record: &BookRecord) -> bool {
     record.source_unavailable && record.units.iter().all(|u| u.text.trim().is_empty())
 }
@@ -904,7 +906,7 @@ fn text_gone(record: &BookRecord) -> bool {
 /// things up.
 fn source_text(record: &BookRecord, chapter: &Chapter) -> CmdResult<String> {
     if text_gone(record) {
-        return Err("This book came without its text, so nothing new can be made from it. Add the same book file to your library first.".into());
+        return Err("This book's text isn't here, so nothing new can be made from it. Add the same book file to your library first.".into());
     }
     Ok(chapter_text(&record.units, chapter))
 }
@@ -2102,6 +2104,7 @@ fn lesson_with(
         let ch = chapter_of(&record, chapter)?;
         (record, ch, plan, profile::learner_for(&storage, book_id))
     };
+    let source = source_text(&record, &ch)?;
     // M05 comparison (opt-in): a concept in the standard arm gets the lesson
     // anyone would get, without the learner profile.
     let first_lesson = cached::<LessonRecord>(&*state.storage()?, LESSON_KIND, |r| {
@@ -2129,7 +2132,6 @@ fn lesson_with(
     if let Some(d) = &depth {
         learner.depth = d.clone();
     }
-    let source = source_text(&record, &ch)?;
     let book_title = gzre_teaching::clean_title(&record.title);
     // The prompt gets the pages most relevant to this concept; quotes are still
     // verified against the whole chapter.

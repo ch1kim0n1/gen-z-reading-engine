@@ -1159,7 +1159,7 @@ function BookView({
           </div>
         </div>
         {outline.text_gone ? (
-          <p className="by">Without the book's text. Add the same book file to read it and make new lessons.</p>
+          <p className="by">The book's text isn't here. Add the same book file to read it and make new lessons.</p>
         ) : (
           <button className="btn read-book" onClick={() => onRead(null)}>
             <BookOpen size={14} /> Read the book
@@ -1315,7 +1315,7 @@ function BookView({
             outline.text_gone ? (
               <div className="map-cta">
                 <h3>No lessons for this chapter</h3>
-                <p>The copy you brought in has none, and it came without the book's text to make them from.</p>
+                <p>There are none yet, and the book's text isn't here to make them from.</p>
               </div>
             ) : !current.teachable ? (
               <div className="map-cta">
