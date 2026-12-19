@@ -95,7 +95,7 @@ export function ComfortButton() {
       name="Reading settings"
       label={
         <>
-          <Type size={14} /> Text
+          <Type size={14} /> <span className="bar-word">Text</span>
         </>
       }
     >

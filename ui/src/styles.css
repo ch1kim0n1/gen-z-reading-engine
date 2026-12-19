@@ -231,7 +231,10 @@ h1 { letter-spacing: -0.02em; }
 .lesson-bar {
   position: sticky; top: 0; z-index: 6; display: flex; align-items: center; gap: var(--size-4);
   height: 46px; padding: 0 var(--size-16); background: var(--bg); border-bottom: 1px solid var(--line);
+  container: lesson-bar / inline-size;
 }
+/* With both side panels open the page is narrow: icons alone, named for screen readers. */
+@container lesson-bar (max-width: 520px) { .bar-word { display: none; } }
 .lesson-at { margin-right: auto; color: var(--fg-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .lesson-extras { scroll-margin-top: var(--size-16); }
 .menu { display: grid; gap: 1px; }

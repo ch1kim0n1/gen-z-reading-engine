@@ -600,6 +600,7 @@ export function LessonView({
   useEffect(() => {
     if (!keys) return;
     const back = document.activeElement as HTMLElement | null;
+    document.querySelector<HTMLElement>(".keys-pop button")?.focus();
     return () => back?.focus?.();
   }, [keys]);
   useEffect(() => {
@@ -680,12 +681,12 @@ export function LessonView({
                   Concept {concept + 1}
                   {total ? ` of ${total}` : ""}
                 </span>
-                <button className={`btn ghost ${showSource ? "on" : ""}`} aria-pressed={showSource} onClick={() => (showSource ? setShowSource(false) : openSource())}>
-                  <BookOpen size={14} /> Original text
+                <button className={`btn ghost ${showSource ? "on" : ""}`} aria-pressed={showSource} aria-label="Original text" onClick={() => (showSource ? setShowSource(false) : openSource())}>
+                  <BookOpen size={14} /> <span className="bar-word">Original text</span>
                 </button>
                 {voicePrefs().listen && (
-                  <button className={`btn ghost ${listening ? "on" : ""}`} aria-expanded={listening} onClick={() => toggle(listening, setListening)}>
-                    <Volume2 size={14} /> Listen
+                  <button className={`btn ghost ${listening ? "on" : ""}`} aria-expanded={listening} aria-label="Listen" onClick={() => toggle(listening, setListening)}>
+                    <Volume2 size={14} /> <span className="bar-word">Listen</span>
                   </button>
                 )}
                 <ComfortButton />
@@ -693,7 +694,7 @@ export function LessonView({
                   name="More actions"
                   label={
                     <>
-                      <MoreHorizontal size={14} /> More
+                      <MoreHorizontal size={14} /> <span className="bar-word">More</span>
                     </>
                   }
                 >
@@ -1253,7 +1254,7 @@ export function LessonView({
                     </div>
                   ))}
                 </dl>
-                <button className="btn" autoFocus onClick={() => setKeys(false)}>
+                <button className="btn" onClick={() => setKeys(false)}>
                   Close
                 </button>
               </div>
