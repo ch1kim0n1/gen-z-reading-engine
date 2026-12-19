@@ -745,8 +745,8 @@ export const api = {
     invoke<Highlight>("add_highlight", { bookId, page, text }),
   annotateLesson: (bookId: string, chapter: number, concept: number, text: string, note = "") =>
     invoke<Highlight>("add_highlight", { bookId, page: 0, text, lesson: [chapter, concept], note }),
-  setHighlightNote: (bookId: string, id: string, note: string) =>
-    invoke<Highlight[]>("edit_highlight", { bookId, id, note }),
+  setHighlightNote: (bookId: string, id: string, note: string, expected?: string) =>
+    invoke<Highlight[]>("edit_highlight", { bookId, id, note, expected }),
   deleteHighlight: (bookId: string, id: string) =>
     invoke<Highlight[]>("edit_highlight", { bookId, id, delete: true }),
   explanations: (bookId: string, chapter: number, concept: number) =>

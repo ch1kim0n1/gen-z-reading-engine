@@ -19,6 +19,7 @@ mod portable;
 mod profile;
 mod remind;
 mod research;
+mod sync;
 mod translate;
 mod videos;
 mod voice;
@@ -1771,9 +1772,15 @@ fn edit_highlight(
     id: String,
     note: Option<String>,
     delete: Option<bool>,
+    expected: Option<String>,
 ) -> CmdResult<Vec<Highlight>> {
     let mut storage = state.storage()?;
     let mut all = load_highlights(&storage, &book_id)?;
+    if let Some(previous) = expected
+        && !all.iter().any(|h| h.id == id && h.note == previous)
+    {
+        return Err("This note changed. Reopen it before saving.".into());
+    }
     if delete == Some(true) {
         all.retain(|h| h.id != id);
     } else if let Some(note) = note {
@@ -3625,6 +3632,10 @@ fn main() {
             profile::save_profile,
             profile::delete_profile,
             backup::backups_view,
+            sync::sync_notes,
+            sync::sync_key,
+            sync::exchange_note,
+            sync::apply_note,
             backup::choose_backup_folder,
             backup::back_up_now,
             backup::stop_backups,
