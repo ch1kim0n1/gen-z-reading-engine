@@ -124,12 +124,7 @@ pub(crate) async fn install_plugin(
 ) -> CmdResult<Vec<Info>> {
     let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let Some(picked) = app
-            .dialog()
-            .file()
-            .add_filter("WebAssembly", &["wasm"])
-            .blocking_pick_file()
-        else {
+        let Some(picked) = app.dialog().file().blocking_pick_file() else {
             return load(&*state.storage()?).map(list);
         };
         let path = picked.into_path().map_err(err)?;
