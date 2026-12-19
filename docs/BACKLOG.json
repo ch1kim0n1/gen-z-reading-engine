@@ -1421,8 +1421,8 @@
         "P01"
       ],
       "title": "Versioned backups, recovery and migrations",
-      "status": "backlog",
-      "evidence": [],
+      "status": "testing",
+      "evidence": ["docs/evidence/p02/README.md, PR #158. Repair and restore passed. Automatic relaunch and visual review open."],
       "visual_direction": [
         "VD01"
       ]

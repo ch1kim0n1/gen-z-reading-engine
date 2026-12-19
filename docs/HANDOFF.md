@@ -2,6 +2,10 @@
 
 Date: 2026-12-18. Phase: milestone 0.6 accepted, 0.7 in progress (P01 merged). Milestones 0.1 to 0.3, 0.5 and 0.6 signed off (gates #1, #2, #3, #5 and #6 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
 
+## 2026-12-18 P02 (#46, PR #158)
+
+Owner approved ADR 0011. See docs/evidence/p02 for the desktop recovery drill and remaining checks. Next is #47. The owner approved optional encrypted note sync via a self-hosted folder with separate recovery key and manual conflicts, executable plugins via wasmi with bounded plain text and no system imports, and temporary test signing only for stable and preview update drills. Production signing and release remain outside this approval.
+
 ## 2026-12-18: removing a book removes all of it (agent, branch agent/remove-book-leftovers, issue #154, PR #156)
 
 - "Remove everything" now deletes every record and setting that names the book, found by the book's id instead of a list of kinds. A new kind goes too, as long as its record has `book_id` or its setting key ends in `:<book id>`. Code: `remove` and `records_of` in `crates/desktop/src/main.rs`.

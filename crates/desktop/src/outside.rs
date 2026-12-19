@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use super::*;
 
-const ACCESS_KEY: &str = "outside-access-v1";
+pub(crate) const ACCESS_KEY: &str = "outside-access-v1";
 const TIMEOUT: Duration = Duration::from_secs(45);
 const MAX_HOPS: usize = 3;
 const COVERS: &str = "https://covers.openlibrary.org/";
