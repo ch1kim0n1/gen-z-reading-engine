@@ -759,7 +759,8 @@ export function MangaSettingsPane({ reason }: { reason: string }) {
             </label>
           </div>
           <p className="spend">
-            Spent so far: ${m.spent_usd.toFixed(2)} of ${m.budget_usd}. A drawing that could go over the limit is refused
+            Saving a new key sends it once to OpenAI, to check it. Saving with a limit above 0 allows drawing there; 0
+            turns it off. Spent so far: ${m.spent_usd.toFixed(2)} of ${m.budget_usd}. A drawing that could go over the limit is refused
             before anything is sent.
           </p>
           <div className="row">

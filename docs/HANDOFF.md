@@ -2,6 +2,14 @@
 
 Date: 2026-12-18. Phase: milestone 0.6 accepted, 0.7 in progress (P01 and P02 accepted). Milestones 0.1 to 0.3, 0.5 and 0.6 signed off (gates #1, #2, #3, #5 and #6 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
 
+## 2026-12-18: provider keys belong to one address (Claude, branch agent/key-per-endpoint, issue #163)
+
+- The key and permission for a cloud provider are stored per address. Code: `cloud_slot` in `crates/inference/src/lib.rs`, `crates/desktop/src/provider.rs`. ADR 0014, proposed.
+- `Storage::save_provider` writes settings, permission and key together and refuses a save from a form that is out of date. Use it for any provider with a key. The AI provider, comics and YouTube do.
+- After the update, a cloud provider needs one visit to Settings: the earlier key is offered there and is not sent before that.
+- A spending limit of 0 now stays 0. The form used to put $5 back.
+- Evidence and checks not run: docs/evidence/p05.
+
 ## P05 cover cleanup
 
 The codex/p05-cleanup branch adds confirmed removal of generated cover thumbnails. Tests and the isolated empty-cache desktop flow passed. See docs/evidence/p05. The rest of #49 and #50 remains open.

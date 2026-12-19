@@ -354,6 +354,7 @@ fn draw(
         ureq::Agent::config_builder()
             .timeout_global(Some(TIMEOUT))
             .http_status_as_error(false)
+            .max_redirects(0)
             .build(),
     );
     let auth = format!("Bearer {key}");
@@ -974,7 +975,10 @@ pub(crate) async fn save_manga_settings(
     if !model.starts_with("gpt-image") {
         return Err("Use one of OpenAI's gpt-image models.".into());
     }
+    let budget = to_micro(input.budget_usd)?;
     let key = input.api_key.trim().to_string();
+    let p = provider();
+    let seen = state.storage()?.provider_revision(&p).map_err(err)?;
     if !key.is_empty() {
         let check = key.clone();
         tauri::async_runtime::spawn_blocking(move || gzre_inference::check_cloud_key(API, &check))
@@ -984,38 +988,29 @@ pub(crate) async fn save_manga_settings(
                 "OpenAI didn't accept that key. Check that the whole key was pasted.".to_string()
             })?;
     }
-    let budget = to_micro(input.budget_usd)?;
-    let p = provider();
-    let mut storage = state.storage()?;
-    storage
-        .set_setting(
-            SETTINGS_KEY,
-            &MangaSettings {
+    let key = (!key.is_empty()).then_some((&p, Some(key.as_str())));
+    state
+        .storage()?
+        .save_provider(&state.secrets, &p, seen, key, |s| {
+            let settings = MangaSettings {
                 engine,
                 model,
                 quality,
-            },
-        )
-        .map_err(err)?;
-    // Saving a budget above zero is the learner's permission to send storyboards to OpenAI.
-    storage
-        .upsert_provider_policy(&ProviderPolicy {
-            provider_id: p.clone(),
-            cloud_allowed: budget > 0,
-            budget_microusd: budget,
-            updated_at: utc_now_iso(),
+            };
+            s.set_setting(SETTINGS_KEY, &settings)?;
+            // Saving a budget above zero is the learner's permission to send storyboards to OpenAI.
+            s.upsert_provider_policy(&ProviderPolicy {
+                provider_id: p.clone(),
+                cloud_allowed: budget > 0,
+                budget_microusd: budget,
+                updated_at: utc_now_iso(),
+            })?;
+            s.audit(
+                "settings",
+                "manga image settings updated; secret value omitted",
+            )
         })
-        .map_err(err)?;
-    if !key.is_empty() {
-        state.secrets.set_provider_secret(&p, &key).map_err(err)?;
-    }
-    storage
-        .audit(
-            "settings",
-            "manga image settings updated; secret value omitted",
-        )
-        .map_err(err)?;
-    Ok(())
+        .map_err(crate::provider::not_saved)
 }
 
 #[cfg(test)]

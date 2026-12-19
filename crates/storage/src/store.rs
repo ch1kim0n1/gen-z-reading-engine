@@ -7,7 +7,7 @@ use gzre_domain::{
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
 
-use crate::StorageKey;
+use crate::{SecretStore, StorageKey};
 
 pub type StorageResult<T> = Result<T, StorageError>;
 
@@ -35,6 +35,10 @@ pub enum StorageError {
         "The library couldn't be updated for this version of the app. Nothing in it was changed. ({0})"
     )]
     UpgradeFailed(String),
+    #[error(
+        "These settings were changed in the meantime. Nothing was saved. Look at them again, then save."
+    )]
+    Stale,
     #[error("record not found: {0}")]
     NotFound(String),
     #[error("asset operation denied: {0}")]
@@ -92,6 +96,10 @@ pub struct UsageRecord {
     pub cost_microusd: i64,
     pub request_hash: String,
     pub created_at: String,
+}
+
+fn revision_key(provider: &ProviderId) -> String {
+    format!("provider-revision:{provider}")
 }
 
 pub struct Storage {
@@ -617,6 +625,56 @@ impl Storage {
             .map_err(Into::into)
     }
 
+    /// How often this provider's settings were saved. Read it with what the
+    /// user sees, or before a check that takes time, and pass it to `save_provider`.
+    pub fn provider_revision(&self, provider: &ProviderId) -> StorageResult<i64> {
+        Ok(self.setting(&revision_key(provider))?.unwrap_or(0))
+    }
+
+    /// Saves a provider's settings and permission (`work`) and its key, all of
+    /// them or none. Refused when another save came after `seen` was read.
+    /// `key` names the keychain entry; `None` in it removes the key.
+    pub fn save_provider(
+        &mut self,
+        secrets: &dyn SecretStore,
+        provider: &ProviderId,
+        seen: i64,
+        key: Option<(&ProviderId, Option<&str>)>,
+        work: impl FnOnce(&mut Self) -> StorageResult<()>,
+    ) -> StorageResult<()> {
+        let put = |slot: &ProviderId, value: Option<&str>| match value {
+            Some(value) => secrets.set_provider_secret(slot, value),
+            None => secrets.delete_provider_secret(slot),
+        };
+        if self.provider_revision(provider)? != seen {
+            return Err(StorageError::Stale);
+        }
+        // The keychain may wait for the user, so it goes before the transaction:
+        // other connections could not write meanwhile.
+        let old = match key {
+            Some((slot, value)) => {
+                let old = secrets.provider_secret(slot)?;
+                put(slot, value)?;
+                Some((slot, old))
+            }
+            None => None,
+        };
+        let saved = self.all_or_nothing(|s| {
+            // Another copy of the app may have saved since.
+            if s.provider_revision(provider)? != seen {
+                return Err(StorageError::Stale);
+            }
+            work(s)?;
+            s.set_setting(&revision_key(provider), &(seen + 1))
+        });
+        if saved.is_err()
+            && let Some((slot, old)) = old
+        {
+            let _ = put(slot, old.as_deref());
+        }
+        saved
+    }
+
     pub fn upsert_provider_policy(&mut self, policy: &ProviderPolicy) -> StorageResult<()> {
         self.conn.execute(
             "INSERT INTO provider_policies(provider_id,cloud_allowed,budget_microusd,updated_at) VALUES (?1,?2,?3,?4)
@@ -875,6 +933,43 @@ mod tests {
             .all_or_nothing(|s| s.insert_record(&record))
             .expect("kept");
         assert_eq!(storage.records().expect("records")[1], record);
+    }
+
+    #[test]
+    fn a_provider_save_the_library_refuses_puts_the_old_key_back() {
+        let temp = TempDir::new().expect("temp");
+        let (mut storage, _) = test_storage(&temp);
+        let secrets = MemorySecretStore::new();
+        let (provider, slot) = (ProviderId::openai_compatible(), ProviderId::new());
+        let save = |storage: &mut Storage, seen, key, broken: bool| {
+            storage.save_provider(&secrets, &provider, seen, Some((&slot, Some(key))), |s| {
+                if broken {
+                    // Passes here and fails at the end, after the key is written.
+                    s.conn.execute_batch(
+                        "PRAGMA defer_foreign_keys=ON;
+                         INSERT INTO asset_references(id,digest,owner_kind,owner_id,created_at)
+                         VALUES ('r','missing','k','o','now');",
+                    )?;
+                }
+                s.set_setting("answer", &key)
+            })
+        };
+        let kept = |storage: &Storage| {
+            assert_eq!(storage.setting("answer").unwrap(), Some("one".to_string()));
+            assert_eq!(secrets.provider_secret(&slot).unwrap().unwrap(), "one");
+            assert_eq!(storage.provider_revision(&provider).unwrap(), 1);
+        };
+        save(&mut storage, 0, "one", false).expect("first");
+        assert!(matches!(
+            save(&mut storage, 1, "two", true),
+            Err(StorageError::Sqlite(_))
+        ));
+        kept(&storage);
+        assert!(matches!(
+            save(&mut storage, 0, "two", false),
+            Err(StorageError::Stale)
+        ));
+        kept(&storage);
     }
 
     #[test]

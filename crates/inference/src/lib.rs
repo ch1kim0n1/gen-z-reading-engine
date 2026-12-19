@@ -355,11 +355,12 @@ impl<'a> InferenceService<'a> {
                 request.provider_id
             )));
         }
+        let slot = cloud_slot(&cloud_settings.cloud_base_url)?;
         let policy = self
             .storage
-            .provider_policy(&request.provider_id)?
+            .provider_policy(&slot)?
             .unwrap_or(ProviderPolicy {
-                provider_id: request.provider_id.clone(),
+                provider_id: slot,
                 cloud_allowed: false,
                 budget_microusd: 0,
                 updated_at: utc_now_iso(),
@@ -437,7 +438,7 @@ impl<'a> InferenceService<'a> {
 
         let secret = self
             .secrets
-            .provider_secret(&request.provider_id)?
+            .provider_secret(&cloud_slot(&cloud_settings.cloud_base_url)?)?
             .ok_or_else(|| InferenceError::MissingSecret(request.provider_id.to_string()))?;
         let backend = execute_cloud(request, cloud_settings, &secret)?;
         let usage = backend.usage.unwrap_or(TokenUsage {
@@ -537,6 +538,15 @@ fn validate_cloud_settings(settings: &FoundationInferenceSettings) -> InferenceR
     Ok(())
 }
 
+/// Where the key and the permission for one cloud address are kept, so neither
+/// can be used for another address (ADR 0014). Spending is still counted under
+/// `CLOUD_PROVIDER`, over all addresses.
+pub fn cloud_slot(base_url: &str) -> InferenceResult<ProviderId> {
+    let url = validate_cloud_base_url(base_url.trim())?;
+    let digest = hex::encode(sha2::Sha256::digest(url.as_str().trim_end_matches('/')));
+    Ok(ProviderId::parse(format!("cloud-{}", &digest[..40])).expect("lowercase hex is a valid id"))
+}
+
 /// Check an API key with the provider's free `GET /models` before saving it.
 /// Only a 401/403 counts as a rejected key: some providers have no `/models`
 /// route, and an outage shouldn't block saving.
@@ -547,6 +557,8 @@ pub fn check_cloud_key(base_url: &str, key: &str) -> InferenceResult<()> {
         ureq::Agent::config_builder()
             .timeout_global(Some(Duration::from_secs(15)))
             .http_status_as_error(false)
+            // A redirect would take the key to an address the user didn't pick.
+            .max_redirects(0)
             .build(),
     );
     // Anthropic's model list wants `x-api-key`; OpenAI-style APIs want Bearer.
@@ -567,7 +579,7 @@ pub fn check_cloud_key(base_url: &str, key: &str) -> InferenceResult<()> {
     }
 }
 
-fn validate_cloud_base_url(value: &str) -> InferenceResult<()> {
+fn validate_cloud_base_url(value: &str) -> InferenceResult<Url> {
     let url = Url::parse(value).map_err(|error| {
         InferenceError::InvalidCloudConfig(format!("base URL cannot be parsed: {error}"))
     })?;
@@ -587,7 +599,7 @@ fn validate_cloud_base_url(value: &str) -> InferenceResult<()> {
             "cloud base URL must use HTTPS; HTTP is allowed only for loopback tests".to_string(),
         ));
     }
-    Ok(())
+    Ok(url)
 }
 
 fn estimate_prompt_tokens(prompt: &str) -> i64 {
@@ -654,6 +666,8 @@ fn execute_cloud(
         ureq::Agent::config_builder()
             .timeout_global(Some(CLOUD_TIMEOUT))
             .http_status_as_error(false)
+            // Nor is a request followed to another address.
+            .max_redirects(0)
             .build(),
     );
     let send = |body: &serde_json::Value| -> InferenceResult<(u16, serde_json::Value)> {
@@ -677,7 +691,7 @@ fn execute_cloud(
         }
         (status, response) = send(&body)?;
     }
-    if status >= 400 {
+    if status >= 300 {
         // Surface the provider's own message ("model not found", "invalid
         // key"...) instead of a bare status code. Never includes the secret.
         let detail = response
@@ -1167,10 +1181,10 @@ mod tests {
         let _ = reader.read_exact(&mut body);
     }
 
-    fn set_cloud_policy(storage: &mut Storage, allowed: bool, budget: i64) {
+    fn set_cloud_policy(storage: &mut Storage, base_url: &str, allowed: bool, budget: i64) {
         storage
             .upsert_provider_policy(&ProviderPolicy {
-                provider_id: ProviderId::openai_compatible(),
+                provider_id: cloud_slot(base_url).expect("slot"),
                 cloud_allowed: allowed,
                 budget_microusd: budget,
                 updated_at: utc_now_iso(),
@@ -1178,15 +1192,25 @@ mod tests {
             .expect("policy");
     }
 
+    fn allow(
+        storage: &mut Storage,
+        secrets: &MemorySecretStore,
+        base_url: &str,
+        allowed: bool,
+        budget: i64,
+    ) {
+        set_cloud_policy(storage, base_url, allowed, budget);
+        secrets
+            .set_provider_secret(&cloud_slot(base_url).expect("slot"), "sk-test-secret")
+            .expect("secret");
+    }
+
     #[test]
     fn denied_cloud_makes_zero_network_requests() {
         let temp = TempDir::new().expect("temp");
         let (mut storage, secrets) = storage_fixture(&temp);
         let (base_url, hits) = mock_server("{}");
-        set_cloud_policy(&mut storage, false, 1_000_000_000);
-        secrets
-            .set_provider_secret(&ProviderId::openai_compatible(), "sk-test-secret")
-            .expect("secret");
+        allow(&mut storage, &secrets, &base_url, false, 1_000_000_000);
         let mut pool = LocalBackendPool::new();
         let mut service = InferenceService::new(&mut storage, &secrets, &mut pool);
         let request = InferenceRequest::cloud("test-model", "hello");
@@ -1202,10 +1226,7 @@ mod tests {
         let temp = TempDir::new().expect("temp");
         let (mut storage, secrets) = storage_fixture(&temp);
         let (base_url, hits) = mock_server("{}");
-        set_cloud_policy(&mut storage, true, 0);
-        secrets
-            .set_provider_secret(&ProviderId::openai_compatible(), "sk-test-secret")
-            .expect("secret");
+        allow(&mut storage, &secrets, &base_url, true, 0);
         let mut pool = LocalBackendPool::new();
         let mut service = InferenceService::new(&mut storage, &secrets, &mut pool);
         let request = InferenceRequest::cloud("test-model", "hello");
@@ -1221,7 +1242,7 @@ mod tests {
         let temp = TempDir::new().expect("temp");
         let (mut storage, secrets) = storage_fixture(&temp);
         let (base_url, hits) = mock_server("{}");
-        set_cloud_policy(&mut storage, true, 1_000_000_000);
+        set_cloud_policy(&mut storage, &base_url, true, 1_000_000_000);
         let mut pool = LocalBackendPool::new();
         let mut service = InferenceService::new(&mut storage, &secrets, &mut pool);
         let request = InferenceRequest::cloud("test-model", "hello");
@@ -1233,15 +1254,73 @@ mod tests {
     }
 
     #[test]
+    fn one_address_has_one_slot_however_it_is_written() {
+        let slot = |url| cloud_slot(url).expect("valid");
+        assert_eq!(
+            slot("https://api.one.com/v1"),
+            slot(" HTTPS://API.one.com:443/v1/ ")
+        );
+        assert_ne!(
+            slot("https://api.one.com/v1"),
+            slot("https://api.two.com/v1")
+        );
+        assert_ne!(
+            slot("https://api.one.com/v1"),
+            slot("https://api.one.com/v2")
+        );
+        assert_ne!(slot("http://127.0.0.1:1234"), slot("http://127.0.0.1:1235"));
+    }
+
+    #[test]
+    fn a_key_and_permission_for_one_address_never_reach_another() {
+        let temp = TempDir::new().expect("temp");
+        let (mut storage, secrets) = storage_fixture(&temp);
+        let (first, first_hits) = mock_server("{}");
+        let (second, second_hits) = mock_server("{}");
+        allow(&mut storage, &secrets, &first, true, 1_000_000_000);
+        let mut pool = LocalBackendPool::new();
+        let request = InferenceRequest::cloud("test-model", "hello");
+        let mut service = InferenceService::new(&mut storage, &secrets, &mut pool);
+        let error = service
+            .execute(&request, &cloud_settings(second.clone()))
+            .expect_err("must deny");
+        assert!(matches!(error, InferenceError::CloudDenied(_)), "{error}");
+        assert_eq!(second_hits.load(Ordering::SeqCst), 0);
+        assert_eq!(first_hits.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn a_redirect_is_not_followed_with_the_key_or_the_prompt() {
+        for status in [302, 307] {
+            let (other, other_hits) = mock_server("{}");
+            let listener = TcpListener::bind(("127.0.0.1", 0)).expect("bind");
+            let from = format!("http://{}", listener.local_addr().expect("addr"));
+            std::thread::spawn(move || {
+                for stream in listener.incoming() {
+                    let Ok(mut stream) = stream else { break };
+                    read_http_request(&mut stream);
+                    let _ = stream.write_all(
+                    format!(
+                        "HTTP/1.1 {status} Moved\r\nlocation: {other}/x\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
+                    )
+                    .as_bytes(),
+                );
+                }
+            });
+            let _ = check_cloud_key(&from, "made-up");
+            let request = InferenceRequest::cloud("test-model", "hello");
+            assert!(execute_cloud(&request, &cloud_settings(from), "made-up").is_err());
+            assert_eq!(other_hits.load(Ordering::SeqCst), 0);
+        }
+    }
+
+    #[test]
     fn cloud_success_records_usage_and_redacts_secret() {
         let temp = TempDir::new().expect("temp");
         let (mut storage, secrets) = storage_fixture(&temp);
         let response_body = r#"{"choices":[{"message":{"content":"cloud ok"}}],"usage":{"prompt_tokens":5,"completion_tokens":2}}"#;
         let (base_url, hits) = mock_server(response_body);
-        set_cloud_policy(&mut storage, true, 1_000_000_000);
-        secrets
-            .set_provider_secret(&ProviderId::openai_compatible(), "sk-test-secret")
-            .expect("secret");
+        allow(&mut storage, &secrets, &base_url, true, 1_000_000_000);
         let mut pool = LocalBackendPool::new();
         let response = {
             let mut service = InferenceService::new(&mut storage, &secrets, &mut pool);

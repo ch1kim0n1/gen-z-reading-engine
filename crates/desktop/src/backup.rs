@@ -1327,10 +1327,21 @@ mod tests {
         };
         live.save_visual_profile(&profile).unwrap();
         live.set_setting("reader.scale", &125).unwrap();
+        // Allowed when the backup was made, for one address; revoked since.
+        let cloud = gzre_inference::cloud_slot("https://api.one.example/v1").unwrap();
+        let cloud_policy = |allowed| gzre_storage::ProviderPolicy {
+            provider_id: cloud.clone(),
+            cloud_allowed: allowed,
+            budget_microusd: 5_000_000,
+            updated_at: String::new(),
+        };
+        let allowed = |s: &Storage| s.provider_policy(&cloud).unwrap().unwrap().cloud_allowed;
+        live.upsert_provider_policy(&cloud_policy(true)).unwrap();
         h.back_up().unwrap();
         let ready = prepare(&h.lib(), &h.key, &h.newest(), Some(&live)).unwrap();
         live.delete_setting(crate::outside::ACCESS_KEY).unwrap();
         live.delete_setting(PLAN_KEY).unwrap();
+        live.upsert_provider_policy(&cloud_policy(false)).unwrap();
         drop(live);
         let stage = h.lib().join(&ready.stage);
         confirm(&h.lib(), &stage, &h.key).unwrap();
@@ -1342,6 +1353,7 @@ mod tests {
             Some(profile)
         );
         assert_eq!(live.setting::<i32>("reader.scale").unwrap(), Some(125));
+        assert!(!allowed(&live));
         assert!(
             live.setting::<Value>(crate::outside::ACCESS_KEY)
                 .unwrap()
