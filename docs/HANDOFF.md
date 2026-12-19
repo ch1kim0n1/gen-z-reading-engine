@@ -22,7 +22,7 @@ Two isolated clients retained both offline edits. Remote mount and desktop check
 
 Owner approved ADR 0011. See docs/evidence/p02 for the desktop recovery drills. Automatic restart, restore into an empty library and restore from the damaged-library alert pass on main at bb7335a. Not run: "Go back and restart" on the merged build, VoiceOver, full keyboard, full disk, two app instances, a failed upgrade in the desktop app. Owner accepted P-02 on 2026-12-18 ("Accept P-02") with these checks open. They are listed on gate #7. VD01 signoff is still open. The owner approved optional encrypted note sync via a self-hosted folder with separate recovery key and manual conflicts, executable plugins via wasmi with bounded plain text and no system imports, and temporary test signing only for stable and preview update drills. Production signing and release remain outside this approval.
 
-## 2026-12-18: nothing is saved for a removed book (agent, branch agent/late-saves-after-removal, issue #157)
+## 2026-12-18: nothing is saved for a removed book (agent, branch agent/late-saves-after-removal, issue #157, PR #167)
 
 - Builds on PR #156, which is merged.
 - A lesson, answer, translation, comic plan or map that was still being made when its book was removed used to be saved afterwards, where no screen could delete it. Now the save is refused, and a message at the bottom of the window says so on any page.
