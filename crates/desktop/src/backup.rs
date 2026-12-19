@@ -553,6 +553,7 @@ fn refresh_permissions(storage: &mut Storage, live: Option<&Storage>) -> CmdResu
     let keys = [
         crate::outside::ACCESS_KEY,
         crate::plugins::KEY,
+        "asset-quota-bytes",
         crate::INFERENCE_SETTINGS_KEY,
         crate::manga::SETTINGS_KEY,
         PLAN_KEY,

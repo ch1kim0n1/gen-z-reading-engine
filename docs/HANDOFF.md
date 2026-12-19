@@ -2,6 +2,10 @@
 
 Date: 2026-12-18. Phase: milestone 0.6 accepted, 0.7 in progress (P01 merged). Milestones 0.1 to 0.3, 0.5 and 0.6 signed off (gates #1, #2, #3, #5 and #6 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
 
+## P05 storage quota increment
+
+Codex on codex/p05-controls, issue #49. A book-file limit and usage panel is implemented and the isolated Mac desktop save/reopen check passed. Independent review found and rechecked the library-copy transaction fix. See docs/evidence/p05. Remaining P05 privacy, accessible navigation and cleanup work is not complete. P06 remains open.
+
 ## P04 plugin work in progress
 
 PR #160 contains the plugin runtime. The desktop install, run, disable and uninstall flow passed. See docs/evidence/p04/README.md. P05 and P06 remain open.

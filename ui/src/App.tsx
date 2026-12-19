@@ -88,6 +88,7 @@ import { MangaShelf } from "./Manga";
 import { Discover } from "./Discover";
 import { OutsideSettings } from "./Outside";
 import { NoteSync } from "./NoteSync";
+import { StorageSettings } from "./StorageSettings";
 import { Plugins } from "./Plugins";
 import { BackupSettings } from "./Backup";
 import { CopySettings } from "./Copy";
@@ -1366,7 +1367,7 @@ const PRESETS: Preset[] = [
 ];
 const DEFAULT_BUDGET_USD = 5;
 
-type SettingsTab = "ai" | "manga" | "you" | "voice" | "models" | "internet" | "copy" | "sync" | "plugins" | "backups";
+type SettingsTab = "ai" | "manga" | "you" | "voice" | "models" | "internet" | "copy" | "sync" | "plugins" | "storage" | "backups";
 
 function SettingsModal({
   reason,
@@ -1497,6 +1498,9 @@ function SettingsModal({
               <button className={tab === "plugins" ? "on" : ""} aria-current={tab === "plugins"} onClick={() => setTab("plugins")}>
                 <Puzzle size={15} /> Plugins
               </button>
+              <button className={tab === "storage" ? "on" : ""} aria-current={tab === "storage"} onClick={() => setTab("storage")}>
+                <HardDrive size={15} /> Storage
+              </button>
               <button className="settings-kit" onClick={onKit}>
                 <SwatchBook size={15} /> Component library
               </button>
@@ -1518,6 +1522,8 @@ function SettingsModal({
               <NoteSync />
             ) : tab === "plugins" ? (
               <Plugins />
+            ) : tab === "storage" ? (
+              <StorageSettings />
             ) : tab === "backups" ? (
               <BackupSettings fail={fail} />
             ) : (
