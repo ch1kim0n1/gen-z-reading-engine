@@ -1,6 +1,16 @@
 # Current agent handoff
 
-Date: 2026-12-18. Phase: milestone 0.6 accepted, 0.7 not started. Milestones 0.1 to 0.3, 0.5 and 0.6 signed off (gates #1, #2, #3, #5 and #6 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
+Date: 2026-12-18. Phase: milestone 0.6 accepted, 0.7 in progress (P01 merged). Milestones 0.1 to 0.3, 0.5 and 0.6 signed off (gates #1, #2, #3, #5 and #6 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
+
+## 2026-12-18: P01 library copy (agent, branch agent/P01-portable-library, PR #153)
+
+- Settings, Library copy: save chosen books to one `.gzre` file ("For me" or "To share") and add the books of such a file to another library. Code: `crates/desktop/src/portable.rs`, `ui/src/Copy.tsx`. Format: ADR 0010, proposed.
+- Case P-01 passes in the desktop app, with a new data folder on the same Mac. Not run: a second computer, visual profiles in the app (unit tests only), and the refusal to make lessons when the book's text is missing. Evidence and known limits: docs/evidence/p01.
+- The desktop run found that the lessons of a shared copy could not be opened. Tests and reviews had missed it. Fixed in `6936b3c`.
+- A new kind of record stays out of "To share" until it is added to `SHARED_KINDS`.
+- Found, not fixed: removing a book with everything made from it (`BOOK_KINDS` in `main.rs`) leaves its comics, drawings, translations, learning evidence and reading positions in the database.
+- Waiting for the owner: P-01 acceptance, ADR 0010, VD01 (#150).
+- Next: P02 encrypted backups and recovery (#46). P04 and P05 do not depend on it. P06 needs the owner's signing keys.
 
 ## 2026-12-18: milestone 0.6, D01 to D05 (agent, branch agent/D01-narration, PR #148)
 

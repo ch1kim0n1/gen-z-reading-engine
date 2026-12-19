@@ -18,7 +18,7 @@ Format and rules: [ADR 0010](../../adr/0010-library-copy-format.md). Code: `crat
 
 ## Desktop run: case P-01
 
-Builds: the personal copy was saved and brought in on `3c46ae1`, the passage and note were read on `1d1ef9d`, and the rows marked (final) ran on `7f394e7`. The test library holds three books: The Art of War, a second book and a paper. Saved, then brought into a new empty data folder on the same Mac. A second computer was not used.
+Builds: the personal copy was saved and brought in on `3c46ae1`, the passage and note were read on `1d1ef9d`, and the rows marked (final) ran on `7f394e7`. `c5a86dd` came after the desktop run. Its changes are covered by tests and have not been looked at in the app. The test library holds three books: The Art of War, a second book and a paper. Saved, then brought into a new empty data folder on the same Mac. A second computer was not used.
 
 | Check | Result |
 |---|---|
@@ -31,8 +31,10 @@ Builds: the personal copy was saved and brought in on `3c46ae1`, the passage and
 | "To share": 14.4 MB, 5 entries; no book file, note, quiz answer, progress, profile or audio; each book file is listed with the reason | PASS |
 | The passage behind a lesson opens with its quote marked; the highlight and its note are in the book | PASS (`note.jpg`) |
 | The suggested file name has the learner's own date (final) | PASS |
-| "To share" brought into another empty library: lessons, manga and picture open, and the app says the book's text is not there (final) | NOT RUN |
-| A file whose lesson has a part with no content: the page shows a message and the rest of the app works (final) | NOT RUN |
+| "To share" brought into another empty library: lessons, manga and picture open, and the app says the book's text is not there (final) | PASS (`shared-book.jpg`, `shared-lesson.jpg`) |
+| A file whose lesson has a part with no content: the page shows a message and the rest of the app works (final) | PASS (`page-message.jpg`) |
+| Asking for a new lesson when the book's text is missing is refused (final) | NOT RUN: the test Mac has a saved cloud key, so a failed refusal would have sent a request. Read in the code and reviewed |
+| Visual profiles with revision and assets | NOT RUN in the app: the test library has none. Covered by unit tests |
 
 ## What the run found
 
@@ -42,7 +44,7 @@ Builds: the personal copy was saved and brought in on `3c46ae1`, the passage and
 
 ## Checks
 
-At `7f394e7`, all with exit status 0:
+At `c5a86dd`, all with exit status 0:
 
 - `cargo fmt --all -- --check`
 - `cargo clippy --workspace --all-targets -- -D warnings`
@@ -55,7 +57,7 @@ CI runs by hand only (owner decision 2026-12-15) and was not started.
 
 ## Reviews
 
-An agent that did not write the code reviewed the branch four times by reading it. The first two rounds found faults that were fixed (`3c46ae1`, `1d1ef9d`). The last two found no blocker and nothing that should be fixed first; their small notes were fixed (`1cafd69`, `7f394e7`). The reviews missed the empty chapter list, which the desktop run found.
+Agents that did not write the code reviewed the branch five times by reading it. The first two rounds found faults that were fixed (`3c46ae1`, `1d1ef9d`). The next two found no blocker and nothing that should be fixed first; their small notes were fixed (`1cafd69`, `7f394e7`). The fifth read `7f394e7` and found no blocker and three things to fix: blank text of a scan still being read could reach the AI, a shared book with one finished chapter showed as complete, and a message said a file had been removed when it was never there. All three are fixed in `c5a86dd`, which has not been reviewed again. The reviews missed the empty chapter list, which the desktop run found.
 
 ## Known limits
 
@@ -64,4 +66,5 @@ An agent that did not write the code reviewed the branch four times by reading i
 - A quote's "Found in the book" mark comes from the computer that made the lesson and is not checked again.
 - If the way EPUB text is cut into sections changes, lessons from an older shared copy can land under another chapter once the book file is added.
 - The same arXiv paper, added by hand while a failed copy is being cleaned up, can lose its file. Adding it again brings it back.
+- A shared arXiv paper gets its text back when the same PDF file is added, not when it is added again from the arXiv search.
 - Not tested: two computers, Windows, Linux, and libraries of several gigabytes.
