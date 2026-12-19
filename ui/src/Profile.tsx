@@ -249,7 +249,7 @@ export function OnboardingCard({ onSetUp }: { onSetUp: () => void }) {
         <p className="muted">Tell the app your goal, how deep to go and how you like to learn. Optional, and you can change it any time.</p>
       </div>
       <div className="row">
-        <button className="btn primary" onClick={onSetUp}>
+        <button className="btn" onClick={onSetUp}>
           Set up
         </button>
         <button className="btn ghost" onClick={skip}>
