@@ -70,7 +70,7 @@ cd crates/desktop && ../../ui/node_modules/.bin/tauri build
 ```
 
 A release build run outside its bundle needs `GZRE_PDFIUM_PATH`; only debug builds
-look in `vendor/pdfium`.
+look in `vendor/pdfium`. The same holds for `cargo test --release`.
 
 Output: `target/release/bundle/` (`dmg/` on macOS, `msi/` and `nsis/` on
 Windows). pdfium ships inside the bundle; the app finds it next to the

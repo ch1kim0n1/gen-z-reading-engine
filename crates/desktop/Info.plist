@@ -3,6 +3,6 @@
 <plist version="1.0">
 <dict>
   <key>NSMicrophoneUsageDescription</key>
-  <string>Used when you answer a question by voice. Your speech is turned into text on this Mac and is not sent anywhere.</string>
+  <string>Used when you answer a question by voice. Your recording stays on this Mac and is turned into text here.</string>
 </dict>
 </plist>

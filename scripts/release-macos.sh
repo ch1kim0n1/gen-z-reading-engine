@@ -11,8 +11,10 @@ VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
 
 ./scripts/fetch-pdfium.sh
 [ -d ui/node_modules ] || npm --prefix ui ci
+npm --prefix ui ls > /dev/null || { echo "ui/node_modules is out of date: run npm --prefix ui ci" >&2; exit 1; }
 
 # The compiler writes source paths into the app; keep the builder's home folder out of it.
+case "$ROOT$HOME" in *" "*) echo "The folder path contains a space, which the build flags below cannot carry." >&2; exit 1 ;; esac
 MAP="$ROOT=/src $HOME=/home"
 for m in $MAP; do
     RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$m"
@@ -29,7 +31,7 @@ codesign --verify --deep --strict "$APP"
 for f in libpdfium.dylib LICENSE.txt THIRD-PARTY-NOTICES.txt; do
     [ -f "$APP/Contents/Resources/$f" ] || { echo "$f is missing from the app" >&2; exit 1; }
 done
-if strings "$APP/Contents/MacOS/gzre-desktop" | grep -qF "$HOME"; then
+if LC_ALL=C grep -aqF "$HOME" "$APP/Contents/MacOS/gzre-desktop"; then
     echo "The app still contains the path of your home folder" >&2
     exit 1
 fi

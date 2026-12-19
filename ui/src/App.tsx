@@ -491,9 +491,9 @@ export default function App() {
           reason={settingsReason}
           start={settingsTab}
           startLocal={settingsLocal}
-          onGuide={() => (setSettingsReason(null), setSettingsTab("ai"), setRoute({ view: "library" }), setGuide(true))}
+          onGuide={() => (setSettingsReason(null), setSettingsTab("ai"), setSettingsLocal(null), setRoute({ view: "library" }), setGuide(true))}
           onClose={() => (setSettingsReason(null), setSettingsTab("ai"), setSettingsLocal(null), window.dispatchEvent(new Event("settings-closed")))}
-          onKit={() => (setSettingsReason(null), setSettingsTab("ai"), setRoute({ view: "kit" }))}
+          onKit={() => (setSettingsReason(null), setSettingsTab("ai"), setSettingsLocal(null), setRoute({ view: "kit" }))}
           fail={fail}
         />
       )}
@@ -1370,6 +1370,15 @@ const DEFAULT_BUDGET_USD = 5;
 
 type SettingsTab = "ai" | "manga" | "you" | "voice" | "models" | "internet" | "copy" | "sync" | "plugins" | "storage" | "backups";
 
+// URL.canParse needs Safari 17, and macOS 13.3 has 16.4.
+function hostOf(address: string) {
+  try {
+    return new URL(address).host;
+  } catch {
+    return "this address";
+  }
+}
+
 function SettingsModal({
   reason,
   start = "ai",
@@ -1453,7 +1462,7 @@ function SettingsModal({
     const match = PRESETS.find((p) => p.keyPrefix && value.trim().startsWith(p.keyPrefix));
     if (match && match !== preset) choose(match);
   };
-  const host = preset?.name ?? (URL.canParse(s.base_url) ? new URL(s.base_url).host : "this address");
+  const host = preset?.name ?? hostOf(s.base_url);
   const forget = async () => {
     try {
       await api.forgetProviderKey(stored.saved ? s.base_url : null);
@@ -1505,7 +1514,8 @@ function SettingsModal({
             // Start in the key field, not on the first provider chip.
             onOpenAutoFocus={(e) => {
               e.preventDefault();
-              (e.currentTarget as HTMLElement).querySelector<HTMLInputElement>("input[type=password]")?.focus();
+              const dialog = e.currentTarget as HTMLElement;
+              (dialog.querySelector<HTMLElement>("input[type=password]") ?? dialog).focus();
             }}
           >
             <nav className="settings-nav" aria-label="Settings sections">

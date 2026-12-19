@@ -80,9 +80,9 @@ svg .strong { fill: var(--n12); font-weight: 600; }
 @media (prefers-reduced-motion: no-preference) {
   .drop { animation: drop 1s var(--move) both; }
   .orbit { stroke-dasharray: 1; animation: draw 1.4s var(--move) both; }
-  .drag { animation: drag 3.6s var(--move) .5s infinite both; }
+  .drag { animation: drag 3.6s var(--move) .5s 3 both; }
   .open { animation: land .4s 1.6s both; }
-  .press { animation: press 2.4s ease-in-out 2.2s infinite; }
+  .press { animation: press 2.4s ease-in-out 2.2s 3; }
   .first { animation: leave .3s 1.4s both; }
   .mark { animation: lift .8s var(--move) calc(1.2s + var(--i) * 45ms) both; }
   .paper { animation: leave .4s 1.2s both; }
@@ -193,7 +193,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; padding-block: 24p
     <div class="step" data-name="Allow">
       <div class="say">
         <h2 tabindex="-1">Allow it once</h2>
-        <p>Open the app from Applications. macOS blocks it, because this beta has no paid Apple certificate and Apple has not checked it. Press Done or Cancel.</p>
+        <p>In Applications, open Gen Z Reading Engine. macOS blocks it, because this beta has no paid Apple certificate and Apple has not checked it. Press Done or Cancel.</p>
         <p>Then go to System Settings, Privacy &amp; Security. Scroll down to the line about the app and choose Open Anyway. Your Mac asks for your password once.</p>
         <p class="small">Do this only for a file you got from this project's GitHub page. You can also read the code and build the app yourself.</p>
         <div class="move"></div>
@@ -262,11 +262,11 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; padding-block: 24p
     <section class="facts" aria-label="Before you install">
       <div>
         <h2>What it needs</h2>
-        <ul><li>A Mac with Apple silicon, macOS 13.3 or later.</li><li>Books as PDF or EPUB without copy protection.</li><li>For AI on your Mac: 8 GB of memory and a 2.5 GB download for the smallest model. 16 GB or more gives better lessons.</li></ul>
+        <ul><li>A Mac with Apple silicon, macOS 13.3 or later.</li><li>Books as PDF or EPUB without copy protection.</li><li>For AI on your Mac: 8 GB of memory and a 2.3 GB download for the smallest model. 16 GB or more gives better lessons.</li></ul>
       </div>
       <div>
         <h2>What leaves your Mac</h2>
-        <ul><li>Nothing, if the AI runs on your Mac and the services under Internet stay off, as they are at first. Downloading a model contacts GitHub and Hugging Face.</li><li>With a cloud provider: text from your book, your learning profile and what you write.</li><li>The app sends no usage data.</li></ul>
+        <ul><li>Nothing, if the AI runs on your Mac, the services under Settings, Internet stay off, as they are at first, and you draw no comics or pictures. Downloading a model contacts GitHub and Hugging Face.</li><li>With a cloud provider: text from your book, your learning profile and what you write.</li><li>Drawing comics or lesson pictures sends the scene to OpenAI, through your ChatGPT plan or API key.</li><li>The app sends no usage data.</li></ul>
       </div>
       <div>
         <h2>What to expect from a beta</h2>

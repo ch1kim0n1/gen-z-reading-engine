@@ -22,7 +22,8 @@ AGPL-3.0, version 3 only (`AGPL-3.0-only`), for all first-party code. The text i
 Checked on 2026-12-19 with `cargo metadata` and `ui/package-lock.json`:
 
 - The linked libraries are under MIT, Apache-2.0, BSD, ISC, Zlib, MPL-2.0, Unicode-3.0, CC0, 0BSD, Unlicense, CDLA-Permissive-2.0 or a choice that includes one of them.
-- The prebuilt voice library contains espeak-ng, which is GPL-3.0 or later. Section 13 of both licenses allows the two to be combined.
+- The prebuilt voice library contains espeak-ng, which is GPL-3.0 or later. Section 13 of both licenses allows the two to be combined. The GPL text and links to its source ship with the app.
+- SQLCipher is BSD-3-Clause. Its C code comes in through a build dependency, so the notices script names such crates too.
 - PDFium is BSD-3-Clause with permissive parts inside.
 - `scripts/third-party-notices.py` writes every license into `THIRD-PARTY-NOTICES.txt`, which ships inside the app with `LICENSE`.
 
