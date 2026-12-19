@@ -24,6 +24,7 @@ import * as Collapsible from "@radix-ui/react-collapsible";
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import BookSheet from "./BookSheet";
+import Broken from "./Broken";
 import Search from "./Search";
 import markSvg from "./assets/brand/mark.svg?raw";
 import { play, setSoundsOn, soundsOn } from "./sound";
@@ -44,6 +45,7 @@ import {
   ChartNoAxesColumn,
   Route as RouteIcon,
   GitCompareArrows,
+  FolderOutput,
   Globe,
   Sparkles,
   BookOpen,
@@ -82,6 +84,7 @@ import { MangaSettingsPane } from "./Comic";
 import { MangaShelf } from "./Manga";
 import { Discover } from "./Discover";
 import { OutsideSettings } from "./Outside";
+import { CopySettings } from "./Copy";
 import { FindPapers, Research } from "./Research";
 import { LessonView } from "./Lesson";
 
@@ -283,6 +286,7 @@ export default function App() {
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
           >
+            <Broken>
             {route.view === "library" && (
               <Library
                 onReview={() => setRoute({ view: "review" })}
@@ -452,6 +456,7 @@ export default function App() {
                 fail={fail}
               />
             )}
+            </Broken>
           </motion.div>
         </AnimatePresence>
       </main>
@@ -652,6 +657,12 @@ function Library({
     onHue();
     api.books().then(setBooks, fail);
     api.reviewDue().then(setReview, () => {});
+    const changed = () => {
+      api.books().then(setBooks, fail);
+      api.reviewDue().then(setReview, () => {});
+    };
+    window.addEventListener("library-changed", changed);
+    return () => window.removeEventListener("library-changed", changed);
   }, [onHue, fail]);
 
   // Scanned books read their pages in the background: refresh until they finish.
@@ -672,7 +683,7 @@ function Library({
     try {
       const book = await api.importBook(path);
       touchBook(book.id);
-      if (book.duplicate) notify(`${book.title} is already in your library, so it wasn't added twice.`);
+      if (book.duplicate) notify(`${book.title} was already in your library. It is still one book, and its file is in place.`);
       else play("ready");
       if (book.scanning) api.books().then(setBooks, fail);
       else onOpen(book);
@@ -919,7 +930,7 @@ function BookTile({
           {b.creators[0] ? `${b.creators[0]} · ` : ""}
           {b.format === "epub" ? "EPUB" : `${b.pages} pages`}
           {b.editions > 0 && ` · ${b.editions + 1} editions`}
-          {b.source_removed && " · original file removed"}
+          {b.source_removed && " · no original file"}
         </div>
         <div
           className="cover-progress"
@@ -1147,9 +1158,13 @@ function BookView({
             <div className="by">{outline.creators.join(", ") || "Unknown author"}</div>
           </div>
         </div>
-        <button className="btn read-book" onClick={() => onRead(null)}>
-          <BookOpen size={14} /> Read the book
-        </button>
+        {outline.text_gone ? (
+          <p className="by">The book's text isn't here. Add the same book file to read it and make new lessons.</p>
+        ) : (
+          <button className="btn read-book" onClick={() => onRead(null)}>
+            <BookOpen size={14} /> Read the book
+          </button>
+        )}
         <button className="btn read-book" onClick={onMap}>
           <Orbit size={14} /> Book galaxy
         </button>
@@ -1227,9 +1242,11 @@ function BookView({
                 <button className="btn ghost" onClick={onRecap}>
                   <FileText size={13} /> Chapter recap
                 </button>
-                <button className="btn ghost" disabled={mapping} onClick={() => map(true)}>
-                  <RefreshCw size={13} /> Re-map concepts
-                </button>
+                {!outline.text_gone && (
+                  <button className="btn ghost" disabled={mapping} onClick={() => map(true)}>
+                    <RefreshCw size={13} /> Re-map concepts
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -1283,17 +1300,24 @@ function BookView({
                   </span>
                   <ChevronRight className="go" size={18} />
                 </button>
-                <Tip text="Read the pages this concept comes from">
-                  <button className="btn ghost read-pages" onClick={() => onRead(i)}>
-                    <BookOpen size={13} /> Read pages
-                  </button>
-                </Tip>
+                {!outline.text_gone && (
+                  <Tip text="Read the pages this concept comes from">
+                    <button className="btn ghost read-pages" onClick={() => onRead(i)}>
+                      <BookOpen size={13} /> Read pages
+                    </button>
+                  </Tip>
+                )}
               </div>
             ))}
           </div>
         ) : (
           current && (
-            !current.teachable ? (
+            outline.text_gone ? (
+              <div className="map-cta">
+                <h3>No lessons for this chapter</h3>
+                <p>There are none yet, and the book's text isn't here to make them from.</p>
+              </div>
+            ) : !current.teachable ? (
               <div className="map-cta">
                 <h3>Not a chapter</h3>
                 <p>
@@ -1336,7 +1360,7 @@ const PRESETS: Preset[] = [
 ];
 const DEFAULT_BUDGET_USD = 5;
 
-type SettingsTab = "ai" | "manga" | "you" | "voice" | "models" | "internet";
+type SettingsTab = "ai" | "manga" | "you" | "voice" | "models" | "internet" | "copy";
 
 function SettingsModal({
   reason,
@@ -1455,6 +1479,9 @@ function SettingsModal({
               <button className={tab === "internet" ? "on" : ""} aria-current={tab === "internet"} onClick={() => setTab("internet")}>
                 <Globe size={15} /> Internet
               </button>
+              <button className={tab === "copy" ? "on" : ""} aria-current={tab === "copy"} onClick={() => setTab("copy")}>
+                <FolderOutput size={15} /> Library copy
+              </button>
               <button className="settings-kit" onClick={onKit}>
                 <SwatchBook size={15} /> Component library
               </button>
@@ -1470,6 +1497,8 @@ function SettingsModal({
               <ModelsSettings kinds={["embed", "stt", "tts"]} />
             ) : tab === "internet" ? (
               <OutsideSettings fail={fail} />
+            ) : tab === "copy" ? (
+              <CopySettings fail={fail} />
             ) : (
             <>
             <h3>AI provider</h3>

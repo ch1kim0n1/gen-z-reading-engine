@@ -81,6 +81,8 @@ export type Outline = {
   title: string;
   creators: string[];
   format: BookFormat;
+  /** The book came without its text: only what was made from it is here. */
+  text_gone: boolean;
   chapters: ChapterView[];
 };
 export type SourcePage = { page: number; text: string };
@@ -533,6 +535,20 @@ export type VoiceModel = {
 };
 export type ModelProgress = { id: string; done: number; total: number; stage: "engine" | "download" | "unpack" };
 
+/** Something a library copy does not hold, and the reason. */
+export type LeftOut = { what: string; why: string };
+export type SavedCopy = { path: string; bytes: number; books: number; left_out: LeftOut[] };
+export type ComingCopy = {
+  path: string;
+  created_at: string;
+  sharing: boolean;
+  books: { title: string; here: boolean }[];
+  lessons: number;
+  recordings: number;
+  drawings: number;
+  left_out: LeftOut[];
+};
+
 export const api = {
   voiceModels: () => invoke<VoiceModel[]>("voice_models"),
   downloadModel: (id: string) => invoke<void>("download_model", { id }),
@@ -545,6 +561,11 @@ export const api = {
   /** Text from 16 kHz mono samples, by installed speech model `id`. */
   transcribe: (id: string, samples: number[]) => invoke<string>("transcribe", { id, samples }),
   books: () => invoke<BookCard[]>("books"),
+  saveCopy: (books: string[], sharing: boolean) =>
+    // en-CA writes the date as 2026-12-18.
+    invoke<SavedCopy | null>("save_library_copy", { books, sharing, day: new Date().toLocaleDateString("en-CA") }),
+  openCopy: () => invoke<ComingCopy | null>("open_library_copy"),
+  bringInCopy: (path: string) => invoke<{ books: number; here: string[] }>("bring_in_library_copy", { path }),
   importBook: (path: string) => invoke<BookCard>("import_book_file", { path }),
   organization: (bookId: string) => invoke<Organization>("organization", { bookId }),
   organize: (bookId: string, collections: string[], tags: string[]) =>

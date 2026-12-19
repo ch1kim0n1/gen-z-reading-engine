@@ -8,7 +8,7 @@
 use super::*;
 use gzre_teaching::{BookConcept, Comparison, Concept, LINK_KINDS};
 
-const GRAPH_KEY: &str = "graph.across-books";
+pub(crate) const GRAPH_KEY: &str = "graph.across-books";
 /// ponytail: concepts per book sent in one comparison; past this, compare book
 /// pairs or embed concepts and pre-match by meaning.
 const MAX_CONCEPTS_PER_BOOK: usize = 120;
@@ -185,8 +185,9 @@ impl Graph {
             if self.links.iter().any(|x| same_pair(x, from, to)) {
                 continue;
             }
+            let id = self.next_link();
             self.links.push(Link {
-                id: format!("l{}", self.links.len() + 1),
+                id,
                 from: from.clone(),
                 to: to.clone(),
                 kind: l.kind,
@@ -228,15 +229,7 @@ impl Graph {
                 if self.links.iter().any(|l| same_pair(l, &from, &to)) {
                     return Err("These two are already linked. Edit that link instead.".into());
                 }
-                let id = format!(
-                    "l{}",
-                    self.links
-                        .iter()
-                        .filter_map(|l| l.id[1..].parse::<usize>().ok())
-                        .max()
-                        .unwrap_or(0)
-                        + 1
-                );
+                let id = self.next_link();
                 self.links.push(Link {
                     id,
                     from,
@@ -319,21 +312,104 @@ impl Graph {
 /// longer shared by two books.
 pub(crate) fn forget_book(storage: &mut Storage, book_id: &str) -> CmdResult<()> {
     let mut g = load_graph(storage)?;
-    let mine = |c: &str| c.split('/').next() == Some(book_id);
-    for i in &mut g.ideas {
-        i.members.retain(|m| !mine(&m.concept));
-    }
-    g.ideas.retain(|i| {
-        i.members
-            .iter()
-            .map(|m| m.concept.split('/').next())
-            .collect::<HashSet<_>>()
-            .len()
-            >= 2
-    });
-    g.links.retain(|l| !mine(&l.from) && !mine(&l.to));
-    g.split.retain(|(_, c)| !mine(c));
+    g.keep(|book| book != book_id);
     storage.set_setting(GRAPH_KEY, &g).map_err(err)
+}
+
+impl Graph {
+    /// Keep only what is about the books `stays` picks.
+    pub(crate) fn keep(&mut self, stays: impl Fn(&str) -> bool) {
+        let stays = |c: &str| stays(c.split('/').next().unwrap_or_default());
+        for i in &mut self.ideas {
+            i.members.retain(|m| stays(&m.concept));
+        }
+        self.ideas.retain(|i| {
+            i.members
+                .iter()
+                .map(|m| m.concept.split('/').next())
+                .collect::<HashSet<_>>()
+                .len()
+                >= 2
+        });
+        self.links.retain(|l| stays(&l.from) && stays(&l.to));
+        self.split.retain(|(_, c)| stays(c));
+    }
+
+    /// Add another library's ideas and links about the books `new` picks. Ids
+    /// are given anew: "l1" or "monopoly" can name something else here. What
+    /// is said about books already here stays as it is.
+    pub(crate) fn add(&mut self, other: Graph, new: impl Fn(&str) -> bool) {
+        let new = |c: &str| new(c.split('/').next().unwrap_or_default());
+        if self.ideas.is_empty() && self.links.is_empty() && self.history.is_empty() {
+            self.history = other.history;
+        }
+        let mut ids: HashMap<String, String> = HashMap::new();
+        for idea in other.ideas {
+            if !idea.members.iter().any(|m| new(&m.concept)) {
+                continue;
+            }
+            let known = self.ideas.iter().position(|i| {
+                i.name.eq_ignore_ascii_case(&idea.name)
+                    || i.members
+                        .iter()
+                        .any(|x| idea.members.iter().any(|m| m.concept == x.concept))
+            });
+            let at = known.unwrap_or_else(|| {
+                let taken: Vec<String> = self
+                    .ideas
+                    .iter()
+                    .map(|i| &i.id)
+                    .chain(self.split.iter().map(|(i, _)| i))
+                    .cloned()
+                    .collect();
+                self.ideas.push(Idea {
+                    id: slug(&idea.name, &taken),
+                    name: idea.name,
+                    members: vec![],
+                });
+                self.ideas.len() - 1
+            });
+            for m in idea.members {
+                let elsewhere = self
+                    .ideas
+                    .iter()
+                    .any(|i| i.members.iter().any(|x| x.concept == m.concept));
+                if !elsewhere && (known.is_none() || new(&m.concept)) {
+                    self.ideas[at].members.push(m);
+                }
+            }
+            ids.insert(idea.id, self.ideas[at].id.clone());
+        }
+        for l in other.links {
+            if (new(&l.from) || new(&l.to))
+                && LINK_KINDS.contains(&l.kind.as_str())
+                && !self.links.iter().any(|x| same_pair(x, &l.from, &l.to))
+            {
+                let id = self.next_link();
+                self.links.push(Link { id, ..l });
+            }
+        }
+        for (idea, concept) in other.split {
+            let id = match ids.get(&idea) {
+                Some(id) => id.clone(),
+                // Another idea has that id here.
+                None if self.ideas.iter().any(|i| i.id == idea) => continue,
+                None => idea,
+            };
+            if new(&concept) {
+                self.split.push((id, concept));
+            }
+        }
+    }
+
+    fn next_link(&self) -> String {
+        let last = self
+            .links
+            .iter()
+            .filter_map(|l| l.id.strip_prefix('l')?.parse::<usize>().ok())
+            .max();
+        format!("l{}", last.unwrap_or(0).saturating_add(1))
+    }
 }
 
 /// Links the reader kept, as (from, to, kind) concept ids.
@@ -346,7 +422,7 @@ pub(crate) fn live_links(storage: &Storage) -> CmdResult<Vec<(String, String, St
         .collect())
 }
 
-fn load_graph(storage: &Storage) -> CmdResult<Graph> {
+pub(crate) fn load_graph(storage: &Storage) -> CmdResult<Graph> {
     Ok(storage.setting(GRAPH_KEY).map_err(err)?.unwrap_or_default())
 }
 
@@ -578,6 +654,92 @@ mod tests {
     fn comparison(json: &str, ids: &[&str]) -> Comparison {
         let ids: Vec<String> = ids.iter().map(|s| s.to_string()).collect();
         gzre_teaching::parse_comparison(json, &ids).unwrap()
+    }
+
+    #[test]
+    fn another_library_adds_links_and_ideas_without_touching_yours() {
+        let link = |id: &str, from: &str, to: &str| Link {
+            id: id.into(),
+            from: from.into(),
+            to: to.into(),
+            kind: "agrees".into(),
+            why: String::new(),
+            by: "ai".into(),
+            at: "t".into(),
+            removed: false,
+        };
+        let idea = |id: &str, name: &str, members: &[&str]| Idea {
+            id: id.into(),
+            name: name.into(),
+            members: members
+                .iter()
+                .map(|c| Member {
+                    concept: c.to_string(),
+                    view: String::new(),
+                })
+                .collect(),
+        };
+        let mut mine = Graph {
+            ideas: vec![idea("monopoly", "Monopoly", &["a/0.0", "b/0.0"])],
+            links: vec![link("l1", "a/0.0", "b/0.0")],
+            split: vec![("secrets".into(), "a/1.0".into())],
+            history: vec![],
+        };
+        mine.add(
+            Graph {
+                ideas: vec![
+                    // The same idea under another id, one about books here
+                    // only, and another idea that uses an id of this library.
+                    idea("one-seller", "monopoly", &["a/0.0", "c/0.0", "b/5.0"]),
+                    idea("old", "Old", &["a/2.0", "b/2.0"]),
+                    idea("monopoly", "Secrets", &["b/1.0", "c/1.0"]),
+                ],
+                links: vec![
+                    link("l1", "c/0.0", "a/0.0"),
+                    link("", "b/0.0", "a/0.0"),
+                    link("l1", "a/3.0", "b/3.0"),
+                    link("é", "c/1.0", "b/1.0"),
+                ],
+                split: vec![
+                    ("one-seller".into(), "c/4.0".into()),
+                    ("monopoly".into(), "a/4.0".into()),
+                ],
+                history: vec![],
+            },
+            |book| book == "c",
+        );
+        let ideas: Vec<(&str, Vec<&str>)> = mine
+            .ideas
+            .iter()
+            .map(|i| {
+                let members = i.members.iter().map(|m| m.concept.as_str()).collect();
+                (i.id.as_str(), members)
+            })
+            .collect();
+        assert_eq!(
+            ideas,
+            [
+                ("monopoly", vec!["a/0.0", "b/0.0", "c/0.0"]),
+                ("secrets-2", vec!["b/1.0", "c/1.0"]),
+            ]
+        );
+        let links: Vec<_> = mine
+            .links
+            .iter()
+            .map(|l| (l.id.as_str(), l.from.as_str(), l.to.as_str()))
+            .collect();
+        assert_eq!(
+            links,
+            [
+                ("l1", "a/0.0", "b/0.0"),
+                ("l2", "c/0.0", "a/0.0"),
+                ("l3", "c/1.0", "b/1.0"),
+            ]
+        );
+        assert_eq!(
+            mine.split[1..],
+            [("monopoly".to_string(), "c/4.0".to_string())]
+        );
     }
 
     #[test]

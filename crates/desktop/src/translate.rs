@@ -4,10 +4,10 @@
 use super::*;
 use gzre_teaching::Block;
 
-const TRANSLATION_KIND: &str = "teaching-translation";
+pub(crate) const TRANSLATION_KIND: &str = "teaching-translation";
 
 #[derive(Serialize, Deserialize, Clone)]
-struct TranslationRecord {
+pub(crate) struct TranslationRecord {
     book_id: String,
     chapter: usize,
     concept: usize,

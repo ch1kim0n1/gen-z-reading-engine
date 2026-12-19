@@ -11,9 +11,9 @@ use tauri::{AppHandle, Emitter};
 
 pub(crate) const NARRATION_KIND: &str = "teaching-narration";
 const LIMIT_KEY: &str = "narration-limit-mb";
-const RESUME_KEY: &str = "narration-resume";
+pub(crate) const RESUME_KEY: &str = "narration-resume";
 const DEFAULT_LIMIT_MB: u64 = 1024;
-const MB: u64 = 1024 * 1024;
+pub(crate) const MB: u64 = 1024 * 1024;
 const SCRIPT_MAX_TOKENS: u32 = 4096;
 const SAMPLE_RATE: u32 = 22_050;
 /// Far longer than one spoken line ever takes to read.
@@ -95,9 +95,21 @@ pub(crate) struct AudioLibrary {
 }
 
 #[derive(Serialize, Deserialize, Default)]
-struct Resume {
+pub(crate) struct Resume {
     last: Option<String>,
     at: BTreeMap<String, (usize, f64)>,
+}
+
+impl Resume {
+    /// Add another library's positions in the recordings `new` picks; the
+    /// ones here stay.
+    pub(crate) fn add(&mut self, other: Resume, new: impl Fn(&str) -> bool) {
+        let last = other.last.filter(|id| new(id));
+        self.last = self.last.take().or(last);
+        for (id, at) in other.at.into_iter().filter(|(id, _)| new(id)) {
+            self.at.entry(id).or_insert(at);
+        }
+    }
 }
 
 #[derive(Serialize, Clone)]
@@ -117,7 +129,7 @@ fn lesson_hash(lesson: &Lesson) -> CmdResult<String> {
     Ok(digest(&script))
 }
 
-fn folder(assets: &AssetStore) -> PathBuf {
+pub(crate) fn folder(assets: &AssetStore) -> PathBuf {
     assets.root().join("narration")
 }
 
@@ -240,6 +252,11 @@ pub(crate) fn audio_library(state: State<'_, Shared>) -> CmdResult<AudioLibrary>
         limit_mb: limit_mb(&storage)?,
         items: views(&storage, narrations)?,
     })
+}
+
+/// Bytes of audio that may still be kept.
+pub(crate) fn room(storage: &Storage) -> CmdResult<u64> {
+    Ok((limit_mb(storage)? * MB).saturating_sub(used(&all(storage)?)))
 }
 
 fn limit_mb(storage: &Storage) -> CmdResult<u64> {

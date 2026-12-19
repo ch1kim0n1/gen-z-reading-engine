@@ -13,11 +13,12 @@ use sha2::{Digest, Sha256};
 
 use super::*;
 use crate::comic::{COMIC_KIND, ComicRecord, latest};
+use gzre_domain::RecordId;
 
 mod codex;
 pub(crate) mod illustration;
 
-const ART_KIND: &str = "comic-art";
+pub(crate) const ART_KIND: &str = "comic-art";
 const SETTINGS_KEY: &str = "manga-settings";
 const API: &str = "https://api.openai.com/v1";
 const PROVIDER: &str = "openai-images";
@@ -65,7 +66,7 @@ impl Default for MangaSettings {
 /// One drawing: a book's cast sheet (`slot` "cast") or one page of a comic
 /// (`slot` "page-1", ...). `hash` is the prompt it was drawn from.
 #[derive(Serialize, Deserialize, Clone)]
-struct ArtRecord {
+pub(crate) struct ArtRecord {
     book_id: String,
     chapter: usize,
     concept: usize,
@@ -417,7 +418,7 @@ fn check_budget(storage: &Storage) -> CmdResult<()> {
     Ok(())
 }
 
-fn art_dir(assets: &AssetStore) -> PathBuf {
+pub(crate) fn art_dir(assets: &AssetStore) -> PathBuf {
     assets.root().join("comic-art")
 }
 
@@ -490,6 +491,36 @@ fn cast_sheet(storage: &Storage, book_id: &str, cast_hash: &str) -> CmdResult<Op
 
 fn page_hash(prompt: &str, cast_digest: &str) -> String {
     hash(&format!("{cast_digest}\n{prompt}"))
+}
+
+/// The drawings that belong to this very storyboard: the sheet of its cast
+/// and the newest drawing of each page. `drawn_at` is where the storyboard
+/// stands among the records `art` is taken from.
+pub(crate) fn drawings_of<'a>(
+    c: &ComicRecord,
+    drawn_at: usize,
+    art: &'a [(usize, RecordId, ArtRecord)],
+) -> Vec<&'a RecordId> {
+    let newest = |keep: &dyn Fn(usize, &ArtRecord) -> bool| {
+        art.iter()
+            .rfind(|(at, _, r)| r.book_id == c.book_id && keep(*at, r))
+    };
+    let cast = hash(&cast_prompt(&c.comic.cast));
+    let sheet = newest(&|_, r| r.slot == "cast" && r.hash == cast);
+    let split = pages(c.comic.panels.len());
+    let of = split.len();
+    let mut out: Vec<_> = sheet.iter().map(|(_, id, _)| id).collect();
+    for (k, range) in split.into_iter().enumerate() {
+        let (page, slot) = (k + 1, format!("page-{}", k + 1));
+        let prompt = page_prompt(&c.comic, page, of, &c.comic.panels[range]);
+        let now = sheet.map(|(_, _, s)| page_hash(&prompt, &s.digest));
+        let drawn = newest(&|at, r| {
+            (r.chapter, r.concept, &r.slot) == (c.chapter, c.concept, &slot)
+                && (at > drawn_at || now.as_ref() == Some(&r.hash))
+        });
+        out.extend(drawn.map(|(_, id, _)| id));
+    }
+    out
 }
 
 fn approved(

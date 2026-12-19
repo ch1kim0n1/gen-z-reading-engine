@@ -6,7 +6,7 @@
 use super::*;
 use gzre_teaching::{ConceptEvidence, Gap, Mastery, MissingTopic, PathStep};
 
-const PATHS_KEY: &str = "learning.paths";
+pub(crate) const PATHS_KEY: &str = "learning.paths";
 const PATH_MAX_TOKENS: u32 = 1024;
 const MAX_OBJECTIVE_CHARS: usize = 300;
 // shortcut: the prompt lists at most this many concepts; rank by the
@@ -15,7 +15,7 @@ const MAX_PROMPT_CONCEPTS: usize = 400;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub(crate) struct LearningPath {
-    id: String,
+    pub(crate) id: String,
     pub(crate) name: String,
     objective: String,
     /// The path this one was branched from.
@@ -133,6 +133,16 @@ fn apply(paths: &mut Vec<LearningPath>, id: &str, edit: PathEdit) -> CmdResult<(
         }
     }
     Ok(())
+}
+
+impl LearningPath {
+    /// Whether every step is in a book `here` knows.
+    pub(crate) fn fits(&self, here: impl Fn(&str) -> bool) -> bool {
+        self.steps
+            .iter()
+            .chain(&self.suggested)
+            .all(|s| here(s.concept.split('/').next().unwrap_or_default()))
+    }
 }
 
 pub(crate) fn load_paths(storage: &Storage) -> CmdResult<Vec<LearningPath>> {

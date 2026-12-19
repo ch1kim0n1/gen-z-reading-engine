@@ -85,7 +85,7 @@ pub(crate) async fn plan_comic(
         let known = book_cast(&storage, &book_id)?;
         (record, ch, target, known)
     };
-    let source = chapter_text(&record.units, &ch);
+    let source = source_text(&record, &ch)?;
     let focused = gzre_teaching::focus_source(&source, &target, MAX_SOURCE_CHARS);
     let prompt = gzre_teaching::comic_prompt(
         &gzre_teaching::clean_title(&record.title),

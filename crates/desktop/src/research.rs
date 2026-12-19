@@ -18,7 +18,7 @@ const REPORT_MAX_TOKENS: u32 = 4096;
 
 /// Where a paper came from, kept apart from the paper's own text.
 #[derive(Serialize, Deserialize, Clone)]
-struct PaperRecord {
+pub(crate) struct PaperRecord {
     book_id: String,
     paper: ArxivPaper,
     source_url: String,
@@ -26,7 +26,7 @@ struct PaperRecord {
 }
 
 #[derive(Serialize, Deserialize, Clone)]
-struct ReportRecord {
+pub(crate) struct ReportRecord {
     book_id: String,
     report: PaperReport,
     /// Pages of a long paper the model did not read.
@@ -276,7 +276,7 @@ pub(crate) async fn read_paper(state: State<'_, Shared>, book_id: String) -> Cmd
         };
         let (excerpt, skipped) = gzre_teaching::paper_excerpt(&marked);
         if excerpt.trim().is_empty() {
-            return Err("This paper has no text to read yet.".into());
+            return Err("This paper's text isn't here yet. If it came in a library copy, add the same PDF to your library first.".into());
         }
         let prompt = gzre_teaching::paper_prompt(&title, &excerpt);
         let read = || {

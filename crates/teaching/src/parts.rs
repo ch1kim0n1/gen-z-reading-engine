@@ -68,25 +68,33 @@ pub fn export_rights(block: &Block) -> ExportRights {
     let value = serde_json::to_value(block).unwrap_or_default();
     let mut quotes = Vec::new();
     book_words(&value, &mut quotes);
-    let longest = quotes.iter().copied().max().unwrap_or(0);
-    let quoted_words: usize = quotes.iter().sum();
-    let reason = if longest > EXPORT_MAX_PASSAGE_WORDS {
-        format!(
-            "One passage quotes {longest} words of the book; an export may quote at most {EXPORT_MAX_PASSAGE_WORDS} at a time."
-        )
-    } else if quoted_words > EXPORT_MAX_QUOTED_WORDS {
-        format!(
-            "It quotes {quoted_words} words of the book; an export may quote at most {EXPORT_MAX_QUOTED_WORDS}."
-        )
-    } else {
-        String::new()
-    };
+    let reason = too_much_quoted(&value).unwrap_or_default();
     ExportRights {
         allowed: reason.is_empty(),
         kind: block_type(block),
         passages: quotes.len(),
-        quoted_words,
+        quoted_words: quotes.iter().sum(),
         reason,
+    }
+}
+
+/// Why something the app made quotes too much of a book to leave the app, or
+/// None when it may.
+pub fn too_much_quoted(made: &serde_json::Value) -> Option<String> {
+    let mut quotes = Vec::new();
+    book_words(made, &mut quotes);
+    let longest = quotes.iter().copied().max().unwrap_or(0);
+    let quoted_words: usize = quotes.iter().sum();
+    if longest > EXPORT_MAX_PASSAGE_WORDS {
+        Some(format!(
+            "One passage quotes {longest} words of the book; an export may quote at most {EXPORT_MAX_PASSAGE_WORDS} at a time."
+        ))
+    } else if quoted_words > EXPORT_MAX_QUOTED_WORDS {
+        Some(format!(
+            "It quotes {quoted_words} words of the book; an export may quote at most {EXPORT_MAX_QUOTED_WORDS}."
+        ))
+    } else {
+        None
     }
 }
 

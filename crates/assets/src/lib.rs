@@ -93,6 +93,12 @@ impl AssetStore {
         &self.root
     }
 
+    /// Bytes that may still be stored.
+    pub fn room(&self, storage: &Storage) -> AssetResult<u64> {
+        let used = u64::try_from(storage.total_asset_bytes()?).unwrap_or(u64::MAX);
+        Ok(self.quota_bytes.saturating_sub(used))
+    }
+
     pub fn import_file<T: Serialize>(
         &self,
         storage: &mut Storage,

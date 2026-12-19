@@ -5,7 +5,7 @@
 use super::outside::{Service, get, is_on};
 use super::*;
 
-const SOURCE_KIND: &str = "outside-source";
+pub(crate) const SOURCE_KIND: &str = "outside-source";
 const PICKS: usize = 3;
 const PER_CATALOG: usize = 10;
 const MAX_ANSWER_BYTES: u64 = 4 * 1024 * 1024;
@@ -42,7 +42,7 @@ pub(crate) struct Discovery {
 }
 
 #[derive(Serialize, Deserialize)]
-struct SourceRecord {
+pub(crate) struct SourceRecord {
     topic: String,
     #[serde(flatten)]
     suggested: Suggested,

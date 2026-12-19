@@ -3043,6 +3043,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-notification",
  "ureq 3.5.2",
+ "zip 9.8.1",
 ]
 
 [[package]]

@@ -466,7 +466,11 @@ export function Reader({
                 {text?.trim() ? (
                   marked(text, onPage, pick, tints)
                 ) : (
-                  <p className="muted">No text on this {word}.</p>
+                  <p className="muted">
+                    {outline.text_gone
+                      ? "The book's text isn't here. Add the same book file to your library to read it."
+                      : `No text on this ${word}.`}
+                  </p>
                 )}
               </article>
             )}

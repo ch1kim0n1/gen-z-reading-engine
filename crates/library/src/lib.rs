@@ -240,9 +240,26 @@ pub fn import_book(
     let digest_hex = digest_probe.digest.to_string();
 
     for record in storage.records_by_kind("book")? {
-        if let Ok(existing) = serde_json::from_str::<BookRecord>(&record.payload_json)
+        if let Ok(mut existing) = serde_json::from_str::<BookRecord>(&record.payload_json)
             && existing.asset_digest == digest_hex
         {
+            // The learner kept this book without its file, or got it from
+            // someone without the file: adding the file completes it.
+            if existing.source_unavailable {
+                existing.source_unavailable = false;
+                if existing.units.iter().all(|u| u.text.is_empty()) {
+                    existing.toc = parsed.toc;
+                    existing.units = parsed.units;
+                    existing.page_or_chapter_count = parsed.page_or_chapter_count;
+                    existing.requires_ocr = parsed.requires_ocr;
+                }
+                storage.update_record(&record.id, &existing)?;
+                storage.add_asset_reference(
+                    &digest_probe.digest,
+                    "book-record",
+                    record.id.as_str(),
+                )?;
+            }
             return Ok(BookImportOutcome {
                 kind: ImportOutcomeKind::Duplicate,
                 entry: LibraryEntry {
