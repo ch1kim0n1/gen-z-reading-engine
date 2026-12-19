@@ -1,7 +1,7 @@
 # ADR 0014: A provider key and its permission belong to one address
 
 Date: 2026-12-18
-Status: Proposed. The owner asked for the fix of issue #163 on 2026-12-18. This record waits for the owner's approval.
+Status: Accepted by the owner on 2026-12-18 ("Approve ADR 0014").
 Related: issues #163 and #49 (P05), decision 92, ADR 0001, ADR 0003
 
 ## Problem
