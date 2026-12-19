@@ -1,7 +1,7 @@
 # ADR 0010: A library copy is one zip file with a manifest, a hash for every entry, and a list of what was left out
 
 Date: 2026-12-18
-Status: Proposed (waiting for the owner)
+Status: Accepted (owner approved 2026-12-18, "Accept both", in answer to "Accept P-01 and approve ADR 0010, the library file format?")
 Related: issue #45 (P01), decisions 28, 29, 76 and 126, ADR 0001, ADR 0006. P02 (#46) and P03 (#47) build on this format.
 
 ## Problem

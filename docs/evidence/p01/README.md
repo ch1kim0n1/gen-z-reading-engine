@@ -3,7 +3,7 @@
 Date: 2026-12-18\
 Agent: Claude (branch `agent/P01-portable-library`, issue #45)\
 Environment: macOS 27.2, Darwin 27.2.0, Apple Silicon; debug desktop build (`tauri build --debug --bundles app`); data folders are scratch copies, not the owner's library\
-Owner acceptance: not given. ADR 0010 and the VD01 signoff wait for the owner
+Owner acceptance: P-01 accepted and ADR 0010 approved on 2026-12-18 ("Accept both", in answer to "Accept P-01 and approve ADR 0010, the library file format?"). The VD01 signoff was not given separately
 
 ## What was built
 
