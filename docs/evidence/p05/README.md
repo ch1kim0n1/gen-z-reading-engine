@@ -45,6 +45,6 @@ The second review also found that a key typed for one address stayed in the form
 - The final build by hand in the desktop app.
 - A lesson request against a limit of 0 in the desktop app. Tests cover it.
 - A real provider, a keychain prompt that stays open, Windows and Linux.
-- The older egui app by hand. It compiles and uses the same save.
+- The older egui app by hand. It compiles and uses the same save. Its Clear API key button removes the key for the address in the form, which may not be the saved one.
 - The comic form at a limit of 0. The check is skipped in code; no test covers it.
 - Screenshots were not saved.

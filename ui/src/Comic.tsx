@@ -767,7 +767,7 @@ export function MangaSettingsPane({ reason }: { reason: string }) {
             <button
               className="btn primary"
               disabled={busy || (!m.has_key && !key.trim())}
-              onClick={() => save({ engine: "openai", api_key: key }, "Saved. Comics are drawn with OpenAI.")}
+              onClick={() => save({ engine: "openai", api_key: key }, m.budget_usd ? "Saved. Comics are drawn with OpenAI." : "Saved. Drawing with OpenAI is off until the limit is above 0.")}
             >
               {busy && key.trim() && m.budget_usd ? "Checking key…" : "Save and use OpenAI"}
             </button>
