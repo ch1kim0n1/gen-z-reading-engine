@@ -361,7 +361,7 @@ pub(crate) fn edit_path(
 pub(crate) async fn create_path(
     state: State<'_, Shared>,
     objective: String,
-) -> CmdResult<Vec<PathView>> {
+) -> CmdResult<(Vec<PathView>, bool)> {
     let objective = objective.trim().to_string();
     if objective.is_empty() || objective.chars().count() > MAX_OBJECTIVE_CHARS {
         return Err("Describe your objective in under 300 characters.".into());
@@ -401,18 +401,18 @@ pub(crate) async fn create_path(
             .unwrap_or_default()
     });
     let mut storage = state.storage()?;
-    save_path(&mut storage, objective, steps, missing)?;
-    views(&storage)
+    let left_out = save_path(&mut storage, objective, steps, missing)?;
+    Ok((views(&storage)?, left_out))
 }
 
 /// Keep a new path, without steps in books removed while the AI chose them.
-/// The rest is saved, and the error tells the learner what is missing.
+/// True when some were left out; an error when nothing is left to keep.
 fn save_path(
     storage: &mut Storage,
     objective: String,
     steps: Vec<PathStep>,
     missing: Vec<MissingTopic>,
-) -> CmdResult<()> {
+) -> CmdResult<bool> {
     let chosen = steps.len();
     let mut here = Vec::with_capacity(chosen);
     for s in steps {
@@ -423,7 +423,7 @@ fn save_path(
     if here.is_empty() && missing.is_empty() {
         return Err(BOOK_GONE.into());
     }
-    let complete = here.len() == chosen;
+    let left_out = here.len() < chosen;
     let mut paths = load_paths(storage)?;
     paths.insert(
         0,
@@ -440,11 +440,7 @@ fn save_path(
         },
     );
     storage.set_setting(PATHS_KEY, &paths).map_err(err)?;
-    if complete {
-        Ok(())
-    } else {
-        Err(BOOK_GONE.into())
-    }
+    Ok(left_out)
 }
 
 #[cfg(test)]
@@ -748,14 +744,16 @@ pub(crate) mod tests {
         let id = gzre_domain::RecordId::parse(gone.as_str()).unwrap();
         storage.delete_record(&id).unwrap();
 
-        let told = save_path(&mut storage, "Win".into(), steps(&[&gone, &stays]), vec![]);
-        assert_eq!(told, Err(BOOK_GONE.into()));
+        let left_out = save_path(&mut storage, "Win".into(), steps(&[&gone, &stays]), vec![]);
+        assert_eq!(left_out, Ok(true), "the path is kept, so it is no error");
         let paths = load_paths(&storage).unwrap();
         assert_eq!(order(&paths[0]), [concept_id(&stays, 0, 0)]);
         assert_eq!(paths[0].suggested, paths[0].steps);
         let nothing = save_path(&mut storage, "Win".into(), steps(&[&gone]), vec![]);
         assert_eq!(nothing, Err(BOOK_GONE.into()));
         assert_eq!(load_paths(&storage).unwrap().len(), 1);
+        let whole = save_path(&mut storage, "Win".into(), steps(&[&stays]), vec![]);
+        assert_eq!(whole, Ok(false));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -11,6 +11,12 @@ const invoke = <T>(command: string, args?: Record<string, unknown>): Promise<T> 
     if (e === BOOK_GONE) window.dispatchEvent(new Event("book-gone"));
     throw e;
   });
+/** The learner may have left and opened the page again while the AI worked:
+ * the page that is open now listens for this and loads what was saved. */
+const announce = <T>(event: "paths-saved" | "comparison-saved", result: T): T => {
+  window.dispatchEvent(new Event(event));
+  return result;
+};
 
 export type BookFormat = "pdf" | "epub";
 export type BookCard = {
@@ -617,7 +623,9 @@ export const api = {
   removalPreview: (bookId: string) => invoke<RemovalPreview>("removal_preview", { bookId }),
   removeBook: (bookId: string, keep: boolean) => invoke<void>("remove_book", { bookId, keep }),
   graphView: (collection: string | null) => invoke<GraphView>("graph_view", { collection }),
-  compareBooks: (collection: string | null) => invoke<void>("compare_books", { collection }),
+  /** True when a book removed meanwhile was left out. */
+  compareBooks: (collection: string | null) =>
+    invoke<boolean>("compare_books", { collection }).then((r) => announce("comparison-saved", r)),
   graphEdit: (edit: GraphEdit) => invoke<void>("graph_edit", { edit }),
   search: (query: string, bookId: string | null, collection: string | null) =>
     invoke<SearchResults>("search", { query, bookId, collection }),
@@ -774,7 +782,9 @@ export const api = {
   learningPaths: () => invoke<LearningPath[]>("learning_paths"),
   knowledgeProfile: () => invoke<KnowledgeView>("knowledge_profile"),
   lessonEvaluation: () => invoke<EvaluationView>("lesson_evaluation"),
-  createPath: (objective: string) => invoke<LearningPath[]>("create_path", { objective }),
+  /** All paths, the new one first, and whether a book removed meanwhile was left out. */
+  createPath: (objective: string) =>
+    invoke<[LearningPath[], boolean]>("create_path", { objective }).then((r) => announce("paths-saved", r)),
   editPath: (id: string, edit: PathEdit) => invoke<LearningPath[]>("edit_path", { id, edit }),
   explainBack: (bookId: string, chapter: number, concept: number, explanation: string) =>
     invoke<ExplainRecord>("explain_back", { bookId, chapter, concept, explanation }),

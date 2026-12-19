@@ -582,7 +582,7 @@ pub(crate) fn graph_view(
 pub(crate) async fn compare_books(
     state: State<'_, Shared>,
     collection: Option<String>,
-) -> CmdResult<()> {
+) -> CmdResult<bool> {
     let (prompt, ids, real, books) = {
         let storage = state.storage()?;
         let all = concepts(&storage, collection.as_deref())?;
@@ -636,14 +636,14 @@ pub(crate) async fn compare_books(
     save_comparison(&mut *state.storage()?, comparison, &real, &books)
 }
 
-/// Keeps what the AI found, without the books removed while it compared. The
-/// rest is saved, and the error tells the learner what is missing.
+/// Keeps what the AI found, without the books removed while it compared. True
+/// when some were left out; an error when nothing is left to compare.
 fn save_comparison(
     storage: &mut Storage,
     found: Comparison,
     real: &HashMap<String, String>,
     books: &[String],
-) -> CmdResult<()> {
+) -> CmdResult<bool> {
     let mut gone = Vec::new();
     for book in books {
         if !is_here(storage, book)? {
@@ -651,17 +651,14 @@ fn save_comparison(
         }
     }
     let here = books.len() - gone.len();
-    if here >= 2 {
-        let mut g = load_graph(storage)?;
-        g.merge(found, real, here, &utc_now_iso());
-        g.keep(|b| !gone.contains(&b));
-        storage.set_setting(GRAPH_KEY, &g).map_err(err)?;
+    if here < 2 {
+        return Err(BOOK_GONE.into());
     }
-    if gone.is_empty() {
-        Ok(())
-    } else {
-        Err(BOOK_GONE.into())
-    }
+    let mut g = load_graph(storage)?;
+    g.merge(found, real, here, &utc_now_iso());
+    g.keep(|b| !gone.contains(&b));
+    storage.set_setting(GRAPH_KEY, &g).map_err(err)?;
+    Ok(!gone.is_empty())
 }
 
 #[tauri::command]
@@ -868,15 +865,27 @@ mod tests {
             "links": [{"from": "1:0.0", "to": "2:0.0", "kind": "agrees", "why": "x"}, {"from": "1:0.0", "to": "3:0.0", "kind": "agrees", "why": "y"}]}"#,
             &ids,
         );
+        let links = r#"{"shared": [], "links": [{"from": "1:0.0", "to": "2:0.0", "kind": "agrees", "why": "x"}]}"#;
+        let whole = save_comparison(&mut storage, comparison(links, &ids), &real, &books);
+        assert_eq!(whole, Ok(false));
+        storage.set_setting(GRAPH_KEY, &Graph::default()).unwrap();
+
         let gone = gzre_domain::RecordId::parse(books[2].as_str()).unwrap();
         storage.delete_record(&gone).unwrap();
-        let told = save_comparison(&mut storage, found, &real, &books);
-        assert_eq!(told, Err(BOOK_GONE.into()));
+        let left_out = save_comparison(&mut storage, found, &real, &books);
+        assert_eq!(left_out, Ok(true), "the rest is kept, so it is no error");
         let g = load_graph(&storage).unwrap();
         assert!(g.history[0].what.contains("2 books"));
         assert_eq!((g.ideas.len(), g.ideas[0].members.len()), (1, 2));
         assert_eq!(g.links.len(), 1);
         assert!(!serde_json::to_string(&g).unwrap().contains(&books[2]));
+
+        // With one book left there is nothing to compare, and nothing is kept.
+        let gone = gzre_domain::RecordId::parse(books[1].as_str()).unwrap();
+        storage.delete_record(&gone).unwrap();
+        let nothing = save_comparison(&mut storage, comparison(links, &ids), &real, &books);
+        assert_eq!(nothing, Err(BOOK_GONE.into()));
+        assert_eq!(load_graph(&storage).unwrap().history.len(), 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

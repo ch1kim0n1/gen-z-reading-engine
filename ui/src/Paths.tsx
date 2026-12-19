@@ -62,16 +62,22 @@ export function Paths({
 
   useEffect(() => {
     onHue();
-    api.learningPaths().then(setPaths, fail);
+    const load = () => void api.learningPaths().then(setPaths, fail);
+    // A new path can take the place of the one shown: ask again before deleting.
+    const saved = () => (setDeleting(false), load());
+    load();
+    window.addEventListener("paths-saved", saved);
+    return () => window.removeEventListener("paths-saved", saved);
   }, [fail, onHue]);
 
   const build = async () => {
     setBuilding(true);
     try {
-      const all = await api.createPath(objective);
+      const [all, leftOut] = await api.createPath(objective);
       setPaths(all);
       setSelected(all[0]?.id ?? null);
       setObjective("");
+      if (leftOut) fail("Your learning path was saved. It leaves out a book removed while the AI worked.");
     } catch (e) {
       failOrSetup(e);
     } finally {
