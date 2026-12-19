@@ -659,7 +659,7 @@ button.review-card:hover { background: var(--surface-hover); }
 
 /* ---- reading comfort */
 .comfort { position: relative; display: inline-block; }
-.comfort-pop { position: absolute; z-index: 30; top: calc(100% + 8px); right: 0; width: 290px; padding: var(--size-12); border-radius: var(--radius-md); background: var(--bg-raised); box-shadow: 0 0 0 1px var(--line-control), var(--float-shadow); animation: fadein 0.15s; }
+.comfort-pop { position: absolute; z-index: 30; top: calc(100% + 8px); right: 0; width: 330px; padding: var(--size-12); border-radius: var(--radius-md); background: var(--bg-raised); box-shadow: 0 0 0 1px var(--line-control), var(--float-shadow); animation: fadein 0.15s; }
 .comfort-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 0; font-size: 12.5px; }
 .lesson { zoom: var(--read-scale, 1); }
 .reader-text { zoom: var(--read-scale, 1); line-height: calc(1.75 * var(--read-leading, 1)); }
@@ -668,8 +668,8 @@ button.review-card:hover { background: var(--surface-hover); }
 
 /* Paper: a warm light page for the reading surfaces; app chrome stays dark. */
 .paper :is(.lesson-scroll, .reader-page) {
-  --paper: #f4ecdb;
-  --fg: #2f261c; --fg-2: #6b5c49; --fg-3: #8a7a66; --fg-disabled: #a39684;
+  --paper: #f4ecdb; --bg: var(--paper);
+  --fg: #2f261c; --fg-2: #5f5140; --fg-3: #75664f; --fg-disabled: #a39684;
   --text: var(--fg); --muted: var(--fg-2); --faint: var(--fg-3);
   --bg-raised: color-mix(in oklab, var(--fg) 4%, var(--paper));
   --surface: color-mix(in oklab, var(--fg) 7%, var(--paper));
@@ -680,10 +680,11 @@ button.review-card:hover { background: var(--surface-hover); }
   --line-strong: color-mix(in oklab, var(--fg) 40%, var(--paper));
   --glass: var(--surface); --glass-2: var(--surface-hover); --glass-3: var(--surface-active);
   --hairline: var(--line); --hairline-strong: var(--line-control);
-  --good: #1f7a45; --good-ink: #1f7a45; --warn: #8f5b00; --bad: #b3322a; --bad-ink: #b3322a;
-  --accent: #8f5b00; --accent-ink: #8f5b00; --fill: #8f5b00; --fill-hover: #774b00; --on-fill: var(--paper);
-  --accent-soft: color-mix(in oklab, #8f5b00 12%, var(--paper)); --accent-wash: var(--accent-soft);
-  --link-line: color-mix(in oklab, #3d6a8a 45%, var(--paper)); --link-line-strong: #3d6a8a; --link-ink: #2f5a78; --focus: #8f5b00;
+  --good: #1a6a3b; --good-ink: #1a6a3b; --warn: #825200; --bad: #a52c25; --bad-ink: #a52c25;
+  --good-wash: color-mix(in oklab, var(--good) 10%, var(--paper)); --bad-wash: color-mix(in oklab, var(--bad) 10%, var(--paper));
+  --accent: #825200; --accent-ink: #825200; --fill: #825200; --fill-hover: #6b4300; --on-fill: var(--paper);
+  --accent-soft: color-mix(in oklab, #825200 12%, var(--paper)); --accent-wash: var(--accent-soft);
+  --link-line: color-mix(in oklab, #3d6a8a 45%, var(--paper)); --link-line-strong: #3d6a8a; --link-ink: #2f5a78; --focus: #825200;
   background: var(--paper);
   color: var(--fg);
   color-scheme: light;
