@@ -4,7 +4,7 @@ Date: 2026-12-18. Phase: milestone 0.6 accepted, 0.7 in progress (P01 and P02 ac
 
 ## 2026-12-18: provider keys belong to one address (Claude, branch agent/key-per-endpoint, issue #163)
 
-- The key and permission for a cloud provider are stored per address. Code: `cloud_slot` in `crates/inference/src/lib.rs`, `crates/desktop/src/provider.rs`. ADR 0014, proposed.
+- The key and permission for a cloud provider are stored per address. Code: `cloud_slot` in `crates/inference/src/lib.rs`, `crates/desktop/src/provider.rs`. Merged in #166. The owner approved ADR 0014 on 2026-12-18.
 - `Storage::save_provider` writes settings, permission and key together and refuses a save when another one came first. Use it for any provider with a key. The AI provider, comics and YouTube do. Only the AI provider form also refuses when it was opened before another save.
 - After the update, a cloud provider needs one visit to Settings: the earlier key is offered there and is not sent before that.
 - A spending limit of 0 now stays 0. The form used to put $5 back.
