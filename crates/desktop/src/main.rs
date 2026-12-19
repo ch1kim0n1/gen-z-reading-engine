@@ -258,6 +258,35 @@ impl AppState {
     }
 }
 
+#[derive(Serialize)]
+struct AssetUsage {
+    used: u64,
+    limit: u64,
+}
+
+#[tauri::command]
+fn asset_usage(state: State<'_, Shared>) -> CmdResult<AssetUsage> {
+    let storage = state.storage()?;
+    Ok(AssetUsage {
+        used: u64::try_from(storage.total_asset_bytes().map_err(err)?).map_err(err)?,
+        limit: state.assets.quota(&storage).map_err(err)?,
+    })
+}
+
+#[tauri::command]
+fn set_asset_quota(state: State<'_, Shared>, limit: u64) -> CmdResult<AssetUsage> {
+    if !(1_048_576..=107_374_182_400).contains(&limit) {
+        return Err("Choose a limit between 1 MiB and 100 GiB.".into());
+    }
+    {
+        let mut storage = state.storage()?;
+        storage
+            .set_setting("asset-quota-bytes", &limit)
+            .map_err(err)?;
+    }
+    asset_usage(state)
+}
+
 // ---------------------------------------------------------------- library
 
 #[derive(Serialize)]
@@ -3634,6 +3663,8 @@ fn main() {
             profile::delete_profile,
             backup::backups_view,
             sync::sync_notes,
+            asset_usage,
+            set_asset_quota,
             plugins::installed_plugins,
             plugins::install_plugin,
             plugins::change_plugin,

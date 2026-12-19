@@ -1097,6 +1097,16 @@ impl Ready {
             return Err("Your library changed while the copy was being read. Try again.".into());
         }
         storage.all_or_nothing(|s| -> Result<(), Trouble> {
+            let mut seen = std::collections::HashSet::new();
+            let mut needed = 0_u64;
+            for (_, digest, path, _) in &objects {
+                if seen.insert(digest.as_str().to_owned()) && s.asset(digest)?.is_none() {
+                    needed = needed.checked_add(path.metadata().map_err(err)?.len()).ok_or_else(|| "Library copy is too large.".to_string())?;
+                }
+            }
+            if needed > assets.room(s).map_err(err)? {
+                return Err("The book files exceed your storage limit. Raise the limit or remove a book, then try again.".to_string().into());
+            }
             for r in &self.data.records {
                 s.insert_record(r)?;
             }
@@ -1943,6 +1953,23 @@ mod tests {
     }
 
     /// The same, when a damaged entry comes after that book's file.
+    #[test]
+    fn a_limit_lowered_after_preparing_a_copy_is_enforced() {
+        let mut from = shelf("quota-source");
+        let book = from.import("large.pdf", &vec![42; 1_100_000]);
+        let (path, _) = from.copy(&[book], false);
+        let mut to = shelf("quota-target");
+        let mut written = Written::default();
+        let ready = prepare(&to.storage, &to.assets, &path, &mut written);
+        assert!(ready.is_ok());
+        to.storage
+            .set_setting("asset-quota-bytes", &1_048_576_u64)
+            .unwrap();
+        assert!(finish(ready, &written, &mut to.storage, &to.assets).is_err());
+        assert!(list_books(&to.storage).unwrap().is_empty());
+        assert_eq!(to.storage.total_asset_bytes().unwrap(), 0);
+    }
+
     #[test]
     fn a_book_added_while_a_damaged_copy_is_read_stays() {
         let (from, a, b) = full();

@@ -93,10 +93,18 @@ impl AssetStore {
         &self.root
     }
 
+    /// The user limit applies to registered source assets.
+    pub fn quota(&self, storage: &Storage) -> AssetResult<u64> {
+        let configured: Option<u64> = storage.setting("asset-quota-bytes")?;
+        Ok(configured
+            .filter(|n| *n >= 1_048_576 && *n <= 107_374_182_400)
+            .unwrap_or(self.quota_bytes))
+    }
+
     /// Bytes that may still be stored.
     pub fn room(&self, storage: &Storage) -> AssetResult<u64> {
         let used = u64::try_from(storage.total_asset_bytes()?).unwrap_or(u64::MAX);
-        Ok(self.quota_bytes.saturating_sub(used))
+        Ok(self.quota(storage)?.saturating_sub(used))
     }
 
     pub fn import_file<T: Serialize>(
@@ -117,11 +125,12 @@ impl AssetStore {
             storage.asset(&digest)?.is_some() && self.object_path(&digest).is_file();
         if !already_present {
             let current = u64::try_from(storage.total_asset_bytes()?).unwrap_or(u64::MAX);
-            if current.saturating_add(size) > self.quota_bytes {
+            let quota = self.quota(storage)?;
+            if current.saturating_add(size) > quota {
                 return Err(AssetError::QuotaExceeded {
                     current_bytes: current,
                     incoming_bytes: size,
-                    quota_bytes: self.quota_bytes,
+                    quota_bytes: quota,
                 });
             }
             self.copy_atomic(source, &self.object_path(&digest))?;
@@ -399,6 +408,36 @@ mod tests {
         );
         assert!(matches!(result, Err(AssetError::QuotaExceeded { .. })));
         assert_eq!(storage.total_asset_bytes().expect("bytes"), 0);
+    }
+
+    #[test]
+    fn lowering_the_configured_limit_preserves_existing_books() {
+        let temp = TempDir::new().expect("temp");
+        let (mut storage, store) = fixture(&temp);
+        storage
+            .set_setting("asset-quota-bytes", &2_097_152_u64)
+            .expect("limit");
+        let first = write_source(&temp, &vec![1; 1_100_000]);
+        let saved = store
+            .import_file(
+                &mut storage,
+                ImportRequest::new(&first, "import", "one", &serde_json::json!({}), "test"),
+            )
+            .expect("import");
+        storage
+            .set_setting("asset-quota-bytes", &1_048_576_u64)
+            .expect("limit");
+        assert_eq!(store.room(&storage).expect("room"), 0);
+        assert!(store.verify(&saved.digest).expect("verify"));
+        let second = write_source(&temp, &[2; 100]);
+        assert!(matches!(
+            store.import_file(
+                &mut storage,
+                ImportRequest::new(&second, "import", "two", &serde_json::json!({}), "test")
+            ),
+            Err(AssetError::QuotaExceeded { .. })
+        ));
+        assert!(store.verify(&saved.digest).expect("still there"));
     }
 
     #[test]
