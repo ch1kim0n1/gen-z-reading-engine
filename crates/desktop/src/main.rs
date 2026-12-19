@@ -550,17 +550,23 @@ async fn suggest_labels(
     })
 }
 
-/// Everything the app made for one book: lessons, maps, answers and so on.
-const BOOK_KINDS: [&str; 8] = [
-    PLAN_KIND,
-    LESSON_KIND,
-    QA_KIND,
-    MAP_KIND,
-    EXPLAIN_KIND,
-    research::PAPER_KIND,
-    research::REPORT_KIND,
-    videos::VIDEO_KIND,
-];
+/// Everything kept about one book besides the book itself. A record says which
+/// book it belongs to, so a new kind of record is found without a list.
+fn records_of(
+    storage: &Storage,
+    book_id: &str,
+) -> CmdResult<Vec<(gzre_storage::Record, serde_json::Value)>> {
+    Ok(storage
+        .records()
+        .map_err(err)?
+        .into_iter()
+        .filter(|r| r.kind != portable::BOOK)
+        .filter_map(|r| {
+            let payload = serde_json::from_str(&r.payload_json).ok()?;
+            (portable::book_of(&r, &payload)? == book_id).then_some((r, payload))
+        })
+        .collect())
+}
 
 fn book_settings(book_id: &str) -> [String; 3] {
     [
@@ -576,28 +582,51 @@ struct RemovalPreview {
     highlights: usize,
     questions: usize,
     passed: usize,
+    /// Comic pages, the sheets of their cast, and lesson pictures.
+    drawings: usize,
+    recordings: usize,
     /// Other editions stay; only this file and its data go.
     editions: usize,
 }
 
 #[tauri::command]
 fn removal_preview(state: State<'_, Shared>, book_id: String) -> CmdResult<RemovalPreview> {
-    let storage = state.storage()?;
-    let count = |kind| cached::<serde_json::Value>(&storage, kind, |r| r["book_id"] == *book_id);
+    preview(&*state.storage()?, &book_id)
+}
+
+fn preview(storage: &Storage, book_id: &str) -> CmdResult<RemovalPreview> {
+    let records = records_of(storage, book_id)?;
+    let count = |kind: &str| records.iter().filter(|(r, _)| r.kind == kind).count();
+    // Every change to a lesson is a record of its own; the learner sees one.
+    let lessons: HashSet<_> = records
+        .iter()
+        .filter(|(r, _)| r.kind == LESSON_KIND)
+        .map(|(_, v)| {
+            // Older lessons were saved without `read_first`.
+            let read_first = v["read_first"] == true;
+            (
+                v["chapter"].to_string(),
+                v["concept"].to_string(),
+                read_first,
+            )
+        })
+        .collect();
     let progress: Progress = storage
-        .setting(&progress_key(&book_id))
+        .setting(&progress_key(book_id))
         .map_err(err)?
         .unwrap_or_default();
-    let book = load_book(&storage, &book_id)
+    let book = load_book(storage, book_id)
         .map_err(err)?
         .ok_or("Book not found.")?;
     let key = gzre_library::edition_group_key(&book.title, &book.creators);
     Ok(RemovalPreview {
-        lessons: count(LESSON_KIND)?.len(),
-        highlights: load_highlights(&storage, &book_id)?.len(),
-        questions: count(QA_KIND)?.len(),
+        lessons: lessons.len(),
+        highlights: load_highlights(storage, book_id)?.len() + count(gzre_library::ANNOTATION_KIND),
+        questions: count(QA_KIND),
         passed: progress.passed.len(),
-        editions: list_books(&storage)
+        drawings: count(manga::ART_KIND) + count(manga::illustration::KIND),
+        recordings: count(narration::NARRATION_KIND),
+        editions: list_books(storage)
             .map_err(err)?
             .iter()
             .filter(|e| {
@@ -613,47 +642,44 @@ fn removal_preview(state: State<'_, Shared>, book_id: String) -> CmdResult<Remov
 /// or anything else using the same file, is never touched.
 #[tauri::command]
 fn remove_book(state: State<'_, Shared>, book_id: String, keep: bool) -> CmdResult<()> {
-    // Taken before anything is deleted: while audio is being made the whole
-    // removal is refused, never half of it.
-    let _quiet = if keep { None } else { Some(narration::busy()?) };
+    // Taken before anything is deleted: while audio or a picture is being made
+    // the whole removal is refused, never half of it.
+    let _quiet = if keep {
+        None
+    } else {
+        Some((narration::busy()?, manga::one_drawing()?))
+    };
     remove(&mut *state.storage()?, &state.assets, &book_id, keep)?;
     state.reindex();
     Ok(())
 }
 
 fn remove(storage: &mut Storage, assets: &AssetStore, book_id: &str, keep: bool) -> CmdResult<()> {
-    let policy = if keep {
-        gzre_library::RemovalPolicy::PreserveMarkUnavailable
-    } else {
-        gzre_library::RemovalPolicy::Cascade
-    };
-    gzre_library::remove_book(storage, assets, book_id, policy).map_err(err)?;
-    if !keep {
-        graph::forget_book(storage, book_id)?;
-        narration::forget(storage, assets, |n| n.book_id == book_id)?;
-        manga::illustration::forget(storage, assets, |r| r.book_id == book_id)?;
-        gzre_retrieval::drop_book_from_index(storage, book_id).map_err(err)?;
-        for key in [
-            format!("search-index:{book_id}"),
-            format!("search-vectors:{book_id}"),
-        ] {
-            storage.delete_setting(&key).map_err(err)?;
-        }
-        for kind in BOOK_KINDS {
-            for r in storage.records_by_kind(kind).map_err(err)? {
-                let owner = serde_json::from_str::<serde_json::Value>(&r.payload_json)
-                    .map(|v| v["book_id"] == *book_id)
-                    .unwrap_or(false);
-                if owner {
-                    storage.delete_record(&r.id).map_err(err)?;
-                }
-            }
-        }
-        for key in book_settings(book_id) {
-            storage.delete_setting(&key).map_err(err)?;
-        }
-        outside::prune_pictures(storage, assets)?;
+    if keep {
+        let policy = gzre_library::RemovalPolicy::PreserveMarkUnavailable;
+        gzre_library::remove_book(storage, assets, book_id, policy).map_err(err)?;
+        return Ok(());
     }
+    let book = load_book(storage, book_id)
+        .map_err(err)?
+        .ok_or("Book not found.")?;
+    // The book itself goes last, so a removal that stops halfway can be asked
+    // for again.
+    graph::forget_book(storage, book_id)?;
+    narration::forget(storage, assets, |n| n.book_id == book_id)?;
+    manga::forget(storage, assets, |v| v["book_id"] == *book_id)?;
+    gzre_retrieval::drop_book_from_index(storage, book_id).map_err(err)?;
+    for (r, _) in records_of(storage, book_id)? {
+        storage.delete_record(&r.id).map_err(err)?;
+    }
+    storage.delete_settings_of(book_id).map_err(err)?;
+    outside::prune_pictures(storage, assets)?;
+    let cover = cover_file(assets, &book.asset_digest);
+    if cover.exists() {
+        std::fs::remove_file(cover).map_err(err)?;
+    }
+    let policy = gzre_library::RemovalPolicy::Cascade;
+    gzre_library::remove_book(storage, assets, book_id, policy).map_err(err)?;
     Ok(())
 }
 
@@ -1795,6 +1821,10 @@ async fn page_image(
     .map_err(err)?
 }
 
+fn cover_file(assets: &AssetStore, digest: &str) -> PathBuf {
+    assets.root().join("covers").join(format!("{digest}.img"))
+}
+
 /// The book's cover: an EPUB's own cover image, or a PDF's first page,
 /// rendered once and kept next to the stored book.
 #[tauri::command]
@@ -1807,11 +1837,7 @@ async fn book_cover(state: State<'_, Shared>, book_id: String) -> CmdResult<taur
         }
         let digest =
             gzre_domain::AssetDigest::from_sha256_hex(record.asset_digest.clone()).map_err(err)?;
-        let cached = state
-            .assets
-            .root()
-            .join("covers")
-            .join(format!("{}.img", record.asset_digest));
+        let cached = cover_file(&state.assets, &record.asset_digest);
         if let Ok(bytes) = std::fs::read(&cached) {
             return Ok(tauri::ipc::Response::new(bytes));
         }
@@ -3666,6 +3692,286 @@ mod tests {
                 .unwrap()
                 .is_some()
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Issue #154: two books with one record of every kind, every setting and
+    /// every stored file. Removing one leaves nothing that names it and takes
+    /// nothing of the other.
+    #[test]
+    fn removing_a_book_leaves_nothing_of_it() {
+        let dir =
+            std::env::temp_dir().join(format!("gzre-remove-all-{}", gzre_domain::RecordId::new()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut storage = Storage::open(dir.join("db"), &StorageKey::generate()).unwrap();
+        let assets = AssetStore::new(dir.join("assets"), 1 << 26).unwrap();
+        let engine = PdfiumEngine::shared().unwrap();
+        let pdf = include_bytes!("../../library/tests/fixtures/scanned-two-pages.pdf");
+        let hash = |text: &str| {
+            use sha2::{Digest, Sha256};
+            hex::encode(Sha256::digest(text))
+        };
+        let audio =
+            |of: &str| narration::folder(&assets).join(format!("{}.wav", hash(&format!("a{of}"))));
+        let drawing =
+            |of: &str| manga::art_dir(&assets).join(format!("{}.img", hash(&format!("d{of}"))));
+        // Both books use the files "both".
+        for of in ["0", "1", "both"] {
+            for file in [audio(of), drawing(of), drawing(&format!("{of}-picture"))] {
+                std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+                std::fs::write(file, of).unwrap();
+            }
+        }
+        let mut ids = vec![];
+        let mut looks = vec![];
+        for (n, extra) in [&b""[..], b"\n"].into_iter().enumerate() {
+            let file = dir.join(format!("{n}.pdf"));
+            std::fs::write(&file, [&pdf[..], extra].concat()).unwrap();
+            let id = import_book(&file, Some(&engine), &assets, &mut storage)
+                .unwrap()
+                .entry
+                .record_id;
+            for kind in [
+                PLAN_KIND,
+                LESSON_KIND, // an earlier version, from before `read_first`
+                QA_KIND,
+                MAP_KIND,
+                EXPLAIN_KIND,
+                comic::COMIC_KIND,
+                mastery::EVIDENCE_KIND,
+                knowledge::ARM_KIND,
+                research::PAPER_KIND,
+                research::REPORT_KIND,
+                videos::VIDEO_KIND,
+                translate::TRANSLATION_KIND,
+                "a-kind-added-later",
+            ] {
+                let record = serde_json::json!({ "book_id": id, "chapter": 0, "concept": 0 });
+                storage.put_record(kind, &record).unwrap();
+            }
+            storage
+                .put_record(LESSON_KIND, &serde_json::json!({ "book_id": id, "chapter": 0, "concept": 0, "read_first": false }))
+                .unwrap();
+            storage
+                .put_record(
+                    gzre_library::ANNOTATION_KIND,
+                    &serde_json::json!({ "book_record_id": id }),
+                )
+                .unwrap();
+            for of in [n.to_string(), "both".into()] {
+                let clip = |of: &str| serde_json::json!({ "text": "t", "digest": hash(&format!("a{of}")), "ms": 1, "bytes": 1 });
+                let narration = serde_json::json!({ "id": format!("audio-{n}-{of}"), "book_id": id, "chapter": 0,
+                    "concept": 0, "title": "T", "mode": "exact", "lesson": "h", "clips": [clip(&of)], "at": "t" });
+                assert!(serde_json::from_value::<narration::Narration>(narration.clone()).is_ok());
+                storage
+                    .put_record(narration::NARRATION_KIND, &narration)
+                    .unwrap();
+                for (kind, of) in [
+                    (manga::ART_KIND, of.clone()),
+                    (manga::illustration::KIND, format!("{of}-picture")),
+                ] {
+                    let digest = hash(&format!("d{of}"));
+                    let record = serde_json::json!({ "book_id": id, "digest": digest });
+                    storage.put_record(kind, &record).unwrap();
+                }
+            }
+            for key in [
+                highlights_key(&id),
+                review_key(&id),
+                progress_key(&id),
+                format!("reading-position:{id}"),
+                format!("search-index:{id}"),
+                format!("search-notes:{id}"),
+                format!("search-vectors:{id}"),
+                format!("a-setting-added-later:{id}"),
+            ] {
+                storage.set_setting(&key, &serde_json::json!([])).unwrap();
+            }
+            storage
+                .set_setting(
+                    &progress_key(&id),
+                    &serde_json::json!({ "done": [], "passed": ["0/0"] }),
+                )
+                .unwrap();
+            let book = load_book(&storage, &id).unwrap().unwrap();
+            let cover = cover_file(&assets, &book.asset_digest);
+            std::fs::create_dir_all(cover.parent().unwrap()).unwrap();
+            std::fs::write(cover, "cover").unwrap();
+            gzre_retrieval::reindex_book(&storage, &id, &book).unwrap();
+            // Its look has one picture of its own and one both books use.
+            let mut own = vec![];
+            for look in [format!("look {n}"), "look of both".into()] {
+                let file = dir.join("look.png");
+                std::fs::write(&file, &look).unwrap();
+                let rights = serde_json::json!({});
+                let request =
+                    gzre_assets::ImportRequest::new(&file, "visual-profile", &id, &rights, "test");
+                own.push(assets.import_file(&mut storage, request).unwrap().digest);
+            }
+            storage
+                .save_visual_profile(&gzre_domain::BookVisualProfile {
+                    schema_version: 1,
+                    book_id: gzre_domain::BookId::parse(id.as_str()).unwrap(),
+                    edition_id: None,
+                    palette_roles: vec!["ink".into()],
+                    typography_roles: vec![],
+                    motif: None,
+                    asset_digests: own.iter().map(|d| d.to_string()).collect(),
+                    provenance: "test".into(),
+                    revision: 1,
+                })
+                .unwrap();
+            looks.push(own);
+            ids.push(id);
+        }
+        let (a, b) = (ids[0].as_str(), ids[1].as_str());
+        let (ca, cb) = (format!("{a}/0.0"), format!("{b}/0.0"));
+        let link = serde_json::json!({ "ideas": [], "split": [], "history": [], "links": [
+            { "id": "l1", "from": ca, "to": cb, "kind": "agrees", "why": "w", "by": "you", "at": "t" }] });
+        storage.set_setting(graph::GRAPH_KEY, &link).unwrap();
+        let steps =
+            serde_json::json!([{ "concept": ca, "reason": "w" }, { "concept": cb, "reason": "w" }]);
+        let paths = serde_json::json!([{ "id": "p", "name": "Both", "objective": "o", "steps": steps,
+            "suggested": steps, "at": "t" }]);
+        storage.set_setting(path::PATHS_KEY, &paths).unwrap();
+        let at = serde_json::json!({ "audio-0-0": [0, 1.0], "audio-1-1": [0, 2.0] });
+        let resume = serde_json::json!({ "last": "audio-0-0", "at": at });
+        storage.set_setting(narration::RESUME_KEY, &resume).unwrap();
+
+        // What belongs to the learner or the app, not to a book.
+        let source = serde_json::json!({ "topic": "supply" });
+        storage.put_record(discover::SOURCE_KIND, &source).unwrap();
+        for key in [
+            profile::PROFILE_KEY,
+            INFERENCE_SETTINGS_KEY,
+            "manga-settings",
+        ] {
+            storage
+                .set_setting(key, &serde_json::json!({ "mine": key }))
+                .unwrap();
+        }
+
+        // Every row the desktop app writes, as text, so nothing is missed by
+        // its name.
+        let rows = |s: &Storage, naming: &str| -> Vec<String> {
+            let mut out = vec![];
+            for sql in [
+                "SELECT 'record ' || kind || ' ' || id || ' ' || payload_json FROM records",
+                "SELECT 'setting ' || key || ' ' || value_json FROM settings",
+                "SELECT 'look ' || book_id || ' ' || payload_json FROM visual_profiles",
+                "SELECT 'asset ' || digest FROM assets",
+                "SELECT 'file ' || owner_kind || ' ' || owner_id || ' ' || digest FROM asset_references",
+                "SELECT 'search ' || book_record_id FROM retrieval_index",
+                "SELECT 'vector ' || book_record_id FROM retrieval_embeddings",
+            ] {
+                let mut found = s.connection().prepare(sql).unwrap();
+                let found = found.query_map([], |r| r.get::<_, String>(0)).unwrap();
+                out.extend(found.map(Result::unwrap).filter(|r| r.contains(naming)));
+            }
+            out
+        };
+        let book_file = |s: &Storage, id: &str| {
+            let digest = load_book(s, id).unwrap().unwrap().asset_digest;
+            assets.object_path(&gzre_domain::AssetDigest::from_sha256_hex(digest).unwrap())
+        };
+        let (file_a, file_b) = (book_file(&storage, a), book_file(&storage, b));
+        let cover = |file: &Path| cover_file(&assets, file.file_name().unwrap().to_str().unwrap());
+        // Everything but what is only about `a`, and what both books share.
+        let file_name = |p: &Path| p.file_name().unwrap().to_str().unwrap().to_string();
+        let digest_b = file_name(&file_b);
+        let only_a = [file_name(&file_a), looks[0][0].to_string()];
+        let rest = |s: &Storage| -> Vec<String> {
+            let mut all = rows(s, "");
+            all.retain(|r| {
+                !r.contains(a)
+                    && !only_a.iter().any(|x| r.contains(x.as_str()))
+                    && !r.starts_with(&format!("setting {} ", graph::GRAPH_KEY))
+                    && !r.starts_with(&format!("setting {} ", narration::RESUME_KEY))
+            });
+            all
+        };
+        let of_others = rest(&storage);
+
+        let object_path = |d: &gzre_domain::AssetDigest| assets.object_path(d);
+        let p = preview(&storage, a).unwrap();
+        assert_eq!(
+            (p.lessons, p.questions, p.passed, p.highlights),
+            (1, 1, 1, 1),
+            "versions of one lesson count once"
+        );
+        assert_eq!((p.recordings, p.drawings), (2, 4));
+
+        // A file that can't be deleted stops the removal. The book is still
+        // there, so it can be asked for again.
+        for stuck in [file_a.clone(), object_path(&looks[0][0])] {
+            std::fs::remove_file(&stuck).unwrap();
+            std::fs::create_dir(&stuck).unwrap();
+            assert!(remove(&mut storage, &assets, a, false).is_err());
+            assert!(load_book(&storage, a).unwrap().is_some());
+            std::fs::remove_dir(&stuck).unwrap();
+            std::fs::write(&stuck, "back").unwrap();
+        }
+        remove(&mut storage, &assets, a, false).unwrap();
+
+        let left = rows(&storage, a);
+        assert_eq!(left.len(), 1, "{left:#?}");
+        assert!(
+            left[0].contains(path::PATHS_KEY),
+            "a path keeps its steps, shown as no longer in the library"
+        );
+        assert!(rows(&storage, "audio-0-").is_empty(), "nor its audio");
+        assert_eq!(
+            rest(&storage),
+            of_others,
+            "the other book and the learner's own things are whole"
+        );
+        for x in &only_a {
+            assert!(rows(&storage, x).is_empty(), "{x}");
+        }
+        let links = graph::live_links(&storage).unwrap();
+        assert!(links.is_empty(), "a link needs both books");
+        assert_eq!(
+            storage
+                .setting::<serde_json::Value>(narration::RESUME_KEY)
+                .unwrap(),
+            Some(serde_json::json!({ "last": null, "at": { "audio-1-1": [0, 2.0] } }))
+        );
+        for gone in [
+            cover(&file_a),
+            file_a,
+            audio("0"),
+            drawing("0"),
+            drawing("0-picture"),
+            object_path(&looks[0][0]),
+        ] {
+            assert!(!gone.exists(), "{gone:?}");
+        }
+        for stays in [
+            cover(&file_b),
+            file_b,
+            audio("1"),
+            audio("both"),
+            drawing("1"),
+            drawing("both"),
+            drawing("1-picture"),
+            drawing("both-picture"),
+            object_path(&looks[1][0]),
+            object_path(&looks[1][1]),
+        ] {
+            assert!(stays.exists(), "{stays:?}");
+        }
+        assert!(
+            remove(&mut storage, &assets, a, false).is_err(),
+            "a book that is not here changes nothing"
+        );
+
+        // Keeping the lessons takes the book's file and nothing else.
+        let before = rows(&storage, "");
+        remove(&mut storage, &assets, b, true).unwrap();
+        let after = rows(&storage, "");
+        let gone: Vec<_> = before.iter().filter(|r| !after.contains(r)).collect();
+        assert!(gone.iter().all(|r| r.contains(&digest_b)), "{gone:#?}");
+        assert!(drawing("1").exists() && audio("1").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

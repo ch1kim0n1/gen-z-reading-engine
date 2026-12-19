@@ -2,13 +2,26 @@
 
 Date: 2026-12-18. Phase: milestone 0.6 accepted, 0.7 in progress (P01 merged). Milestones 0.1 to 0.3, 0.5 and 0.6 signed off (gates #1, #2, #3, #5 and #6 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
 
+## 2026-12-18: removing a book removes all of it (agent, branch agent/remove-book-leftovers, issue #154)
+
+- "Remove everything" now deletes every record and setting that names the book, found by the book's id instead of a list of kinds. A new kind goes too, as long as its record has `book_id` or its setting key ends in `:<book id>`. Code: `remove` and `records_of` in `crates/desktop/src/main.rs`.
+- It also deletes the files only that book used: drawings, the cached cover, audio and pictures of its visual profile. A file another book uses stays.
+- The book goes last. If a file can't be deleted, the removal stops with an error, the book is still listed, and asking again finishes it.
+- Removal is refused while a picture is being drawn, as it was for audio.
+- The numbers shown before removal count a lesson once, however often it was changed, and include drawings and recordings.
+- "Keep my lessons and notes" (decision 29) works as before.
+- ADR 0008 said the app never deletes drawings. A proposed exception for a removed book is in that file and waits for the owner.
+- Left as it is, because no document says otherwise: a learning path keeps its steps, shown as "No longer in your library". The change history of Across books, and the misunderstandings noted in the profile, do not say which book they came from.
+- Not fixed: a lesson, translation or search index being made while its book is removed can still be saved afterwards. Codex keeps its own copy of each drawing in its folder, outside the app. Old scan jobs of the first desktop app keep the book's id.
+- Tests: `removing_a_book_leaves_nothing_of_it`. NOT RUN in the desktop app.
+
 ## 2026-12-18: P01 library copy (agent, branch agent/P01-portable-library, PR #153)
 
 - Settings, Library copy: save chosen books to one `.gzre` file ("For me" or "To share") and add the books of such a file to another library. Code: `crates/desktop/src/portable.rs`, `ui/src/Copy.tsx`. Format: ADR 0010, accepted.
 - Case P-01 passes in the desktop app, with a new data folder on the same Mac. Not run: a second computer, visual profiles in the app (unit tests only), and the refusal to make lessons when the book's text is missing. Evidence and known limits: docs/evidence/p01.
 - The desktop run found that the lessons of a shared copy could not be opened. Tests and reviews had missed it. Fixed in `6936b3c`.
 - A new kind of record stays out of "To share" until it is added to `SHARED_KINDS`.
-- Found, not fixed: removing a book with everything made from it (`BOOK_KINDS` in `main.rs`) leaves its comics, drawings, translations, learning evidence and reading positions in the database.
+- Found here, fixed in #154: removing a book with everything made from it left its comics, drawings, translations and learning evidence in the database. The reading position was already deleted.
 - Owner accepted P-01 and approved ADR 0010 on 2026-12-18 ("Accept both"). VD01 is still open (#150).
 - Next: P02 encrypted backups and recovery (#46). P04 and P05 do not depend on it. P06 needs the owner's signing keys.
 

@@ -143,8 +143,8 @@ export default function BookSheet({
                 <h3>Remove this book?</h3>
                 <p>
                   You have {plural(removing.passed, "completed concept")}, {plural(removing.lessons, "lesson")},{" "}
-                  {plural(removing.highlights, "highlight")} and {plural(removing.questions, "answered question")} in
-                  it.
+                  {plural(removing.highlights, "highlight")}, {plural(removing.questions, "answered question")},{" "}
+                  {plural(removing.drawings, "drawing")} and {plural(removing.recordings, "recording")} in it.
                   {removing.editions > 0 &&
                     ` Your other ${removing.editions === 1 ? "edition" : "editions"} of this book stay${removing.editions === 1 ? "s" : ""}, with ${removing.editions === 1 ? "its" : "their"} own lessons and notes.`}{" "}
                   Other books are not touched.
@@ -156,7 +156,7 @@ export default function BookSheet({
                   </button>
                   <button className="btn danger" onClick={() => remove(false)}>
                     Remove everything
-                    <span className="muted">The book, its file, lessons, notes and progress. This can't be undone.</span>
+                    <span className="muted">The book, its file, lessons, comics, pictures, audio, notes and progress. This can't be undone.</span>
                   </button>
                 </div>
                 <button className="btn ghost" onClick={() => setRemoving(null)}>
