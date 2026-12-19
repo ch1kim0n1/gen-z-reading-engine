@@ -3,6 +3,7 @@
 //! call and validation lives here.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod backup;
 mod comic;
 mod discover;
 mod graph;
@@ -114,7 +115,8 @@ impl Drop for InFlight<'_> {
 }
 
 impl AppState {
-    fn start() -> CmdResult<Self> {
+    /// Where the library is, and what opens it.
+    fn find() -> CmdResult<(PathBuf, KeyringSecretStore, StorageKey)> {
         let data_dir = match std::env::var_os("GZRE_DATA_DIR") {
             Some(path) if !path.is_empty() => PathBuf::from(path),
             _ => default_data_dir().map_err(err)?,
@@ -124,12 +126,13 @@ impl AppState {
         gzre_inference::use_llama_server(models::llama_server_path(&data_dir.join("models")));
         let secrets = KeyringSecretStore::new(SECRET_SERVICE);
         let key = secrets.get_or_create_database_key().map_err(err)?;
-        Self::open(&data_dir, secrets, key)
+        Ok((data_dir, secrets, key))
     }
 
     fn open(data_dir: &Path, secrets: KeyringSecretStore, key: StorageKey) -> CmdResult<Self> {
+        backup::at_start(data_dir)?;
         let db_path = data_dir.join("foundation.sqlite");
-        let storage = Storage::open(&db_path, &key).map_err(err)?;
+        let storage = Storage::open(&db_path, &key).map_err(|e| backup::why_closed(&e))?;
         let assets = AssetStore::new(data_dir.join("assets"), ASSET_QUOTA_BYTES).map_err(err)?;
         Ok(Self {
             db_path,
@@ -3457,13 +3460,19 @@ async fn save_settings(state: State<'_, Shared>, input: SettingsInput) -> CmdRes
     Ok(())
 }
 
+/// Called from two places, so the pages are in the program once.
+fn context() -> tauri::Context {
+    tauri::generate_context!()
+}
+
 fn main() {
-    let state = match AppState::start() {
+    let (data_dir, secrets, key) = match AppState::find() {
+        Ok(found) => found,
+        Err(error) => backup::rescue(error, None),
+    };
+    let state = match AppState::open(&data_dir, secrets, key.clone()) {
         Ok(state) => Arc::new(state),
-        Err(error) => {
-            eprintln!("failed to start: {error}");
-            std::process::exit(1);
-        }
+        Err(error) => backup::rescue(error, Some((data_dir, key))),
     };
     state.start_indexer();
     tauri::Builder::default()
@@ -3471,7 +3480,8 @@ fn main() {
         .plugin(tauri_plugin_notification::init())
         .manage(state.clone())
         .setup(move |app| {
-            remind::start(app.handle().clone(), state);
+            remind::start(app.handle().clone(), state.clone());
+            backup::start(app.handle().clone(), state);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -3576,6 +3586,15 @@ fn main() {
             path::create_path,
             profile::save_profile,
             profile::delete_profile,
+            backup::backups_view,
+            backup::choose_backup_folder,
+            backup::back_up_now,
+            backup::stop_backups,
+            backup::repair_files,
+            backup::check_backup,
+            backup::forget_checked_backup,
+            backup::restore_library,
+            backup::delete_kept_library,
             portable::save_library_copy,
             portable::open_library_copy,
             portable::bring_in_library_copy,
@@ -3603,7 +3622,7 @@ fn main() {
             get_settings,
             save_settings
         ])
-        .run(tauri::generate_context!())
+        .run(context())
         .unwrap_or_else(|error| {
             eprintln!("tauri runtime error: {error}");
             std::process::exit(1);

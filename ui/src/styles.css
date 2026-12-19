@@ -850,6 +850,10 @@ h1 { letter-spacing: -0.02em; }
 .copy-books input { margin-top: 2px; accent-color: var(--accent); }
 .setting [role="status"] { margin-top: 14px; }
 .copy-path { overflow-wrap: anywhere; }
+.backup-list { list-style: none; margin: 0 0 14px; padding: 0; font-size: 13px; }
+.backup-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 0.5px solid var(--hairline); }
+.backup-list li > span:first-child { display: grid; gap: 2px; }
+.setting > .row, .setting [role="status"] .row { flex-wrap: wrap; }
 .copy-list { margin: 0 0 8px; padding-left: 18px; font-size: 13px; line-height: 1.6; }
 .left-out { margin-bottom: 12px; font-size: 13px; }
 .left-out summary { cursor: pointer; }

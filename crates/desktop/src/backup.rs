@@ -1,0 +1,1497 @@
+//! Encrypted backups kept as versions, restoring one, and finding damaged
+//! files (P02, decision 97, ADR 0011).
+//!
+//! A backup is one encrypted copy of the database, plus the book files,
+//! recordings and drawings it needs. Those are sealed one by one in a `files`
+//! folder that all backups share, so a file that did not change is stored once.
+//! Only this computer's keychain has the key.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::fs::{self, File};
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, TryLockError};
+use std::time::Duration;
+
+use gzre_assets::AssetStore;
+use gzre_domain::{RecordId, utc_now_iso};
+use gzre_storage::{Sealer, Storage, StorageError, StorageKey};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use tauri::{AppHandle, State};
+
+use crate::{AppState, CmdResult, Shared, err, list_books, now_secs, portable};
+
+const PLAN_KEY: &str = "backup.plan";
+const STATUS_KEY: &str = "backup.status";
+const MANIFEST_KEY: &str = "backup.manifest";
+const EXTENSION: &str = "gzrebackup";
+const VERSION: u32 = 1;
+/// Backups stay for this many different days.
+const KEEP_DAYS: usize = 7;
+const DB: &str = "foundation.sqlite";
+/// Names in the data folder. Only the app makes them.
+const WORK: &str = "backup-work";
+const STAGED: &str = "restore-";
+const KEPT: &str = "before-restore-";
+const MARKER: &str = "restore.json";
+
+const HOUR: u64 = 60 * 60;
+
+/// Where backups go. `id` names this library's own folder there.
+#[derive(Serialize, Deserialize, Clone)]
+struct Plan {
+    folder: PathBuf,
+    id: String,
+}
+
+impl Plan {
+    fn base(&self) -> PathBuf {
+        let short = self.id.get(..8).unwrap_or(&self.id);
+        self.folder
+            .join(format!("Gen Z Reading Engine backups {short}"))
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Default)]
+struct Status {
+    /// The last backup that was finished, and the last try, in epoch seconds.
+    last: Option<u64>,
+    tried: Option<u64>,
+    warned: Option<u64>,
+    problem: Option<String>,
+    #[serde(default)]
+    damaged: Vec<Damage>,
+}
+
+/// A file of the library that is missing or no longer what it was.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+struct Damage {
+    what: String,
+    place: String,
+    sha256: String,
+    /// A good one is in the backups.
+    saved: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Manifest {
+    version: u32,
+    made_at: String,
+    books: Vec<String>,
+}
+
+/// A file the library needs: what it is, for people, and its SHA-256.
+struct Needed {
+    what: String,
+    sha256: String,
+}
+
+/// One at a time, so two runs never clear each other's files.
+static RUNNING: Mutex<()> = Mutex::new(());
+
+fn alone() -> CmdResult<MutexGuard<'static, ()>> {
+    match RUNNING.try_lock() {
+        Ok(guard) => Ok(guard),
+        Err(TryLockError::Poisoned(p)) => Ok(p.into_inner()),
+        Err(TryLockError::WouldBlock) => {
+            Err("A backup is being made or checked. Wait until it is done.".into())
+        }
+    }
+}
+
+/// Every file the library's records name, by its place in the assets folder.
+/// Covers and web pictures are left out: the app gets them again.
+fn needed(storage: &Storage, assets: &AssetStore) -> CmdResult<BTreeMap<String, Needed>> {
+    let books = list_books(storage).map_err(err)?;
+    let title = |b: &gzre_library::LibraryEntry| gzre_teaching::clean_title(&b.title);
+    let by_file: HashMap<&str, String> = books
+        .iter()
+        .map(|b| (b.asset_digest.as_str(), title(b)))
+        .collect();
+    let by_id: HashMap<&str, String> = books
+        .iter()
+        .map(|b| (b.record_id.as_str(), title(b)))
+        .collect();
+    let mut files = BTreeMap::new();
+    let mut add = |path: PathBuf, what: String| {
+        if let Ok(place) = path.strip_prefix(assets.root())
+            && let (Some(place), Some(hash)) =
+                (place.to_str(), path.file_stem().and_then(|s| s.to_str()))
+        {
+            let sha256 = hash.to_string();
+            files.insert(place.to_string(), Needed { what, sha256 });
+        }
+    };
+    for digest in storage.asset_digests().map_err(err)? {
+        let what = match by_file.get(digest.as_str()) {
+            Some(title) => format!("The file of {title}"),
+            None => "A stored file".to_string(),
+        };
+        add(assets.object_path(&digest), what);
+    }
+    for record in storage.records().map_err(err)? {
+        // One record the app can't read must not stop the backup of the rest.
+        let Ok(payload) = serde_json::from_str::<Value>(&record.payload_json) else {
+            continue;
+        };
+        let kind = if record.kind == crate::narration::NARRATION_KIND {
+            "A recording"
+        } else {
+            "A drawing"
+        };
+        for (_, path) in portable::media(assets, &record.kind, &payload).unwrap_or_default() {
+            let what = match payload["book_id"].as_str().and_then(|id| by_id.get(id)) {
+                Some(title) => format!("{kind} for {title}"),
+                None => kind.to_string(),
+            };
+            add(path, what);
+        }
+    }
+    Ok(files)
+}
+
+/// Whether the file is there and its content is what its name says.
+fn good(path: &Path, sha256: &str) -> bool {
+    let read = || -> std::io::Result<String> {
+        let mut file = File::open(path)?;
+        let mut hash = Sha256::new();
+        let mut buffer = vec![0_u8; 1 << 20];
+        loop {
+            match file.read(&mut buffer)? {
+                0 => return Ok(hex::encode(hash.finalize())),
+                n => hash.update(&buffer[..n]),
+            }
+        }
+    };
+    read().is_ok_and(|h| h == sha256)
+}
+
+/// Whether the sealed file opens and holds what it should.
+fn good_sealed(sealer: &Sealer, path: &Path, sha256: &str) -> bool {
+    path.is_file()
+        && sealer
+            .open(path, &mut std::io::sink())
+            .is_ok_and(|h| h == sha256)
+}
+
+/// Copies under another name first, so a full or unplugged disk never leaves
+/// half a file under a name that counts.
+fn put(from: &Path, to: &Path) -> CmdResult<()> {
+    let part = to.with_extension("part");
+    let work = || -> std::io::Result<()> {
+        fs::copy(from, &part)?;
+        // Some network disks can't do this. Every copy is read back later.
+        let _ = File::open(&part).and_then(|f| f.sync_all());
+        fs::rename(&part, to)
+    };
+    work().map_err(|e| {
+        let _ = fs::remove_file(&part);
+        format!("Couldn't write to the backup folder: {e}")
+    })
+}
+
+/// Unseals a file to its place. False when the sealed one is missing or damaged.
+fn take_out(sealer: &Sealer, from: &Path, to: &Path, sha256: &str) -> CmdResult<bool> {
+    if !from.is_file() {
+        return Ok(false);
+    }
+    if let Some(folder) = to.parent() {
+        fs::create_dir_all(folder).map_err(err)?;
+    }
+    let part = to.with_extension("part");
+    let mut file = File::create(&part).map_err(err)?;
+    let whole = match sealer.open(from, &mut file) {
+        Ok(hash) => hash == sha256,
+        Err(StorageError::Io(e)) => {
+            let _ = fs::remove_file(&part);
+            return Err(format!("Couldn't write a file: {e}"));
+        }
+        Err(_) => false,
+    };
+    if !whole {
+        let _ = fs::remove_file(&part);
+        return Ok(false);
+    }
+    file.sync_all().map_err(err)?;
+    fs::rename(&part, to).map_err(err)?;
+    Ok(true)
+}
+
+/// Finished backups in a folder, oldest first. Their names are dates.
+fn backups(base: &Path) -> Vec<PathBuf> {
+    let mut found: Vec<PathBuf> = fs::read_dir(base)
+        .map(|d| d.flatten().map(|e| e.path()).collect())
+        .unwrap_or_default();
+    found.retain(|p| {
+        p.extension().is_some_and(|e| e == EXTENSION)
+            && p.file_stem().and_then(|s| s.to_str()).is_some_and(|s| {
+                s.len() == 19 && s.bytes().all(|b| b.is_ascii_digit() || b"-. ".contains(&b))
+            })
+    });
+    found.sort();
+    found
+}
+
+/// The backups to delete: all but the newest of each of the last days.
+fn too_old(found: &[PathBuf]) -> Vec<&PathBuf> {
+    let mut days = HashSet::new();
+    found
+        .iter()
+        .rev()
+        .filter(|p| {
+            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+            !(days.len() < KEEP_DAYS && days.insert(name.get(..10).unwrap_or_default()))
+        })
+        .collect()
+}
+
+/// Deletes backups that are too old, then sealed files no backup needs. If one
+/// backup can't be read, its files are not known, so no sealed file goes.
+fn tidy(base: &Path, key: &StorageKey, sealer: &Sealer, assets: &AssetStore) -> CmdResult<()> {
+    let found = backups(base);
+    for old in too_old(&found) {
+        fs::remove_file(old).map_err(err)?;
+    }
+    let mut names = HashSet::new();
+    for backup in backups(base) {
+        let Ok(storage) = Storage::open_copy(&backup, key) else {
+            return Ok(());
+        };
+        let files = needed(&storage, assets)?;
+        names.extend(files.values().map(|f| sealer.name(&f.sha256)));
+    }
+    for file in fs::read_dir(base.join("files")).map_err(err)?.flatten() {
+        let name = file.file_name().to_string_lossy().to_string();
+        let ours = portable::is_hash(name.trim_end_matches(".part"));
+        if ours && !names.contains(&name) {
+            fs::remove_file(file.path()).map_err(err)?;
+        }
+    }
+    Ok(())
+}
+
+/// Makes one backup and returns the damaged files it found. Earlier backups
+/// are only cleared after the new one was read back.
+// shortcut: every sealed file is read each time, at most 2 GB of books plus
+// the audio limit; check a part per day if a slow disk makes this too long.
+fn back_up(
+    db: &Path,
+    key: &StorageKey,
+    assets: &AssetStore,
+    plan: &Plan,
+) -> CmdResult<Vec<Damage>> {
+    if !plan.folder.is_dir() {
+        return Err(
+            "The backup folder isn't there. Connect its disk, or choose another folder.".into(),
+        );
+    }
+    let sealer = Sealer::new(key).map_err(err)?;
+    let storage = Storage::open(db, key).map_err(err)?;
+    if storage.check().is_err() {
+        return Err("Your library is damaged, so no new backup was made. Your earlier backups are still there. Restore one of them.".into());
+    }
+    let work = db.with_file_name(WORK);
+    let _ = fs::remove_dir_all(&work);
+    fs::create_dir_all(&work).map_err(err)?;
+    let base = plan.base();
+    let folder = base.join("files");
+    fs::create_dir_all(&folder).map_err(|e| format!("Couldn't write to the backup folder: {e}"))?;
+
+    // The database first: it then names no file that is added after it.
+    let copy = work.join(DB);
+    storage.snapshot(&copy).map_err(err)?;
+    let mut snapshot = Storage::open(&copy, key).map_err(err)?;
+    let files = needed(&snapshot, assets)?;
+    let books = list_books(&snapshot).map_err(err)?;
+    snapshot
+        .set_setting(
+            MANIFEST_KEY,
+            &Manifest {
+                version: VERSION,
+                made_at: utc_now_iso(),
+                books: books
+                    .iter()
+                    .map(|b| gzre_teaching::clean_title(&b.title))
+                    .collect(),
+            },
+        )
+        .map_err(err)?;
+    drop(snapshot);
+
+    let mut damaged = vec![];
+    for (place, file) in files {
+        let live = assets.root().join(&place);
+        let sealed = folder.join(sealer.name(&file.sha256));
+        let is_good = good(&live, &file.sha256);
+        let mut saved = good_sealed(&sealer, &sealed, &file.sha256);
+        if is_good && !saved {
+            let new = work.join("sealed");
+            let _ = fs::remove_file(&new);
+            let hash = sealer.seal(&live, &new).map_err(err)?;
+            if hash == file.sha256 {
+                put(&new, &sealed)?;
+                saved = good_sealed(&sealer, &sealed, &file.sha256);
+            }
+            if !saved {
+                return Err("A file in the backup folder could not be read back. Check the disk, or choose another folder.".into());
+            }
+        }
+        if !is_good {
+            damaged.push(Damage {
+                what: file.what,
+                place,
+                sha256: file.sha256,
+                saved,
+            });
+        }
+    }
+    // What was removed or repaired while this ran is no damage.
+    if !damaged.is_empty() {
+        let now = needed(&storage, assets)?;
+        damaged.retain(|d| {
+            now.contains_key(&d.place) && !good(&assets.root().join(&d.place), &d.sha256)
+        });
+    }
+
+    let name = storage.local_time().map_err(err)?;
+    let done = base.join(format!("{name}.{EXTENSION}"));
+    put(&copy, &done)?;
+    if Storage::open_copy(&done, key)
+        .and_then(|s| s.check())
+        .is_err()
+    {
+        let _ = fs::remove_file(&done);
+        return Err(
+            "The new backup could not be read back. Check the disk, or choose another folder."
+                .into(),
+        );
+    }
+    let _ = fs::remove_dir_all(&work);
+    // The backup is done. Old ones that could not be cleared go next time.
+    if let Err(e) = tidy(&base, key, &sealer, assets) {
+        eprintln!("backup: {e}");
+    }
+    Ok(damaged)
+}
+
+/// Puts the good file from the backups in place of each damaged one.
+/// Returns those that could not be repaired.
+fn repair(
+    key: &StorageKey,
+    assets: &AssetStore,
+    plan: &Plan,
+    damaged: Vec<Damage>,
+) -> CmdResult<Vec<Damage>> {
+    let sealer = Sealer::new(key).map_err(err)?;
+    let mut left = vec![];
+    for d in damaged {
+        let sealed = plan.base().join("files").join(sealer.name(&d.sha256));
+        if !take_out(&sealer, &sealed, &assets.root().join(&d.place), &d.sha256)? {
+            left.push(Damage { saved: false, ..d });
+        }
+    }
+    Ok(left)
+}
+
+// ---------------------------------------------------------------- restoring
+
+/// A backup that was checked and unpacked beside the library. Nothing in the
+/// library changed yet.
+#[derive(Serialize, Debug)]
+pub(crate) struct Ready {
+    stage: String,
+    made_at: String,
+    books: Vec<String>,
+    /// Files that are neither in the backup nor in the library now.
+    lost: Vec<String>,
+}
+
+/// Checks a whole backup and unpacks it beside the library. `live` is the
+/// library of now, when it can be opened.
+fn prepare(
+    data_dir: &Path,
+    key: &StorageKey,
+    backup: &Path,
+    live: Option<&Storage>,
+) -> CmdResult<Ready> {
+    let stage = format!("{STAGED}{}", RecordId::new());
+    let dir = data_dir.join(&stage);
+    let unpacked = unpack(data_dir, &dir, key, backup, live);
+    if unpacked.is_err() {
+        let _ = fs::remove_dir_all(&dir);
+    }
+    let (manifest, lost) = unpacked?;
+    Ok(Ready {
+        stage,
+        made_at: manifest.made_at,
+        books: manifest.books,
+        lost,
+    })
+}
+
+fn unpack(
+    data_dir: &Path,
+    dir: &Path,
+    key: &StorageKey,
+    backup: &Path,
+    live: Option<&Storage>,
+) -> CmdResult<(Manifest, Vec<String>)> {
+    const UNREADABLE: &str = "This backup can't be opened. It is damaged, or it was made on another Mac. A backup only opens on the Mac that made it.";
+    let newer = "A newer version of the app made this backup. Update the app first.";
+    let quota = crate::ASSET_QUOTA_BYTES;
+    fs::create_dir_all(dir).map_err(err)?;
+    let db = dir.join(DB);
+    fs::copy(backup, &db).map_err(|e| format!("Couldn't copy the backup: {e}"))?;
+    Storage::open_copy(&db, key)
+        .and_then(|s| s.check())
+        .map_err(|_| UNREADABLE)?;
+    let mut storage = Storage::open(&db, key).map_err(|e| match e {
+        StorageError::SchemaMismatch { .. } => newer.to_string(),
+        e => e.to_string(),
+    })?;
+    let manifest: Value = storage
+        .setting(MANIFEST_KEY)
+        .map_err(err)?
+        .ok_or(UNREADABLE)?;
+    if manifest["version"] != VERSION {
+        return Err(newer.into());
+    }
+    let manifest: Manifest = serde_json::from_value(manifest).map_err(|_| UNREADABLE)?;
+
+    let sealer = Sealer::new(key).map_err(err)?;
+    let sealed = backup.with_file_name("files");
+    let staged = AssetStore::new(dir.join("assets"), quota).map_err(err)?;
+    let mut lost = vec![];
+    for (place, file) in needed(&storage, &staged)? {
+        let to = staged.root().join(&place);
+        let from = sealed.join(sealer.name(&file.sha256));
+        if take_out(&sealer, &from, &to, &file.sha256)? {
+            continue;
+        }
+        let here = data_dir.join("assets").join(&place);
+        if good(&here, &file.sha256) {
+            if let Some(folder) = to.parent() {
+                fs::create_dir_all(folder).map_err(err)?;
+            }
+            fs::copy(&here, &to).map_err(err)?;
+        } else {
+            lost.push(file.what);
+        }
+    }
+
+    // The database names each book file by its full place on this computer.
+    let home = AssetStore::new(data_dir.join("assets"), quota).map_err(err)?;
+    for digest in storage.asset_digests().map_err(err)? {
+        if let Some(mut asset) = storage.asset(&digest).map_err(err)? {
+            asset.path = home.object_path(&digest).to_string_lossy().to_string();
+            storage.upsert_asset(&asset).map_err(err)?;
+        }
+    }
+    // Permission and spending are about now. An old copy must not give back
+    // what the learner turned off since.
+    storage.take_permissions(live).map_err(err)?;
+    let mut keys = vec![crate::outside::ACCESS_KEY];
+    if live.is_some() {
+        keys.extend([
+            crate::INFERENCE_SETTINGS_KEY,
+            crate::manga::SETTINGS_KEY,
+            PLAN_KEY,
+            STATUS_KEY,
+        ]);
+    }
+    for k in keys {
+        let now: Option<Value> = live
+            .map(|l| l.setting(k).map_err(err))
+            .transpose()?
+            .flatten();
+        match now {
+            Some(value) => storage.set_setting(k, &value).map_err(err)?,
+            None => drop(storage.delete_setting(k).map_err(err)?),
+        }
+    }
+    let mut status = load_status(&storage)?;
+    status.damaged.clear();
+    storage.set_setting(STATUS_KEY, &status).map_err(err)?;
+    storage.delete_setting(MANIFEST_KEY).map_err(err)?;
+    storage
+        .audit(
+            "backup",
+            &format!("library restored from the backup made {}", manifest.made_at),
+        )
+        .map_err(err)?;
+    Ok((manifest, lost))
+}
+
+/// What to do at the next start: move the library to `keep`, and the one in
+/// `from` to its place. Written once more when the first half is done.
+#[derive(Serialize, Deserialize)]
+struct Swap {
+    from: String,
+    keep: String,
+    moved_out: bool,
+}
+
+/// A name the app itself gave to a folder in the data folder.
+fn own_folder(data_dir: &Path, name: &str, start: &str) -> CmdResult<PathBuf> {
+    let plain = name.strip_prefix(start).is_some_and(|rest| {
+        !rest.is_empty() && rest.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+    });
+    let path = data_dir.join(name);
+    if !plain || !path.is_dir() {
+        return Err("That library isn't there any more.".into());
+    }
+    Ok(path)
+}
+
+fn write_swap(data_dir: &Path, swap: &Swap) -> CmdResult<()> {
+    let part = data_dir.join("restore.part");
+    let work = || -> std::io::Result<()> {
+        let mut file = File::create(&part)?;
+        file.write_all(&serde_json::to_vec(swap)?)?;
+        file.sync_all()?;
+        fs::rename(&part, data_dir.join(MARKER))?;
+        File::open(data_dir)?.sync_all()
+    };
+    work().map_err(|e| format!("Couldn't start the restore: {e}"))
+}
+
+fn plan_swap(data_dir: &Path, from: &str) -> CmdResult<()> {
+    let mut at = now_secs();
+    while data_dir.join(format!("{KEPT}{at}")).exists() {
+        at += 1;
+    }
+    write_swap(
+        data_dir,
+        &Swap {
+            from: from.to_string(),
+            keep: format!("{KEPT}{at}"),
+            moved_out: false,
+        },
+    )
+}
+
+/// Finishes a restore that was confirmed, before the library is opened. Moves
+/// folders only and deletes nothing. If the app is stopped in the middle, the
+/// next start goes on where this one ended.
+fn finish_swap(data_dir: &Path) -> CmdResult<()> {
+    let marker = data_dir.join(MARKER);
+    if !marker.exists() {
+        return Ok(());
+    }
+    let work = || -> CmdResult<()> {
+        let mut swap: Swap =
+            serde_json::from_slice(&fs::read(&marker).map_err(err)?).map_err(err)?;
+        let names = [
+            "foundation.sqlite-wal",
+            "foundation.sqlite-shm",
+            DB,
+            "assets",
+        ];
+        let shift = |from: &Path, to: &Path| -> CmdResult<()> {
+            for name in names {
+                if from.join(name).exists() {
+                    fs::rename(from.join(name), to.join(name)).map_err(err)?;
+                }
+            }
+            Ok(())
+        };
+        let from = data_dir.join(&swap.from);
+        if !swap.moved_out {
+            if !from.join(DB).is_file() {
+                // Nothing to put in place, so the library stays.
+                return fs::remove_file(&marker).map_err(err);
+            }
+            let keep = data_dir.join(&swap.keep);
+            fs::create_dir_all(&keep).map_err(err)?;
+            shift(data_dir, &keep)?;
+            swap.moved_out = true;
+            write_swap(data_dir, &swap)?;
+        }
+        shift(&from, data_dir)?;
+        fs::remove_file(&marker).map_err(err)?;
+        // Goes only when it is empty.
+        let _ = fs::remove_dir(&from);
+        Ok(())
+    };
+    work().map_err(|e| format!("The restore could not be finished: {e}"))
+}
+
+/// Runs at every start, before the library is opened.
+pub(crate) fn at_start(data_dir: &Path) -> CmdResult<()> {
+    finish_swap(data_dir)?;
+    // Unpacked copies that were never confirmed. The backups still have them.
+    for entry in fs::read_dir(data_dir).map_err(err)?.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name == WORK || own_folder(data_dir, &name, STAGED).is_ok() {
+            let _ = fs::remove_dir_all(entry.path());
+        }
+    }
+    Ok(())
+}
+
+// ------------------------------------------------------------------- status
+
+fn load_plan(storage: &Storage) -> CmdResult<Option<Plan>> {
+    storage.setting(PLAN_KEY).map_err(err)
+}
+
+fn load_status(storage: &Storage) -> CmdResult<Status> {
+    Ok(storage
+        .setting(STATUS_KEY)
+        .map_err(err)?
+        .unwrap_or_default())
+}
+
+/// Makes a backup now and records how it went.
+fn run(state: &AppState) -> CmdResult<Status> {
+    let _alone = alone()?;
+    let Some(plan) = load_plan(&*state.storage()?)? else {
+        return Err("Choose a backup folder first.".into());
+    };
+    // The backup holds the library as it was when it began.
+    let began = now_secs();
+    let outcome = back_up(&state.db_path, &state.key, &state.assets, &plan);
+    let mut storage = state.storage()?;
+    let mut status = load_status(&storage)?;
+    let now = now_secs();
+    status.tried = Some(now);
+    match outcome {
+        Ok(damaged) => {
+            status.last = Some(began);
+            status.problem = None;
+            status.damaged = damaged;
+        }
+        Err(e) => status.problem = Some(e),
+    }
+    storage.set_setting(STATUS_KEY, &status).map_err(err)?;
+    Ok(status)
+}
+
+/// One backup a day, and another try each hour after one that failed.
+fn is_due(status: &Status, now: u64) -> bool {
+    // A clock that was set back must not stop backups.
+    let since = |t: Option<u64>| t.filter(|t| *t <= now).map(|t| now - t);
+    since(status.last).is_none_or(|s| s >= 20 * HOUR)
+        && since(status.tried).is_none_or(|s| s >= HOUR || status.problem.is_none())
+}
+
+/// Tell the learner when files are damaged, or when there has been no backup
+/// for three days. At most once in three days.
+fn should_warn(before: &Status, after: &Status, now: u64) -> bool {
+    let old = |t: Option<u64>| t.is_none_or(|t| t > now || now - t >= 3 * 24 * HOUR);
+    let new_damage = after.damaged.iter().any(|d| !before.damaged.contains(d));
+    new_damage || (after.problem.is_some() && old(after.last) && old(after.warned))
+}
+
+/// Looks every ten minutes whether a backup is due while the app is open.
+pub(crate) fn start(app: AppHandle, state: Shared) {
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(Duration::from_secs(10 * 60));
+            if let Err(e) = tick(&app, &state) {
+                eprintln!("backup: {e}");
+            }
+        }
+    });
+}
+
+fn tick(app: &AppHandle, state: &Shared) -> CmdResult<()> {
+    use tauri_plugin_notification::NotificationExt;
+    let before = {
+        let storage = state.storage()?;
+        if load_plan(&storage)?.is_none() {
+            return Ok(());
+        }
+        load_status(&storage)?
+    };
+    let now = now_secs();
+    if !is_due(&before, now) {
+        return Ok(());
+    }
+    let mut after = run(state)?;
+    if should_warn(&before, &after, now) {
+        let text = if after.problem.is_some() {
+            "There has been no backup of your library for three days. See Settings, Backups."
+        } else {
+            "Some files in your library are damaged. See Settings, Backups."
+        };
+        app.notification()
+            .builder()
+            .title("Your library")
+            .body(text)
+            .show()
+            .map_err(err)?;
+        after.warned = Some(now);
+        state
+            .storage()?
+            .set_setting(STATUS_KEY, &after)
+            .map_err(err)?;
+    }
+    Ok(())
+}
+
+// ----------------------------------------------------------------- commands
+
+#[derive(Serialize)]
+struct Shown {
+    path: String,
+    name: String,
+    /// When it was made, or nothing when it can't be opened.
+    made_at: Option<String>,
+    books: usize,
+}
+
+/// A library that was set aside by a restore.
+#[derive(Serialize)]
+struct Aside {
+    name: String,
+    at: u64,
+    bytes: u64,
+}
+
+#[derive(Serialize)]
+pub(crate) struct View {
+    folder: Option<String>,
+    there: bool,
+    last: Option<u64>,
+    problem: Option<String>,
+    damaged: Vec<Damage>,
+    backups: Vec<Shown>,
+    kept: Vec<Aside>,
+}
+
+fn bytes_in(dir: &Path) -> u64 {
+    fs::read_dir(dir).map_or(0, |d| {
+        d.flatten()
+            .map(|e| match e.metadata() {
+                Ok(m) if m.is_dir() => bytes_in(&e.path()),
+                Ok(m) => m.len(),
+                Err(_) => 0,
+            })
+            .sum()
+    })
+}
+
+fn data_dir(state: &AppState) -> &Path {
+    state.db_path.parent().unwrap_or(Path::new("."))
+}
+
+fn view(state: &AppState) -> CmdResult<View> {
+    let (plan, status) = {
+        let storage = state.storage()?;
+        (load_plan(&storage)?, load_status(&storage)?)
+    };
+    let found = plan
+        .as_ref()
+        .map(|p| backups(&p.base()))
+        .unwrap_or_default();
+    let backups = found
+        .iter()
+        .rev()
+        .map(|path| {
+            let manifest: Option<Manifest> = Storage::open_copy(path, &state.key)
+                .and_then(|s| s.setting(MANIFEST_KEY))
+                .ok()
+                .flatten();
+            let name = path.file_stem().and_then(|s| s.to_str());
+            Shown {
+                path: path.display().to_string(),
+                name: name.unwrap_or_default().to_string(),
+                books: manifest.as_ref().map_or(0, |m| m.books.len()),
+                made_at: manifest.map(|m| m.made_at),
+            }
+        })
+        .collect();
+    let dir = data_dir(state);
+    let mut kept: Vec<Aside> = fs::read_dir(dir)
+        .map_err(err)?
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_str()?.to_string();
+            let at = name.strip_prefix(KEPT)?.parse().ok()?;
+            let bytes = bytes_in(&e.path());
+            Some(Aside { name, at, bytes })
+        })
+        .collect();
+    kept.sort_by_key(|k| std::cmp::Reverse(k.at));
+    Ok(View {
+        there: plan.as_ref().is_some_and(|p| p.folder.is_dir()),
+        folder: plan.map(|p| p.folder.display().to_string()),
+        last: status.last,
+        problem: status.problem,
+        damaged: status.damaged,
+        backups,
+        kept,
+    })
+}
+
+/// Runs slow work off the app's main thread.
+async fn slow<T: Send + 'static>(
+    state: &State<'_, Shared>,
+    work: impl FnOnce(&Shared) -> CmdResult<T> + Send + 'static,
+) -> CmdResult<T> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || work(&state))
+        .await
+        .map_err(err)?
+}
+
+#[tauri::command]
+pub(crate) async fn backups_view(state: State<'_, Shared>) -> CmdResult<View> {
+    slow(&state, |s| view(s)).await
+}
+
+/// The folder picker opens here, so the page never chooses a path.
+#[tauri::command]
+pub(crate) async fn choose_backup_folder(
+    app: AppHandle,
+    state: State<'_, Shared>,
+) -> CmdResult<Option<View>> {
+    slow(&state, move |state| {
+        use tauri_plugin_dialog::DialogExt;
+        let Some(picked) = app.dialog().file().blocking_pick_folder() else {
+            return Ok(None);
+        };
+        let folder = picked
+            .into_path()
+            .map_err(err)?
+            .canonicalize()
+            .map_err(err)?;
+        if folder.starts_with(data_dir(state).canonicalize().map_err(err)?) {
+            return Err("That folder is part of the library itself. Choose another one.".into());
+        }
+        {
+            let mut storage = state.storage()?;
+            let id = load_plan(&storage)?.map_or_else(|| RecordId::new().to_string(), |p| p.id);
+            storage
+                .set_setting(PLAN_KEY, &Plan { folder, id })
+                .map_err(err)?;
+            let mut status = load_status(&storage)?;
+            (status.last, status.tried, status.problem) = (None, None, None);
+            storage.set_setting(STATUS_KEY, &status).map_err(err)?;
+        }
+        view(state).map(Some)
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn back_up_now(state: State<'_, Shared>) -> CmdResult<View> {
+    slow(&state, |state| {
+        run(state)?;
+        view(state)
+    })
+    .await
+}
+
+/// Stops automatic backups. Those already made stay in their folder.
+#[tauri::command]
+pub(crate) async fn stop_backups(state: State<'_, Shared>) -> CmdResult<View> {
+    slow(&state, |state| {
+        let _alone = alone()?;
+        state.storage()?.delete_setting(PLAN_KEY).map_err(err)?;
+        view(state)
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn repair_files(state: State<'_, Shared>) -> CmdResult<View> {
+    slow(&state, |state| {
+        let _alone = alone()?;
+        let (plan, mut status) = {
+            let storage = state.storage()?;
+            (load_plan(&storage)?, load_status(&storage)?)
+        };
+        let plan = plan.ok_or("Choose a backup folder first.")?;
+        if !plan.base().is_dir() {
+            return Err("The backup folder isn't there. Connect its disk first.".into());
+        }
+        status.damaged = repair(&state.key, &state.assets, &plan, status.damaged)?;
+        state
+            .storage()?
+            .set_setting(STATUS_KEY, &status)
+            .map_err(err)?;
+        view(state)
+    })
+    .await
+}
+
+fn pick_backup(app: &AppHandle) -> CmdResult<Option<PathBuf>> {
+    use tauri_plugin_dialog::DialogExt;
+    app.dialog()
+        .file()
+        .add_filter("Library backup", &[EXTENSION])
+        .blocking_pick_file()
+        .map(|p| p.into_path().map_err(err))
+        .transpose()
+}
+
+/// Checks one backup from the list, or one the learner picks, and unpacks it.
+/// Changes nothing in the library. Nothing when they cancel.
+#[tauri::command]
+pub(crate) async fn check_backup(
+    app: AppHandle,
+    state: State<'_, Shared>,
+    path: Option<String>,
+) -> CmdResult<Option<Ready>> {
+    slow(&state, move |state| {
+        let path = match path {
+            Some(path) => PathBuf::from(path),
+            None => match pick_backup(&app)? {
+                Some(path) => path,
+                None => return Ok(None),
+            },
+        };
+        let _alone = alone()?;
+        let live = Storage::open(&state.db_path, &state.key).map_err(err)?;
+        prepare(data_dir(state), &state.key, &path, Some(&live)).map(Some)
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn forget_checked_backup(
+    state: State<'_, Shared>,
+    stage: String,
+) -> CmdResult<()> {
+    slow(&state, move |state| {
+        let dir = own_folder(data_dir(state), &stage, STAGED)?;
+        fs::remove_dir_all(dir).map_err(err)
+    })
+    .await
+}
+
+/// Swaps the library for the checked backup, or for one that was set aside,
+/// and starts the app again.
+#[tauri::command]
+pub(crate) async fn restore_library(
+    app: AppHandle,
+    state: State<'_, Shared>,
+    name: String,
+) -> CmdResult<()> {
+    slow(&state, move |state| {
+        let _alone = alone()?;
+        let _quiet = portable::quiet()?;
+        let dir = data_dir(state);
+        let start = if name.starts_with(KEPT) { KEPT } else { STAGED };
+        let from = own_folder(dir, &name, start)?;
+        Storage::open(from.join(DB), &state.key)
+            .and_then(|s| s.check())
+            .map_err(|_| "That library can't be opened, so nothing was changed.")?;
+        // The local AI programs must not go on without the app.
+        const BUSY: &str = "The local AI is still working. Try again when it is done.";
+        let mut local = state.local.try_lock().map_err(|_| BUSY)?;
+        let mut embed = state.embed.try_lock().map_err(|_| BUSY)?;
+        *local = gzre_inference::LocalBackendPool::new();
+        *embed = gzre_inference::EmbeddingPool::new();
+        plan_swap(dir, &name)?;
+        app.restart()
+    })
+    .await
+}
+
+/// Deletes a library that was set aside, for good.
+#[tauri::command]
+pub(crate) async fn delete_kept_library(state: State<'_, Shared>, name: String) -> CmdResult<View> {
+    slow(&state, move |state| {
+        let dir = own_folder(data_dir(state), &name, KEPT)?;
+        fs::remove_dir_all(dir).map_err(err)?;
+        view(state)
+    })
+    .await
+}
+
+// ------------------------------------------------ when the library won't open
+
+/// What went wrong, for the learner.
+pub(crate) fn why_closed(error: &StorageError) -> String {
+    match error {
+        StorageError::SchemaMismatch { .. } => {
+            "A newer version of the app made this library. Update the app to open it.".into()
+        }
+        StorageError::UpgradeFailed(_) => error.to_string(),
+        _ => format!(
+            "The library file is damaged, or its key is no longer in this Mac's keychain. ({error})"
+        ),
+    }
+}
+
+/// Shown instead of the app when the library can't be opened. With `library`
+/// the learner can restore a backup; without it they can only quit.
+pub(crate) fn rescue(reason: String, library: Option<(PathBuf, StorageKey)>) -> ! {
+    let mut context = crate::context();
+    context.config_mut().app.windows.clear();
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .setup(move |app| {
+            let app = app.handle().clone();
+            std::thread::spawn(move || offer(&app, &reason, library));
+            Ok(())
+        })
+        .build(context);
+    match app {
+        Ok(app) => app.run(|_, _| {}),
+        Err(error) => eprintln!("tauri runtime error: {error}"),
+    }
+    std::process::exit(1)
+}
+
+fn offer(app: &AppHandle, reason: &str, library: Option<(PathBuf, StorageKey)>) {
+    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+    let ask = |text: String, yes: &str, no: &str| {
+        app.dialog()
+            .message(text)
+            .title("Your library can't be opened")
+            .kind(MessageDialogKind::Error)
+            .buttons(MessageDialogButtons::OkCancelCustom(yes.into(), no.into()))
+            .blocking_show()
+    };
+    let Some((data_dir, key)) = library else {
+        app.dialog()
+            .message(reason)
+            .title("Your library can't be opened")
+            .kind(MessageDialogKind::Error)
+            .blocking_show();
+        return app.exit(1);
+    };
+    let mut text = format!(
+        "{reason}\n\nNothing was deleted. You can restore a backup. The library that can't be opened is kept beside it."
+    );
+    while ask(text.clone(), "Choose a backup", "Quit") {
+        let restored = pick_backup(app).and_then(|path| {
+            let Some(path) = path else { return Ok(None) };
+            let live = Storage::open(data_dir.join(DB), &key).ok();
+            let ready = prepare(&data_dir, &key, &path, live.as_ref())?;
+            let books = ready.books.len();
+            let mut question = format!(
+                "The backup is whole and has {books} {}.",
+                if books == 1 { "book" } else { "books" }
+            );
+            if !ready.lost.is_empty() {
+                question = format!(
+                    "The backup opens, but {} of its files are damaged or missing.",
+                    ready.lost.len()
+                );
+            }
+            if live.is_none() {
+                question += "\n\nInternet access and cloud AI will be off. You can turn them on again in Settings.";
+            }
+            if ask(question, "Restore it", "Cancel") {
+                plan_swap(&data_dir, &ready.stage).map(Some)
+            } else {
+                let _ = fs::remove_dir_all(data_dir.join(&ready.stage));
+                Ok(None)
+            }
+        });
+        match restored {
+            Ok(Some(())) => app.restart(),
+            Ok(None) => {}
+            Err(e) => text = e,
+        }
+    }
+    app.exit(1);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{PdfiumEngine, import_book};
+
+    struct Home {
+        dir: PathBuf,
+        key: StorageKey,
+        plan: Plan,
+        book: String,
+    }
+
+    impl Drop for Home {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    const DRAWING: &[u8] = b"PNG drawing";
+
+    /// A library with a book, a note and a drawing, and a backup folder.
+    fn home() -> Home {
+        let dir = std::env::temp_dir().join(format!("gzre-backup-{}", RecordId::new()));
+        fs::create_dir_all(dir.join("disk")).unwrap();
+        let mut h = Home {
+            key: StorageKey::generate(),
+            plan: Plan {
+                folder: dir.join("disk"),
+                id: RecordId::new().to_string(),
+            },
+            book: String::new(),
+            dir,
+        };
+        let mut storage = h.storage();
+        let file = h.dir.join("a.pdf");
+        fs::write(
+            &file,
+            include_bytes!("../../library/tests/fixtures/scanned-two-pages.pdf"),
+        )
+        .unwrap();
+        let engine = PdfiumEngine::shared().unwrap();
+        h.book = import_book(&file, Some(&engine), &h.assets(), &mut storage)
+            .unwrap()
+            .entry
+            .record_id;
+        storage.set_setting("note", &"first").unwrap();
+        storage.set_setting(PLAN_KEY, &h.plan).unwrap();
+        storage
+            .set_setting(crate::outside::ACCESS_KEY, &"on")
+            .unwrap();
+        let digest = hex::encode(Sha256::digest(DRAWING));
+        storage
+            .put_record(
+                crate::manga::ART_KIND,
+                &serde_json::json!({"book_id": h.book, "digest": digest}),
+            )
+            .unwrap();
+        let place = crate::manga::art_dir(&h.assets());
+        fs::create_dir_all(&place).unwrap();
+        fs::write(place.join(format!("{digest}.img")), DRAWING).unwrap();
+        h
+    }
+
+    impl Home {
+        fn lib(&self) -> PathBuf {
+            self.dir.join("library")
+        }
+        fn storage(&self) -> Storage {
+            Storage::open(self.lib().join(DB), &self.key).unwrap()
+        }
+        fn assets(&self) -> AssetStore {
+            AssetStore::new(self.lib().join("assets"), 1 << 26).unwrap()
+        }
+        fn back_up(&self) -> CmdResult<Vec<Damage>> {
+            back_up(&self.lib().join(DB), &self.key, &self.assets(), &self.plan)
+        }
+        fn newest(&self) -> PathBuf {
+            backups(&self.plan.base()).pop().unwrap()
+        }
+        /// Each file of the library with its place on disk.
+        fn files(&self) -> Vec<(PathBuf, String)> {
+            needed(&self.storage(), &self.assets())
+                .unwrap()
+                .into_iter()
+                .map(|(place, f)| (self.assets().root().join(place), f.sha256))
+                .collect()
+        }
+        fn sealed(&self, sha256: &str) -> PathBuf {
+            let name = Sealer::new(&self.key).unwrap().name(sha256);
+            self.plan.base().join("files").join(name)
+        }
+        fn note(&self) -> String {
+            self.storage().setting("note").unwrap().unwrap()
+        }
+        fn stages(&self) -> usize {
+            let names = fs::read_dir(self.lib()).unwrap().flatten();
+            names
+                .filter(|e| e.file_name().to_string_lossy().starts_with(STAGED))
+                .count()
+        }
+    }
+
+    fn flip(path: &Path) {
+        let mut bytes = fs::read(path).unwrap();
+        let at = bytes.len() / 2;
+        bytes[at] ^= 1;
+        fs::write(path, bytes).unwrap();
+    }
+
+    #[test]
+    fn a_backup_restores_into_an_empty_library() {
+        let h = home();
+        assert_eq!(h.back_up().unwrap(), vec![]);
+        assert_eq!(h.files().len(), 2);
+        // Nothing on the backup disk can be read without the key.
+        for file in walk(&h.dir.join("disk")) {
+            let bytes = fs::read(&file).unwrap();
+            assert!(!bytes.windows(4).any(|w| w == b"%PDF"));
+            assert!(!bytes.windows(11).any(|w| w == DRAWING));
+            assert!(h.files().iter().all(|(_, sha)| !file.ends_with(sha)));
+        }
+
+        let empty = h.dir.join("empty");
+        fs::create_dir_all(&empty).unwrap();
+        let ready = prepare(&empty, &h.key, &h.newest(), None).unwrap();
+        assert!(ready.lost.is_empty() && ready.books.len() == 1);
+        plan_swap(&empty, &ready.stage).unwrap();
+        at_start(&empty).unwrap();
+        let storage = Storage::open(empty.join(DB), &h.key).unwrap();
+        let assets = AssetStore::new(empty.join("assets"), 1 << 26).unwrap();
+        assert_eq!(storage.records().unwrap(), h.storage().records().unwrap());
+        for (place, file) in needed(&storage, &assets).unwrap() {
+            assert!(good(&assets.root().join(place), &file.sha256));
+        }
+        for d in storage.asset_digests().unwrap() {
+            let path = storage.asset(&d).unwrap().unwrap().path;
+            assert!(Path::new(&path).starts_with(&empty) && Path::new(&path).is_file());
+        }
+        // Permission to use the internet does not come back by itself.
+        let access: Option<Value> = storage.setting(crate::outside::ACCESS_KEY).unwrap();
+        assert!(access.is_none());
+        let manifest: Option<Value> = storage.setting(MANIFEST_KEY).unwrap();
+        assert!(manifest.is_none());
+    }
+
+    fn walk(dir: &Path) -> Vec<PathBuf> {
+        let mut all = vec![];
+        for e in fs::read_dir(dir).unwrap().flatten() {
+            match e.path() {
+                p if p.is_dir() => all.extend(walk(&p)),
+                p => all.push(p),
+            }
+        }
+        all
+    }
+
+    #[test]
+    fn a_damaged_file_is_found_and_put_back() {
+        let h = home();
+        h.back_up().unwrap();
+        let files = h.files();
+        flip(&files[0].0);
+        fs::remove_file(&files[1].0).unwrap();
+        let damaged = h.back_up().unwrap();
+        assert_eq!(damaged.len(), 2);
+        assert!(damaged.iter().all(|d| d.saved));
+        assert!(damaged.iter().any(|d| d.what.starts_with("The file of ")));
+        // The bad file did not replace the good one.
+        let left = repair(&h.key, &h.assets(), &h.plan, damaged).unwrap();
+        assert!(left.is_empty());
+        assert!(files.iter().all(|(path, sha)| good(path, sha)));
+        assert_eq!(h.back_up().unwrap(), vec![]);
+
+        // A sealed file that went bad is made again from the good one here.
+        flip(&h.sealed(&files[0].1));
+        h.back_up().unwrap();
+        let sealer = Sealer::new(&h.key).unwrap();
+        assert!(good_sealed(&sealer, &h.sealed(&files[0].1), &files[0].1));
+        // Bad in both places: said plainly, by the backup and by a restore.
+        flip(&h.sealed(&files[0].1));
+        let live = h.storage();
+        let ready = prepare(&h.lib(), &h.key, &h.newest(), Some(&live)).unwrap();
+        assert!(ready.lost.is_empty(), "the good one here is used");
+        flip(&files[0].0);
+        let ready = prepare(&h.lib(), &h.key, &h.newest(), Some(&live)).unwrap();
+        assert_eq!(ready.lost.len(), 1);
+        let damaged = h.back_up().unwrap();
+        assert!(damaged.len() == 1 && !damaged[0].saved);
+        let left = repair(&h.key, &h.assets(), &h.plan, damaged).unwrap();
+        assert_eq!(left.len(), 1);
+    }
+
+    #[test]
+    fn a_restore_keeps_the_library_it_replaces() {
+        let h = home();
+        h.back_up().unwrap();
+        let mut live = h.storage();
+        live.set_setting("note", &"second").unwrap();
+        live.delete_setting(crate::outside::ACCESS_KEY).unwrap();
+        let ready = prepare(&h.lib(), &h.key, &h.newest(), Some(&live)).unwrap();
+        assert_eq!(h.note(), "second", "checking changes nothing");
+        // Still open here, so its newest writes are in a file of their own.
+        plan_swap(&h.lib(), &ready.stage).unwrap();
+        at_start(&h.lib()).unwrap();
+        drop(live);
+        assert_eq!(h.note(), "first");
+        let access: Option<Value> = h.storage().setting(crate::outside::ACCESS_KEY).unwrap();
+        assert!(access.is_none(), "turned off since, so it stays off");
+        assert!(h.files().iter().all(|(path, sha)| good(path, sha)));
+        assert!(h.stages() == 0 && !h.lib().join(MARKER).exists());
+
+        // And back again.
+        let kept = fs::read_dir(h.lib())
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().to_string())
+            .find(|n| n.starts_with(KEPT))
+            .unwrap();
+        plan_swap(&h.lib(), &kept).unwrap();
+        at_start(&h.lib()).unwrap();
+        assert_eq!(h.note(), "second");
+        assert!(h.files().iter().all(|(path, sha)| good(path, sha)));
+    }
+
+    /// The app can stop after any single move. The next start ends in the
+    /// same place, with the old library whole beside it.
+    #[test]
+    fn a_restore_that_was_cut_off_goes_on() {
+        for moves in 0..4 {
+            let h = home();
+            h.back_up().unwrap();
+            h.storage().set_setting("note", &"second").unwrap();
+            let ready = prepare(&h.lib(), &h.key, &h.newest(), Some(&h.storage())).unwrap();
+            let swap = |moved_out| Swap {
+                from: ready.stage.clone(),
+                keep: format!("{KEPT}1"),
+                moved_out,
+            };
+            let (lib, keep) = (h.lib(), h.lib().join(format!("{KEPT}1")));
+            fs::create_dir_all(&keep).unwrap();
+            write_swap(&lib, &swap(false)).unwrap();
+            if moves > 0 {
+                fs::rename(lib.join(DB), keep.join(DB)).unwrap();
+            }
+            if moves > 1 {
+                fs::rename(lib.join("assets"), keep.join("assets")).unwrap();
+                write_swap(&lib, &swap(true)).unwrap();
+            }
+            if moves > 2 {
+                fs::rename(lib.join(&ready.stage).join(DB), lib.join(DB)).unwrap();
+            }
+            at_start(&lib).unwrap();
+            assert_eq!(h.note(), "first", "{moves}");
+            assert!(h.files().iter().all(|(path, sha)| good(path, sha)));
+            let old = Storage::open(keep.join(DB), &h.key).unwrap();
+            assert_eq!(old.setting::<String>("note").unwrap().unwrap(), "second");
+            assert!(keep.join("assets").is_dir() && h.stages() == 0);
+            at_start(&lib).unwrap();
+            assert_eq!(h.note(), "first");
+        }
+        // A marker without its library never keeps the app from opening.
+        let h = home();
+        plan_swap(&h.lib(), "restore-gone").unwrap();
+        at_start(&h.lib()).unwrap();
+        assert_eq!(h.note(), "first");
+    }
+
+    #[test]
+    fn a_bad_backup_or_library_stops_before_anything_changes() {
+        let h = home();
+        h.back_up().unwrap();
+        let backup = h.newest();
+        let other = StorageKey::generate();
+        assert!(prepare(&h.lib(), &other, &backup, None).is_err());
+        let whole = fs::read(&backup).unwrap();
+        flip(&backup);
+        let e = prepare(&h.lib(), &h.key, &backup, None).unwrap_err();
+        assert!(e.contains("can't be opened"), "{e}");
+        fs::write(&backup, &whole[..whole.len() / 2]).unwrap();
+        assert!(prepare(&h.lib(), &h.key, &backup, None).is_err());
+        fs::write(&backup, whole).unwrap();
+        assert_eq!(h.stages(), 0);
+
+        // A backup this version can't read is said to be newer.
+        let copy = backup.with_file_name("new.gzrebackup");
+        fs::copy(&backup, &copy).unwrap();
+        let mut newer = Storage::open(&copy, &h.key).unwrap();
+        newer
+            .set_setting(MANIFEST_KEY, &serde_json::json!({"version": 2}))
+            .unwrap();
+        drop(newer);
+        let e = prepare(&h.lib(), &h.key, &copy, None).unwrap_err();
+        assert!(e.starts_with("A newer version"), "{e}");
+
+        // A damaged library makes no backup and clears none.
+        flip(&h.lib().join(DB));
+        assert!(h.back_up().is_err());
+        prepare(&h.lib(), &h.key, &backup, None).unwrap();
+
+        // A disk that is not connected is not made up.
+        let plan = Plan {
+            folder: h.dir.join("gone"),
+            ..h.plan.clone()
+        };
+        let (db, assets) = (h.lib().join(DB), h.assets());
+        assert!(back_up(&db, &h.key, &assets, &plan).is_err());
+        assert!(!plan.folder.exists());
+    }
+
+    #[test]
+    fn old_backups_and_their_files_go_but_never_by_guess() {
+        let names = |days: &[&str]| -> Vec<PathBuf> {
+            days.iter()
+                .map(|d| PathBuf::from(format!("{d}.{EXTENSION}")))
+                .collect()
+        };
+        let found = names(&[
+            "2026-01-01 10.00.00",
+            "2026-01-03 10.00.00",
+            "2026-01-03 18.00.00",
+            "2026-01-04 10.00.00",
+            "2026-01-05 10.00.00",
+            "2026-01-06 10.00.00",
+            "2026-01-07 10.00.00",
+            "2026-01-08 10.00.00",
+            "2026-01-20 10.00.00",
+        ]);
+        let gone: HashSet<_> = too_old(&found).into_iter().cloned().collect();
+        let expected = names(&["2026-01-01 10.00.00", "2026-01-03 10.00.00"]);
+        assert_eq!(gone, expected.into_iter().collect());
+        assert!(too_old(&found[1..2]).is_empty());
+
+        let h = home();
+        h.back_up().unwrap();
+        let folder = h.plan.base().join("files");
+        let stray = folder.join("a".repeat(64));
+        let theirs = folder.join("notes.txt");
+        fs::write(&stray, "x").unwrap();
+        fs::write(&theirs, "x").unwrap();
+        let unread = h
+            .plan
+            .base()
+            .join(format!("2020-01-01 10.00.00.{EXTENSION}"));
+        fs::write(&unread, "not a backup").unwrap();
+        let sealer = Sealer::new(&h.key).unwrap();
+        let clear = || tidy(&h.plan.base(), &h.key, &sealer, &h.assets()).unwrap();
+        clear();
+        assert!(stray.exists(), "one backup can't be read, so nothing goes");
+        fs::remove_file(&unread).unwrap();
+        clear();
+        assert!(!stray.exists() && theirs.exists());
+        assert!(h.files().iter().all(|(_, sha)| h.sealed(sha).exists()));
+    }
+
+    #[test]
+    fn a_backup_is_made_once_a_day_and_tried_again_after_a_problem() {
+        let now = 1_000_000_000;
+        let status = |last: Option<u64>, tried: Option<u64>, failed: bool| Status {
+            last,
+            tried,
+            problem: failed.then(|| "no disk".into()),
+            ..Default::default()
+        };
+        assert!(is_due(&status(None, None, false), now));
+        assert!(!is_due(
+            &status(Some(now - HOUR), Some(now - HOUR), false),
+            now
+        ));
+        assert!(is_due(
+            &status(Some(now - 21 * HOUR), Some(now - 21 * HOUR), false),
+            now
+        ));
+        assert!(!is_due(&status(None, Some(now - 60), true), now));
+        assert!(is_due(&status(None, Some(now - HOUR), true), now));
+        assert!(is_due(&status(Some(now + 9), Some(now + 9), false), now));
+
+        let fresh = status(Some(now), None, false);
+        assert!(!should_warn(
+            &fresh,
+            &status(Some(now - HOUR), None, true),
+            now
+        ));
+        assert!(should_warn(
+            &fresh,
+            &status(Some(now - 80 * HOUR), None, true),
+            now
+        ));
+        let mut warned = status(Some(now - 80 * HOUR), None, true);
+        warned.warned = Some(now - HOUR);
+        assert!(!should_warn(&fresh, &warned, now));
+        let mut bad = fresh.clone();
+        bad.damaged.push(Damage {
+            what: "A drawing".into(),
+            place: "p".into(),
+            sha256: "s".into(),
+            saved: true,
+        });
+        assert!(should_warn(&fresh, &bad, now) && !should_warn(&bad, &bad, now));
+    }
+}

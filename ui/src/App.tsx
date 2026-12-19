@@ -45,6 +45,7 @@ import {
   ChartNoAxesColumn,
   Route as RouteIcon,
   GitCompareArrows,
+  DatabaseBackup,
   FolderOutput,
   Globe,
   Sparkles,
@@ -84,6 +85,7 @@ import { MangaSettingsPane } from "./Comic";
 import { MangaShelf } from "./Manga";
 import { Discover } from "./Discover";
 import { OutsideSettings } from "./Outside";
+import { BackupSettings } from "./Backup";
 import { CopySettings } from "./Copy";
 import { FindPapers, Research } from "./Research";
 import { LessonView } from "./Lesson";
@@ -1360,7 +1362,7 @@ const PRESETS: Preset[] = [
 ];
 const DEFAULT_BUDGET_USD = 5;
 
-type SettingsTab = "ai" | "manga" | "you" | "voice" | "models" | "internet" | "copy";
+type SettingsTab = "ai" | "manga" | "you" | "voice" | "models" | "internet" | "copy" | "backups";
 
 function SettingsModal({
   reason,
@@ -1482,6 +1484,9 @@ function SettingsModal({
               <button className={tab === "copy" ? "on" : ""} aria-current={tab === "copy"} onClick={() => setTab("copy")}>
                 <FolderOutput size={15} /> Library copy
               </button>
+              <button className={tab === "backups" ? "on" : ""} aria-current={tab === "backups"} onClick={() => setTab("backups")}>
+                <DatabaseBackup size={15} /> Backups
+              </button>
               <button className="settings-kit" onClick={onKit}>
                 <SwatchBook size={15} /> Component library
               </button>
@@ -1499,6 +1504,8 @@ function SettingsModal({
               <OutsideSettings fail={fail} />
             ) : tab === "copy" ? (
               <CopySettings fail={fail} />
+            ) : tab === "backups" ? (
+              <BackupSettings fail={fail} />
             ) : (
             <>
             <h3>AI provider</h3>

@@ -134,7 +134,7 @@ fn hash(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
 }
 
-fn is_hash(s: &str) -> bool {
+pub(crate) fn is_hash(s: &str) -> bool {
     s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
@@ -202,7 +202,11 @@ fn setting_readable(name: &str, value: &Value) -> bool {
 
 /// The audio or drawings a record shows: entry name and place on disk. A
 /// name that is not a hash gives an error, so it can never become a path.
-fn media(assets: &AssetStore, kind: &str, payload: &Value) -> CmdResult<Vec<(String, PathBuf)>> {
+pub(crate) fn media(
+    assets: &AssetStore,
+    kind: &str,
+    payload: &Value,
+) -> CmdResult<Vec<(String, PathBuf)>> {
     let (folder, name, extension, digests): (_, _, _, Vec<&Value>) = match kind {
         narration::NARRATION_KIND => (
             narration::folder(assets),
@@ -1217,7 +1221,7 @@ impl From<Trouble> for String {
 
 // ---------------------------------------------------------------- commands
 
-fn quiet() -> CmdResult<std::sync::MutexGuard<'static, ()>> {
+pub(crate) fn quiet() -> CmdResult<std::sync::MutexGuard<'static, ()>> {
     narration::busy().map_err(|_| "Wait until the audio or the other copy is done.".into())
 }
 
