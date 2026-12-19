@@ -2,13 +2,19 @@
 
 Date: 2026-12-19. Phase: milestone 0.6 accepted, 0.7 in progress (P01 and P02 accepted). Milestones 0.1 to 0.3, 0.5 and 0.6 signed off (gates #1, #2, #3, #5 and #6 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
 
+## 2026-12-19: UI upgrade, lesson header and contrast (Claude, branch agent/ui-lesson, issue #169)
+
+- A lesson opens with its title and text. The controls sit in one sticky bar (`lesson-bar` in `ui/src/Lesson.tsx`): Original text, Listen, Text and a More menu. The menu and the text settings share `Pop` in `ui/src/Comfort.tsx`.
+- Book palettes aim higher: body 10:1, secondary 6:1, faint and accent 5:1 (`ui/src/palette.ts`, with a self-check). The paper theme sets its own page, good and bad colors.
+- Next parts: Paths, Knowledge, Stats, Across and Settings, then one set of text sizes.
+- Evidence and checks not run: docs/evidence/ui-lesson.
+
 ## 2026-12-19: UI upgrade, Home and top bar (Claude, branch agent/ui-home, issue #169)
 
 - Home starts with the newest lesson in progress (`ContinueLearning` in `ui/src/App.tsx`), in its book's own colors. It uses `.book-world` and `themeVars`, which give any element a book's palette.
 - Every book is a cover. The spine shelf is gone. Page entries of the top bar live in `PAGES`.
 - The words in the top bar hide under 980 px. Back, the words and the Windows window buttons need about 950 px.
-- Next parts: lesson header and contrast, then Paths, Knowledge, Stats, Across and Settings, then one set of text sizes.
-- Evidence and checks not run: docs/evidence/ui-home.
+- Merged in #170. Evidence and checks not run: docs/evidence/ui-home.
 
 ## 2026-12-18: provider keys belong to one address (Claude, branch agent/key-per-endpoint, issue #163)
 
@@ -367,7 +373,7 @@ Not verified live: the AI comparison against a real model (the stand-in was used
 ## 2026-12-16: Book galaxy, cover theme, amendments, library progress, listen (agent, branch agent/round-2)
 
 - **Book galaxy** replaces the book map (`ui/src/Galaxy.tsx`, `galaxy` command). Every book is a spiral galaxy with stars and arms sized by its pages. Only completed concepts (passed quiz) become planets; Advanced ones get rings. AI links are solid, shared key words are dashed, and books that share recurring words are joined by a bridge. Click a galaxy to fly in, a planet or link for a stat card. Reached from the library ("Book galaxy") and the book sidebar.
-- **Cover theme** (`ui/src/palette.ts`): the cover's main color is softened (saturation capped, luminance moved into a calm dark or pale band), then text, secondary text and accent are derived from it in the same hue to fixed WCAG contrasts (7:1, 4.5:1, 3:1, 4.5:1), never pure white or black. `node ui/src/palette.ts` checks loud colors. The galaxy takes the cover's hue.
+- **Cover theme** (`ui/src/palette.ts`): the cover's main color is softened (saturation capped, luminance moved into a calm dark or pale band), then text, secondary text and accent are derived from it in the same hue to fixed WCAG contrasts (10:1, 6:1, 5:1, 5:1 since #169), never pure white or black. `node ui/src/palette.ts` checks loud colors. The galaxy takes the cover's hue.
 - **Selection menu**: near-solid and blurred, and it fades and lifts in and out (motion).
 - **I don't get it**: select lesson text, the chat explains it, and "Add to lesson" inserts the answer as an amendment that keeps the original phrase and question (`amend_lesson`).
 - **Library**: per-book progress bar and "X of about N concepts completed" (N is estimated from the mapped chapters). "AI Settings" is now "Settings". A Stats page placeholder is in the top bar.

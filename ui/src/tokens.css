@@ -96,7 +96,7 @@
 }
 
 /* ---- semantic roles: inside a book, from the cover palette ----
-   palette.ts guarantees --text >= 7:1, --muted >= 4.5:1, --accent >= 4.5:1 on --book-bg.
+   palette.ts guarantees --text >= 10:1, --muted >= 6:1, --faint and --accent >= 5:1 on --book-bg.
    Surfaces are the book's ink laid thinly over its paper. */
 .app.cover-tint, .book-world {
   --bg: var(--book-bg);
@@ -122,9 +122,9 @@
   --focus: var(--accent);
 }
 .app.cover-tint.on-light, .book-world.on-light {
-  --good-ink: #17703b;
-  --good-wash: color-mix(in oklab, #17703b 12%, var(--book-bg));
-  --bad-ink: #a8271f;
-  --bad-wash: color-mix(in oklab, #a8271f 12%, var(--book-bg));
+  --good-ink: #0d4f27;
+  --good-wash: color-mix(in oklab, #0d4f27 12%, var(--book-bg));
+  --bad-ink: #8f1d17;
+  --bad-wash: color-mix(in oklab, #8f1d17 12%, var(--book-bg));
   --float-shadow: 0 10px 32px rgb(0 0 0 / 0.16);
 }

@@ -226,7 +226,27 @@ h1 { letter-spacing: -0.02em; }
 .lesson-layout { display: grid; grid-template-columns: 1fr; height: 100%; }
 .lesson-layout.with-source { grid-template-columns: 1fr 400px; }
 .lesson-scroll { overflow-y: auto; min-height: 0; }
-.progress { position: sticky; top: 0; height: 2px; z-index: 4; }
+/* A margin on the targets, not padding on the page: with padding, Chromium scrolls the page when a button in the bar gets the focus. */
+.lesson :is(.block, .card, .lesson-versions, button, a, input, textarea, select, [tabindex]) { scroll-margin-top: 60px; }
+.progress { position: absolute; inset: auto 0 -1px; height: 2px; }
+/* One quiet bar that stays with the reader; the page itself starts with its title. */
+.lesson-bar {
+  position: sticky; top: 0; z-index: 6; display: flex; align-items: center; gap: var(--size-4);
+  height: 46px; padding: 0 var(--size-16); background: var(--bg); border-bottom: 1px solid var(--line);
+  container: lesson-bar / inline-size;
+}
+/* With both side panels open the page is narrow: icons alone, named for screen readers. */
+@container lesson-bar (max-width: 520px) { .bar-word { display: none; } }
+.lesson-at { margin-right: auto; color: var(--fg-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.menu { display: grid; gap: 1px; }
+.menu > button { display: flex; align-items: center; gap: var(--size-12); height: 32px; padding: 0 var(--size-8); border: 0; border-radius: var(--radius-xs); background: none; color: var(--fg); text-align: left; }
+.menu > button:hover, .menu > button:focus-visible { background: var(--surface-hover); }
+.menu > button svg { color: var(--fg-2); }
+.menu kbd { margin-left: auto; }
+.menu hr { width: 100%; margin: var(--size-4) 0; border: 0; border-top: 1px solid var(--line); }
+.menu-regen { display: flex; align-items: center; justify-content: space-between; gap: var(--size-8); padding: var(--size-4) var(--size-8); }
+.menu-regen label { display: grid; gap: 2px; color: var(--fg-2); font-size: var(--text-sm); }
+.menu-regen select { height: 28px; border-radius: var(--radius-xs); border: 1px solid var(--line-control); background: var(--surface); color: var(--fg); font: inherit; padding: 0 6px; }
 .progress div { height: 100%; background: var(--accent); transition: width 0.15s linear; }
 .lesson { max-width: 720px; margin: 0 auto; padding: 44px 28px 120px; }
 .lesson-title { font-family: var(--serif); font-size: 44px; font-weight: 700; letter-spacing: -0.015em; margin: 8px 0 14px; }
@@ -468,7 +488,8 @@ h1 { letter-spacing: -0.02em; }
 .chat-fab:hover { background: var(--fill-hover); }
 @media (max-width: 980px) {
   .lesson-layout { grid-template-columns: 1fr !important; }
-  .chat, .source { position: fixed; top: 52px; right: 0; bottom: 0; width: min(400px, 100%); z-index: 30; background: var(--bg-raised); }
+  .chat, .source { position: fixed; top: 98px; right: 0; bottom: 0; width: min(400px, 100%); z-index: 30; background: var(--bg-raised); }
+  .lesson-bar { z-index: 31; }
 }
 
 /* ---- manual reading */
@@ -640,8 +661,11 @@ button.review-card:hover { background: var(--surface-hover); }
 
 /* ---- reading comfort */
 .comfort { position: relative; display: inline-block; }
-.comfort-pop { position: absolute; z-index: 30; top: calc(100% + 8px); right: 0; width: 290px; padding: 12px 14px; border-radius: 14px; border: 0.5px solid var(--hairline-strong); box-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.7); animation: fadein 0.15s; }
-.lesson .comfort-pop { left: 0; right: auto; }
+.comfort-pop { position: absolute; z-index: 30; top: calc(100% + 8px); right: 0; width: 330px; padding: var(--size-12); border-radius: var(--radius-md); background: var(--bg-raised); box-shadow: 0 0 0 1px var(--line-control), var(--float-shadow); animation: fadein 0.15s; }
+/* In the lesson bar it lines up with the page edge, so a narrow page does not cut it off. */
+.lesson-bar .comfort { position: static; }
+.lesson-bar .comfort-pop { right: var(--size-16); max-width: calc(100% - 2 * var(--size-16)); }
+.comfort-pop:focus { outline: none; }
 .comfort-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 0; font-size: 12.5px; }
 .lesson { zoom: var(--read-scale, 1); }
 .reader-text { zoom: var(--read-scale, 1); line-height: calc(1.75 * var(--read-leading, 1)); }
@@ -650,8 +674,8 @@ button.review-card:hover { background: var(--surface-hover); }
 
 /* Paper: a warm light page for the reading surfaces; app chrome stays dark. */
 .paper :is(.lesson-scroll, .reader-page) {
-  --paper: #f4ecdb;
-  --fg: #2f261c; --fg-2: #6b5c49; --fg-3: #8a7a66; --fg-disabled: #a39684;
+  --paper: #f4ecdb; --bg: var(--paper);
+  --fg: #2f261c; --fg-2: #5f5140; --fg-3: #6d5e48; --fg-disabled: #a39684;
   --text: var(--fg); --muted: var(--fg-2); --faint: var(--fg-3);
   --bg-raised: color-mix(in oklab, var(--fg) 4%, var(--paper));
   --surface: color-mix(in oklab, var(--fg) 7%, var(--paper));
@@ -662,10 +686,11 @@ button.review-card:hover { background: var(--surface-hover); }
   --line-strong: color-mix(in oklab, var(--fg) 40%, var(--paper));
   --glass: var(--surface); --glass-2: var(--surface-hover); --glass-3: var(--surface-active);
   --hairline: var(--line); --hairline-strong: var(--line-control);
-  --good: #1f7a45; --good-ink: #1f7a45; --warn: #8f5b00; --bad: #b3322a; --bad-ink: #b3322a;
-  --accent: #8f5b00; --accent-ink: #8f5b00; --fill: #8f5b00; --fill-hover: #774b00; --on-fill: var(--paper);
-  --accent-soft: color-mix(in oklab, #8f5b00 12%, var(--paper)); --accent-wash: var(--accent-soft);
-  --link-line: color-mix(in oklab, #3d6a8a 45%, var(--paper)); --link-line-strong: #3d6a8a; --link-ink: #2f5a78; --focus: #8f5b00;
+  --good: #1a6a3b; --good-ink: #1a6a3b; --warn: #825200; --bad: #a52c25; --bad-ink: #a52c25;
+  --good-wash: color-mix(in oklab, var(--good) 10%, var(--paper)); --bad-wash: color-mix(in oklab, var(--bad) 10%, var(--paper));
+  --accent: #825200; --accent-ink: #825200; --fill: #825200; --fill-hover: #6b4300; --on-fill: var(--paper);
+  --accent-soft: color-mix(in oklab, #825200 12%, var(--paper)); --accent-wash: var(--accent-soft);
+  --link-line: color-mix(in oklab, #3d6a8a 45%, var(--paper)); --link-line-strong: #3d6a8a; --link-ink: #2f5a78; --focus: #825200;
   background: var(--paper);
   color: var(--fg);
   color-scheme: light;
@@ -695,7 +720,7 @@ button.review-card:hover { background: var(--surface-hover); }
 .page-links .chip { height: 26px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--muted); display: inline-flex; align-items: center; gap: 7px; }
 .page-links .chip .dot { width: 3px; height: 14px; border-radius: 2px; }
 .page-links .chip:hover, .page-links .chip.hot { background: hsl(var(--hue) 80% 60% / 0.12); color: var(--text); border-color: transparent; }
-.topbar .btn.on { color: var(--fg); background: var(--surface-active); }
+:is(.topbar, .lesson-bar) .btn.on { color: var(--fg); background: var(--surface-active); }
 .qa-add { margin: 8px 0 0; font-size: 12.5px; }
 .qa-add .muted { display: inline-flex; align-items: center; gap: 5px; color: var(--good); }
 .amend-head { margin-bottom: 6px; }
@@ -871,7 +896,7 @@ button.review-card:hover { background: var(--surface-hover); }
 .model.installed { border-color: color-mix(in srgb, var(--good) 45%, transparent); }
 .model-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .model-name { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; font-size: 13.5px; }
-.badge.good { color: var(--good); display: inline-flex; align-items: center; gap: 3px; }
+.badge.good { display: inline-flex; align-items: center; gap: 3px; }
 .model-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-top: 2px; }
 .rating { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted); }
 .dots { display: inline-flex; gap: 3px; }
@@ -1035,11 +1060,9 @@ mark.cited { background: hsl(var(--hue) 100% 64% / 0.28); color: inherit; border
 .settings-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 
 /* Adaptive lessons (E02) */
-.builds-on { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: -18px 0 18px; font-size: 13px; color: var(--muted); }
+.builds-on { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: -24px 0 var(--size-32); font-size: 13px; color: var(--muted); }
 .objectives { margin: 0 0 34px; }
-.objectives ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; }
-.regen { display: inline-flex; align-items: center; gap: 4px; }
-.regen select { height: 28px; border-radius: 8px; border: 0.5px solid var(--hairline); background: var(--glass-2); color: var(--text); font: inherit; font-size: 12.5px; padding: 0 6px; }
+.objectives ul { margin: 0; padding-left: 18px; display: grid; gap: var(--size-8); font-size: var(--text-lg); line-height: var(--leading-lg); }
 .feedback .link-btn { display: block; margin-top: 6px; }
 .diagnosis { margin: 10px 0 0; font-size: 14px; line-height: 1.5; }
 

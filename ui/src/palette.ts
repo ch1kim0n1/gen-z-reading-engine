@@ -5,7 +5,8 @@
 // 2. Derive the text from the background: same hue, little saturation, and the
 //    lightness that gives a target WCAG contrast. Text is never pure white or
 //    black, which glares on colored ground.
-//    body >= 7:1 (AAA), secondary >= 4.5:1 (AA), faint >= 3:1, accent >= 4.5:1.
+//    body >= 10:1, secondary >= 6:1, faint and accent >= 5:1. Small text also sits
+//    on cards, which take about 0.5 off the contrast, and must stay above 4.5:1 there.
 
 export type RGB = [number, number, number];
 export type Palette = {
@@ -73,10 +74,10 @@ export function palette(cover: RGB): Palette {
     bg: soft,
     light,
     hue: Math.round(h),
-    text: css(readable(soft, light, h, 0.14, 7.5)),
-    muted: css(readable(soft, light, h, 0.12, 4.6)),
-    faint: css(readable(soft, light, h, 0.1, 3.1)),
-    accent: css(readable(soft, light, h, 0.75, 4.6)),
+    text: css(readable(soft, light, h, 0.14, 10.5)),
+    muted: css(readable(soft, light, h, 0.12, 6.4)),
+    faint: css(readable(soft, light, h, 0.1, 5.2)),
+    accent: css(readable(soft, light, h, 0.75, 5.4)),
   };
 }
 
@@ -103,7 +104,7 @@ if ((globalThis as { process?: { argv: string[] } }).process?.argv[1]?.endsWith(
     const [, s, l] = toHsl(p.bg);
     const num = (v: string) => v.match(/\d+/g)!.map(Number) as RGB;
     const [t, m, f, a] = [p.text, p.muted, p.faint, p.accent].map((v) => contrast(num(v), p.bg));
-    if (s > 0.51 || (l > 0.24 && l < 0.8) || (p.light ? luminance(p.bg) < 0.5 : luminance(p.bg) > 0.035) || t < 7 || m < 4.5 || f < 3 || a < 4.5 || num(p.text).every((v) => v === 255 || v === 0))
+    if (s > 0.51 || (l > 0.24 && l < 0.8) || (p.light ? luminance(p.bg) < 0.5 : luminance(p.bg) > 0.035) || t < 10 || m < 6 || f < 5 || a < 5 || num(p.text).every((v) => v === 255 || v === 0))
       throw new Error(`${c} -> ${JSON.stringify(p)} (${[t, m, f, a].map((x) => x.toFixed(1))})`);
   }
   console.log("palette ok");

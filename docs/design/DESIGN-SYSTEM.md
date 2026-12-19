@@ -60,7 +60,7 @@ Built in OKLCH (perceptual), checked against WCAG 2 contrast. Primitive scales f
 
 **Evidence:** good `#7DD89F` on `#152F1F`; problem `#F98F87` on `#3D1B18`. Warnings use star gold. Every state also has a word or a symbol, never color alone.
 
-**Inside a book**, the same semantic roles are filled from the cover by `ui/src/palette.ts` (already contrast-checked: body text 7:1 or more, secondary 4.5:1, accent 4.5:1). Surfaces and borders inside a book are mixed from the book's ink and paper, so every component works on any cover without a per-book stylesheet.
+**Inside a book**, the same semantic roles are filled from the cover by `ui/src/palette.ts` (already contrast-checked: body text 10:1 or more, secondary 6:1, faint text and accent 5:1, so small text stays above 4.5:1 on cards too). Surfaces and borders inside a book are mixed from the book's ink and paper, so every component works on any cover without a per-book stylesheet.
 
 ## Type
 
@@ -112,6 +112,8 @@ Each component reads semantic tokens only, so it works in the shell and in any b
 | Book cover | real cover art, flat and sharp with a hinge crease; a plain cloth binding with the title when there is none |
 | Continue panel | Home only: the newest lesson in progress, in its book's own colors, with the cover and one action |
 | Concept line | one ring node per concept on a constellation line, filled once read, always with the count in words |
+| Lesson bar | the lesson's place, then Original text, Listen, Text and More in one quiet sticky row; words drop to icons when the column is narrow |
+| Menu panel | opens under its button (`Pop` in `ui/src/Comfort.tsx`); Escape or a click outside closes it and focus goes back |
 | Evidence quote | the book's words with page reference, never restyled into another meaning |
 
 ## Not adopted from the references
