@@ -66,7 +66,15 @@ export type GraphEdit =
   | { op: "remove_link"; id: string }
   | { op: "split"; idea: string; concept: string }
   | { op: "rename"; idea: string; name: string };
-export type RemovalPreview = { lessons: number; highlights: number; questions: number; passed: number; editions: number };
+export type RemovalPreview = {
+  lessons: number;
+  highlights: number;
+  questions: number;
+  passed: number;
+  drawings: number;
+  recordings: number;
+  editions: number;
+};
 export type ChapterView = {
   index: number;
   title: string;

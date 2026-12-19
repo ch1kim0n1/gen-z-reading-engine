@@ -422,6 +422,38 @@ pub(crate) fn art_dir(assets: &AssetStore) -> PathBuf {
     assets.root().join("comic-art")
 }
 
+/// Delete the comic drawings and lesson pictures `goes` picks, and their
+/// files, except a file another one still shows.
+pub(crate) fn forget(
+    storage: &mut Storage,
+    assets: &AssetStore,
+    goes: impl Fn(&serde_json::Value) -> bool,
+) -> CmdResult<()> {
+    let (mut gone, mut shown) = (vec![], HashSet::new());
+    for kind in [ART_KIND, illustration::KIND] {
+        for r in storage.records_by_kind(kind).map_err(err)? {
+            let Ok(v) = serde_json::from_str::<serde_json::Value>(&r.payload_json) else {
+                continue;
+            };
+            let digest = v["digest"].as_str().unwrap_or_default().to_string();
+            if goes(&v) {
+                gone.push((r.id, digest));
+            } else {
+                shown.insert(digest);
+            }
+        }
+    }
+    for (id, digest) in gone {
+        // The file first: without its record nothing could find it again.
+        let path = art_dir(assets).join(format!("{digest}.img"));
+        if portable::is_hash(&digest) && !shown.contains(&digest) && path.exists() {
+            std::fs::remove_file(path).map_err(err)?;
+        }
+        storage.delete_record(&id).map_err(err)?;
+    }
+    Ok(())
+}
+
 /// Keep an image file and book what it cost. Gives its digest and the time.
 fn store_image(
     state: &AppState,
@@ -594,7 +626,7 @@ pub(crate) struct ShelfPage {
     title: String,
     /// The newest drawing of this page.
     digest: String,
-    /// Older drawings of the same page, newest first. Kept, never deleted.
+    /// Older drawings of the same page, newest first. Drawing it again keeps them.
     earlier: Vec<String>,
 }
 
@@ -713,7 +745,7 @@ struct Pen {
 
 /// One drawing at a time: two at once would draw the cast sheet twice and
 /// could both pass the budget check before either is booked.
-fn one_drawing() -> CmdResult<std::sync::MutexGuard<'static, ()>> {
+pub(crate) fn one_drawing() -> CmdResult<std::sync::MutexGuard<'static, ()>> {
     static DRAWING: std::sync::Mutex<()> = std::sync::Mutex::new(());
     match DRAWING.try_lock() {
         Ok(guard) => Ok(guard),

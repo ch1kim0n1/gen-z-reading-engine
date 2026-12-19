@@ -110,6 +110,14 @@ impl Resume {
             self.at.entry(id).or_insert(at);
         }
     }
+
+    /// Drop the positions in recordings that are gone.
+    fn keep_known(&mut self, storage: &Storage) -> CmdResult<()> {
+        let known: HashSet<String> = all(storage)?.into_iter().map(|n| n.id).collect();
+        self.at.retain(|id, _| known.contains(id));
+        self.last = self.last.take().filter(|id| known.contains(id));
+        Ok(())
+    }
 }
 
 #[derive(Serialize, Clone)]
@@ -181,6 +189,10 @@ pub(crate) fn forget(
         if serde_json::from_str::<Narration>(&r.payload_json).is_ok_and(|n| gone(&n)) {
             storage.delete_record(&r.id).map_err(err)?;
         }
+    }
+    if let Some(mut resume) = storage.setting::<Resume>(RESUME_KEY).map_err(err)? {
+        resume.keep_known(storage)?;
+        storage.set_setting(RESUME_KEY, &resume).map_err(err)?;
     }
     prune(storage, assets)
 }
@@ -318,9 +330,8 @@ pub(crate) fn save_narration_position(
     if let Some(id) = &id {
         resume.at.insert(id.clone(), (clip, seconds.max(0.0)));
     }
-    let known: HashSet<String> = all(&storage)?.into_iter().map(|n| n.id).collect();
-    resume.at.retain(|k, _| known.contains(k));
     resume.last = id;
+    resume.keep_known(&storage)?;
     storage.set_setting(RESUME_KEY, &resume).map_err(err)
 }
 

@@ -257,41 +257,7 @@ pub(super) fn draw_scene(
 
 #[tauri::command]
 pub(crate) fn delete_illustration(state: State<'_, Shared>, id: String) -> CmdResult<()> {
-    forget(&mut *state.storage()?, &state.assets, |r| r.id == id)
-}
-
-/// Delete pictures and their files, except a file another record still shows.
-pub(crate) fn forget(
-    storage: &mut Storage,
-    assets: &AssetStore,
-    goes: impl Fn(&Illustration) -> bool,
-) -> CmdResult<()> {
-    let mut files = vec![];
-    for r in storage.records_by_kind(KIND).map_err(err)? {
-        if let Some(i) = serde_json::from_str::<Illustration>(&r.payload_json)
-            .ok()
-            .filter(&goes)
-        {
-            storage.delete_record(&r.id).map_err(err)?;
-            files.push(i.digest);
-        }
-    }
-    let left: std::collections::HashSet<String> = cached::<Illustration>(storage, KIND, |_| true)?
-        .into_iter()
-        .map(|r| r.digest)
-        .chain(
-            cached::<ArtRecord>(storage, ART_KIND, |_| true)?
-                .into_iter()
-                .map(|r| r.digest),
-        )
-        .collect();
-    for digest in files.into_iter().filter(|d| !left.contains(d)) {
-        let path = art_dir(assets).join(format!("{digest}.img"));
-        if path.exists() {
-            std::fs::remove_file(path).map_err(err)?;
-        }
-    }
-    Ok(())
+    forget(&mut *state.storage()?, &state.assets, |v| v["id"] == *id)
 }
 
 #[cfg(test)]
@@ -357,18 +323,19 @@ mod tests {
         let assets = AssetStore::new(dir.join("assets"), 1 << 26).unwrap();
         std::fs::create_dir_all(art_dir(&assets)).unwrap();
         let path = |d: &str| art_dir(&assets).join(format!("{d}.img"));
-        for d in ["one", "both"] {
+        let (one, both) = ("1".repeat(64), "2".repeat(64));
+        for d in [&one, &both] {
             std::fs::write(path(d), b"x").unwrap();
         }
         for p in [
-            picture("1", "a", "one"),
-            picture("2", "a", "both"),
-            picture("3", "b", "both"),
+            picture("1", "a", &one),
+            picture("2", "a", &both),
+            picture("3", "b", &both),
         ] {
             storage.put_record(KIND, &p).unwrap();
         }
-        forget(&mut storage, &assets, |r| r.book_id == "a").unwrap();
-        assert!(!path("one").exists() && path("both").exists());
+        forget(&mut storage, &assets, |v| v["book_id"] == "a").unwrap();
+        assert!(!path(&one).exists() && path(&both).exists());
         assert_eq!(of_concept(&storage, "b", 0, 0).unwrap().len(), 1);
         assert!(of_concept(&storage, "a", 0, 0).unwrap().is_empty());
         let _ = std::fs::remove_dir_all(&dir);

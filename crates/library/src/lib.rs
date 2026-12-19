@@ -489,8 +489,9 @@ pub fn list_edition_groups(storage: &Storage) -> LibraryResult<Vec<EditionGroup>
 /// How a book removal treats derivative data (decision 29).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RemovalPolicy {
-    /// Delete the book record, reading position and source bytes (when no
-    /// foreign reference protects them). Nothing of the book remains.
+    /// Delete the book record, reading position, visual profile and source
+    /// bytes (when no foreign reference protects them). What an app made from
+    /// the book is the app's to delete.
     Cascade,
     /// Keep derivative text/organization but mark the source unavailable and
     /// delete the original bytes (when unprotected). The user explicitly
@@ -556,6 +557,10 @@ pub fn remove_book(
         RemovalPolicy::Cascade => {
             let position_key = reading_position_key(record_id);
             let _ = storage.delete_setting(&position_key)?;
+            for reference in storage.asset_references_of("visual-profile", record_id)? {
+                assets.remove_reference_and_prune(storage, &reference)?;
+            }
+            storage.delete_visual_profile(record_id)?;
             storage.delete_record(&id)?;
         }
         RemovalPolicy::PreserveMarkUnavailable => {

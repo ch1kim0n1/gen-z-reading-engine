@@ -27,7 +27,7 @@ const MAX_MANIFEST_BYTES: u64 = 16 * 1024 * 1024;
 /// shortcut: an entry is read into memory whole; stream it when a library
 /// holds a single file near this size.
 const MAX_ENTRY_BYTES: u64 = 1024 * 1024 * 1024;
-const BOOK: &str = "book";
+pub(crate) const BOOK: &str = "book";
 /// The only rights this app records today: a file the learner added. They may
 /// carry it to their own other computer; any other wording stays here.
 const OWN_FILE: &str = "user-owned import, unverified";
@@ -143,7 +143,7 @@ fn object_entry(digest: &str) -> String {
 }
 
 /// The book a record is about; a book's record is about itself.
-fn book_of(record: &Record, payload: &Value) -> Option<String> {
+pub(crate) fn book_of(record: &Record, payload: &Value) -> Option<String> {
     let key = match record.kind.as_str() {
         BOOK => return Some(record.id.to_string()),
         gzre_library::ANNOTATION_KIND => "book_record_id",
