@@ -190,17 +190,21 @@ impl AssetStore {
         storage: &mut Storage,
         reference_id: &str,
     ) -> AssetResult<Option<AssetDigest>> {
-        let Some(digest) = storage.remove_asset_reference(reference_id)? else {
-            return Ok(None);
-        };
-        if storage.asset_reference_count(&digest)? == 0 {
-            storage.delete_asset_record(&digest)?;
-            let path = self.object_path(&digest);
-            if path.exists() {
-                fs::remove_file(path)?;
+        // All or nothing: a file that can't be deleted keeps its reference, so
+        // the removal can be tried again.
+        storage.all_or_nothing(|storage| {
+            let Some(digest) = storage.remove_asset_reference(reference_id)? else {
+                return Ok(None);
+            };
+            if storage.asset_reference_count(&digest)? == 0 {
+                storage.delete_asset_record(&digest)?;
+                let path = self.object_path(&digest);
+                if path.exists() {
+                    fs::remove_file(path)?;
+                }
             }
-        }
-        Ok(Some(digest))
+            Ok(Some(digest))
+        })
     }
 
     pub fn delete_unreferenced(

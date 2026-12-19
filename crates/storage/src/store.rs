@@ -316,6 +316,20 @@ impl Storage {
         Ok(affected > 0)
     }
 
+    /// Delete every setting about one book: their keys are `name:<book id>`.
+    /// Returns how many there were.
+    pub fn delete_settings_of(&mut self, book_id: &str) -> StorageResult<usize> {
+        if book_id.is_empty() {
+            return Err(StorageError::InvalidInput("book id is empty".to_string()));
+        }
+        // Not LIKE: an id is compared as it is, never as a pattern.
+        let removed = self.conn.execute(
+            "DELETE FROM settings WHERE substr(key, -length(?1)) = ?1",
+            params![format!(":{book_id}")],
+        )?;
+        Ok(removed)
+    }
+
     pub fn update_record(
         &mut self,
         id: &RecordId,
@@ -466,6 +480,15 @@ impl Storage {
             .transpose()
     }
 
+    /// Delete a book's look. The files it uses have references of their own.
+    pub fn delete_visual_profile(&mut self, book_id: &str) -> StorageResult<bool> {
+        let removed = self.conn.execute(
+            "DELETE FROM visual_profiles WHERE book_id=?1",
+            params![book_id],
+        )?;
+        Ok(removed > 0)
+    }
+
     pub fn upsert_asset(&mut self, asset: &StoredAsset) -> StorageResult<()> {
         self.conn.execute(
             "INSERT INTO assets(digest,size_bytes,mime_type,rights_json,provenance,path,created_at) VALUES (?1,?2,?3,?4,?5,?6,?7)
@@ -558,6 +581,19 @@ impl Storage {
                 created_at: row.get(4)?,
             })
         })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    /// The ids of the references one book or other thing holds.
+    pub fn asset_references_of(
+        &self,
+        owner_kind: &str,
+        owner_id: &str,
+    ) -> StorageResult<Vec<String>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id FROM asset_references WHERE owner_kind=?1 AND owner_id=?2")?;
+        let rows = stmt.query_map(params![owner_kind, owner_id], |row| row.get(0))?;
         rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
     }
 

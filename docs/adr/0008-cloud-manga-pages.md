@@ -77,6 +77,8 @@ Not sent: the chapter text, the evidence quotes, the book title, file names, not
 
 Drawings are never deleted by the app. Every drawn page appears in a comic library, bound into volumes of up to 180 pages that break between chapters, shown on the home library and on each book's page (owner request, 2026-12-17). A page drawn again keeps its earlier drawings beside it.
 
+Amended on 2026-12-18 (issue #154; owner: "Delete them too", in answer to "Should 'Remove everything' also delete a book's comic drawings?"): there is one exception. "Remove everything" on a book also deletes its comics and their drawings, because the button says so and no other screen could delete them afterwards. "Keep my lessons and notes" keeps them.
+
 ## Consequences and rollback
 
 - The SVG drawing stays as the free, local fallback when no key is set.
