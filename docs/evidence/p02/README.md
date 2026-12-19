@@ -12,3 +12,23 @@
 Exit 0 for cargo fmt --all -- --check, cargo clippy --workspace --all-targets -- -D warnings, cargo test --workspace (238 passed, 8 ignored), cargo build --workspace, npm --prefix ui run build and node src/{steps,formula,palette,slides,clips}.ts individually in ui. Rust warned about future compatibility of block 0.1.6. Independent review found permission, pruning, link, interrupted restore and debug isolation errors. Fixes in 12db10e. The last changes still need independent confirmation.
 
 The native accessibility tree exposed settings, repair, check and restore controls. The confirmation screenshot was inspected in chat. No saved screenshot, VoiceOver run, full keyboard run, palette signoff, full disk drill or multi-process test. Use a single app instance. Loss of the Keychain key makes these backups unreadable.
+
+## Desktop run on the merged build
+
+2026-12-18, macOS 27.2.1 arm64, debug bundle of main at bb7335a. Throwaway copies of a library with 3 books and 60 stored files (books, audio, pictures). The backup was made earlier that day with the build at e948310, with YouTube turned on. This run used the normal keychain entry, not a smoke service.
+
+1. PASS. Restore into an empty library from Settings, Backups. The app found the backup whole with 3 books, restarted by itself on the same data folder and showed the books. All 60 files had the same SHA-256 as the originals. Internet services stayed off, as in the library that was replaced.
+2. PASS. Delete for good on the library that was set aside. The button asks first, and its folder was gone afterwards.
+3. PASS. Start with a damaged database. The alert "Your library can't be opened" appeared. The owner pressed Choose a backup, picked the file and pressed Restore it. The app restarted by itself with the books, all 60 files matched, internet services were off, and the damaged library was kept beside the new one. Pressing Quit in the alert closes the app and changes nothing.
+
+At e948310, before the last review fixes, two more cases passed: restore over a library that had changed, and "Go back and restart". Both restarted by themselves.
+
+This settles the open point on automatic relaunch. Step 3 of the first drill ended with its launcher, so the app could not be seen starting again.
+
+Checks on bb7335a: exit 0 for cargo fmt --all -- --check, cargo clippy --workspace --all-targets -- -D warnings, cargo test for every crate (244 passed, 8 ignored), npx tsc --noEmit and the five node checks in ui.
+
+![Backups in Settings with two libraries set aside](backups-settings.jpg)
+
+Seen in the picture's state: text and buttons are readable and nothing overlaps. With more than one library set aside, the Done button is below the fold until the page is scrolled.
+
+Still not run: VoiceOver, a full keyboard run, a full disk, two app instances at once, and a failed upgrade in the desktop app (storage test only). VD01 signoff is the owner's.
