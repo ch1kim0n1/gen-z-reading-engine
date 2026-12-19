@@ -225,7 +225,9 @@ h1 { letter-spacing: -0.02em; }
 /* ---------- lesson ---------- */
 .lesson-layout { display: grid; grid-template-columns: 1fr; height: 100%; }
 .lesson-layout.with-source { grid-template-columns: 1fr 400px; }
-.lesson-scroll { overflow-y: auto; min-height: 0; scroll-padding-top: 60px; }
+.lesson-scroll { overflow-y: auto; min-height: 0; }
+/* A margin on the targets, not padding on the page: with padding, Chromium scrolls the page when a button in the bar gets the focus. */
+.lesson :is(.block, .card, .lesson-versions, button, a, input, textarea, select, [tabindex]) { scroll-margin-top: 60px; }
 .progress { position: absolute; inset: auto 0 -1px; height: 2px; }
 /* One quiet bar that stays with the reader; the page itself starts with its title. */
 .lesson-bar {
@@ -236,7 +238,6 @@ h1 { letter-spacing: -0.02em; }
 /* With both side panels open the page is narrow: icons alone, named for screen readers. */
 @container lesson-bar (max-width: 520px) { .bar-word { display: none; } }
 .lesson-at { margin-right: auto; color: var(--fg-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.lesson-extras { scroll-margin-top: var(--size-16); }
 .menu { display: grid; gap: 1px; }
 .menu > button { display: flex; align-items: center; gap: var(--size-12); height: 32px; padding: 0 var(--size-8); border: 0; border-radius: var(--radius-xs); background: none; color: var(--fg); text-align: left; }
 .menu > button:hover, .menu > button:focus-visible { background: var(--surface-hover); }
@@ -487,7 +488,8 @@ h1 { letter-spacing: -0.02em; }
 .chat-fab:hover { background: var(--fill-hover); }
 @media (max-width: 980px) {
   .lesson-layout { grid-template-columns: 1fr !important; }
-  .chat, .source { position: fixed; top: 52px; right: 0; bottom: 0; width: min(400px, 100%); z-index: 30; background: var(--bg-raised); }
+  .chat, .source { position: fixed; top: 98px; right: 0; bottom: 0; width: min(400px, 100%); z-index: 30; background: var(--bg-raised); }
+  .lesson-bar { z-index: 31; }
 }
 
 /* ---- manual reading */
@@ -660,6 +662,10 @@ button.review-card:hover { background: var(--surface-hover); }
 /* ---- reading comfort */
 .comfort { position: relative; display: inline-block; }
 .comfort-pop { position: absolute; z-index: 30; top: calc(100% + 8px); right: 0; width: 330px; padding: var(--size-12); border-radius: var(--radius-md); background: var(--bg-raised); box-shadow: 0 0 0 1px var(--line-control), var(--float-shadow); animation: fadein 0.15s; }
+/* In the lesson bar it lines up with the page edge, so a narrow page does not cut it off. */
+.lesson-bar .comfort { position: static; }
+.lesson-bar .comfort-pop { right: var(--size-16); max-width: calc(100% - 2 * var(--size-16)); }
+.comfort-pop:focus { outline: none; }
 .comfort-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 0; font-size: 12.5px; }
 .lesson { zoom: var(--read-scale, 1); }
 .reader-text { zoom: var(--read-scale, 1); line-height: calc(1.75 * var(--read-leading, 1)); }
@@ -714,7 +720,7 @@ button.review-card:hover { background: var(--surface-hover); }
 .page-links .chip { height: 26px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--muted); display: inline-flex; align-items: center; gap: 7px; }
 .page-links .chip .dot { width: 3px; height: 14px; border-radius: 2px; }
 .page-links .chip:hover, .page-links .chip.hot { background: hsl(var(--hue) 80% 60% / 0.12); color: var(--text); border-color: transparent; }
-.topbar .btn.on { color: var(--fg); background: var(--surface-active); }
+:is(.topbar, .lesson-bar) .btn.on { color: var(--fg); background: var(--surface-active); }
 .qa-add { margin: 8px 0 0; font-size: 12.5px; }
 .qa-add .muted { display: inline-flex; align-items: center; gap: 5px; color: var(--good); }
 .amend-head { margin-bottom: 6px; }

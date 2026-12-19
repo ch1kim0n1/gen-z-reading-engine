@@ -201,13 +201,13 @@ export function LessonView({
       .then(setLesson, fail)
       .finally(() => setRewriting(null));
   };
-  // V05: write a new part of the same kind in place; the old one stays in History.
+  // V05: write a new part of the same kind in place; the old one stays in the earlier versions.
   const regenerate = (index: number) => {
     setRewriting(index);
     (setExporting(null), setTranslating(null));
     api
       .regenerateLessonPart(bookId, chapter, concept, index, readFirst)
-      .then((l) => (setLesson(l), setShowHistory(false), setPartNote("Part regenerated. The old one is in History.")), fail)
+      .then((l) => (setLesson(l), setShowHistory(false), setPartNote("Part regenerated. The old one is under More, Earlier versions.")), fail)
       .finally(() => setRewriting(null));
   };
   // A screen-reader note for part changes that move or remove the focused button.
@@ -525,10 +525,9 @@ export function LessonView({
   const [picturing, setPicturing] = useState(false);
   const [filming, setFilming] = useState(false);
   // These panels sit under the title. The bar that opens them follows the reader down the page, so show the panel.
-  const extras = useRef<HTMLDivElement>(null);
-  const toggle = (on: boolean, set: (v: boolean) => void) => {
+  const toggle = (on: boolean, set: (v: boolean) => void, panel: string) => {
     set(!on);
-    if (!on) requestAnimationFrame(() => extras.current?.scrollIntoView({ block: "start" }));
+    if (!on) requestAnimationFrame(() => scroller.current?.querySelector(panel)?.scrollIntoView({ block: "start" }));
   };
   const spoken = useSpokenPart(bookId, chapter, concept, !!readFirst, shown);
 
@@ -664,8 +663,8 @@ export function LessonView({
             style={{
               gridTemplateColumns: [
                 "1fr",
-                showSource && "400px",
-                showChat && "380px",
+                showSource && "clamp(290px, 32vw, 400px)",
+                showChat && "clamp(290px, 30vw, 380px)",
               ]
                 .filter(Boolean)
                 .join(" "),
@@ -685,7 +684,7 @@ export function LessonView({
                   <BookOpen size={14} /> <span className="bar-word">Original text</span>
                 </button>
                 {voicePrefs().listen && (
-                  <button className={`btn ghost ${listening ? "on" : ""}`} aria-expanded={listening} aria-label="Listen" onClick={() => toggle(listening, setListening)}>
+                  <button className={`btn ghost ${listening ? "on" : ""}`} aria-expanded={listening} aria-label="Listen" onClick={() => toggle(listening, setListening, ".narration")}>
                     <Volume2 size={14} /> <span className="bar-word">Listen</span>
                   </button>
                 )}
@@ -715,13 +714,13 @@ export function LessonView({
                           <Keyboard size={14} /> Keyboard shortcuts <kbd>?</kbd>
                         </button>
                         <hr />
-                        <button onClick={act(() => toggle(filming, setFilming))}>
+                        <button onClick={act(() => toggle(filming, setFilming, "[aria-label='Find a video']"))}>
                           <Film size={14} /> {filming ? "Close video search" : "Find a video"}
                         </button>
-                        <button onClick={act(() => toggle(picturing, setPicturing))}>
+                        <button onClick={act(() => toggle(picturing, setPicturing, "[aria-label='Make a picture of this idea']"))}>
                           <ImagePlus size={14} /> {picturing ? "Close picture drawing" : "Draw a picture"}
                         </button>
-                        <button onClick={act(() => toggle(showHistory, setShowHistory))}>
+                        <button onClick={act(() => toggle(showHistory, setShowHistory, ".lesson-versions"))}>
                           <History size={14} /> {showHistory ? "Hide earlier versions" : "Earlier versions"}
                         </button>
                         <hr />
@@ -816,7 +815,6 @@ export function LessonView({
                     </ul>
                   </div>
                 )}
-                <div ref={extras} className="lesson-extras" />
                 {listening && (
                   <NarrationPanel
                     key={String(!!readFirst)}
@@ -852,12 +850,14 @@ export function LessonView({
                   fail={fail}
                 />
                 {showHistory && (
-                  <LessonHistory
-                    load={() => api.lessonHistory(bookId, chapter, concept, readFirst)}
-                    restore={(v) =>
-                      api.restoreLesson(bookId, chapter, concept, v, readFirst).then((l) => (setLesson(l), setShowHistory(false), (setExporting(null), setTranslating(null))), fail)
-                    }
-                  />
+                  <div className="lesson-versions">
+                    <LessonHistory
+                      load={() => api.lessonHistory(bookId, chapter, concept, readFirst)}
+                      restore={(v) =>
+                        api.restoreLesson(bookId, chapter, concept, v, readFirst).then((l) => (setLesson(l), setShowHistory(false), (setExporting(null), setTranslating(null))), fail)
+                      }
+                    />
+                  </div>
                 )}
 
                 {lesson.blocks.map((block, i) => (
@@ -891,7 +891,7 @@ export function LessonView({
                             Save correction
                           </button>
                           <button className="btn ghost" onClick={() => setCorrecting(null)}>Cancel</button>
-                          <span className="muted">The earlier version stays in History.</span>
+                          <span className="muted">The current text stays under More, Earlier versions.</span>
                         </div>
                       </div>
                     ) : (
@@ -910,7 +910,7 @@ export function LessonView({
                               <button className="btn ghost icon-btn" aria-label="Hide this part (show it again from Hidden parts)" title="Hide" disabled={lesson.blocks.length < 2 || rewriting !== null} onClick={() => hidePart(i)}>
                                 <EyeOff size={12} />
                               </button>
-                              <button className="btn ghost icon-btn" aria-label="Regenerate this part (the old one stays in History)" title="Regenerate" disabled={rewriting !== null || (block.type === "explain" && !!block.question)} onClick={() => regenerate(i)}>
+                              <button className="btn ghost icon-btn" aria-label="Regenerate this part (the old one stays in Earlier versions)" title="Regenerate" disabled={rewriting !== null || (block.type === "explain" && !!block.question)} onClick={() => regenerate(i)}>
                                 <RefreshCw size={12} />
                               </button>
                               {TRANSLATABLE.includes(block.type) && (

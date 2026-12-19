@@ -40,7 +40,8 @@ export function Pop({ name, label, children }: { name: string; label: ReactNode;
 
   useEffect(() => {
     if (!open) return;
-    // Focus moves in, so the page's own shortcuts leave Escape to the panel.
+    // Focus moves in, so the page's own shortcuts leave Escape to the panel. WebKit does not
+    // focus a clicked button; tabIndex on the panel keeps the focus inside there.
     box.current?.querySelector<HTMLElement>(".comfort-pop button")?.focus();
     const away = (e: PointerEvent) => box.current?.contains(e.target as Node) || setOpen(false);
     const esc = (e: KeyboardEvent) => e.key === "Escape" && close();
@@ -58,7 +59,7 @@ export function Pop({ name, label, children }: { name: string; label: ReactNode;
         {label}
       </button>
       {open && (
-        <div className="comfort-pop" role="dialog" aria-label={name}>
+        <div className="comfort-pop" role="dialog" tabIndex={-1} aria-label={name}>
           {children(close)}
         </div>
       )}

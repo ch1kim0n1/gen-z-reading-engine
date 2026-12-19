@@ -18,11 +18,14 @@ Also: after-light-book.jpg (a pale cover), after-paper.jpg (paper theme with the
 
 | Check | Result |
 |---|---|
-| `npx tsc --noEmit`, `vite build`, node self-checks (steps, formula, palette, slides, clips) | PASS |
+| `npx tsc --noEmit`, `npm run build`, node self-checks (steps, formula, palette, slides, clips) | PASS |
 | Contrast of every visible text in the lesson and its bar, on a dark book, a light book and the paper theme | PASS: 4.5:1 or more. Disabled buttons are fainter |
 | More menu by keyboard: opens, Tab moves, Escape closes, focus returns. Same after the shortcut list | PASS in the browser |
-| 900 x 600 and 1280 x 820, with and without the side panels | PASS in the browser |
+| 900 x 600, 985 x 700 and 1280 x 820, with and without the side panels: every control in view and the menu on top | PASS in the browser |
+| Opening Listen, video, picture or earlier versions from far down the page shows that panel; closing the menu keeps the reader's place | PASS in the browser |
 | Text settings on the reader page | PASS in the browser |
+| `cargo fmt --all -- --check` | PASS. No Rust change in this part; clippy and tests ran for the first part |
+| Independent review | No blockers. Seven findings, all fixed |
 | Desktop app window | NOT RUN: the owner's copy of the app was open, and the screen tools reach only the first copy |
 | Windows, screen reader, real library | NOT RUN |
 | VD01 signoff | Owner's, open |
