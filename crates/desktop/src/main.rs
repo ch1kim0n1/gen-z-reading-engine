@@ -124,7 +124,19 @@ impl AppState {
         std::fs::create_dir_all(&data_dir).map_err(err)?;
         // Local AI models run on the llama.cpp the app downloads (Settings > AI provider).
         gzre_inference::use_llama_server(models::llama_server_path(&data_dir.join("models")));
-        let secrets = KeyringSecretStore::new(SECRET_SERVICE);
+        let mut service = SECRET_SERVICE.to_string();
+        if cfg!(debug_assertions)
+            && let Some(value) = std::env::var_os("GZRE_SECRET_SERVICE")
+        {
+            service = value.into_string().map_err(|_| "Invalid smoke service.")?;
+            if std::env::var_os("GZRE_DATA_DIR").is_none_or(|s| s.is_empty())
+                || !(service == "dev.gen-z-reading-engine.smoke"
+                    || service.starts_with("dev.gen-z-reading-engine.smoke."))
+            {
+                return Err("Set a separate smoke data folder and service.".into());
+            }
+        }
+        let secrets = KeyringSecretStore::new(service);
         let key = secrets.get_or_create_database_key().map_err(err)?;
         Ok((data_dir, secrets, key))
     }
