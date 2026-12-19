@@ -15,6 +15,7 @@ mod narration;
 mod outside;
 mod parts;
 mod path;
+mod plugins;
 mod portable;
 mod profile;
 mod remind;
@@ -3633,6 +3634,10 @@ fn main() {
             profile::delete_profile,
             backup::backups_view,
             sync::sync_notes,
+            plugins::installed_plugins,
+            plugins::install_plugin,
+            plugins::change_plugin,
+            plugins::run_plugin,
             sync::sync_key,
             sync::exchange_note,
             sync::apply_note,

@@ -552,6 +552,7 @@ fn refresh_permissions(storage: &mut Storage, live: Option<&Storage>) -> CmdResu
     storage.take_permissions(live).map_err(err)?;
     let keys = [
         crate::outside::ACCESS_KEY,
+        crate::plugins::KEY,
         crate::INFERENCE_SETTINGS_KEY,
         crate::manga::SETTINGS_KEY,
         PLAN_KEY,
