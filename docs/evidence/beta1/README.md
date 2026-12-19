@@ -19,6 +19,7 @@
 | Guide in a debug build with an empty test library: opens by itself, all five steps, Settings opens on the chosen AI, Escape closes only Settings, stays away after a restart | PASS in the desktop window |
 | A scanned PDF added in that build: cover, text recognition, PDFium loaded from inside the app | PASS in the desktop window |
 | Guide by keyboard, at 900 x 600, opened again from Settings, with a local model ready | PASS in the browser |
+| Keyboard focus moves into Settings when the guide opens it, and the guide's AI choice does not stay for a later visit | PASS in the browser |
 | Guide with reduced motion: the marks are in place at once on every step | PASS in the browser |
 | Download page: four steps, 375 px wide, without JavaScript, with reduced motion | PASS in the browser |
 | Contrast of every text on the download page, all four steps | PASS: 4.5:1 or more |
@@ -28,4 +29,5 @@
 | macOS 13.3, the stated minimum | NOT RUN: taken from what the libraries and WebKit need |
 | Voice answers in an installed app (microphone prompt) | NOT RUN |
 | Windows installer, screen reader | NOT RUN |
+| An error message while the guide is open | Known limit: it shows behind the guide and can be closed after it |
 | VD01 signoff | Owner's, open |

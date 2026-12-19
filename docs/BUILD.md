@@ -55,7 +55,8 @@ the provider's published $/1M-token prices and a spending limit.
 
 Writes `release/Reading-Engine-<version>-mac-arm64.dmg` and its SHA-256. Run
 `python3 scripts/third-party-notices.py` first when dependencies changed. The
-version is in `Cargo.toml`, `ui/package.json` and the links in `site/index.html`.
+version is in `Cargo.toml`, `ui/package.json`, the links in `site/index.html` and,
+as numbers only, `wix.version` in `crates/desktop/tauri.windows.conf.json`.
 The app is signed ad hoc, not with a Developer ID, and not notarized, so macOS
 blocks its first launch until the reader allows it in System Settings. The
 installer window picture comes from `brand/build.py`. `site/` is the download
