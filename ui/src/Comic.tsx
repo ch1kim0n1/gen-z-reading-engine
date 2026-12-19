@@ -759,16 +759,17 @@ export function MangaSettingsPane({ reason }: { reason: string }) {
             </label>
           </div>
           <p className="spend">
-            Spent so far: ${m.spent_usd.toFixed(2)} of ${m.budget_usd}. A drawing that could go over the limit is refused
+            Saving with a limit above 0 allows drawing at OpenAI and sends a new key there once, to check it. At 0 it is
+            off and nothing is sent. Spent so far: ${m.spent_usd.toFixed(2)} of ${m.budget_usd}. A drawing that could go over the limit is refused
             before anything is sent.
           </p>
           <div className="row">
             <button
               className="btn primary"
               disabled={busy || (!m.has_key && !key.trim())}
-              onClick={() => save({ engine: "openai", api_key: key }, "Saved. Comics are drawn with OpenAI.")}
+              onClick={() => save({ engine: "openai", api_key: key }, m.budget_usd ? "Saved. Comics are drawn with OpenAI." : "Saved. Drawing with OpenAI is off until the limit is above 0.")}
             >
-              {busy && key.trim() ? "Checking key…" : "Save and use OpenAI"}
+              {busy && key.trim() && m.budget_usd ? "Checking key…" : "Save and use OpenAI"}
             </button>
           </div>
         </>

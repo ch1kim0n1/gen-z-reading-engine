@@ -11,7 +11,8 @@ use gzre_assets::{AssetStore, ImportRequest};
 use gzre_domain::{ProviderId, utc_now_iso};
 use gzre_inference::{
     CLOUD_PROVIDER, FoundationInferenceSettings, HardwareProfile, InferenceRequest,
-    InferenceService, LOCAL_PROVIDER, LocalBackendPool, scan_models, verify_local_model,
+    InferenceService, LOCAL_PROVIDER, LocalBackendPool, cloud_slot, scan_models,
+    verify_local_model,
 };
 use gzre_ingestion::PdfiumEngine;
 use gzre_jobs::{
@@ -89,6 +90,8 @@ struct FoundationApp {
     budget_usd: String,
     api_key_input: String,
     api_key_configured: bool,
+    /// What the settings on screen were read at; a save after another is refused.
+    settings_revision: i64,
     scan_dir: String,
     prompt_input: String,
     status_message: String,
@@ -139,6 +142,12 @@ impl FoundationApp {
             .unwrap_or_default();
         match Runtime::start() {
             Ok(runtime) => {
+                // Read first: a save elsewhere while this loads makes this form out of date.
+                let settings_revision = runtime
+                    .scheduler
+                    .storage()
+                    .provider_revision(&ProviderId::openai_compatible())
+                    .unwrap_or(0);
                 let mut inference_settings = runtime
                     .scheduler
                     .storage()
@@ -156,21 +165,18 @@ impl FoundationApp {
                     .ok()
                     .flatten()
                     .unwrap_or(false);
-                let policy = runtime
-                    .scheduler
-                    .storage()
-                    .provider_policy(&ProviderId::openai_compatible())
-                    .ok()
+                let slot = cloud_slot(&inference_settings.cloud_base_url).ok();
+                let policy = slot
+                    .as_ref()
+                    .and_then(|slot| runtime.scheduler.storage().provider_policy(slot).ok())
                     .flatten();
                 let cloud_allowed = policy.as_ref().is_some_and(|policy| policy.cloud_allowed);
                 let budget_usd = policy
                     .as_ref()
                     .map(|policy| format_micro_usd(policy.budget_microusd))
                     .unwrap_or_else(|| "0.000000".to_string());
-                let api_key_configured = runtime
-                    .secrets
-                    .provider_secret(&ProviderId::openai_compatible())
-                    .ok()
+                let api_key_configured = slot
+                    .and_then(|slot| runtime.secrets.provider_secret(&slot).ok())
                     .flatten()
                     .is_some();
                 let jobs = runtime.scheduler.list_jobs(12).unwrap_or_default();
@@ -187,6 +193,7 @@ impl FoundationApp {
                     budget_usd,
                     api_key_input: String::new(),
                     api_key_configured,
+                    settings_revision,
                     scan_dir,
                     prompt_input: gzre_inference::VERIFICATION_PROMPT.to_string(),
                     status_message: "Encrypted foundation storage ready.".to_string(),
@@ -235,6 +242,7 @@ impl FoundationApp {
                 budget_usd: "0.000000".to_string(),
                 api_key_input: String::new(),
                 api_key_configured: false,
+                settings_revision: 0,
                 scan_dir,
                 prompt_input: gzre_inference::VERIFICATION_PROMPT.to_string(),
                 status_message: String::new(),
@@ -302,12 +310,17 @@ impl FoundationApp {
             self.cloud_allowed,
             &self.budget_usd,
             &self.api_key_input,
+            self.settings_revision,
         ) {
             Ok(()) => {
-                if !self.api_key_input.is_empty() {
-                    self.api_key_configured = true;
-                    self.api_key_input.clear();
-                }
+                self.settings_revision += 1;
+                self.api_key_input.clear();
+                // The address may be another one, with its own key or none.
+                self.api_key_configured = cloud_slot(&self.inference_settings.cloud_base_url)
+                    .ok()
+                    .and_then(|slot| runtime.secrets.provider_secret(&slot).ok())
+                    .flatten()
+                    .is_some();
                 self.status_message = "Settings saved in encrypted storage.".to_string();
             }
             Err(error) => {
@@ -320,11 +333,30 @@ impl FoundationApp {
         let Some(runtime) = &mut self.runtime else {
             return;
         };
-        match runtime
-            .secrets
-            .delete_provider_secret(&ProviderId::openai_compatible())
-        {
+        let provider = ProviderId::openai_compatible();
+        let cleared = cloud_slot(&self.inference_settings.cloud_base_url)
+            .map_err(|error| error.to_string())
+            .and_then(|slot| {
+                // And the one an earlier version saved without its address.
+                runtime
+                    .secrets
+                    .delete_provider_secret(&provider)
+                    .map_err(|error| error.to_string())?;
+                runtime
+                    .scheduler
+                    .storage_mut()
+                    .save_provider(
+                        &runtime.secrets,
+                        &provider,
+                        self.settings_revision,
+                        Some((&slot, None)),
+                        |_| Ok(()),
+                    )
+                    .map_err(|error| error.to_string())
+            });
+        match cleared {
             Ok(()) => {
+                self.settings_revision += 1;
                 self.api_key_configured = false;
                 self.api_key_input.clear();
                 self.status_message =
@@ -2385,39 +2417,34 @@ fn save_settings(
     cloud_allowed: bool,
     budget_usd: &str,
     api_key_input: &str,
+    seen: i64,
 ) -> Result<(), String> {
     if settings.active_provider != LOCAL_PROVIDER && settings.active_provider != CLOUD_PROVIDER {
         return Err("active provider is unsupported".to_string());
     }
     let budget = parse_usd_to_micro(budget_usd)?;
+    let slot = cloud_slot(&settings.cloud_base_url).map_err(|error| error.to_string())?;
+    let provider = ProviderId::openai_compatible();
+    let key = (!api_key_input.is_empty()).then_some((&slot, Some(api_key_input)));
     let storage = runtime.scheduler.storage_mut();
     storage
-        .set_setting(INFERENCE_SETTINGS_KEY, settings)
-        .map_err(|error| error.to_string())?;
-    storage
-        .set_setting(REDUCED_MOTION_KEY, &reduced_motion)
-        .map_err(|error| error.to_string())?;
-    storage
-        .upsert_provider_policy(&ProviderPolicy {
-            provider_id: ProviderId::openai_compatible(),
-            cloud_allowed,
-            budget_microusd: budget,
-            updated_at: utc_now_iso(),
+        .save_provider(&runtime.secrets, &provider, seen, key, |storage| {
+            storage.set_setting(INFERENCE_SETTINGS_KEY, settings)?;
+            storage.set_setting(REDUCED_MOTION_KEY, &reduced_motion)?;
+            storage.upsert_provider_policy(&ProviderPolicy {
+                provider_id: slot.clone(),
+                cloud_allowed,
+                budget_microusd: budget,
+                updated_at: utc_now_iso(),
+            })?;
+            // An earlier version would still go by this one.
+            storage.end_provider_permission(&provider)?;
+            storage.audit(
+                "settings",
+                "foundation settings and cloud provider policy updated; secret value omitted",
+            )
         })
-        .map_err(|error| error.to_string())?;
-    if !api_key_input.is_empty() {
-        runtime
-            .secrets
-            .set_provider_secret(&ProviderId::openai_compatible(), api_key_input)
-            .map_err(|error| error.to_string())?;
-    }
-    storage
-        .audit(
-            "settings",
-            "foundation settings and cloud provider policy updated; secret value omitted",
-        )
-        .map_err(|error| error.to_string())?;
-    Ok(())
+        .map_err(|error| error.to_string())
 }
 
 fn parse_usd_to_micro(input: &str) -> Result<i64, String> {
@@ -2603,6 +2630,7 @@ mod tests {
             budget_usd: "0.000000".to_string(),
             api_key_input: String::new(),
             api_key_configured: false,
+            settings_revision: 0,
             scan_dir: String::new(),
             prompt_input: String::new(),
             status_message: String::new(),

@@ -164,7 +164,8 @@ export function LessonVideos({
               <details>
                 <summary>Search needs your own YouTube key</summary>
                 <p className="small">
-                  Make a free YouTube Data API key in Google Cloud and paste it here. It is kept in your keychain. Google allows about 100 searches a
+                  Make a free YouTube Data API key in Google Cloud and paste it here. It is sent to Google once to
+                  check it, then with each search, and is kept in your keychain. Google allows about 100 searches a
                   day for free.
                 </p>
                 <form

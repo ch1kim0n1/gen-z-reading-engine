@@ -7,7 +7,7 @@ use gzre_domain::{
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
 
-use crate::StorageKey;
+use crate::{SecretStore, StorageKey};
 
 pub type StorageResult<T> = Result<T, StorageError>;
 
@@ -35,6 +35,10 @@ pub enum StorageError {
         "The library couldn't be updated for this version of the app. Nothing in it was changed. ({0})"
     )]
     UpgradeFailed(String),
+    #[error(
+        "These settings were changed in the meantime. Nothing was saved. Look at them again, then save."
+    )]
+    Stale,
     #[error("record not found: {0}")]
     NotFound(String),
     #[error("asset operation denied: {0}")]
@@ -92,6 +96,10 @@ pub struct UsageRecord {
     pub cost_microusd: i64,
     pub request_hash: String,
     pub created_at: String,
+}
+
+fn revision_key(provider: &ProviderId) -> String {
+    format!("provider-revision:{provider}")
 }
 
 pub struct Storage {
@@ -617,6 +625,67 @@ impl Storage {
             .map_err(Into::into)
     }
 
+    /// How often this provider's settings were saved. Read it with what the
+    /// user sees, or before a check that takes time, and pass it to `save_provider`.
+    pub fn provider_revision(&self, provider: &ProviderId) -> StorageResult<i64> {
+        Ok(self.setting(&revision_key(provider))?.unwrap_or(0))
+    }
+
+    /// Saves a provider's settings and permission (`work`) and its key, all of
+    /// them or none. Refused when another save came after `seen` was read.
+    /// `key` names the keychain entry; `None` in it removes the key. If another
+    /// copy of the app saves at the same moment, that entry may end up empty.
+    pub fn save_provider(
+        &mut self,
+        secrets: &dyn SecretStore,
+        provider: &ProviderId,
+        seen: i64,
+        key: Option<(&ProviderId, Option<&str>)>,
+        work: impl FnOnce(&mut Self) -> StorageResult<()>,
+    ) -> StorageResult<()> {
+        let put = |slot: &ProviderId, value: Option<&str>| match value {
+            Some(value) => secrets.set_provider_secret(slot, value),
+            None => secrets.delete_provider_secret(slot),
+        };
+        if self.provider_revision(provider)? != seen {
+            return Err(StorageError::Stale);
+        }
+        // The keychain may wait for the user, so it goes before the transaction:
+        // other connections could not write meanwhile.
+        let old = match key {
+            Some((slot, value)) => {
+                let old = secrets.provider_secret(slot)?;
+                put(slot, value)?;
+                Some((slot, old))
+            }
+            None => None,
+        };
+        let saved = self.all_or_nothing(|s| {
+            // Another copy of the app may have saved since.
+            if s.provider_revision(provider)? != seen {
+                return Err(StorageError::Stale);
+            }
+            work(s)?;
+            s.set_setting(&revision_key(provider), &(seen + 1))
+        });
+        if let (Err(e), Some((slot, old))) = (&saved, old) {
+            // After another save, `old` may be a key that was removed meanwhile,
+            // so leave none: the user pastes it again.
+            let old = old.filter(|_| !matches!(e, StorageError::Stale));
+            let _ = put(slot, old.as_deref());
+        }
+        saved
+    }
+
+    /// Nothing may be sent under this provider's id any more. Its limit stays.
+    pub fn end_provider_permission(&mut self, provider: &ProviderId) -> StorageResult<()> {
+        self.conn.execute(
+            "UPDATE provider_policies SET cloud_allowed=0,updated_at=?2 WHERE provider_id=?1",
+            params![provider.as_str(), utc_now_iso()],
+        )?;
+        Ok(())
+    }
+
     pub fn upsert_provider_policy(&mut self, policy: &ProviderPolicy) -> StorageResult<()> {
         self.conn.execute(
             "INSERT INTO provider_policies(provider_id,cloud_allowed,budget_microusd,updated_at) VALUES (?1,?2,?3,?4)
@@ -875,6 +944,85 @@ mod tests {
             .all_or_nothing(|s| s.insert_record(&record))
             .expect("kept");
         assert_eq!(storage.records().expect("records")[1], record);
+    }
+
+    #[test]
+    fn a_provider_save_the_library_refuses_puts_the_old_key_back() {
+        let temp = TempDir::new().expect("temp");
+        let (mut storage, _) = test_storage(&temp);
+        let secrets = MemorySecretStore::new();
+        let (provider, slot) = (ProviderId::openai_compatible(), ProviderId::new());
+        let save = |storage: &mut Storage, seen, key, broken: bool| {
+            storage.save_provider(&secrets, &provider, seen, Some((&slot, Some(key))), |s| {
+                if broken {
+                    // Passes here and fails at the end, after the key is written.
+                    s.conn.execute_batch(
+                        "PRAGMA defer_foreign_keys=ON;
+                         INSERT INTO asset_references(id,digest,owner_kind,owner_id,created_at)
+                         VALUES ('r','missing','k','o','now');",
+                    )?;
+                }
+                s.set_setting("answer", &key)
+            })
+        };
+        let kept = |storage: &Storage| {
+            assert_eq!(storage.setting("answer").unwrap(), Some("one".to_string()));
+            assert_eq!(secrets.provider_secret(&slot).unwrap().unwrap(), "one");
+            assert_eq!(storage.provider_revision(&provider).unwrap(), 1);
+        };
+        save(&mut storage, 0, "one", false).expect("first");
+        assert!(matches!(
+            save(&mut storage, 1, "two", true),
+            Err(StorageError::Sqlite(_))
+        ));
+        kept(&storage);
+        assert!(matches!(
+            save(&mut storage, 0, "two", false),
+            Err(StorageError::Stale)
+        ));
+        kept(&storage);
+    }
+
+    /// A keychain prompt during which another copy of the app removes the key.
+    struct SlowPrompt(MemorySecretStore, std::sync::Mutex<Storage>);
+    impl SecretStore for SlowPrompt {
+        fn get_or_create_database_key(&self) -> StorageResult<StorageKey> {
+            self.0.get_or_create_database_key()
+        }
+        fn set_provider_secret(&self, slot: &ProviderId, secret: &str) -> StorageResult<()> {
+            let mut other = self.1.lock().unwrap();
+            let provider = ProviderId::openai_compatible();
+            let seen = other.provider_revision(&provider)?;
+            other.save_provider(&self.0, &provider, seen, Some((slot, None)), |_| Ok(()))?;
+            self.0.set_provider_secret(slot, secret)
+        }
+        fn provider_secret(&self, slot: &ProviderId) -> StorageResult<Option<String>> {
+            self.0.provider_secret(slot)
+        }
+        fn delete_provider_secret(&self, slot: &ProviderId) -> StorageResult<()> {
+            self.0.delete_provider_secret(slot)
+        }
+    }
+
+    #[test]
+    fn a_key_another_copy_removed_during_a_save_does_not_come_back() {
+        let temp = TempDir::new().expect("temp");
+        let (mut storage, key) = test_storage(&temp);
+        let (provider, slot) = (ProviderId::openai_compatible(), ProviderId::new());
+        let secrets = SlowPrompt(
+            MemorySecretStore::new(),
+            std::sync::Mutex::new(
+                Storage::open(temp.path().join("test.db"), &key).expect("other copy"),
+            ),
+        );
+        secrets.0.set_provider_secret(&slot, "one").expect("one");
+        assert!(matches!(
+            storage.save_provider(&secrets, &provider, 0, Some((&slot, Some("two"))), |_| Ok(
+                ()
+            )),
+            Err(StorageError::Stale)
+        ));
+        assert_eq!(secrets.provider_secret(&slot).unwrap(), None);
     }
 
     #[test]

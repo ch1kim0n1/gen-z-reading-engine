@@ -17,6 +17,7 @@ import {
   type Settings as SettingsData,
   type ReviewQueue,
   type ModelProgress,
+  type ProviderKey,
   type VoiceModel,
 } from "./api";
 import { listen } from "@tauri-apps/api/event";
@@ -1385,12 +1386,15 @@ function SettingsModal({
   const [problem, setProblem] = useState(reason);
   const [s, setS] = useState<SettingsData | null>(null);
   const [key, setKey] = useState("");
+  const [stored, setStored] = useState<ProviderKey>({ saved: false, old: false });
+  const [useOld, setUseOld] = useState(false);
+  const [looks, setLooks] = useState(0);
   const [saving, setSaving] = useState(false);
   const [advanced, setAdvanced] = useState(false);
   const [tab, setTab] = useState<SettingsTab>(start);
   const [local, setLocal] = useState(false);
 
-  useEffect(() => {
+  const load = useCallback(() => {
     api.getSettings().then((loaded) => {
       // Fill whatever is missing from the provider's preset (first run, or settings
       // saved by an older version that stored only the URL), so a key is enough.
@@ -1404,16 +1408,33 @@ function SettingsModal({
           output_price: loaded.output_price || p.output,
         };
       }
-      if (!loaded.budget_usd) loaded = { ...loaded, budget_usd: DEFAULT_BUDGET_USD };
+      if (loaded.budget_usd === null) loaded = { ...loaded, budget_usd: DEFAULT_BUDGET_USD };
       setS(loaded);
       setLocal(!!loaded.local_model);
+      // The address may be another one now: a key typed for the last one must not go to it.
+      setKey("");
+      setLooks((n) => n + 1);
     }, fail);
   }, [fail]);
+  useEffect(load, [load]);
+  // Each address has its own key, so look again whenever the address changes.
+  const address = s?.base_url;
   useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
-  }, [onClose]);
+    setStored({ saved: false, old: false });
+    setUseOld(false);
+    if (address === undefined) return;
+    let current = true;
+    // Wait for a typed address to settle: each look reads the keychain.
+    const wait = setTimeout(() => api.providerKey(address).then((k) => current && setStored(k), fail), 250);
+    return () => {
+      current = false;
+      clearTimeout(wait);
+    };
+  }, [address, looks, fail]);
+  // A save in progress can't be taken back by closing the window.
+  const close = () => {
+    if (!saving) onClose();
+  };
 
   if (!s) return null;
   const set = (patch: Partial<SettingsData>) => setS({ ...s, ...patch });
@@ -1427,6 +1448,19 @@ function SettingsModal({
     const match = PRESETS.find((p) => p.keyPrefix && value.trim().startsWith(p.keyPrefix));
     if (match && match !== preset) choose(match);
   };
+  const host = preset?.name ?? (URL.canParse(s.base_url) ? new URL(s.base_url).host : "this address");
+  const forget = async () => {
+    try {
+      await api.forgetProviderKey(stored.saved ? s.base_url : null);
+      const { revision } = await api.getSettings();
+      // Also changed elsewhere: show what is there now.
+      if (revision > s.revision + 1) load();
+      else setS((now) => now && { ...now, revision });
+      setLooks((n) => n + 1);
+    } catch (e) {
+      setProblem(errorText(e));
+    }
+  };
   const save = async () => {
     if (local && !s.local_model) {
       setProblem("Download a model below and pick it, or switch back to a cloud provider.");
@@ -1439,20 +1473,25 @@ function SettingsModal({
         model: s.model,
         input_price: s.input_price,
         output_price: s.output_price,
-        budget_usd: s.budget_usd,
+        budget_usd: s.budget_usd ?? 0,
         api_key: local ? "" : key,
+        use_old_key: !local && useOld && !key.trim(),
+        revision: s.revision,
         local_model: local ? s.local_model : null,
       });
       onClose();
     } catch (e) {
-      setProblem(errorText(e));
+      const text = errorText(e);
+      setProblem(text);
+      // Changed elsewhere since this form was filled: show what is there now.
+      if (text.includes("Nothing was saved")) load();
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
+    <Dialog.Root open onOpenChange={(open) => !open && close()}>
       <Dialog.Portal>
         <Dialog.Overlay className="overlay">
           <Dialog.Content
@@ -1501,7 +1540,7 @@ function SettingsModal({
               <button className={tab === "storage" ? "on" : ""} aria-current={tab === "storage"} onClick={() => setTab("storage")}>
                 <HardDrive size={15} /> Storage
               </button>
-              <button className="settings-kit" onClick={onKit}>
+              <button className="settings-kit" disabled={saving} onClick={onKit}>
                 <SwatchBook size={15} /> Component library
               </button>
             </nav>
@@ -1555,8 +1594,9 @@ function SettingsModal({
             ) : (
             <>
             <p className="sub">
-              Pick your provider and paste its API key. The key stays in your system keychain, and
-              nothing is sent until you start a lesson.
+              Pick your provider and paste its API key. The key stays in your system keychain and is
+              only ever sent to {host}: once when you save it, to check it, and then with each request.
+              Lessons and answers also send text from your book, your learning profile and what you write.
             </p>
             <div className="presets">
               {PRESETS.map((p) => (
@@ -1567,16 +1607,34 @@ function SettingsModal({
               {!preset && <span className="chip on">Custom</span>}
             </div>
             <label className="field">
-              <span>API key {s.has_key && <b className="saved"><Check size={11} strokeWidth={3} /> saved</b>}</span>
+              <span>API key {stored.saved && <b className="saved"><Check size={11} strokeWidth={3} /> saved</b>}</span>
               <input
                 type="password"
                 value={key}
                 placeholder={
-                  s.has_key ? "Key saved. Paste a new one only to replace it" : `Paste your ${preset?.name ?? ""} API key`
+                  stored.saved ? "Key saved. Paste a new one only to replace it" : `Paste your ${preset ? `${preset.name} ` : ""}API key`
                 }
                 onChange={(e) => pasteKey(e.target.value)}
               />
             </label>
+            {stored.old && !key.trim() && (
+              <label className="switch-row">
+                <span>
+                  <strong>Use your earlier key for {host}</strong>
+                  <span className="muted">
+                    An earlier version saved a key without noting its provider. Turn this on only if the key is from {host}.
+                  </span>
+                </span>
+                <input type="checkbox" role="switch" className="switch" checked={useOld} onChange={(e) => setUseOld(e.target.checked)} />
+              </label>
+            )}
+            {(stored.saved || stored.old) && (
+              <div>
+                <button type="button" className="link-btn" disabled={saving} onClick={forget}>
+                  {stored.saved ? `Remove the key for ${host}` : "Remove the earlier key"}
+                </button>
+              </div>
+            )}
             <Collapsible.Root open={advanced} onOpenChange={setAdvanced}>
               <Collapsible.Trigger className="link-btn">
                 {advanced ? "Hide advanced" : "Advanced"}: model, endpoint, prices, spending limit
@@ -1601,14 +1659,16 @@ function SettingsModal({
                     </label>
                     <label className="field">
                       <span>Spending limit $</span>
-                      <input type="number" min="0" step="1" value={s.budget_usd || ""} onChange={(e) => set({ budget_usd: num(e.target.value) })} />
+                      <input type="number" min="0" step="1" placeholder="0: off" value={s.budget_usd || ""} onChange={(e) => set({ budget_usd: num(e.target.value) })} />
                     </label>
                   </div>
               </Collapsible.Content>
             </Collapsible.Root>
             <p className="spend">
-              Spent so far: ${s.spent_usd.toFixed(2)} of your ${s.budget_usd} limit. Requests that would go
-              over it are blocked before anything is sent.
+              Spent so far: ${s.spent_usd.toFixed(2)} of your ${s.budget_usd} limit.{" "}
+              {s.budget_usd
+                ? `Saving allows requests to ${host} up to this limit. Any over it are blocked before anything is sent. Set it to 0 to turn the provider off.`
+                : "At 0 the provider is off: nothing is sent, not even a new key to check it."}
             </p>
             </>
             )}
@@ -1620,9 +1680,9 @@ function SettingsModal({
               </div>
             ) : (
             <div className="modal-actions">
-              <Dialog.Close className="btn ghost">Cancel</Dialog.Close>
+              <Dialog.Close className="btn ghost" disabled={saving}>Cancel</Dialog.Close>
               <button className="btn primary" disabled={saving} onClick={save}>
-                {saving ? (key.trim() && !local ? "Checking key…" : "Saving…") : "Save"}
+                {saving ? ((key.trim() || useOld) && !local && s.budget_usd ? "Checking key…" : "Saving…") : "Save"}
               </button>
             </div>
             )}
