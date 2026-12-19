@@ -20,6 +20,7 @@ const STARS = stars();
 export const Sky = memo(function Sky() {
   const meridians = Array.from({ length: 24 }, (_, i) => (i * 15 * Math.PI) / 180);
   return (
+    <>
     <svg className="sky" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" aria-hidden>
       <g className="graticule">
         {[360, 620, 880, 1140, 1400].map((r) => <circle key={r} cx={POLE.x} cy={POLE.y} r={r} />)}
@@ -27,9 +28,11 @@ export const Sky = memo(function Sky() {
           <line key={a} x1={POLE.x + Math.cos(a) * 120} y1={POLE.y + Math.sin(a) * 120} x2={POLE.x + Math.cos(a) * 2400} y2={POLE.y + Math.sin(a) * 2400} />
         ))}
       </g>
-      <g className="plotted">
-        {STARS.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r={p.r} opacity={p.o} />)}
-      </g>
     </svg>
+    {/* A layer of its own: styles.css keeps stars out of the text column, where they look like stray dots. */}
+    <svg className="sky plotted" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" aria-hidden>
+      {STARS.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r={p.r} opacity={p.o} />)}
+    </svg>
+    </>
   );
 });

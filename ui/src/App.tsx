@@ -119,6 +119,13 @@ type Route =
   | { view: "lesson"; id: string; chapter: number; concept: number; format?: BookFormat; readFirst?: boolean }
   | { view: "reader"; id: string; chapter: number; concept: number | null; page?: number; find?: string; back: Route };
 
+const PAGES = [
+  ["library", "Library", LibraryIcon],
+  ["paths", "Paths", RouteIcon],
+  ["knowledge", "Knowledge", Brain],
+  ["stats", "Stats", ChartNoAxesColumn],
+] as const;
+
 /** Views that should animate in when the route changes. A chapter switch
  * inside a book is not a new view. */
 function routeKey(r: Route): string {
@@ -247,46 +254,33 @@ export default function App() {
             <ArrowLeft size={17} />
           </button>
         )}
-        <button className="brand btn ghost" onClick={() => setRoute({ view: "library" })}>
+        <button className="brand btn ghost" aria-label="Reading Engine, library" onClick={() => setRoute({ view: "library" })}>
           <span className="brand-mark" aria-hidden dangerouslySetInnerHTML={{ __html: markSvg }} />
-          <span className="label">Reading Engine</span>
+          <span className="nav-label">Reading Engine</span>
         </button>
         <div className="spacer" data-tauri-drag-region />
-        <button className="btn ghost" aria-label="Search (Ctrl+K)" onClick={() => setSearching(true)}>
-          <SearchIcon size={15} />
-          <span className="label">Search</span>
-        </button>
-        <button
-          className={`btn ghost ${route.view === "paths" ? "on" : ""}`}
-          aria-current={route.view === "paths" ? "page" : undefined}
-          aria-label="Learning paths"
-          onClick={() => setRoute({ view: "paths" })}
-        >
-          <RouteIcon size={15} />
-          <span className="label">Paths</span>
-        </button>
-        <button
-          className={`btn ghost ${route.view === "knowledge" ? "on" : ""}`}
-          aria-current={route.view === "knowledge" ? "page" : undefined}
-          aria-label="What you know"
-          onClick={() => setRoute({ view: "knowledge" })}
-        >
-          <Brain size={15} />
-          <span className="label">Knowledge</span>
-        </button>
-        <button
-          className={`btn ghost ${route.view === "stats" ? "on" : ""}`}
-          aria-current={route.view === "stats" ? "page" : undefined}
-          aria-label="Stats"
-          onClick={() => setRoute({ view: "stats" })}
-        >
-          <ChartNoAxesColumn size={15} />
-          <span className="label">Stats</span>
-        </button>
-        <button className="btn ghost" aria-label="Settings" onClick={() => setSettingsReason("")}>
-          <Settings size={15} />
-          <span className="label">Settings</span>
-        </button>
+        <nav className="topnav" aria-label="Main">
+          <button className="btn ghost" aria-label="Search (Ctrl+K)" onClick={() => setSearching(true)}>
+            <SearchIcon size={15} />
+            <span className="nav-label">Search</span>
+          </button>
+          {PAGES.map(([view, name, Icon]) => (
+            <button
+              key={view}
+              className={`btn ghost ${route.view === view ? "on" : ""}`}
+              aria-current={route.view === view ? "page" : undefined}
+              aria-label={name}
+              onClick={() => setRoute({ view })}
+            >
+              <Icon size={15} />
+              <span className="nav-label">{name}</span>
+            </button>
+          ))}
+          <button className="btn ghost" aria-label="Settings" onClick={() => setSettingsReason("")}>
+            <Settings size={15} />
+            <span className="nav-label">Settings</span>
+          </button>
+        </nav>
         {IS_WINDOWS && <WindowControls />}
       </header>
 
@@ -314,6 +308,7 @@ export default function App() {
                 onHue={resetHue}
                 onProfile={() => (setSettingsTab("you"), setSettingsReason(""))}
                 onResume={(c) => {
+                  touchBook(c.book_id);
                   setHue(bookHue(c.title));
                   setRoute({ view: "lesson", id: c.book_id, chapter: c.chapter, concept: c.concept, format: c.format });
                 }}
@@ -559,12 +554,10 @@ const coverUrl = (bookId: string) => {
 };
 
 /**
- * The cover's main color: the most common color after coarse quantizing,
- * averaged over its pixels. `light` when dark text reads better on it than
- * white (WCAG contrast).
+ * From the cover's main color (the most common one after coarse quantizing,
+ * averaged over its pixels): its hue, and the softened reading palette.
  */
-/** `rgb` is the cover as printed (book spines); `pal` is the softened reading palette for the window. */
-type CoverColor = { rgb: [number, number, number]; light: boolean; hue: number; pal: Palette };
+type CoverColor = { hue: number; pal: Palette };
 const colors = new Map<string, Promise<CoverColor | null>>();
 /** The hue of a book's cover, for its galaxy; null without a cover. */
 export const coverHue = (bookId: string) => coverColor(bookId).then((c) => c?.hue ?? null);
@@ -595,10 +588,6 @@ async function mainColor(url: string): Promise<CoverColor | null> {
   }
   const [r, g, b, n] = [...buckets.values()].reduce((a, c) => (c[3] > a[3] ? c : a));
   const rgb: [number, number, number] = [Math.round(r / n), Math.round(g / n), Math.round(b / n)];
-  const lum = (v: number) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
-  const L = 0.2126 * lum(rgb[0]) + 0.7152 * lum(rgb[1]) + 0.0722 * lum(rgb[2]);
-  // Contrast with white is 1.05/(L+0.05); with near-black text (L about 0.02) it is (L+0.05)/0.07.
-  const light = (L + 0.05) / 0.07 > 1.05 / (L + 0.05);
   const [max, min] = [Math.max(...rgb), Math.min(...rgb)];
   const hue =
     max === min
@@ -610,7 +599,7 @@ async function mainColor(url: string): Promise<CoverColor | null> {
               ? (rgb[2] - rgb[0]) / (max - min) + 2
               : (rgb[0] - rgb[1]) / (max - min) + 4) * 60,
         );
-  return { rgb, light, hue, pal: palette(rgb) };
+  return { hue, pal: palette(rgb) };
 }
 
 /** The book's real cover when it has one, else a generated one with its title. */
@@ -665,7 +654,7 @@ function Library({
   const [review, setReview] = useState<ReviewQueue | null>(null);
   const [all, setAll] = useState(false);
   const [managing, setManaging] = useState<BookCard | null>(null);
-  const [filter, setFilter] = useState<string | null>(null);
+  const [picked, setFilter] = useState<string | null>(null);
 
   useEffect(() => {
     onHue();
@@ -715,22 +704,20 @@ function Library({
     touchBook(b.id);
     onOpen(b);
   };
-  // Books you have completed a concept in, last opened first; the rest go on the shelf.
-  const order = recentIds();
-  const rank = (b: BookCard) => (order.indexOf(b.id) + 1 || order.length + 1);
-  const recent = books
-    .filter((b) => b.passed > 0)
-    .sort((a, b) => rank(a) - rank(b))
-    .slice(0, 7);
-  const shelved = books.filter((b) => !recent.includes(b));
-  // Filters for "All your books": collections, then tags (marked "#").
+  // Collections, then tags (marked "#").
   const labels: [string, string][] = [
     ...[...new Set(books.flatMap((b) => b.collections))].sort().map((n): [string, string] => ["", n]),
     ...[...new Set(books.flatMap((b) => b.tags))].sort().map((n): [string, string] => ["#", n]),
   ];
-  const shown = books.filter(
-    (b) => filter === null || (filter.startsWith("#") ? b.tags.includes(filter.slice(1)) : b.collections.includes(filter)),
-  );
+  // A label can go while it filters the shelf (its last book left it); then show every book.
+  const filter = labels.some(([kind, name]) => kind + name === picked) ? picked : null;
+  // Last opened first, then books with progress; the rest keep the library's order.
+  const order = recentIds();
+  const rank = (b: BookCard) => (order.indexOf(b.id) + 1 || order.length + 1);
+  const matching = books
+    .filter((b) => filter === null || (filter.startsWith("#") ? b.tags.includes(filter.slice(1)) : b.collections.includes(filter)))
+    .sort((a, b) => rank(a) - rank(b) || Number(b.passed > 0) - Number(a.passed > 0));
+  const shown = all ? matching : matching.slice(0, FIRST);
   const sheet = managing && (
     <BookSheet
       book={managing}
@@ -772,13 +759,9 @@ function Library({
     );
   }
   return (
-    <div className="page home">
+    <div className="page">
       <div className="hero hero-row">
-        <div>
-          <h1>Your library</h1>
-          <p>Pick a book to explore its chapters, or add a new one.</p>
-          <OnboardingCard onSetUp={onProfile} />
-        </div>
+        <h1>Your library</h1>
         <div className="hero-actions">
           <button className="btn" onClick={onGalaxy}>
             <Sparkles size={14} /> Book galaxy
@@ -794,6 +777,9 @@ function Library({
           </button>
         </div>
       </div>
+      <OnboardingCard onSetUp={onProfile} />
+      {/* Loads again when a book is added or removed. */}
+      <ContinueLearning key={books.map((b) => b.id).join()} onResume={onResume} />
       {review && review.due > 0 && (
         <button className="review-card glass" onClick={onReview}>
           <span className="review-icon" aria-hidden>
@@ -825,100 +811,133 @@ function Library({
           </span>
         </div>
       ))}
-      <ContinueLearning onResume={onResume} />
+      <section className="shelf-group" aria-labelledby="your-books">
+        <div className="shelf-head">
+          <h2 className="shelf-name" id="your-books">
+            Your books
+          </h2>
+          {labels.length > 0 && (
+            <div className="chips shelf-filter" role="group" aria-label="Show books in">
+              <button className={`chip${filter === null ? " on" : ""}`} aria-pressed={filter === null} onClick={() => setFilter(null)}>
+                All
+              </button>
+              {labels.map(([kind, name]) => (
+                <button
+                  key={kind + name}
+                  className={`chip${kind === "#" ? " tag" : ""}${filter === kind + name ? " on" : ""}`}
+                  aria-pressed={filter === kind + name}
+                  onClick={() => setFilter(filter === kind + name ? null : kind + name)}
+                >
+                  {kind === "#" ? `#${name}` : name}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="shelf">
+          {shown.map((b) => (
+            <BookTile key={b.id} book={b} onOpen={openBook} onManage={setManaging} />
+          ))}
+        </div>
+        {shown.length < matching.length && (
+          <button className="btn shelf-more" onClick={() => setAll(true)}>
+            Show all {matching.length} books
+          </button>
+        )}
+      </section>
       <MangaShelf titles={Object.fromEntries(books.map((b) => [b.id, b.title]))} />
-      {recent.length > 0 ? (
-        <section className="shelf-group">
-          <h2 className="shelf-name">Reading now</h2>
-          <div className="shelf">
-            {recent.map((b) => (
-              <BookTile key={b.id} book={b} onOpen={openBook} onManage={setManaging} />
-            ))}
-          </div>
-        </section>
-      ) : (
-        <p className="recent-empty">
-          Complete a concept in any book and it moves up here. Your books wait on the shelf below.
-        </p>
-      )}
-      <Bookcase books={shelved} onOpen={() => setAll(true)} />
       {sheet}
-      {all && (
-        <Dialog.Root open onOpenChange={(o) => !o && setAll(false)}>
-          <Dialog.Portal>
-            <Dialog.Overlay className="overlay">
-              <Dialog.Content className="modal library-sheet" aria-describedby={undefined}>
-                <div className="hero-row">
-                  <Dialog.Title asChild>
-                    <h2>All your books</h2>
-                  </Dialog.Title>
-                  <Dialog.Close className="btn ghost" aria-label="Close">
-                    <X size={15} />
-                  </Dialog.Close>
-                </div>
-                {labels.length > 0 && (
-                  <div className="chips shelf-filter" role="group" aria-label="Show books in">
-                    <button className={`chip${filter === null ? " on" : ""}`} aria-pressed={filter === null} onClick={() => setFilter(null)}>
-                      All
-                    </button>
-                    {labels.map(([kind, name]) => (
-                      <button
-                        key={kind + name}
-                        className={`chip${kind === "#" ? " tag" : ""}${filter === kind + name ? " on" : ""}`}
-                        aria-pressed={filter === kind + name}
-                        onClick={() => setFilter(filter === kind + name ? null : kind + name)}
-                      >
-                        {kind === "#" ? `#${name}` : name}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                <div className="shelf">
-                  {shown.map((b) => (
-                    <BookTile key={b.id} book={b} onOpen={openBook} onManage={setManaging} />
-                  ))}
-                </div>
-              </Dialog.Content>
-            </Dialog.Overlay>
-          </Dialog.Portal>
-        </Dialog.Root>
-      )}
     </div>
   );
 }
 
-// The order books were last opened, newest first, so "Reading now" leads with them.
-// ponytail: kept in localStorage per device; move to storage when accounts arrive.
+/** Two full rows at the default window size. Every cover is read from disk, so a large library waits for "Show all". */
+const FIRST = 12;
+
 type ContinueItem = Awaited<ReturnType<typeof api.continueLearning>>[number];
 
-/** Pick up where you left off: the lessons in progress, one click back in. */
+/**
+ * The lessons in progress, newest first. The newest is a doorway: a panel in
+ * its book's own colors (VD01), with the cover and one way back in.
+ */
 function ContinueLearning({ onResume }: { onResume: (c: ContinueItem) => void }) {
   const [items, setItems] = useState<ContinueItem[]>([]);
-  useEffect(() => void api.continueLearning().then(setItems, () => {}), []);
+  const [tint, setTint] = useState<CoverColor | null>(null);
+  useEffect(() => {
+    let live = true;
+    api.continueLearning().then(
+      async (found) => {
+        // The colors come first, so the panel never appears in one color and changes to another.
+        const color = found.length ? await coverColor(found[0].book_id).catch(() => null) : null;
+        if (live) (setTint(color), setItems(found));
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
   if (!items.length) return null;
+  const [first, ...rest] = items;
   return (
-    <section className="shelf-group continue">
-      <h2 className="shelf-name">Pick up where you left off</h2>
-      <div className="continue-row">
-        {items.map((c) => (
-          <button key={c.book_id} className="continue-card glass" onClick={() => onResume(c)}>
-            <Cover bookId={c.book_id} title={c.title} style={{ width: 52 }} />
-            <span className="continue-text">
-              <span className="muted">{c.title}</span>
-              <strong>{c.concept_title}</strong>
-              <span className="muted">
-                {c.chapter_title ? `${c.chapter_title} · ` : ""}
-                {c.done} of {c.total} concepts read
-              </span>
-            </span>
-            <ChevronRight size={18} aria-hidden />
+    <section className={`resume ${rest.length ? "" : "alone"}`} aria-label="Continue reading">
+      <div
+        className={`resume-main ${tint ? "book-world" : ""} ${tint?.pal.light ? "on-light" : ""}`}
+        style={(tint ? themeVars(tint.pal) : undefined) as CSSProperties}
+      >
+        <Cover bookId={first.book_id} title={first.title} />
+        <div className="resume-text">
+          <p className="resume-book">{first.title}</p>
+          <h2>{first.concept_title}</h2>
+          {first.chapter_title && <p className="resume-chapter">{first.chapter_title}</p>}
+          <ConceptLine done={first.done} total={first.total} seed={first.book_id} />
+          <button className="btn primary" onClick={() => onResume(first)}>
+            Continue reading
           </button>
-        ))}
+        </div>
       </div>
+      {rest.length > 0 && (
+        <div className="resume-rest">
+          {rest.map((c) => (
+            <button key={c.book_id} className="continue-card" onClick={() => onResume(c)}>
+              <Cover bookId={c.book_id} title={c.title} />
+              <span className="continue-text">
+                <span className="muted">{c.title}</span>
+                <strong>{c.concept_title}</strong>
+                <span className="muted">
+                  {c.done} of {c.total} concepts read
+                </span>
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
     </section>
   );
 }
 
+/** How much of a chapter is read, drawn as a constellation: one node per concept, filled once read. */
+function ConceptLine({ done, total, seed }: { done: number; total: number; seed: string }) {
+  const start = [...seed].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+  const at = (i: number): [number, number] => [8 + i * 26, 14 + Math.round(Math.sin(start + i * 2.1) * 7)];
+  return (
+    <div className="concept-line">
+      {/* A chapter plan has at most 12 concepts, so the line always fits. */}
+      <svg width={16 + (total - 1) * 26} height={28} aria-hidden>
+        <polyline points={Array.from({ length: total }, (_, i) => at(i).join(",")).join(" ")} />
+        {Array.from({ length: total }, (_, i) => (
+          <circle key={i} cx={at(i)[0]} cy={at(i)[1]} r={i < done ? 5 : 4} className={i < done ? "read" : ""} />
+        ))}
+      </svg>
+      <span>
+        {done} of {total} concepts read
+      </span>
+    </div>
+  );
+}
+
+// The order books were last opened, newest first, so "Your books" leads with them.
+// ponytail: kept in localStorage per device; move to storage when accounts arrive.
 const RECENT = "recentBooks";
 const recentIds = (): string[] => JSON.parse(localStorage.getItem(RECENT) ?? "[]");
 const touchBook = (id: string) =>
@@ -936,82 +955,33 @@ function BookTile({
   return (
     <div className="book-tile">
       <button className="book" onClick={() => onOpen(b)}>
-        <div className="cover-wrap">
-          <Cover bookId={b.id} title={b.title} author={b.creators[0]} />
-        </div>
+        <Cover bookId={b.id} title={b.title} author={b.creators[0]} />
         <div className="book-name">{b.title}</div>
         <div className="book-meta">
-          {b.creators[0] ? `${b.creators[0]} · ` : ""}
-          {b.format === "epub" ? "EPUB" : `${b.pages} pages`}
-          {b.editions > 0 && ` · ${b.editions + 1} editions`}
-          {b.source_removed && " · no original file"}
+          {[b.creators[0], b.editions > 0 && `${b.editions + 1} editions`, b.source_removed && "no original file"].filter(Boolean).join(", ")}
         </div>
-        <div
-          className="cover-progress"
-          role="progressbar"
-          aria-label={`${Math.round(b.progress * 100)}% complete`}
-          aria-valuenow={Math.round(b.progress * 100)}
-        >
-          <div style={{ width: `${b.progress * 100}%` }} />
-        </div>
+        {b.passed > 0 && (
+          <div
+            className="cover-progress"
+            role="progressbar"
+            aria-label={`${Math.round(b.progress * 100)}% complete`}
+            aria-valuenow={Math.round(b.progress * 100)}
+          >
+            <div style={{ width: `${b.progress * 100}%` }} />
+          </div>
+        )}
         <div className="book-count">
-          {b.concepts === 0
-            ? "No chapters mapped yet"
-            : `${b.passed} of ${b.estimated ? "about " : ""}${b.concepts} concepts completed`}
+          {b.passed > 0
+            ? `${b.passed} of ${b.estimated ? "about " : ""}${b.concepts} completed`
+            : b.format === "epub"
+              ? "EPUB"
+              : `${b.pages} pages`}
         </div>
       </button>
       <button className="btn icon-btn book-more" aria-label={`Organize or remove ${b.title}`} onClick={() => onManage(b)}>
         <MoreHorizontal size={15} />
       </button>
     </div>
-  );
-}
-
-/** One shelf holds this many spines; more books than that just fill it. */
-const SHELF = 28;
-
-/** The rest of the library as spines on a shelf at the foot of the page, cut off by the window edge. */
-function Bookcase({ books, onOpen }: { books: BookCard[]; onOpen: () => void }) {
-  return (
-    <button
-      className="bookcase"
-      onClick={onOpen}
-      aria-label={`Open your library: ${books.length} more book${books.length === 1 ? "" : "s"} on the shelf`}
-    >
-      <span className="bookcase-label">
-        <LibraryIcon size={14} /> {books.length ? `${books.length} book${books.length === 1 ? "" : "s"} on your shelf` : "Your shelf is empty"}
-      </span>
-      <span className="spines" aria-hidden>
-        {books.slice(0, SHELF).map((b) => (
-          <Spine key={b.id} book={b} />
-        ))}
-      </span>
-      <span className="plank" aria-hidden />
-    </button>
-  );
-}
-
-function Spine({ book }: { book: BookCard }) {
-  const [color, setColor] = useState<CoverColor | null>(null);
-  useEffect(() => {
-    let live = true;
-    coverColor(book.id).then((c) => live && setColor(c));
-    return () => {
-      live = false;
-    };
-  }, [book.id]);
-  // Thickness follows the page count; height varies a little, like real books.
-  const seed = [...book.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
-  const width = Math.round(Math.min(46, Math.max(22, 16 + book.pages / 14)));
-  const height = 150 + (seed % 46);
-  const bg = color ? `rgb(${color.rgb.join(",")})` : `hsl(${bookHue(book.title)} 45% 34%)`;
-  return (
-    <span
-      className={`spine ${color?.light ? "light" : ""}`}
-      style={{ width, height, background: bg, transform: `rotate(${seed % 9 === 0 ? -2.5 : 0}deg)` }}
-    >
-      <span className="spine-title">{book.title}</span>
-    </span>
   );
 }
 

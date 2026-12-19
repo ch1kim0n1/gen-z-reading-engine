@@ -27,7 +27,7 @@ The app is a personal knowledge universe. Outside a book you look at a **night c
 
 Three things make it ours and not a template:
 
-1. **The graticule.** The shell background is a faint celestial grid (meridians and parallels) with plotted stars of different magnitudes. No nebula gradients, no glow. It is the only decoration in the shell and it sits at very low contrast behind everything.
+1. **The graticule.** The shell background is a faint celestial grid (meridians and parallels) with plotted stars of different magnitudes. No nebula gradients, no glow. It is the only decoration in the shell and it sits at very low contrast behind everything. Stars are plotted only at the sides of the window, outside the text column, because a star behind a sentence looks like a stray dot. A window narrower than about 1060 px has no room beside the text, so it shows the grid alone.
 2. **Constellation lines.** Wherever the app shows relationships (builds on, across books, the galaxy, learning paths), they are drawn the same way: a 1 px chart-blue line between small ring nodes, like a constellation figure.
 3. **Moon phases for evidence.** Mastery is shown as a phase, from new moon to full: unseen, explored, developing, demonstrated, and a waning phase for "review suggested". It is a state reading, like a Harvey ball, always paired with the word. No points, no stars, no streaks.
 
@@ -109,7 +109,9 @@ Each component reads semantic tokens only, so it works in the shell and in any b
 | Constellation link | line with ring nodes, for relationships |
 | Tooltip | one style, short text |
 | Dialog and toast | info, problem |
-| Book cover | real cover art, generated cover when none |
+| Book cover | real cover art, flat and sharp with a hinge crease; a plain cloth binding with the title when there is none |
+| Continue panel | Home only: the newest lesson in progress, in its book's own colors, with the cover and one action |
+| Concept line | one ring node per concept on a constellation line, filled once read, always with the count in words |
 | Evidence quote | the book's words with page reference, never restyled into another meaning |
 
 ## Not adopted from the references
