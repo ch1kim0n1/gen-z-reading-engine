@@ -559,7 +559,9 @@ export const api = {
   /** Text from 16 kHz mono samples, by installed speech model `id`. */
   transcribe: (id: string, samples: number[]) => invoke<string>("transcribe", { id, samples }),
   books: () => invoke<BookCard[]>("books"),
-  saveCopy: (books: string[], sharing: boolean) => invoke<SavedCopy | null>("save_library_copy", { books, sharing }),
+  saveCopy: (books: string[], sharing: boolean) =>
+    // en-CA writes the date as 2026-12-18.
+    invoke<SavedCopy | null>("save_library_copy", { books, sharing, day: new Date().toLocaleDateString("en-CA") }),
   openCopy: () => invoke<ComingCopy | null>("open_library_copy"),
   bringInCopy: (path: string) => invoke<{ books: number; here: string[] }>("bring_in_library_copy", { path }),
   importBook: (path: string) => invoke<BookCard>("import_book_file", { path }),

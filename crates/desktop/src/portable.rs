@@ -1165,11 +1165,12 @@ pub(crate) async fn save_library_copy(
     state: State<'_, Shared>,
     books: Vec<String>,
     sharing: bool,
+    // The learner's own date, for the suggested name. Times here are in UTC.
+    day: String,
 ) -> CmdResult<Option<Saved>> {
     let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         use tauri_plugin_dialog::DialogExt;
-        let day: String = utc_now_iso().chars().take(10).collect();
         let name = if sharing {
             "Lessons to share"
         } else {
