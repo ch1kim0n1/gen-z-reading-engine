@@ -254,7 +254,7 @@ export default function App() {
             <ArrowLeft size={17} />
           </button>
         )}
-        <button className="brand btn ghost" onClick={() => setRoute({ view: "library" })}>
+        <button className="brand btn ghost" aria-label="Reading Engine, library" onClick={() => setRoute({ view: "library" })}>
           <span className="brand-mark" aria-hidden dangerouslySetInnerHTML={{ __html: markSvg }} />
           <span className="nav-label">Reading Engine</span>
         </button>
@@ -308,6 +308,7 @@ export default function App() {
                 onHue={resetHue}
                 onProfile={() => (setSettingsTab("you"), setSettingsReason(""))}
                 onResume={(c) => {
+                  touchBook(c.book_id);
                   setHue(bookHue(c.title));
                   setRoute({ view: "lesson", id: c.book_id, chapter: c.chapter, concept: c.concept, format: c.format });
                 }}
@@ -553,12 +554,10 @@ const coverUrl = (bookId: string) => {
 };
 
 /**
- * The cover's main color: the most common color after coarse quantizing,
- * averaged over its pixels. `light` when dark text reads better on it than
- * white (WCAG contrast).
+ * From the cover's main color (the most common one after coarse quantizing,
+ * averaged over its pixels): its hue, and the softened reading palette.
  */
-/** `rgb` is the cover as printed (book spines); `pal` is the softened reading palette for the window. */
-type CoverColor = { rgb: [number, number, number]; light: boolean; hue: number; pal: Palette };
+type CoverColor = { hue: number; pal: Palette };
 const colors = new Map<string, Promise<CoverColor | null>>();
 /** The hue of a book's cover, for its galaxy; null without a cover. */
 export const coverHue = (bookId: string) => coverColor(bookId).then((c) => c?.hue ?? null);
@@ -589,10 +588,6 @@ async function mainColor(url: string): Promise<CoverColor | null> {
   }
   const [r, g, b, n] = [...buckets.values()].reduce((a, c) => (c[3] > a[3] ? c : a));
   const rgb: [number, number, number] = [Math.round(r / n), Math.round(g / n), Math.round(b / n)];
-  const lum = (v: number) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
-  const L = 0.2126 * lum(rgb[0]) + 0.7152 * lum(rgb[1]) + 0.0722 * lum(rgb[2]);
-  // Contrast with white is 1.05/(L+0.05); with near-black text (L about 0.02) it is (L+0.05)/0.07.
-  const light = (L + 0.05) / 0.07 > 1.05 / (L + 0.05);
   const [max, min] = [Math.max(...rgb), Math.min(...rgb)];
   const hue =
     max === min
@@ -604,7 +599,7 @@ async function mainColor(url: string): Promise<CoverColor | null> {
               ? (rgb[2] - rgb[0]) / (max - min) + 2
               : (rgb[0] - rgb[1]) / (max - min) + 4) * 60,
         );
-  return { rgb, light, hue, pal: palette(rgb) };
+  return { hue, pal: palette(rgb) };
 }
 
 /** The book's real cover when it has one, else a generated one with its title. */
@@ -659,7 +654,7 @@ function Library({
   const [review, setReview] = useState<ReviewQueue | null>(null);
   const [all, setAll] = useState(false);
   const [managing, setManaging] = useState<BookCard | null>(null);
-  const [filter, setFilter] = useState<string | null>(null);
+  const [picked, setFilter] = useState<string | null>(null);
 
   useEffect(() => {
     onHue();
@@ -714,12 +709,14 @@ function Library({
     ...[...new Set(books.flatMap((b) => b.collections))].sort().map((n): [string, string] => ["", n]),
     ...[...new Set(books.flatMap((b) => b.tags))].sort().map((n): [string, string] => ["#", n]),
   ];
-  // Last opened first; books never opened keep the library's order.
+  // A label can go while it filters the shelf (its last book left it); then show every book.
+  const filter = labels.some(([kind, name]) => kind + name === picked) ? picked : null;
+  // Last opened first, then books with progress; the rest keep the library's order.
   const order = recentIds();
   const rank = (b: BookCard) => (order.indexOf(b.id) + 1 || order.length + 1);
   const matching = books
     .filter((b) => filter === null || (filter.startsWith("#") ? b.tags.includes(filter.slice(1)) : b.collections.includes(filter)))
-    .sort((a, b) => rank(a) - rank(b));
+    .sort((a, b) => rank(a) - rank(b) || Number(b.passed > 0) - Number(a.passed > 0));
   const shown = all ? matching : matching.slice(0, FIRST);
   const sheet = managing && (
     <BookSheet
@@ -762,7 +759,7 @@ function Library({
     );
   }
   return (
-    <div className="page home">
+    <div className="page">
       <div className="hero hero-row">
         <h1>Your library</h1>
         <div className="hero-actions">
@@ -925,15 +922,13 @@ function ConceptLine({ done, total, seed }: { done: number; total: number; seed:
   const at = (i: number): [number, number] => [8 + i * 26, 14 + Math.round(Math.sin(start + i * 2.1) * 7)];
   return (
     <div className="concept-line">
-      {/* A long chapter has too many nodes to read as a figure, so it gets the words alone. */}
-      {total <= 16 && (
-        <svg width={16 + (total - 1) * 26} height={28} aria-hidden>
-          <polyline points={Array.from({ length: total }, (_, i) => at(i).join(",")).join(" ")} />
-          {Array.from({ length: total }, (_, i) => (
-            <circle key={i} cx={at(i)[0]} cy={at(i)[1]} r={i < done ? 5 : 4} className={i < done ? "read" : ""} />
-          ))}
-        </svg>
-      )}
+      {/* A chapter plan has at most 12 concepts, so the line always fits. */}
+      <svg width={16 + (total - 1) * 26} height={28} aria-hidden>
+        <polyline points={Array.from({ length: total }, (_, i) => at(i).join(",")).join(" ")} />
+        {Array.from({ length: total }, (_, i) => (
+          <circle key={i} cx={at(i)[0]} cy={at(i)[1]} r={i < done ? 5 : 4} className={i < done ? "read" : ""} />
+        ))}
+      </svg>
       <span>
         {done} of {total} concepts read
       </span>
@@ -977,7 +972,7 @@ function BookTile({
         )}
         <div className="book-count">
           {b.passed > 0
-            ? `${b.passed} of ${b.estimated ? "about " : ""}${b.concepts} concepts`
+            ? `${b.passed} of ${b.estimated ? "about " : ""}${b.concepts} completed`
             : b.format === "epub"
               ? "EPUB"
               : `${b.pages} pages`}

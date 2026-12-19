@@ -3466,7 +3466,7 @@ fn continue_learning(state: State<'_, Shared>) -> CmdResult<Vec<ContinueItem>> {
             .unwrap_or_default();
         let prefix = format!("{chapter}/");
         items.push(ContinueItem {
-            title: entry.title,
+            title: gzre_teaching::clean_title(&entry.title),
             format: format_name(entry.format),
             chapter,
             chapter_title,
