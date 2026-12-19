@@ -1,7 +1,7 @@
 # ADR 0011: Backups are encrypted with the library's own key, kept as versions, and open only on the Mac that made them
 
 Date: 2026-12-18
-Status: Proposed (the owner chose the unlocking and the destination on 2026-12-18: "Only this Mac" and "You pick a folder"; the rest waits for the owner)
+Status: Accepted by the owner on 2026-12-18 ("Approve ADR 0011").
 Related: issue #46 (P02), decisions 97 and 103, open decision O08, ADR 0001, ADR 0010
 
 ## Problem
