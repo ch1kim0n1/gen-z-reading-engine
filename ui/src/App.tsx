@@ -24,6 +24,7 @@ import * as Collapsible from "@radix-ui/react-collapsible";
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import BookSheet from "./BookSheet";
+import Broken from "./Broken";
 import Search from "./Search";
 import markSvg from "./assets/brand/mark.svg?raw";
 import { play, setSoundsOn, soundsOn } from "./sound";
@@ -285,6 +286,7 @@ export default function App() {
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
           >
+            <Broken>
             {route.view === "library" && (
               <Library
                 onReview={() => setRoute({ view: "review" })}
@@ -454,6 +456,7 @@ export default function App() {
                 fail={fail}
               />
             )}
+            </Broken>
           </motion.div>
         </AnimatePresence>
       </main>

@@ -35,7 +35,7 @@ The file ends in `.gzre` and holds:
 There are two kinds of copy.
 
 - **For me** holds the chosen books and everything that belongs to them, including notes, answers, progress, audio, learning paths, the graph and the learner's profile.
-- **To share** holds lessons, maps, comics, drawings and paper readings as they are now: the newest version of a lesson, the newest approved comic, and the drawings of that comic. It has no book file, page text, notes, answers, progress, profile, audio, earlier versions or prices. Lesson parts that answer the learner's question or quiz answer, or that the learner corrected, stay out. Book quotes follow the limits that already apply when one lesson part is exported (60 words in a passage, 120 in a part). A paper reading often quotes more than that, and then it stays out. Only kinds of record named in a list go in, so a new kind stays out until someone adds it.
+- **To share** holds lessons, maps, comics, drawings and paper readings as they are now: the newest version of each lesson, lesson picture, chapter map and paper reading, the newest approved comic, and the drawings of that comic. The words that asked for a lesson picture stay out, because the learner can write them. It has no book file, page text, notes, answers, progress, profile, audio, earlier versions or prices. Lesson parts that answer the learner's question or quiz answer, or that the learner corrected, stay out. Book quotes follow the limits that already apply when one lesson part is exported (60 words in a passage, 120 in a part). A paper reading often quotes more than that, and then it stays out. Only kinds of record named in a list go in, so a new kind stays out until someone adds it.
 
 A shared lesson was still written for one learner's goals and interests, and its examples can show that. The screen says so before saving.
 
@@ -44,8 +44,8 @@ When a person who got a shared copy adds the same file of a book, the app joins 
 Bringing a copy in adds only books that are not there yet. A book counts as there when its id or its file is. What is already in the library stays as it is. The copy only adds to it:
 
 - An empty learner profile is filled from the copy.
-- Shared ideas, links between concepts and learning paths come in when at least one of their books is new. They get new ids here, because an id such as `l1` can name another link in this library. An idea that is known here under the same name, or through the same concept, grows by the concepts of the new books.
-- A link, idea or path that uses a book which is here under another id stays out, because the numbers of its concepts can mean something else here.
+- Shared ideas, links between concepts and learning paths come in when at least one of their books is new. Ideas and links get new ids here, because an id such as `l1` can name another link in this library. A learning path keeps its id, and a path that is already here stays as it is. An idea that is known here under the same name, or through the same concept, grows by the concepts of the new books.
+- A link or path that uses a book which is here under another id stays out, because the numbers of its concepts can mean something else here. An idea loses that book's concepts, and stays out when fewer than two books remain. The app does not list these on screen.
 - An outside source that is already saved for the same topic is not added again.
 
 Merging two versions of the same book is sync, which is P03.
@@ -61,10 +61,11 @@ Merging two versions of the same book is sync, which is P03.
 - API keys, provider settings, spending limits and use records, and the switches for outside services are never written.
 - Hashes find damage. They do not prove who made the file, since someone who builds a harmful file can also write its manifest.
 - For that reason nothing in the file is used as a path. Files go to places built from names that must be 64 hexadecimal characters, and their content must match that name. Entries are read up to the size in the manifest and never above 1 GB. The whole copy must fit in the limits for stored books and for audio before anything is written.
-- Every record must have a valid id, be of a kind this version knows, and be readable as that kind. One wrong record refuses the whole file, because it could break the page that lists it. Settings the app cannot read are refused too.
+- Every record must have a valid id, be of a kind this version knows, and be readable as that kind. One record of the wrong shape refuses the whole file, because it could break the page that lists it. Settings the app cannot read are refused too. A lesson part that has the right shape and no content is not found this way. A page that cannot be drawn shows a message, and the rest of the app keeps working.
+- The mark "Found in the book" on a quote was set on the computer that made the lesson. A harmful file can set it falsely.
 - A stored file may only belong to the book it comes with. When the same file is already here, its recorded rights and origin stay.
 - A file marked as made to share is refused when it holds settings, book files or private kinds of record.
-- Files are put in place first. The records then go in with one short transaction. If anything fails, it is undone and the files it added are deleted. If the app is closed in between, a file without a record can stay behind. It takes space and changes nothing else.
+- Files are put in place first. The records then go in with one short transaction. If anything fails, it is undone and the files it added are deleted, except a file that a book added in the meantime uses. If the app is closed in between, a file without a record can stay behind. It takes space and changes nothing else.
 - The file is saved under a temporary name and moved into place when complete.
 
 ## Dependencies
@@ -77,7 +78,7 @@ Merging two versions of the same book is sync, which is P03.
 
 ## Consequences and rollback
 
-- A record that this version cannot read stays out of a saved copy, and the list says so.
+- A record or setting that this version cannot read stays out of a saved copy, and the list says so.
 - Entries are read into memory whole, so a single file near 1 GB needs that much memory.
 - The search index is built again after a copy is brought in.
 - Removing the feature removes three commands and one settings page. Libraries filled from a copy keep working, because their records are ordinary records.

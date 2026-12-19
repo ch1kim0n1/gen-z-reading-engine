@@ -183,6 +183,23 @@ fn readable(record: &Record) -> Option<bool> {
     })
 }
 
+/// The same for a setting about a book or the learner. `name` is its key
+/// without the book.
+fn setting_readable(name: &str, value: &Value) -> bool {
+    fn is<T: for<'de> Deserialize<'de>>(value: &Value) -> bool {
+        T::deserialize(value).is_ok()
+    }
+    match name {
+        "highlights" => is::<Vec<Highlight>>(value),
+        "review" => is::<Vec<ReviewItem>>(value),
+        "progress" => is::<Progress>(value),
+        "reading-position" => is::<usize>(value),
+        profile::PROFILE_KEY => is::<profile::Profile>(value),
+        narration::RESUME_KEY => is::<narration::Resume>(value),
+        _ => false,
+    }
+}
+
 /// The audio or drawings a record shows: entry name and place on disk. A
 /// name that is not a hash gives an error, so it can never become a path.
 fn media(assets: &AssetStore, kind: &str, payload: &Value) -> CmdResult<Vec<(String, PathBuf)>> {
@@ -308,8 +325,7 @@ fn pack(
             );
             continue;
         }
-        let versions = [LESSON_KIND, comic::COMIC_KIND, manga::ART_KIND];
-        if sharing && versions.contains(&record.kind.as_str()) && !shared.contains(&record.id) {
+        if sharing && !shared.contains(&record.id) {
             continue;
         }
         if record.kind == BOOK {
@@ -333,6 +349,11 @@ fn pack(
                 if let Some(value) = payload.get_mut(key) {
                     *value = none;
                 }
+            }
+            // So do the words that asked for a picture: the learner can write them.
+            if record.kind == manga::illustration::KIND {
+                payload["prompt"] = "".into();
+                payload["scene"]["scene"] = "".into();
             }
             record.payload_json = payload.to_string();
         }
@@ -368,7 +389,7 @@ fn pack(
             "Voices may be licensed for your own use only, and the rest was chosen for you.",
         );
         out.leave(
-            "Earlier versions of lessons and comics, and storyboards you have not approved",
+            "Earlier versions of lessons, pictures, maps and comics, and storyboards you have not approved",
             "The copy has each one as it is now.",
         );
     } else {
@@ -395,20 +416,16 @@ fn pack(
     Ok(out)
 }
 
-/// The records of lessons, comics and drawings that show them as they are now:
-/// the newest lesson, the newest approved comic, and the drawings of that comic.
+/// The records that show a book and what was made from it as it is now: the
+/// newest of each lesson, picture, map and reading, the newest approved comic,
+/// and the drawings of that comic.
 fn as_they_are_now(records: &[Record]) -> HashSet<RecordId> {
-    let mut lessons = HashMap::new();
+    let mut newest = HashMap::new();
     let mut comics = HashMap::new();
     let mut art = vec![];
     for (at, r) in records.iter().enumerate() {
         let json = &r.payload_json;
         match r.kind.as_str() {
-            LESSON_KIND => {
-                if let Ok(l) = serde_json::from_str::<LessonRecord>(json) {
-                    lessons.insert((l.book_id, l.chapter, l.concept, l.read_first), &r.id);
-                }
-            }
             comic::COMIC_KIND => {
                 if let Ok(c) = serde_json::from_str::<comic::ComicRecord>(json)
                     && c.approved
@@ -421,10 +438,16 @@ fn as_they_are_now(records: &[Record]) -> HashSet<RecordId> {
                     art.push((at, r.id.clone(), a));
                 }
             }
+            kind if SHARED_KINDS.contains(&kind) && readable(r) == Some(true) => {
+                let v: Value = serde_json::from_str(json).unwrap_or_default();
+                let place = [&v["chapter"], &v["concept"]].map(Value::to_string);
+                let read_first = v["read_first"] == true;
+                newest.insert((kind, book_of(r, &v), place, read_first), &r.id);
+            }
             _ => {}
         }
     }
-    let mut now: HashSet<RecordId> = lessons.into_values().cloned().collect();
+    let mut now: HashSet<RecordId> = newest.into_values().cloned().collect();
     for (at, id, c) in comics.into_values() {
         now.insert(id.clone());
         let quoted = serde_json::to_value(&c).unwrap_or_default();
@@ -528,7 +551,14 @@ fn pack_book(
 fn share_lesson(out: &mut Packed, record: &mut Record, title: &str) -> CmdResult<bool> {
     let mut l: LessonRecord = serde_json::from_str(&record.payload_json).map_err(err)?;
     let concept = l.lesson.concept.clone();
-    l.lesson.blocks.retain(|b| {
+    l.lesson.blocks.retain_mut(|b| {
+        // This mark tells of a correction the learner made.
+        if let gzre_teaching::Block::Quiz { stale, .. }
+        | gzre_teaching::Block::Flashcards { stale, .. }
+        | gzre_teaching::Block::Scenario { stale, .. } = b
+        {
+            *stale = false;
+        }
         let yours = match b {
             gzre_teaching::Block::Explain {
                 asked,
@@ -572,8 +602,17 @@ fn pack_learner(out: &mut Packed, storage: &Storage, chosen: &HashSet<&str>) -> 
     let mut keys: Vec<String> = chosen.iter().flat_map(|id| book_settings_of(id)).collect();
     keys.extend([profile::PROFILE_KEY, narration::RESUME_KEY].map(String::from));
     for key in keys {
-        if let Some(value) = storage.setting::<Value>(&key).map_err(err)? {
+        let Some(value) = storage.setting::<Value>(&key).map_err(err)? else {
+            continue;
+        };
+        let name = key.split(':').next().unwrap_or_default().to_string();
+        if setting_readable(&name, &value) {
             out.data.settings.insert(key, value);
+        } else {
+            out.leave(
+                format!("A setting ({name})"),
+                "This version of the app can't read it.",
+            );
         }
     }
     let mut links = graph::load_graph(storage)?;
@@ -819,24 +858,25 @@ fn look(storage: &Storage, path: &Path) -> CmdResult<Coming> {
     })
 }
 
-/// Files written before the records that name them; deleted again unless the
-/// whole copy is brought in.
-struct Written {
-    files: Vec<PathBuf>,
-    keep: bool,
-}
+/// Files written before the records that name them.
+#[derive(Default)]
+struct Written(Vec<PathBuf>);
 
-impl Drop for Written {
-    fn drop(&mut self) {
-        if !self.keep {
-            for f in &self.files {
+impl Written {
+    /// Delete them again because the copy was not brought in. A file that a
+    /// book here owns by now stays. `storage` is the app's own connection: a
+    /// book being added holds it, so none can arrive in between.
+    fn undo(&self, storage: &Storage) {
+        for f in &self.0 {
+            let name = f.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+            let owned = AssetDigest::from_sha256_hex(name)
+                .is_ok_and(|d| !matches!(storage.asset(&d), Ok(None)));
+            if !owned {
                 let _ = std::fs::remove_file(f);
             }
         }
     }
-}
 
-impl Written {
     /// Written beside its place and moved there when complete, so a crash
     /// never leaves half a file under a name the app trusts.
     fn put(&mut self, path: &Path, bytes: &[u8]) -> CmdResult<()> {
@@ -845,9 +885,9 @@ impl Written {
             return Ok(());
         }
         let part = path.with_extension("part");
-        self.files.push(part.clone());
+        self.0.push(part.clone());
         if !path.exists() {
-            self.files.push(path.to_path_buf());
+            self.0.push(path.to_path_buf());
         }
         let work = || {
             if let Some(folder) = path.parent() {
@@ -872,17 +912,22 @@ fn typed<T: for<'de> Deserialize<'de>>(data: &Data, key: &str) -> CmdResult<Opti
 }
 
 /// A copy that was checked and whose files are in place; only the records
-/// are still to be added. Dropping it deletes the files again.
+/// are still to be added.
 struct Ready {
     data: Data,
     new: HashSet<String>,
     brought: Brought,
-    written: Written,
+    files: Vec<PathBuf>,
 }
 
 /// Check a copy, keep what is about books that are not here yet, and put its
 /// files in place. The slow part: it changes no record, so the app stays free.
-fn prepare(storage: &Storage, assets: &AssetStore, path: &Path) -> CmdResult<Ready> {
+fn prepare(
+    storage: &Storage,
+    assets: &AssetStore,
+    path: &Path,
+    written: &mut Written,
+) -> CmdResult<Ready> {
     let mut file = Opened::open(path)?;
     let mut data = file.data()?;
     let (new, here) = split_books(storage, &data)?;
@@ -901,10 +946,7 @@ fn prepare(storage: &Storage, assets: &AssetStore, path: &Path) -> CmdResult<Rea
                 .collect(),
         },
         data: Data::default(),
-        written: Written {
-            files: vec![],
-            keep: false,
-        },
+        files: vec![],
         new,
     };
     let new = &ready.new;
@@ -960,11 +1002,16 @@ fn prepare(storage: &Storage, assets: &AssetStore, path: &Path) -> CmdResult<Rea
         if !book.source_unavailable && !files.contains_key(&object_entry(&book.asset_digest)) {
             return Err(DAMAGED.into());
         }
-        let [highlights, review, progress, position] = book_settings_of(id);
-        typed::<Vec<Highlight>>(&data, &highlights)?;
-        typed::<Vec<ReviewItem>>(&data, &review)?;
-        typed::<Progress>(&data, &progress)?;
-        typed::<usize>(&data, &position)?;
+        for key in book_settings_of(id) {
+            let name = key.split(':').next().unwrap_or_default();
+            if data
+                .settings
+                .get(&key)
+                .is_some_and(|v| !setting_readable(name, v))
+            {
+                return Err(DAMAGED.into());
+            }
+        }
     }
     enough_room(storage, assets, &file, &files)?;
     for (entry, to) in &files {
@@ -972,8 +1019,9 @@ fn prepare(storage: &Storage, assets: &AssetStore, path: &Path) -> CmdResult<Rea
         if hash(&bytes) != named_hash(entry) {
             return Err(DAMAGED.into());
         }
-        ready.written.put(to, &bytes)?;
+        written.put(to, &bytes)?;
     }
+    ready.files = files.into_values().collect();
     ready.data = data;
     Ok(ready)
 }
@@ -1024,7 +1072,7 @@ fn enough_room(
 
 impl Ready {
     /// Add the records, all or none.
-    fn add(mut self, storage: &mut Storage, assets: &AssetStore) -> CmdResult<Brought> {
+    fn add(self, storage: &mut Storage, assets: &AssetStore) -> CmdResult<Brought> {
         if self.new.is_empty() {
             return Ok(self.brought);
         }
@@ -1033,13 +1081,11 @@ impl Ready {
             let digest = AssetDigest::from_sha256_hex(&o.digest).map_err(err)?;
             let path = assets.object_path(&digest);
             let known = storage.asset(&digest).map_err(err)?.is_some();
-            if known {
-                // Something here owns this file, perhaps since a moment ago.
-                self.written.files.retain(|f| f != &path);
-            }
             objects.push((o, digest, path, known));
         }
-        if split_books(storage, &self.data)?.0 != self.new {
+        if split_books(storage, &self.data)?.0 != self.new
+            || !self.files.iter().all(|f| f.is_file())
+        {
             return Err("Your library changed while the copy was being read. Try again.".into());
         }
         storage.all_or_nothing(|s| -> Result<(), Trouble> {
@@ -1071,9 +1117,23 @@ impl Ready {
             )?;
             Ok(())
         })?;
-        self.written.keep = true;
         Ok(self.brought)
     }
+}
+
+/// Add what was prepared. When that or the preparing failed, take its files
+/// away again.
+fn finish(
+    ready: CmdResult<Ready>,
+    written: &Written,
+    storage: &mut Storage,
+    assets: &AssetStore,
+) -> CmdResult<Brought> {
+    let brought = ready.and_then(|r| r.add(storage, assets));
+    if brought.is_err() {
+        written.undo(storage);
+    }
+    brought
 }
 
 fn add_settings(storage: &mut Storage, data: &Data, new: &HashSet<String>) -> CmdResult<()> {
@@ -1249,9 +1309,10 @@ pub(crate) async fn bring_in_library_copy(
         // Own connection for the slow part. The records go in through the
         // app's, so no page writes an older graph or list over them.
         let own = Storage::open(&state.db_path, &state.key).map_err(err)?;
-        let ready = prepare(&own, &state.assets, Path::new(&path))?;
+        let mut written = Written::default();
+        let ready = prepare(&own, &state.assets, Path::new(&path), &mut written);
         drop(own);
-        let brought = ready.add(&mut *state.storage()?, &state.assets)?;
+        let brought = finish(ready, &written, &mut *state.storage()?, &state.assets)?;
         state.reindex();
         Ok(brought)
     })
@@ -1317,7 +1378,9 @@ mod tests {
         }
 
         fn bring(&mut self, path: &Path) -> CmdResult<Brought> {
-            prepare(&self.storage, &self.assets, path)?.add(&mut self.storage, &self.assets)
+            let mut written = Written::default();
+            let ready = prepare(&self.storage, &self.assets, path, &mut written);
+            finish(ready, &written, &mut self.storage, &self.assets)
         }
 
         fn files(&self) -> usize {
@@ -1688,6 +1751,7 @@ mod tests {
             LESSON_KIND,
             serde_json::json!({"book_id": a, "chapter": 0, "concept": 0, "lesson": {"concept": "C", "hook": "h", "blocks": [
                 {"type": "key_idea", "text": "Public part."},
+                {"type": "quiz", "question": "q", "options": ["a", "b"], "answer": 0, "explanation": "e", "stale": true},
                 {"type": "key_idea", "text": "private part", "corrected": true},
                 part(serde_json::json!({"question": "private part"})),
                 part(serde_json::json!({"asked": "private part"})),
@@ -1697,20 +1761,37 @@ mod tests {
         from.put(comic::COMIC_KIND, storyboard(&a, "Newest", true));
         from.put(manga::ART_KIND, page(&a, DRAWING));
         from.put(comic::COMIC_KIND, storyboard(&a, "Draft", false));
-        from.put(
-            manga::illustration::KIND,
-            serde_json::json!({"id": "i", "book_id": a, "chapter": 0, "concept": 0,
-                "scene": {"scene": "s", "alt": "a"}, "prompt": "p", "engine": "openai", "model": "m",
-                "quality": "medium", "cost_microusd": 41234, "digest": hash(picture), "at": "t"}),
-        );
+        for (alt, bytes) in [("Old picture", &older[..]), ("New picture", &picture[..])] {
+            from.put(
+                manga::illustration::KIND,
+                serde_json::json!({"id": "i", "book_id": a, "chapter": 0, "concept": 0,
+                    "scene": {"scene": "private part", "alt": alt}, "prompt": "private part", "engine": "openai",
+                    "model": "m", "quality": "medium", "cost_microusd": 41234, "digest": hash(bytes), "at": "t"}),
+            );
+        }
+        for name in ["Old map", "New map"] {
+            from.put(
+                PLAN_KIND,
+                serde_json::json!({"book_id": a, "chapter": 0, "plan": {"summary": name, "concepts": []}}),
+            );
+        }
 
         let (path, left_out) = from.copy(std::slice::from_ref(&a), true);
         let mut file = Opened::open(&path).unwrap();
         let text = String::from_utf8(file.bytes(DATA).unwrap()).unwrap();
-        for gone in ["private part", "my own change", "41234", "Draft"] {
+        for gone in [
+            "private part",
+            "my own change",
+            "41234",
+            "Draft",
+            "Old picture",
+            "Old map",
+            "\\\"stale\\\":true",
+        ] {
             assert!(!text.contains(gone), "{gone}");
         }
         assert!(text.contains("Public part.") && text.contains("Newest"));
+        assert!(text.contains("New picture") && text.contains("New map"));
         let mut drawings: Vec<&str> = file
             .entries
             .keys()
@@ -1781,12 +1862,51 @@ mod tests {
         let (from, a, _) = full();
         let (path, _) = from.copy(std::slice::from_ref(&a), false);
         let mut to = shelf("meanwhile");
-        let ready = prepare(&to.storage, &to.assets, &path).unwrap();
+        let mut written = Written::default();
+        let ready = prepare(&to.storage, &to.assets, &path, &mut written);
+        assert!(ready.is_ok());
         let own = to.import("a.pdf", b"");
-        assert!(ready.add(&mut to.storage, &to.assets).is_err());
+        assert!(finish(ready, &written, &mut to.storage, &to.assets).is_err());
         let digest = AssetDigest::from_sha256_hex(to.book(&own).asset_digest).unwrap();
         assert!(to.assets.verify(&digest).unwrap());
         assert_eq!(list_books(&to.storage).unwrap().len(), 1);
+    }
+
+    /// The same, when a damaged entry comes after that book's file.
+    #[test]
+    fn a_book_added_while_a_damaged_copy_is_read_stays() {
+        let (from, a, b) = full();
+        let (path, _) = from.copy(&[a.clone(), b.clone()], false);
+        let last = object_entry(&from.book(&a).asset_digest.max(from.book(&b).asset_digest));
+        let bad = altered(&path, false, |name, bytes| {
+            if name == last {
+                bytes[0] ^= 1;
+            }
+            true
+        });
+        let mut to = shelf("meanwhile-damaged");
+        let mut written = Written::default();
+        let ready = prepare(&to.storage, &to.assets, &bad, &mut written);
+        assert!(ready.is_err());
+        let extra: &[u8] = if last == object_entry(&from.book(&a).asset_digest) {
+            b"\n"
+        } else {
+            b""
+        };
+        let own = to.import("own.pdf", extra);
+        assert!(finish(ready, &written, &mut to.storage, &to.assets).is_err());
+        let digest = AssetDigest::from_sha256_hex(to.book(&own).asset_digest).unwrap();
+        assert!(to.assets.verify(&digest).unwrap());
+        assert_eq!(to.files(), 1, "the other files are gone");
+    }
+
+    #[test]
+    fn a_setting_the_app_cannot_read_stays_and_does_not_block_the_copy() {
+        let (mut from, a, _) = full();
+        from.set(profile::PROFILE_KEY, serde_json::json!(7));
+        let (path, left_out) = from.copy(std::slice::from_ref(&a), false);
+        assert!(left_out.iter().any(|l| l.what.contains("learner.profile")));
+        assert_eq!(shelf("setting").bring(&path).unwrap().books, 1);
     }
 
     #[test]
