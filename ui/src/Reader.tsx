@@ -159,10 +159,13 @@ export function Reader({
 
   useEffect(() => {
     api.pageConcepts(bookId).then(setLinks, () => {});
-    api.highlights(bookId).then(
+    const refresh = () => api.highlights(bookId).then(
       (all) => setHighlights(all.filter((h) => !h.lesson)),
       () => {},
     );
+    void refresh();
+    window.addEventListener("note-synced", refresh);
+    return () => window.removeEventListener("note-synced", refresh);
   }, [bookId]);
   const [outline, setOutline] = useState<Outline | null>(null);
   const [title, setTitle] = useState<string | null>(null);
@@ -296,7 +299,7 @@ export function Reader({
     if (note.trim() !== open.h.note)
       setHighlights(
         await api
-          .setHighlightNote(bookId, open.h.id, note)
+          .setHighlightNote(bookId, open.h.id, note, open.h.note)
           .catch((e) => (fail(e), highlights)),
       );
     setOpen(null);
@@ -305,7 +308,7 @@ export function Reader({
     if (!open) return;
     setHighlights(
       await api
-        .deleteHighlight(bookId, open.h.id)
+        .deleteHighlight(bookId, open.h.id, open.h.note)
         .catch((e) => (fail(e), highlights)),
     );
     setOpen(null);

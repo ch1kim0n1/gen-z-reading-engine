@@ -1435,8 +1435,8 @@
         "P02"
       ],
       "title": "Optional encrypted synchronization and self-hosting",
-      "status": "backlog",
-      "evidence": []
+      "status": "testing",
+      "evidence": ["docs/evidence/p03/README.md, PR #159"]
     },
     {
       "id": "P04",

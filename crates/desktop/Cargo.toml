@@ -24,6 +24,7 @@ gzre-retrieval = { path = "../retrieval" }
 gzre-teaching = { path = "../teaching" }
 base64 = "=0.22.1"
 hex.workspace = true
+ring = "=0.17.14"
 image = { version = "=0.25.10", default-features = false, features = ["png"] }
 serde.workspace = true
 serde_json.workspace = true

@@ -46,6 +46,7 @@ import {
   Route as RouteIcon,
   GitCompareArrows,
   DatabaseBackup,
+  FolderSync,
   FolderOutput,
   Globe,
   Sparkles,
@@ -85,6 +86,7 @@ import { MangaSettingsPane } from "./Comic";
 import { MangaShelf } from "./Manga";
 import { Discover } from "./Discover";
 import { OutsideSettings } from "./Outside";
+import { NoteSync } from "./NoteSync";
 import { BackupSettings } from "./Backup";
 import { CopySettings } from "./Copy";
 import { FindPapers, Research } from "./Research";
@@ -1362,7 +1364,7 @@ const PRESETS: Preset[] = [
 ];
 const DEFAULT_BUDGET_USD = 5;
 
-type SettingsTab = "ai" | "manga" | "you" | "voice" | "models" | "internet" | "copy" | "backups";
+type SettingsTab = "ai" | "manga" | "you" | "voice" | "models" | "internet" | "copy" | "sync" | "backups";
 
 function SettingsModal({
   reason,
@@ -1487,6 +1489,9 @@ function SettingsModal({
               <button className={tab === "backups" ? "on" : ""} aria-current={tab === "backups"} onClick={() => setTab("backups")}>
                 <DatabaseBackup size={15} /> Backups
               </button>
+              <button className={tab === "sync" ? "on" : ""} aria-current={tab === "sync"} onClick={() => setTab("sync")}>
+                <FolderSync size={15} /> Note sync
+              </button>
               <button className="settings-kit" onClick={onKit}>
                 <SwatchBook size={15} /> Component library
               </button>
@@ -1504,6 +1509,8 @@ function SettingsModal({
               <OutsideSettings fail={fail} />
             ) : tab === "copy" ? (
               <CopySettings fail={fail} />
+            ) : tab === "sync" ? (
+              <NoteSync />
             ) : tab === "backups" ? (
               <BackupSettings fail={fail} />
             ) : (
