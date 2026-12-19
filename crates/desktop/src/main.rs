@@ -591,7 +591,9 @@ fn organize(
     collections: Vec<String>,
     tags: Vec<String>,
 ) -> CmdResult<()> {
-    gzre_library::update_book_organization(&mut *state.storage()?, &book_id, &tags, &collections)
+    let mut storage = state.storage()?;
+    still_here(&storage, &book_id)?;
+    gzre_library::update_book_organization(&mut storage, &book_id, &tags, &collections)
         .map_err(err)?;
     Ok(())
 }
@@ -1905,6 +1907,7 @@ fn edit_highlight(
     expected: Option<String>,
 ) -> CmdResult<Vec<Highlight>> {
     let mut storage = state.storage()?;
+    still_here(&storage, &book_id)?;
     let mut all = load_highlights(&storage, &book_id)?;
     if let Some(previous) = expected
         && !all.iter().any(|h| h.id == id && h.note == previous)

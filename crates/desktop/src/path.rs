@@ -406,13 +406,15 @@ pub(crate) async fn create_path(
 }
 
 /// Keep a new path, without steps in books removed while the AI chose them.
+/// The rest is saved, and the error tells the learner what is missing.
 fn save_path(
     storage: &mut Storage,
     objective: String,
     steps: Vec<PathStep>,
     missing: Vec<MissingTopic>,
 ) -> CmdResult<()> {
-    let mut here = Vec::with_capacity(steps.len());
+    let chosen = steps.len();
+    let mut here = Vec::with_capacity(chosen);
     for s in steps {
         if is_here(storage, s.concept.split('/').next().unwrap_or_default())? {
             here.push(s);
@@ -421,6 +423,7 @@ fn save_path(
     if here.is_empty() && missing.is_empty() {
         return Err(BOOK_GONE.into());
     }
+    let complete = here.len() == chosen;
     let mut paths = load_paths(storage)?;
     paths.insert(
         0,
@@ -436,7 +439,12 @@ fn save_path(
             at: utc_now_iso(),
         },
     );
-    storage.set_setting(PATHS_KEY, &paths).map_err(err)
+    storage.set_setting(PATHS_KEY, &paths).map_err(err)?;
+    if complete {
+        Ok(())
+    } else {
+        Err(BOOK_GONE.into())
+    }
 }
 
 #[cfg(test)]
@@ -740,7 +748,8 @@ pub(crate) mod tests {
         let id = gzre_domain::RecordId::parse(gone.as_str()).unwrap();
         storage.delete_record(&id).unwrap();
 
-        save_path(&mut storage, "Win".into(), steps(&[&gone, &stays]), vec![]).unwrap();
+        let told = save_path(&mut storage, "Win".into(), steps(&[&gone, &stays]), vec![]);
+        assert_eq!(told, Err(BOOK_GONE.into()));
         let paths = load_paths(&storage).unwrap();
         assert_eq!(order(&paths[0]), [concept_id(&stays, 0, 0)]);
         assert_eq!(paths[0].suggested, paths[0].steps);

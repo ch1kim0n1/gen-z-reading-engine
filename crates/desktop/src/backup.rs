@@ -420,13 +420,17 @@ fn back_up(
 }
 
 /// Puts the good file from the backups in place of each damaged one.
-/// Returns those that could not be repaired.
+/// Returns those that could not be repaired. A file of a book that was removed
+/// since the backup is not put back.
 fn repair(
+    storage: &Storage,
     key: &StorageKey,
     assets: &AssetStore,
     plan: &Plan,
-    damaged: Vec<Damage>,
+    mut damaged: Vec<Damage>,
 ) -> CmdResult<Vec<Damage>> {
+    let now = needed(storage, assets)?;
+    damaged.retain(|d| now.contains_key(&d.place));
     let sealer = Sealer::new(key).map_err(err)?;
     let mut left = vec![];
     for d in damaged {
@@ -991,6 +995,8 @@ pub(crate) async fn stop_backups(state: State<'_, Shared>) -> CmdResult<View> {
 pub(crate) async fn repair_files(state: State<'_, Shared>) -> CmdResult<View> {
     slow(&state, |state| {
         let _alone = alone()?;
+        // No book is removed while its files are put back.
+        let _quiet = portable::quiet()?;
         let (plan, mut status) = {
             let storage = state.storage()?;
             (load_plan(&storage)?, load_status(&storage)?)
@@ -999,7 +1005,9 @@ pub(crate) async fn repair_files(state: State<'_, Shared>) -> CmdResult<View> {
         if !plan.base().is_dir() {
             return Err("The backup folder isn't there. Connect its disk first.".into());
         }
-        status.damaged = repair(&state.key, &state.assets, &plan, status.damaged)?;
+        // Own connection: a large file must not keep the app waiting.
+        let storage = Storage::open(&state.db_path, &state.key).map_err(err)?;
+        status.damaged = repair(&storage, &state.key, &state.assets, &plan, status.damaged)?;
         state
             .storage()?
             .set_setting(STATUS_KEY, &status)
@@ -1451,7 +1459,7 @@ mod tests {
         assert!(damaged.iter().all(|d| d.saved));
         assert!(damaged.iter().any(|d| d.what.starts_with("The file of ")));
         // The bad file did not replace the good one.
-        let left = repair(&h.key, &h.assets(), &h.plan, damaged).unwrap();
+        let left = repair(&h.storage(), &h.key, &h.assets(), &h.plan, damaged).unwrap();
         assert!(left.is_empty());
         assert!(files.iter().all(|(path, sha)| good(path, sha)));
         assert_eq!(h.back_up().unwrap(), vec![]);
@@ -1471,8 +1479,24 @@ mod tests {
         assert_eq!(ready.lost.len(), 1);
         let damaged = h.back_up().unwrap();
         assert!(damaged.len() == 1 && !damaged[0].saved);
-        let left = repair(&h.key, &h.assets(), &h.plan, damaged).unwrap();
+        let left = repair(&h.storage(), &h.key, &h.assets(), &h.plan, damaged).unwrap();
         assert_eq!(left.len(), 1);
+    }
+
+    /// Issue #157: the list of damaged files is from the last backup, and the
+    /// book may be gone since.
+    #[test]
+    fn a_repair_does_not_bring_back_the_files_of_a_removed_book() {
+        let h = home();
+        h.back_up().unwrap();
+        let files = h.files();
+        files.iter().for_each(|(path, _)| flip(path));
+        let damaged = h.back_up().unwrap();
+        assert!(damaged.len() == 2 && damaged.iter().all(|d| d.saved));
+        crate::remove(&mut h.storage(), &h.assets(), &h.book, false).unwrap();
+        let left = repair(&h.storage(), &h.key, &h.assets(), &h.plan, damaged).unwrap();
+        assert!(files.iter().all(|(path, _)| !path.exists()));
+        assert!(left.is_empty(), "the list no longer names the book");
     }
 
     #[test]

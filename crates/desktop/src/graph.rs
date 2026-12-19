@@ -636,21 +636,32 @@ pub(crate) async fn compare_books(
     save_comparison(&mut *state.storage()?, comparison, &real, &books)
 }
 
-/// What the AI found, without the books removed while it compared.
+/// Keeps what the AI found, without the books removed while it compared. The
+/// rest is saved, and the error tells the learner what is missing.
 fn save_comparison(
     storage: &mut Storage,
     found: Comparison,
     real: &HashMap<String, String>,
     books: &[String],
 ) -> CmdResult<()> {
-    let mut g = load_graph(storage)?;
-    g.merge(found, real, books.len(), &utc_now_iso());
+    let mut gone = Vec::new();
     for book in books {
         if !is_here(storage, book)? {
-            g.keep(|b| b != book);
+            gone.push(book.as_str());
         }
     }
-    storage.set_setting(GRAPH_KEY, &g).map_err(err)
+    let here = books.len() - gone.len();
+    if here >= 2 {
+        let mut g = load_graph(storage)?;
+        g.merge(found, real, here, &utc_now_iso());
+        g.keep(|b| !gone.contains(&b));
+        storage.set_setting(GRAPH_KEY, &g).map_err(err)?;
+    }
+    if gone.is_empty() {
+        Ok(())
+    } else {
+        Err(BOOK_GONE.into())
+    }
 }
 
 #[tauri::command]
@@ -859,8 +870,10 @@ mod tests {
         );
         let gone = gzre_domain::RecordId::parse(books[2].as_str()).unwrap();
         storage.delete_record(&gone).unwrap();
-        save_comparison(&mut storage, found, &real, &books).unwrap();
+        let told = save_comparison(&mut storage, found, &real, &books);
+        assert_eq!(told, Err(BOOK_GONE.into()));
         let g = load_graph(&storage).unwrap();
+        assert!(g.history[0].what.contains("2 books"));
         assert_eq!((g.ideas.len(), g.ideas[0].members.len()), (1, 2));
         assert_eq!(g.links.len(), 1);
         assert!(!serde_json::to_string(&g).unwrap().contains(&books[2]));
