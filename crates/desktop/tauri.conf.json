@@ -39,6 +39,15 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "category": "Education",
+    "shortDescription": "Turns nonfiction books into interactive lessons",
+    "copyright": "Copyright 2026 Gen Z Reading Engine contributors. AGPL-3.0.",
+    "license": "AGPL-3.0-only",
+    "homepage": "https://github.com/ch1kim0n1/gen-z-reading-engine",
+    "resources": {
+      "../../LICENSE": "LICENSE.txt",
+      "../../THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt"
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

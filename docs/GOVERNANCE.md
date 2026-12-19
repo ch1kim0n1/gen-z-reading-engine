@@ -1,7 +1,7 @@
 # Open source, distribution and ecosystem
 
 ## Ownership and license
-Independent personal project, not Affective. All application code including intelligence engines open source. Copyleft requirement for distributed derivatives confirmed; exact license not selected. Evaluate GPL-3.0 vs AGPL-3.0 (network service obligations) and compatibility of dependencies, native libraries, models and app stores; do not claim license adoption until LICENSE is approved. Code license does not grant rights over imported books, generated assets or model weights. Record licenses in manifests and audit dependencies. No private information or copyrighted sample books in public repo.
+Independent personal project, not Affective. All application code including intelligence engines open source. Copyleft requirement for distributed derivatives confirmed; the license is AGPL-3.0 since 2026-12-19 ([ADR 0015](adr/0015-agpl-license.md)). New dependencies, native libraries and models must be compatible with it; app stores need their own review. Code license does not grant rights over imported books, generated assets or model weights. Record licenses in manifests and audit dependencies. No private information or copyrighted sample books in public repo.
 
 ## Sustainability
 Core free, no mandatory account/subscription. Optional paid convenience: managed inference, hosted compute, encrypted sync/backups and services, authorized ebooks. Do not artificially lock core capabilities. Hosted service eventual; self-host option and portability remain. Paid tier prices and commercial terms not chosen.

@@ -35,6 +35,7 @@ In the app the book follows the text color (`currentColor`) and the orbit uses `
 - `logo/*-small.svg`: the same, cut for 16 to 32 px.
 - `logo/app-icon.svg`: the 1024 app icon (Apple grid: 824 body inset 100). `logo/app-icon-small.svg`: the tile filled edge to edge for 16 to 32 px.
 - `png/`: app icon at 180 (Apple touch), 512, 1024; the mark at 512 on dark and on light. For docs, store pages and social posts.
+- `dmg/background.tiff`: the picture in the macOS installer window, at 1x and 2x in one file.
 - `../crates/desktop/icons/`: the app's icons, made by `tauri icon`; `icon.ico` holds 16, 24 and 32 from the small cut and 48, 64, 256 from the full drawing.
 - `../ui/public/favicon.svg`, `../ui/src/assets/brand/`: what the UI loads.
 

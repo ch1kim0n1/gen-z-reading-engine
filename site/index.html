@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reading Engine for Mac</title>
+<meta name="description" content="A Mac app that turns the chapters of a nonfiction book into short lessons, with quotes you can check against the page.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+/* Night Chart, the app's own design system: docs/design/DESIGN-SYSTEM.md. */
+:root {
+  --n1: #0c1421; --n2: #121927; --n3: #19202f; --n4: #202837; --n6: #2f3745; --n7: #3d4553; --n8: #565e6c; --n11: #b9bec7; --n12: #eef0f4;
+  --star: #f3be55; --star-hi: #face73; --star-ink: #f2cc7e; --chart: #68a6d1; --chart-line: #345a73;
+  --ui: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --serif: Charter, "Bitstream Charter", "Iowan Old Style", Cambria, Georgia, serif;
+  --move: cubic-bezier(.4, .14, .3, 1);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--n1); color: var(--n11); font: 17px/26px var(--ui); }
+h1, h2, h3 { margin: 0; color: var(--n12); font-family: var(--serif); font-weight: 700; letter-spacing: -.015em; text-wrap: balance; }
+p { margin: 0; text-wrap: pretty; }
+a { color: var(--star-ink); text-underline-offset: 3px; }
+code { font: 14px/22px ui-monospace, Menlo, monospace; color: var(--n12); }
+:focus-visible { outline: 2px solid var(--star); outline-offset: 3px; border-radius: 4px; }
+.wrap { width: min(1120px, 100% - 48px); margin-inline: auto; }
+
+header .wrap { display: flex; align-items: center; gap: 10px; padding-block: 20px; font-family: var(--serif); color: var(--n12); }
+header img { width: 32px; height: 32px; }
+header a { margin-left: auto; font: 15px/22px var(--ui); color: var(--n11); }
+
+.intro { padding-block: 56px 48px; }
+h1 { max-width: 17ch; font-size: clamp(38px, 6vw, 64px); line-height: 1.08; }
+.intro p { max-width: 58ch; margin-top: 20px; font-size: 19px; line-height: 29px; }
+
+/* ---- the wizard: without JavaScript every step shows, one under the other ---- */
+.install { display: grid; gap: 24px; }
+.rail { display: none; }
+.step { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); min-height: 440px; background: var(--n2); border: 1px solid var(--n6); border-radius: 10px; overflow: hidden; }
+.say { display: flex; flex-direction: column; align-items: flex-start; padding: 44px 40px 32px; }
+.say h2 { font-size: 34px; line-height: 40px; }
+.say p { margin-top: 16px; }
+.say .small { font-size: 15px; line-height: 22px; }
+.show { position: relative; display: grid; place-items: center; background: var(--n1); border-left: 1px solid var(--n6); }
+.show svg { width: 100%; max-width: 560px; height: auto; }
+.move { display: none; }
+
+.btn { display: inline-block; padding: 11px 18px; border: 1px solid var(--n7); border-radius: 6px; background: var(--n3); color: var(--n12); font: 600 16px/22px var(--ui); text-decoration: none; cursor: pointer; }
+.btn:hover { background: var(--n4); }
+.btn.main { border-color: transparent; background: var(--star); color: var(--n1); }
+.btn.main:hover { background: var(--star-hi); }
+.say .btn.main { margin-top: 24px; }
+
+.js .install { gap: 0; }
+.js .step[hidden] { display: none; }
+.js .step { border-radius: 0 0 10px 10px; }
+.js .move { display: flex; gap: 8px; width: 100%; margin-top: auto; padding-top: 28px; }
+.js .move .next { margin-left: auto; }
+.js .rail { display: grid; grid-template-columns: repeat(4, 1fr); margin: 0; padding: 0; list-style: none; border: 1px solid var(--n6); border-bottom: 0; border-radius: 10px 10px 0 0; background: var(--n2); overflow: hidden; }
+.rail button { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; height: 100%; padding: 18px 20px; border: 0; background: none; color: var(--n11); font: 16px/22px var(--ui); text-align: left; cursor: pointer; }
+.rail button:hover { color: var(--n12); background: var(--n3); }
+.rail button:focus-visible { outline-offset: -3px; }
+.rail i { flex: none; width: 13px; height: 13px; border: 1.5px solid var(--chart); border-radius: 50%; background: var(--n2); }
+/* The steps are a line of stars; a finished one is filled, the open one is gold. */
+.rail .done i { background: var(--chart); }
+.rail [aria-current] { color: var(--n12); font-weight: 600; }
+.rail [aria-current] i { border-color: var(--star); background: var(--star); }
+
+/* ---- pictures ---- */
+svg text { fill: var(--n11); font: 14px var(--ui); }
+svg .name { fill: var(--n12); }
+svg .strong { fill: var(--n12); font-weight: 600; }
+.line { fill: none; stroke: var(--chart-line); stroke-width: 1.5; }
+.panel { fill: var(--n2); stroke: var(--n7); }
+.key { fill: var(--n4); stroke: var(--n7); }
+.gold { fill: var(--star); }
+.node { fill: var(--chart); }
+.text { fill: var(--n8); }
+@media (prefers-reduced-motion: no-preference) {
+  .drop { animation: drop 1s var(--move) both; }
+  .orbit { stroke-dasharray: 1; animation: draw 1.4s var(--move) both; }
+  .drag { animation: drag 3.6s var(--move) .5s infinite both; }
+  .open { animation: land .4s 1.6s both; }
+  .press { animation: press 2.4s ease-in-out 2.2s infinite; }
+  .first { animation: leave .3s 1.4s both; }
+  .mark { animation: lift .8s var(--move) calc(1.2s + var(--i) * 45ms) both; }
+  .paper { animation: leave .4s 1.2s both; }
+  .join { stroke-dasharray: 1; animation: draw .5s calc(1.9s + var(--i) * 80ms) both; }
+}
+/* Without movement the pictures show how each step ends. */
+.paper, .first { opacity: 0; }
+@keyframes drop { from { transform: translateY(-150px); opacity: 0; } }
+@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes drag {
+  0%, 12% { transform: none; opacity: 1; }
+  34% { transform: translate(135px, -34px); }
+  56%, 76% { transform: translate(270px, 0); opacity: 1; }
+  84% { transform: translate(270px, 0); opacity: 0; }
+  85% { transform: none; opacity: 0; }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes land { from { opacity: 0; transform: translateY(12px); } }
+@keyframes press { 50% { fill: var(--star-hi); stroke: var(--n12); } }
+@keyframes leave { from { opacity: 1; } to { opacity: 0; } }
+@keyframes lift { from { x: 196px; y: var(--y); width: var(--w); height: 9px; rx: 4.5px; fill: var(--n8); } }
+
+/* ---- below ---- */
+.after { padding-block: 88px 24px; display: grid; gap: 72px; }
+.pictures { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+figure { margin: 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--n6); border-radius: 10px; }
+figcaption { margin-top: 12px; max-width: 52ch; font-size: 15px; line-height: 22px; }
+.facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px; }
+.facts h2 { margin-bottom: 12px; font-size: 24px; line-height: 30px; }
+.facts ul { margin: 0; padding-left: 18px; font-size: 16px; line-height: 25px; }
+.facts li + li { margin-top: 8px; }
+details { margin-top: 16px; font-size: 15px; line-height: 22px; }
+summary { cursor: pointer; color: var(--star-ink); }
+details p { margin-top: 10px; }
+details code { display: block; margin-top: 8px; padding: 10px 12px; background: var(--n1); border: 1px solid var(--n6); border-radius: 6px; overflow-wrap: anywhere; }
+footer { margin-top: 64px; border-top: 1px solid var(--n6); }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; padding-block: 24px 40px; font-size: 15px; line-height: 22px; }
+
+@media (max-width: 860px) {
+  .step { grid-template-columns: 1fr; }
+  .show { order: -1; border-left: 0; border-bottom: 1px solid var(--n6); }
+  .show svg { max-width: 460px; }
+  .say { padding: 28px 24px 24px; }
+  .pictures, .facts { grid-template-columns: 1fr; }
+  .rail button { flex-direction: column; gap: 8px; padding: 14px 6px; font-size: 14px; line-height: 18px; text-align: center; }
+  .intro { padding-block: 32px; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<header><div class="wrap"><img src="icon.svg" alt="">Reading Engine<a href="https://github.com/ch1kim0n1/gen-z-reading-engine">Source on GitHub</a></div></header>
+
+<main>
+  <div class="wrap intro">
+    <h1>Turn a nonfiction book into lessons</h1>
+    <p>Add a PDF or an EPUB. The app maps each chapter, builds a short lesson for every main idea and links each quote to its page. It is free, open source and needs no account.</p>
+  </div>
+
+  <section class="wrap install" aria-label="Install the app">
+    <ol class="rail" aria-label="Steps"></ol>
+
+    <div class="step" data-name="Download">
+      <div class="say">
+        <h2 tabindex="-1">Download the beta for Mac</h2>
+        <p>For a Mac with Apple silicon (M1 or later) and macOS 13.3 or later.</p>
+        <p class="small" id="other" hidden>This looks like a different system. The installer only works on a Mac.</p>
+        <a class="btn main" id="get" href="https://github.com/ch1kim0n1/gen-z-reading-engine/releases/download/v1.0.0-beta.1/Reading-Engine-1.0.0-beta.1-mac-arm64.dmg">Download version 1.0.0 beta 1</a>
+        <p class="small">About 21 MB</p>
+        <details>
+          <summary>Check the file</summary>
+          <p>In Terminal, run this. The result must match <a href="https://github.com/ch1kim0n1/gen-z-reading-engine/releases/download/v1.0.0-beta.1/Reading-Engine-1.0.0-beta.1-mac-arm64.dmg.sha256">the published checksum</a>.</p>
+          <code>shasum -a 256 ~/Downloads/Reading-Engine-1.0.0-beta.1-mac-arm64.dmg</code>
+        </details>
+        <div class="move"></div>
+      </div>
+      <div class="show" aria-hidden="true">
+        <svg viewBox="0 0 560 440">
+          <ellipse class="line orbit" pathLength="1" cx="280" cy="196" rx="206" ry="74" transform="rotate(-22 280 196)"/>
+          <g class="gold"><circle cx="472" cy="118" r="5"/></g>
+          <g fill="#b9bec7" opacity=".7"><circle cx="92" cy="90" r="2"/><circle cx="196" cy="50" r="3"/><circle cx="420" cy="52" r="2"/><circle cx="500" cy="240" r="3"/><circle cx="70" cy="320" r="2.5"/></g>
+          <g class="drop"><image href="icon.svg" x="205" y="140" width="150" height="150"/></g>
+          <path class="line" d="M170 330h220"/><text x="280" y="358" text-anchor="middle">Downloads</text>
+        </svg>
+      </div>
+    </div>
+
+    <div class="step" data-name="Install">
+      <div class="say">
+        <h2 tabindex="-1">Drag it onto Applications</h2>
+        <p>Open the file you downloaded. A window shows the app next to the Applications folder. Drag the app onto the folder, then close the window.</p>
+        <p class="small">Already have an older copy? Quit it first and choose Replace. Your library is stored apart from the app and stays as it is.</p>
+        <div class="move"></div>
+      </div>
+      <div class="show" aria-hidden="true">
+        <svg viewBox="0 0 560 440">
+          <rect class="panel" x="60" y="80" width="440" height="280" rx="10"/><path class="line" d="M60 112h440" style="stroke:#3d4553"/>
+          <g fill="#565e6c"><circle cx="80" cy="96" r="5"/><circle cx="97" cy="96" r="5"/><circle cx="114" cy="96" r="5"/></g>
+          <path d="M374 196a8 8 0 0 1 8-8h22l10 10h34a8 8 0 0 1 8 8v54a8 8 0 0 1-8 8h-66a8 8 0 0 1-8-8z" fill="#345a73"/><path d="M415 216l14 32h-28z" fill="none" stroke="#9bcbed" stroke-width="3" stroke-linejoin="round"/>
+          <text class="name" x="145" y="306" text-anchor="middle">Reading Engine</text><text class="name" x="415" y="306" text-anchor="middle">Applications</text>
+          <g class="gold"><circle cx="220" cy="228" r="3.5"/><circle cx="244" cy="220" r="3.5"/><circle cx="268" cy="215" r="3.5"/><circle cx="292" cy="215" r="3.5"/><circle cx="316" cy="220" r="3.5"/><circle cx="340" cy="228" r="3.5"/></g>
+          <g class="drag"><image href="icon.svg" x="97" y="180" width="96" height="96"/></g>
+        </svg>
+      </div>
+    </div>
+
+    <div class="step" data-name="Allow">
+      <div class="say">
+        <h2 tabindex="-1">Allow it once</h2>
+        <p>Open the app from Applications. macOS blocks it, because this beta has no paid Apple certificate and Apple has not checked it. Press Done or Cancel.</p>
+        <p>Then go to System Settings, Privacy &amp; Security. Scroll down to the line about the app and choose Open Anyway. Your Mac asks for your password once.</p>
+        <p class="small">Do this only for a file you got from this project's GitHub page. You can also read the code and build the app yourself.</p>
+        <div class="move"></div>
+      </div>
+      <div class="show" aria-hidden="true">
+        <svg viewBox="0 0 560 440">
+          <g class="first">
+            <rect class="panel" x="150" y="110" width="260" height="190" rx="12"/><image href="icon.svg" x="252" y="126" width="56" height="56"/>
+            <text class="strong" x="280" y="210" text-anchor="middle">The app was not opened</text>
+            <rect class="key" x="170" y="246" width="104" height="32" rx="6"/><text x="222" y="267" text-anchor="middle">Move to Trash</text>
+            <rect class="key" x="286" y="246" width="104" height="32" rx="6"/><text class="name" x="338" y="267" text-anchor="middle">Done</text>
+          </g>
+          <g class="open">
+            <rect class="panel" x="50" y="70" width="460" height="300" rx="12"/>
+            <text class="strong" x="78" y="108" style="font-size:17px">Privacy &amp; Security</text>
+            <g class="text"><rect x="78" y="136" width="170" height="8" rx="4"/><rect x="430" y="132" width="52" height="16" rx="8"/><rect x="78" y="172" width="130" height="8" rx="4"/><rect x="430" y="168" width="52" height="16" rx="8"/></g>
+            <path class="line" d="M78 208h404" style="stroke:#3d4553"/>
+            <text class="strong" x="78" y="240">Security</text><text x="78" y="268">“Gen Z Reading Engine” was blocked</text><text x="78" y="288">to protect your Mac.</text>
+            <rect class="gold press" x="362" y="306" width="120" height="36" rx="7"/><text x="422" y="329" text-anchor="middle" style="fill:#0c1421;font-weight:600">Open Anyway</text>
+          </g>
+        </svg>
+      </div>
+    </div>
+
+    <div class="step" data-name="Start reading">
+      <div class="say">
+        <h2 tabindex="-1">Add your first book</h2>
+        <p>A short guide opens the first time. It shows how a chapter becomes lessons and lets you choose where the AI runs.</p>
+        <p>On your Mac it is free and private, after one model download. A cloud provider is faster and clearer: you use your own API key and pay the provider. Without any AI you can still read your books.</p>
+        <p class="small">No book at hand? <a href="https://www.gutenberg.org/">Project Gutenberg</a> has free ones as EPUB.</p>
+        <div class="move"></div>
+      </div>
+      <div class="show" aria-hidden="true">
+        <svg viewBox="0 0 560 440">
+          <!-- The app's own idea: the lines of a page lift off and become a map. -->
+          <rect class="panel paper" x="172" y="64" width="216" height="312" rx="4"/>
+          <line class="line join" pathLength="1" style="--i:0" x1="280" y1="70" x2="170" y2="146"/>
+          <line class="line join" pathLength="1" style="--i:1" x1="280" y1="70" x2="392" y2="140"/>
+          <line class="line join" pathLength="1" style="--i:2" x1="170" y1="146" x2="112" y2="250"/>
+          <line class="line join" pathLength="1" style="--i:3" x1="170" y1="146" x2="226" y2="244"/>
+          <line class="line join" pathLength="1" style="--i:4" x1="392" y1="140" x2="334" y2="232"/>
+          <line class="line join" pathLength="1" style="--i:5" x1="392" y1="140" x2="450" y2="256"/>
+          <line class="line join" pathLength="1" style="--i:6" x1="226" y1="244" x2="190" y2="356"/>
+          <line class="line join" pathLength="1" style="--i:7" x1="334" y1="232" x2="366" y2="350"/>
+          <line class="line join" pathLength="1" style="--i:8" x1="226" y1="244" x2="334" y2="232"/>
+          <rect class="mark gold" x="263" y="53" width="34" height="34" rx="17" style="--i:0;--y:98px;--w:150px"/>
+          <rect class="mark node" x="158" y="134" width="24" height="24" rx="12" style="--i:1;--y:127px;--w:112px"/>
+          <rect class="mark node" x="380" y="128" width="24" height="24" rx="12" style="--i:2;--y:156px;--w:160px"/>
+          <rect class="mark node" x="100" y="238" width="24" height="24" rx="12" style="--i:3;--y:185px;--w:136px"/>
+          <rect class="mark node" x="214" y="232" width="24" height="24" rx="12" style="--i:4;--y:214px;--w:164px"/>
+          <rect class="mark node" x="322" y="220" width="24" height="24" rx="12" style="--i:5;--y:243px;--w:98px"/>
+          <rect class="mark node" x="438" y="244" width="24" height="24" rx="12" style="--i:6;--y:272px;--w:152px"/>
+          <rect class="mark node" x="178" y="344" width="24" height="24" rx="12" style="--i:7;--y:301px;--w:140px"/>
+          <rect class="mark node" x="354" y="338" width="24" height="24" rx="12" style="--i:8;--y:330px;--w:84px"/>
+        </svg>
+      </div>
+    </div>
+  </section>
+
+  <div class="wrap after">
+    <section class="pictures" aria-label="The app">
+      <figure><img src="library.jpg" width="1280" height="820" loading="lazy" alt="The library: the book you are reading on top with a Continue reading button, then all books as covers."><figcaption>The library opens on the lesson you left. Sample data, with covers drawn for this picture.</figcaption></figure>
+      <figure><img src="lesson.jpg" width="1280" height="820" loading="lazy" alt="A lesson from The Art of War in the colors of the book's cover, with links to the section each point comes from."><figcaption>A lesson takes the colors of its book. Each point links to the text it comes from.</figcaption></figure>
+    </section>
+
+    <section class="facts" aria-label="Before you install">
+      <div>
+        <h2>What it needs</h2>
+        <ul><li>A Mac with Apple silicon, macOS 13.3 or later.</li><li>Books as PDF or EPUB without copy protection.</li><li>For AI on your Mac: 8 GB of memory and a 2.5 GB download for the smallest model. 16 GB or more gives better lessons.</li></ul>
+      </div>
+      <div>
+        <h2>What leaves your Mac</h2>
+        <ul><li>Nothing, if the AI runs on your Mac and the services under Internet stay off, as they are at first. Downloading a model contacts GitHub and Hugging Face.</li><li>With a cloud provider: text from your book, your learning profile and what you write.</li><li>The app sends no usage data.</li></ul>
+      </div>
+      <div>
+        <h2>What to expect from a beta</h2>
+        <ul><li>It does not update itself yet. New versions appear on GitHub.</li><li>There has been no outside security audit.</li><li>AI can get things wrong. Quotes are matched against the book; explanations are not.</li><li>Keep a backup: Settings, Backups.</li></ul>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer><div class="wrap"><a href="https://github.com/ch1kim0n1/gen-z-reading-engine/blob/main/LICENSE">AGPL-3.0 license</a><a href="https://github.com/ch1kim0n1/gen-z-reading-engine/releases">All versions</a><a href="https://github.com/ch1kim0n1/gen-z-reading-engine/issues">Report a problem</a></div></footer>
+
+<script>
+const steps = [...document.querySelectorAll(".step")], rail = document.querySelector(".rail");
+document.documentElement.classList.add("js");
+function go(n, focus = true) {
+  steps.forEach((s, i) => (s.hidden = i !== n));
+  [...rail.children].forEach((li, i) => {
+    li.className = i < n ? "done" : "";
+    i === n ? li.firstChild.setAttribute("aria-current", "step") : li.firstChild.removeAttribute("aria-current");
+  });
+  if (focus) steps[n].querySelector("h2").focus({ preventScroll: true });
+}
+const button = (text, kind, n) => {
+  const b = Object.assign(document.createElement("button"), { type: "button", className: `btn ${kind}`, textContent: text });
+  b.onclick = () => go(n);
+  return b;
+};
+steps.forEach((s, i) => {
+  const li = document.createElement("li"), b = document.createElement("button");
+  b.type = "button";
+  b.append(document.createElement("i"), s.dataset.name);
+  b.onclick = () => go(i);
+  li.append(b);
+  rail.append(li);
+  const move = s.querySelector(".move");
+  if (i) move.append(button("Back", "", i - 1));
+  if (i < steps.length - 1) move.append(button(i ? "Next" : "I have the file", "next", i + 1));
+});
+go(0, false);
+// The download starts on its own; the page moves on to what comes after it.
+document.getElementById("get").addEventListener("click", () => setTimeout(() => go(1), 600));
+document.getElementById("other").hidden = /Mac/.test(navigator.platform) && !navigator.maxTouchPoints;
+</script>
+</body>
+</html>

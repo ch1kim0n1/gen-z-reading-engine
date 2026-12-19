@@ -2,6 +2,15 @@
 
 Date: 2026-12-19. Phase: milestone 0.6 accepted, 0.7 in progress (P01 and P02 accepted). Milestones 0.1 to 0.3, 0.5 and 0.6 signed off (gates #1, #2, #3, #5 and #6 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
 
+## 2026-12-19: first public beta for macOS (Claude, branch agent/release-beta, issue #172)
+
+- Version 1.0.0-beta.1. `scripts/release-macos.sh` builds the installer; docs/BUILD.md says what to update for the next one.
+- The first run shows a five-step guide (`ui/src/Guide.tsx`). It opens by itself only in an empty library, once; Settings, Getting started shows it again.
+- Owner decisions of 2026-12-19: unsigned with first-launch steps, AGPL-3.0 (ADR 0015), a beta before 1.0.0, the download page (`site/`) as files only.
+- The app now asks for the microphone with a reason. Without that text macOS closes an installed app when voice answers start. The minimum is macOS 13.3, because the PDF library needs 13.0 and the interface needs the WebKit of 13.3.
+- P06 (updates, production signing) is untouched. Publishing the release and the page is the owner's step.
+- Evidence and checks not run: docs/evidence/beta1.
+
 ## 2026-12-19: UI upgrade, lesson header and contrast (Claude, branch agent/ui-lesson, issue #169)
 
 - A lesson opens with its title and text. The controls sit in one sticky bar (`lesson-bar` in `ui/src/Lesson.tsx`): Original text, Listen, Text and a More menu. The menu and the text settings share `Pop` in `ui/src/Comfort.tsx`.

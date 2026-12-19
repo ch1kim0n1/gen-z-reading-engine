@@ -4,7 +4,15 @@
       "../../vendor/pdfium/lib/libpdfium.dylib": "libpdfium.dylib"
     },
     "macOS": {
-      "minimumSystemVersion": "11.0"
+      "minimumSystemVersion": "13.3",
+      "signingIdentity": "-",
+      "hardenedRuntime": false,
+      "dmg": {
+        "background": "../../brand/dmg/background.tiff",
+        "windowSize": { "width": 660, "height": 460 },
+        "appPosition": { "x": 180, "y": 190 },
+        "applicationFolderPosition": { "x": 480, "y": 190 }
+      }
     }
   }
 }

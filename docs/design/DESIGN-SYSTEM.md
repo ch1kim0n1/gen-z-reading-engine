@@ -113,6 +113,7 @@ Each component reads semantic tokens only, so it works in the shell and in any b
 | Continue panel | Home only: the newest lesson in progress, in its book's own colors, with the cover and one action |
 | Concept line | one ring node per concept on a constellation line, filled once read, always with the count in words |
 | Lesson bar | the lesson's place, then Original text, Listen, Text and More in one quiet sticky row; words drop to icons when the column is narrow |
+| First-run guide | five steps, words on one side and one picture on the other; the picture's nine marks keep their identity from step to step; jumps instead of moving with reduced motion |
 | Menu panel | opens under its button (`Pop` in `ui/src/Comfort.tsx`); Escape or a click outside closes it and focus goes back |
 | Evidence quote | the book's words with page reference, never restyled into another meaning |
 

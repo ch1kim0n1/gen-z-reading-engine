@@ -1,10 +1,11 @@
 """Builds the brand kit from one drawing: logo SVGs, app icon PNGs, Windows .ico,
-macOS .icns and the UI sounds.
+macOS .icns, the macOS installer picture and the UI sounds.
 
     python brand/build.py
 
 Needs Pillow and the Tauri CLI already in ui/node_modules (npm install in ui/).
-Everything in brand/logo, brand/png, brand/sounds and crates/desktop/icons is
+The installer picture also needs rsvg-convert (brew install librsvg) and a Mac.
+Everything in brand/logo, brand/png, brand/dmg, brand/sounds and crates/desktop/icons is
 generated: change this file, not the outputs.
 """
 import math
@@ -141,6 +142,43 @@ def icons():
     shutil.copy(LOGO / "app-icon-small.svg", UI_PUBLIC / "favicon.svg")
 
 
+# ---------------------------------------------------------------- installer
+
+def installer():
+    """The macOS installer window (night chart colors, docs/design/DESIGN-SYSTEM.md).
+    Finder draws the icons at (180, 190) and (480, 190), as set in
+    crates/desktop/tauri.macos.conf.json, and writes their names in black or white
+    by the system's appearance, so each name stands on a plate that fits both."""
+    if sys.platform != "darwin":
+        return  # tiffutil and the Charter typeface come with macOS
+    dots = "".join(f'<circle cx="{278 + i * 18}" cy="{190 - 16 * math.sin(math.pi * i / 5):.1f}" r="3.5" fill="#F3BE55"/>' for i in range(5))
+    stars = "".join(f'<circle cx="{x}" cy="{y}" r="{r}" fill="#B9BEC7" opacity="0.5"/>' for x, y, r in
+                    [(40, 60, 1.2), (96, 120, .9), (590, 44, 1.4), (628, 150, 1), (330, 110, 1), (36, 300, 1), (618, 290, 1.3), (330, 268, .9), (560, 92, .8)])
+    plates = "".join(f'<rect x="{x - 88}" y="259" width="176" height="25" rx="4" fill="#6B7688"/>' for x in (180, 480))
+    art = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 460">
+<rect width="660" height="460" fill="#0C1421"/>
+<g fill="none" stroke="#19202F">{"".join(f'<circle cx="520" cy="-120" r="{r}"/>' for r in (170, 290, 410, 530, 650))}</g>
+{stars}{plates}{dots}<path d="M372 182l10 8l-10 8" fill="none" stroke="#F3BE55" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="330" y="66" text-anchor="middle" font-family="Charter" font-weight="bold" font-size="26" fill="#EEF0F4">Drag the app onto Applications</text>
+<path d="M60 318H600" stroke="#2F3745"/>
+<g text-anchor="middle" font-family="Helvetica Neue" font-size="13.5" fill="#B9BEC7">
+<text x="330" y="348">The first time you open it, macOS says it cannot check the app. Press Done or Cancel.</text>
+<text x="330" y="370">Then go to System Settings, Privacy &amp; Security, and choose Open Anyway.</text></g></svg>'''
+    out = HERE / "dmg"
+    out.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        source = Path(tmp) / "background.svg"
+        source.write_text(art, encoding="utf-8")
+        sizes = []
+        for scale in (1, 2):
+            png, tiff = Path(tmp) / f"{scale}.png", Path(tmp) / f"{scale}.tiff"
+            subprocess.run(["rsvg-convert", "-w", str(660 * scale), str(source), "-o", str(png)], check=True)
+            Image.open(png).convert("RGB").save(tiff, dpi=(72 * scale, 72 * scale))
+            sizes.append(str(tiff))
+        # One file for both screens: Finder picks the sharp one on Retina.
+        subprocess.run(["tiffutil", "-cathidpicheck", *sizes, "-out", str(out / "background.tiff")], check=True, stderr=subprocess.DEVNULL)
+
+
 # ---------------------------------------------------------------- sounds
 
 RATE = 44100
@@ -188,5 +226,6 @@ def sounds():
 if __name__ == "__main__":
     logos()
     icons()
+    installer()
     sounds()
     print("brand kit built")

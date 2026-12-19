@@ -1,0 +1,41 @@
+#!/bin/sh
+# Build the macOS installer: release/Reading-Engine-<version>-mac-arm64.dmg and its checksum.
+# Needs a Mac with Apple silicon, Rust, Node and Xcode's command line tools. macOS asks once
+# to let the terminal control Finder: that is how the installer window gets its layout.
+set -eu
+cd "$(dirname "$0")/.."
+ROOT="$PWD"
+
+[ "$(uname -s)-$(uname -m)" = "Darwin-arm64" ] || { echo "This needs a Mac with Apple silicon." >&2; exit 1; }
+VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+
+./scripts/fetch-pdfium.sh
+[ -d ui/node_modules ] || npm --prefix ui ci
+
+# The compiler writes source paths into the app; keep the builder's home folder out of it.
+MAP="$ROOT=/src $HOME=/home"
+for m in $MAP; do
+    RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$m"
+    CFLAGS="${CFLAGS:-} -ffile-prefix-map=$m"
+done
+export RUSTFLAGS CFLAGS CXXFLAGS="$CFLAGS"
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/target}"
+
+(cd crates/desktop && ../../ui/node_modules/.bin/tauri build --bundles app,dmg)
+
+BUNDLE="$CARGO_TARGET_DIR/release/bundle"
+APP="$BUNDLE/macos/Gen Z Reading Engine.app"
+codesign --verify --deep --strict "$APP"
+for f in libpdfium.dylib LICENSE.txt THIRD-PARTY-NOTICES.txt; do
+    [ -f "$APP/Contents/Resources/$f" ] || { echo "$f is missing from the app" >&2; exit 1; }
+done
+if strings "$APP/Contents/MacOS/gzre-desktop" | grep -qF "$HOME"; then
+    echo "The app still contains the path of your home folder" >&2
+    exit 1
+fi
+
+mkdir -p release
+NAME="Reading-Engine-$VERSION-mac-arm64.dmg"
+cp "$BUNDLE/dmg/Gen Z Reading Engine_${VERSION}_aarch64.dmg" "release/$NAME"
+(cd release && shasum -a 256 "$NAME" > "$NAME.sha256" && cat "$NAME.sha256")
+ls -l "release/$NAME"

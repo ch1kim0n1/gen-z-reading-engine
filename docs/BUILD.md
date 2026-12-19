@@ -47,6 +47,20 @@ cargo run -p gzre-desktop --no-default-features
 Then open **AI Settings**, choose a provider, and enter the model ID, API key,
 the provider's published $/1M-token prices and a spending limit.
 
+### macOS release installer
+
+```sh
+./scripts/release-macos.sh
+```
+
+Writes `release/Reading-Engine-<version>-mac-arm64.dmg` and its SHA-256. Run
+`python3 scripts/third-party-notices.py` first when dependencies changed. The
+version is in `Cargo.toml`, `ui/package.json` and the links in `site/index.html`.
+The app is signed ad hoc, not with a Developer ID, and not notarized, so macOS
+blocks its first launch until the reader allows it in System Settings. The
+installer window picture comes from `brand/build.py`. `site/` is the download
+page: plain files with no build step, not hosted yet.
+
 ### Installers
 
 ```sh
@@ -54,6 +68,9 @@ the provider's published $/1M-token prices and a spending limit.
 npm --prefix ui ci
 cd crates/desktop && ../../ui/node_modules/.bin/tauri build
 ```
+
+A release build run outside its bundle needs `GZRE_PDFIUM_PATH`; only debug builds
+look in `vendor/pdfium`.
 
 Output: `target/release/bundle/` (`dmg/` on macOS, `msi/` and `nsis/` on
 Windows). pdfium ships inside the bundle; the app finds it next to the
