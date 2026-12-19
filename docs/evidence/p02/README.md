@@ -1,6 +1,6 @@
 # P02 recovery drill
 
-2026-12-18, macOS 27.2.1 arm64, debug desktop build at 12db10e, PR #158, issue #46. ADR 0011 approved by the owner. Tested in a separate GZRE_DATA_DIR with a GZRE_SECRET_SERVICE under dev.gen-z-reading-engine.smoke. Use a fresh suffix and a disposable folder for each run.
+2026-12-18, macOS 27.2.1 arm64, debug desktop build at 12db10e, PR #158, issue #46. ADR 0011 approved by the owner. Owner accepted P-02 on 2026-12-18 ("Accept P-02"), with the checks under "Still not run" open. Tested in a separate GZRE_DATA_DIR with a GZRE_SECRET_SERVICE under dev.gen-z-reading-engine.smoke. Use a fresh suffix and a disposable folder for each run.
 
 ## P-02
 
