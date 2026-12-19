@@ -46,6 +46,7 @@ import {
   Route as RouteIcon,
   GitCompareArrows,
   DatabaseBackup,
+  Puzzle,
   FolderSync,
   FolderOutput,
   Globe,
@@ -87,6 +88,7 @@ import { MangaShelf } from "./Manga";
 import { Discover } from "./Discover";
 import { OutsideSettings } from "./Outside";
 import { NoteSync } from "./NoteSync";
+import { Plugins } from "./Plugins";
 import { BackupSettings } from "./Backup";
 import { CopySettings } from "./Copy";
 import { FindPapers, Research } from "./Research";
@@ -1364,7 +1366,7 @@ const PRESETS: Preset[] = [
 ];
 const DEFAULT_BUDGET_USD = 5;
 
-type SettingsTab = "ai" | "manga" | "you" | "voice" | "models" | "internet" | "copy" | "sync" | "backups";
+type SettingsTab = "ai" | "manga" | "you" | "voice" | "models" | "internet" | "copy" | "sync" | "plugins" | "backups";
 
 function SettingsModal({
   reason,
@@ -1492,6 +1494,9 @@ function SettingsModal({
               <button className={tab === "sync" ? "on" : ""} aria-current={tab === "sync"} onClick={() => setTab("sync")}>
                 <FolderSync size={15} /> Note sync
               </button>
+              <button className={tab === "plugins" ? "on" : ""} aria-current={tab === "plugins"} onClick={() => setTab("plugins")}>
+                <Puzzle size={15} /> Plugins
+              </button>
               <button className="settings-kit" onClick={onKit}>
                 <SwatchBook size={15} /> Component library
               </button>
@@ -1511,6 +1516,8 @@ function SettingsModal({
               <CopySettings fail={fail} />
             ) : tab === "sync" ? (
               <NoteSync />
+            ) : tab === "plugins" ? (
+              <Plugins />
             ) : tab === "backups" ? (
               <BackupSettings fail={fail} />
             ) : (

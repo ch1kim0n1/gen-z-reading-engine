@@ -1607,3 +1607,6 @@ img.manga-img { height: auto; aspect-ratio: auto; }
 .picture-maker .paper-search { margin: 0; }
 .picture-maker .paper-search + .paper-search, .picture-maker details + .paper-search { margin-top: 12px; }
 @media (max-width: 640px) { .source-card, .video-card { grid-template-columns: 1fr; } .source-card .outside-picture { max-width: 96px; } }
+.plugin-input { display: grid; gap: 8px; margin: 18px 0; }
+.plugin-input textarea { resize: vertical; padding: 10px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+.plugin-output { white-space: pre-wrap; overflow-wrap: anywhere; }

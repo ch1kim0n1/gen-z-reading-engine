@@ -25,6 +25,7 @@ gzre-teaching = { path = "../teaching" }
 base64 = "=0.22.1"
 hex.workspace = true
 ring = "=0.17.14"
+wasmi = { version = "=2.0.6", default-features = false, features = ["stable","std","validate","portable-dispatch"] }
 image = { version = "=0.25.10", default-features = false, features = ["png"] }
 serde.workspace = true
 serde_json.workspace = true
@@ -43,3 +44,5 @@ sherpa-onnx = "=1.13.8"
 default = ["custom-protocol"]
 custom-protocol = ["tauri/custom-protocol"]
 
+[dev-dependencies]
+wat = "=1.264.0"
