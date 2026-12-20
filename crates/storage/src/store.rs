@@ -21,6 +21,10 @@ pub enum StorageError {
     Io(#[from] std::io::Error),
     #[error("secret store operation `{operation}` failed: {detail}")]
     SecretStore { operation: String, detail: String },
+    #[error(
+        "The key to this library is no longer in the keychain. No new key was made and the library was not changed."
+    )]
+    KeyMissing,
     #[error("no platform data directory available")]
     NoDataDirectory,
     #[error("invalid input: {0}")]
@@ -964,7 +968,7 @@ mod tests {
 
     fn test_storage(temp: &TempDir) -> (Storage, StorageKey) {
         let secrets = MemorySecretStore::new();
-        let key = secrets.get_or_create_database_key().expect("key");
+        let key = secrets.create_database_key().expect("key");
         let storage = Storage::open(temp.path().join("test.db"), &key).expect("open");
         (storage, key)
     }
@@ -1045,8 +1049,11 @@ mod tests {
     /// A keychain prompt during which another copy of the app removes the key.
     struct SlowPrompt(MemorySecretStore, std::sync::Mutex<Storage>);
     impl SecretStore for SlowPrompt {
-        fn get_or_create_database_key(&self) -> StorageResult<StorageKey> {
-            self.0.get_or_create_database_key()
+        fn database_key(&self) -> StorageResult<Option<StorageKey>> {
+            self.0.database_key()
+        }
+        fn create_database_key(&self) -> StorageResult<StorageKey> {
+            self.0.create_database_key()
         }
         fn set_provider_secret(&self, slot: &ProviderId, secret: &str) -> StorageResult<()> {
             let mut other = self.1.lock().unwrap();
@@ -1121,6 +1128,27 @@ mod tests {
         });
         assert!(result.is_err());
         assert_eq!(storage.setting::<i64>("rollback").expect("read"), None);
+    }
+
+    #[test]
+    fn a_library_without_its_key_gets_no_new_one() {
+        let temp = TempDir::new().unwrap();
+        let path = temp.path().join("library.sqlite");
+        // Nothing there yet: the first start makes a key, the next one reads it.
+        let secrets = MemorySecretStore::new();
+        let key = secrets.key_for(&path).unwrap();
+        drop(Storage::open(&path, &key).unwrap());
+        assert_eq!(secrets.key_for(&path).unwrap(), key);
+
+        // The keychain entry is lost.
+        let (secrets, before) = (MemorySecretStore::new(), fs::read(&path).unwrap());
+        for _ in 0..2 {
+            let found = secrets.key_for(&path);
+            assert!(matches!(found, Err(StorageError::KeyMissing)));
+        }
+        assert_eq!(secrets.database_key().unwrap(), None);
+        assert_eq!(fs::read(&path).unwrap(), before);
+        Storage::open(&path, &key).unwrap();
     }
 
     #[test]

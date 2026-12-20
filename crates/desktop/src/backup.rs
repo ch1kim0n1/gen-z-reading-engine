@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use gzre_assets::AssetStore;
 use gzre_domain::{RecordId, utc_now_iso};
-use gzre_storage::{Sealer, Storage, StorageError, StorageKey};
+use gzre_storage::{Sealer, SecretStore, Storage, StorageError, StorageKey};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -30,7 +30,14 @@ const EXTENSION: &str = "gzrebackup";
 const VERSION: u32 = 1;
 /// Backups stay for this many different days.
 const KEEP_DAYS: usize = 7;
-const DB: &str = "foundation.sqlite";
+pub(crate) const DB: &str = "foundation.sqlite";
+/// What a swap moves: the database and the files beside it.
+const PARTS: [&str; 4] = [
+    "foundation.sqlite-wal",
+    "foundation.sqlite-shm",
+    DB,
+    "assets",
+];
 /// Names in the data folder. Only the app makes them.
 const WORK: &str = "backup-work";
 pub(crate) const STAGED: &str = "restore-";
@@ -611,16 +618,17 @@ fn confirm(dir: &Path, from: &Path, key: &StorageKey) -> CmdResult<()> {
         return Err("A library file is missing. Nothing was changed.".into());
     }
     let live = Storage::open(dir.join(DB), key).map_err(err)?;
-    let mut target = Storage::open(db, key).map_err(err)?;
+    let mut target = Storage::open(db, key).map_err(|e| why_closed(&e))?;
     target.check().map_err(err)?;
     refresh_permissions(&mut target, Some(&live))
 }
 
 /// What to do at the next start: move the library to `keep`, and the one in
-/// `from` to its place. Written once more when the first half is done.
+/// `from` to its place. Without `from` the place stays empty. Written once
+/// more when the first half is done.
 #[derive(Serialize, Deserialize)]
 struct Swap {
-    from: String,
+    from: Option<String>,
     keep: String,
     moved_out: bool,
 }
@@ -646,12 +654,16 @@ fn write_swap(data_dir: &Path, swap: &Swap) -> CmdResult<()> {
         fs::rename(&part, data_dir.join(MARKER))?;
         File::open(data_dir)?.sync_all()
     };
-    work().map_err(|e| format!("Couldn't start the restore: {e}"))
+    work().map_err(|e| format!("Couldn't start moving the library: {e}"))
 }
 
-fn plan_swap(data_dir: &Path, from: &str) -> CmdResult<()> {
+fn plan_swap(data_dir: &Path, from: Option<&str>) -> CmdResult<()> {
     if data_dir.join(MARKER).try_exists().map_err(err)? {
         return Err("Restart to finish the pending restore.".into());
+    }
+    // Found here, nothing is planned. Found at the next start, the app can't open.
+    if PARTS.iter().any(|n| data_dir.join(n).is_symlink()) {
+        return Err("A library file is a link. Nothing was changed.".into());
     }
     let mut at = now_secs();
     while data_dir.join(format!("{KEPT}{at}")).exists() {
@@ -660,16 +672,16 @@ fn plan_swap(data_dir: &Path, from: &str) -> CmdResult<()> {
     write_swap(
         data_dir,
         &Swap {
-            from: from.to_string(),
+            from: from.map(str::to_string),
             keep: format!("{KEPT}{at}"),
             moved_out: false,
         },
     )
 }
 
-/// Finishes a restore that was confirmed, before the library is opened. Moves
-/// folders only and deletes nothing. If the app is stopped in the middle, the
-/// next start goes on where this one ended.
+/// Finishes a restore, or setting a library aside, that was confirmed. Runs
+/// before the library is opened. Moves folders only and deletes nothing. If the
+/// app is stopped in the middle, the next start goes on where this one ended.
 fn finish_swap(data_dir: &Path) -> CmdResult<()> {
     let marker = data_dir.join(MARKER);
     if !marker.try_exists().map_err(err)? {
@@ -678,14 +690,8 @@ fn finish_swap(data_dir: &Path) -> CmdResult<()> {
     let work = || -> CmdResult<()> {
         let mut swap: Swap =
             serde_json::from_slice(&fs::read(&marker).map_err(err)?).map_err(err)?;
-        let names = [
-            "foundation.sqlite-wal",
-            "foundation.sqlite-shm",
-            DB,
-            "assets",
-        ];
         let shift = |from: &Path, to: &Path| -> CmdResult<()> {
-            for name in names {
+            for name in PARTS {
                 if from.join(name).try_exists().map_err(err)? {
                     if to.join(name).try_exists().map_err(err)? {
                         return Err("Both copies exist. Restore stopped to protect them.".into());
@@ -695,50 +701,68 @@ fn finish_swap(data_dir: &Path) -> CmdResult<()> {
             }
             Ok(())
         };
-        let prefix = if swap.from.starts_with(KEPT) {
-            KEPT
-        } else {
-            STAGED
-        };
         if !swap
             .keep
             .strip_prefix(KEPT)
             .is_some_and(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
-            || swap.keep == swap.from
+            || swap.from.as_ref() == Some(&swap.keep)
             || data_dir.join(&swap.keep).is_symlink()
         {
             return Err("Invalid restore destination.".into());
         }
-        let from = own_folder(data_dir, &swap.from, prefix)?;
-        for root in [&from, data_dir, &data_dir.join(&swap.keep)] {
-            if names.iter().any(|n| root.join(n).is_symlink()) {
+        let keep = data_dir.join(&swap.keep);
+        let from = swap.from.as_deref().map(|name| {
+            let start = if name.starts_with(KEPT) { KEPT } else { STAGED };
+            own_folder(data_dir, name, start)
+        });
+        let from = from.transpose()?;
+        for root in from.as_deref().into_iter().chain([data_dir, &keep]) {
+            if PARTS.iter().any(|n| root.join(n).is_symlink()) {
                 return Err("A library file is a link.".into());
             }
         }
         if !swap.moved_out {
-            if !regular(&from.join(DB)) {
+            if from.as_ref().is_some_and(|f| !regular(&f.join(DB))) {
                 return Err("The selected library is missing.".into());
             }
-            let keep = data_dir.join(&swap.keep);
             fs::create_dir_all(&keep).map_err(err)?;
             shift(data_dir, &keep)?;
             swap.moved_out = true;
             write_swap(data_dir, &swap)?;
         }
-        shift(&from, data_dir)?;
-        if !regular(&data_dir.join(DB)) {
-            return Err("The restored database is missing.".into());
+        if let Some(from) = &from {
+            shift(from, data_dir)?;
+            if !regular(&data_dir.join(DB)) {
+                return Err("The restored database is missing.".into());
+            }
         }
         fs::remove_file(&marker).map_err(err)?;
-        // Goes only when it is empty.
-        let _ = fs::remove_dir(&from);
+        if let Some(from) = from {
+            // Goes only when it is empty.
+            let _ = fs::remove_dir(from);
+        }
         Ok(())
     };
-    work().map_err(|e| format!("The restore could not be finished: {e}"))
+    work().map_err(|e| format!("Moving the library could not be finished: {e}"))
+}
+
+/// The library's key. Nothing when there is a library and its key is gone.
+/// A move that was cut off is finished first: until then it can look as if
+/// there were no library.
+pub(crate) fn find_key(
+    data_dir: &Path,
+    secrets: &dyn SecretStore,
+) -> CmdResult<Option<StorageKey>> {
+    at_start(data_dir)?;
+    match secrets.key_for(&data_dir.join(DB)) {
+        Ok(key) => Ok(Some(key)),
+        Err(StorageError::KeyMissing) => Ok(None),
+        Err(e) => Err(err(e)),
+    }
 }
 
 /// Runs at every start, before the library is opened.
-pub(crate) fn at_start(data_dir: &Path) -> CmdResult<()> {
+fn at_start(data_dir: &Path) -> CmdResult<()> {
     finish_swap(data_dir)?;
     // Unpacked copies that were never confirmed. The backups still have them.
     for entry in fs::read_dir(data_dir).map_err(err)?.flatten() {
@@ -862,7 +886,7 @@ struct Shown {
     books: usize,
 }
 
-/// A library that was set aside by a restore.
+/// A library that was set aside.
 #[derive(Serialize)]
 struct Aside {
     name: String,
@@ -1118,7 +1142,7 @@ pub(crate) async fn restore_library(
         *embed = gzre_inference::EmbeddingPool::new();
         let _storage = state.storage()?;
         confirm(dir, &from, &state.key)?;
-        plan_swap(dir, &name)?;
+        plan_swap(dir, Some(&name))?;
         app.restart()
     })
     .await
@@ -1151,16 +1175,25 @@ pub(crate) fn why_closed(error: &StorageError) -> String {
     }
 }
 
-/// Shown instead of the app when the library can't be opened. With `library`
-/// the learner can restore a backup; without it they can only quit.
-pub(crate) fn rescue(reason: String, library: Option<(PathBuf, StorageKey)>) -> ! {
+pub(crate) const KEY_LOST: &str = "The key to your library is no longer in this Mac's keychain. Your books and notes are still on this Mac, but the library opens only with that key. Your backups need the same key.\n\nNothing was changed or deleted. If you can bring the old keychain back, quit and do that first. Then open the app again.\n\nYou can also start with an empty library. If you saved a library copy, you can bring it in there.";
+const START_EMPTY: &str = "Start with an empty library?\n\nThe app sets your old library aside and deletes nothing. You find it in Settings, Backups. It still opens only with its old key.\n\nThe app makes a new key for the empty library. If the old keychain comes back later, the app can't switch to the old library by itself. Cancel if you still hope to bring it back.\n\nYou can bring in a library copy in Settings, Library copy.";
+
+/// What the learner can do when the library can't be opened, beside quitting.
+pub(crate) enum Way {
+    Quit,
+    Restore(PathBuf, StorageKey),
+    StartEmpty(PathBuf),
+}
+
+/// Shown instead of the app when the library can't be opened.
+pub(crate) fn rescue(reason: String, way: Way) -> ! {
     let mut context = crate::context();
     context.config_mut().app.windows.clear();
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(move |app| {
             let app = app.handle().clone();
-            std::thread::spawn(move || offer(&app, &reason, library));
+            std::thread::spawn(move || offer(&app, &reason, way));
             Ok(())
         })
         .build(context);
@@ -1171,7 +1204,7 @@ pub(crate) fn rescue(reason: String, library: Option<(PathBuf, StorageKey)>) -> 
     std::process::exit(1)
 }
 
-fn offer(app: &AppHandle, reason: &str, library: Option<(PathBuf, StorageKey)>) {
+fn offer(app: &AppHandle, reason: &str, way: Way) {
     use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
     let ask = |text: String, yes: &str, no: &str| {
         app.dialog()
@@ -1181,15 +1214,28 @@ fn offer(app: &AppHandle, reason: &str, library: Option<(PathBuf, StorageKey)>) 
             .buttons(MessageDialogButtons::OkCancelCustom(yes.into(), no.into()))
             .blocking_show()
     };
-    let Some((data_dir, key)) =
-        library.filter(|(dir, _)| matches!(dir.join(MARKER).try_exists(), Ok(false)))
-    else {
-        app.dialog()
-            .message(reason)
-            .title("Your library can't be opened")
-            .kind(MessageDialogKind::Error)
-            .blocking_show();
-        return app.exit(1);
+    let (data_dir, key) = match way {
+        Way::Restore(dir, key) if matches!(dir.join(MARKER).try_exists(), Ok(false)) => (dir, key),
+        Way::StartEmpty(dir) => {
+            let mut text = reason.to_string();
+            while ask(text.clone(), "Start an empty library…", "Quit") {
+                if ask(START_EMPTY.into(), "Start empty", "Cancel") {
+                    match plan_swap(&dir, None) {
+                        Ok(()) => app.restart(),
+                        Err(e) => text = e,
+                    }
+                }
+            }
+            return app.exit(1);
+        }
+        _ => {
+            app.dialog()
+                .message(reason)
+                .title("Your library can't be opened")
+                .kind(MessageDialogKind::Error)
+                .blocking_show();
+            return app.exit(1);
+        }
     };
     let mut text = format!(
         "{reason}\n\nNothing was deleted. You can restore a backup. The library that can't be opened is kept beside it."
@@ -1214,7 +1260,7 @@ fn offer(app: &AppHandle, reason: &str, library: Option<(PathBuf, StorageKey)>) 
                 question += "\n\nInternet access and cloud AI will be off. You can turn them on again in Settings.";
             }
             if ask(question, "Restore it", "Cancel") {
-                plan_swap(&data_dir, &ready.stage).map(Some)
+                plan_swap(&data_dir, Some(&ready.stage)).map(Some)
             } else {
                 let _ = fs::remove_dir_all(data_dir.join(&ready.stage));
                 Ok(None)
@@ -1233,6 +1279,7 @@ fn offer(app: &AppHandle, reason: &str, library: Option<(PathBuf, StorageKey)>) 
 mod tests {
     use super::*;
     use crate::{PdfiumEngine, import_book};
+    use gzre_storage::MemorySecretStore;
 
     struct Home {
         dir: PathBuf,
@@ -1414,7 +1461,7 @@ mod tests {
         drop(live);
         let stage = h.lib().join(&ready.stage);
         confirm(&h.lib(), &stage, &h.key).unwrap();
-        plan_swap(&h.lib(), &ready.stage).unwrap();
+        plan_swap(&h.lib(), Some(&ready.stage)).unwrap();
         at_start(&h.lib()).unwrap();
         let live = h.storage();
         assert_eq!(
@@ -1494,7 +1541,7 @@ mod tests {
         fs::create_dir_all(&empty).unwrap();
         let ready = prepare(&empty, &h.key, &h.newest(), None).unwrap();
         assert!(ready.lost.is_empty() && ready.books.len() == 1);
-        plan_swap(&empty, &ready.stage).unwrap();
+        plan_swap(&empty, Some(&ready.stage)).unwrap();
         at_start(&empty).unwrap();
         let storage = Storage::open(empty.join(DB), &h.key).unwrap();
         let assets = AssetStore::new(empty.join("assets"), 1 << 26).unwrap();
@@ -1589,7 +1636,7 @@ mod tests {
         let ready = prepare(&h.lib(), &h.key, &h.newest(), Some(&live)).unwrap();
         assert_eq!(h.note(), "second", "checking changes nothing");
         // Still open here, so its newest writes are in a file of their own.
-        plan_swap(&h.lib(), &ready.stage).unwrap();
+        plan_swap(&h.lib(), Some(&ready.stage)).unwrap();
         at_start(&h.lib()).unwrap();
         drop(live);
         assert_eq!(h.note(), "first");
@@ -1605,7 +1652,7 @@ mod tests {
             .map(|e| e.file_name().to_string_lossy().to_string())
             .find(|n| n.starts_with(KEPT))
             .unwrap();
-        plan_swap(&h.lib(), &kept).unwrap();
+        plan_swap(&h.lib(), Some(&kept)).unwrap();
         at_start(&h.lib()).unwrap();
         assert_eq!(h.note(), "second");
         assert!(h.files().iter().all(|(path, sha)| good(path, sha)));
@@ -1621,7 +1668,7 @@ mod tests {
             h.storage().set_setting("note", &"second").unwrap();
             let ready = prepare(&h.lib(), &h.key, &h.newest(), Some(&h.storage())).unwrap();
             let swap = |moved_out| Swap {
-                from: ready.stage.clone(),
+                from: Some(ready.stage.clone()),
                 keep: format!("{KEPT}1"),
                 moved_out,
             };
@@ -1649,10 +1696,100 @@ mod tests {
         }
         // A missing source could indicate a partial swap. Preserve the marker.
         let h = home();
-        plan_swap(&h.lib(), "restore-gone").unwrap();
+        plan_swap(&h.lib(), Some("restore-gone")).unwrap();
         assert!(at_start(&h.lib()).is_err());
-        assert!(plan_swap(&h.lib(), "restore-other").is_err());
+        assert!(plan_swap(&h.lib(), Some("restore-other")).is_err());
         assert_eq!(h.note(), "first");
+    }
+
+    /// Every file with its bytes, to see that nothing changed.
+    fn contents(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+        let files = walk(dir).into_iter().filter(|p| p.is_file());
+        files.map(|p| (p.clone(), fs::read(&p).unwrap())).collect()
+    }
+
+    #[test]
+    fn a_lost_key_changes_nothing_until_the_learner_decides() {
+        let h = home();
+        let (lost, before) = (MemorySecretStore::new(), contents(&h.lib()));
+        for _ in 0..2 {
+            assert!(find_key(&h.lib(), &lost).unwrap().is_none());
+        }
+        assert!(lost.database_key().unwrap().is_none(), "no new key");
+        assert_eq!(contents(&h.lib()), before);
+
+        // Without a library the first start makes a key and keeps it.
+        let new = h.dir.join("new");
+        fs::create_dir(&new).unwrap();
+        let key = find_key(&new, &lost).unwrap().unwrap();
+        assert_eq!(find_key(&new, &lost).unwrap().unwrap(), key);
+
+        // A restore that was cut off has no database in place for a moment.
+        let stage = h.lib().join("restore-test");
+        fs::create_dir(&stage).unwrap();
+        fs::rename(h.lib().join(DB), stage.join(DB)).unwrap();
+        let swap = Swap {
+            from: Some("restore-test".into()),
+            keep: "before-restore-1".into(),
+            moved_out: true,
+        };
+        write_swap(&h.lib(), &swap).unwrap();
+        let lost = MemorySecretStore::new();
+        assert!(find_key(&h.lib(), &lost).unwrap().is_none());
+        assert!(lost.database_key().unwrap().is_none());
+        assert_eq!(h.note(), "first");
+    }
+
+    /// The app can stop after any single move here too.
+    #[test]
+    fn a_library_without_its_key_is_set_aside_whole() {
+        for moves in 0..4 {
+            let h = home();
+            let (lib, lost) = (h.lib(), MemorySecretStore::new());
+            let files = h.files();
+            plan_swap(&lib, None).unwrap();
+            let marker = fs::read(lib.join(MARKER)).unwrap();
+            let mut swap: Swap = serde_json::from_slice(&marker).unwrap();
+            let keep = lib.join(&swap.keep);
+            fs::create_dir_all(&keep).unwrap();
+            if moves > 0 {
+                fs::rename(lib.join(DB), keep.join(DB)).unwrap();
+            }
+            if moves > 1 {
+                fs::rename(lib.join("assets"), keep.join("assets")).unwrap();
+            }
+            if moves > 2 {
+                swap.moved_out = true;
+                write_swap(&lib, &swap).unwrap();
+            }
+
+            let key = find_key(&lib, &lost).unwrap().expect("a new key");
+            assert!(key != h.key && !lib.join(MARKER).exists(), "{moves}");
+            let new = Storage::open(lib.join(DB), &key).unwrap();
+            assert!(list_books(&new).unwrap().is_empty());
+            for (path, sha) in files {
+                let place = path.strip_prefix(&lib).unwrap();
+                assert!(!path.exists() && good(&keep.join(place), &sha));
+            }
+
+            // The new key doesn't open it and doesn't harm it. The old one does.
+            let e = confirm(&lib, &keep, &key).unwrap_err();
+            assert!(e.contains("keychain"), "{e}");
+            let old = Storage::open(keep.join(DB), &h.key).unwrap();
+            assert_eq!(old.setting::<String>("note").unwrap().unwrap(), "first");
+            old.check().unwrap();
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_library_behind_a_link_is_not_planned_to_move() {
+        let h = home();
+        let away = h.dir.join("away");
+        fs::rename(h.lib().join("assets"), &away).unwrap();
+        std::os::unix::fs::symlink(&away, h.lib().join("assets")).unwrap();
+        assert!(plan_swap(&h.lib(), None).is_err());
+        assert!(!h.lib().join(MARKER).exists());
     }
 
     #[test]
@@ -1664,7 +1801,7 @@ mod tests {
         write_swap(
             &h.lib(),
             &Swap {
-                from: "restore-test".into(),
+                from: Some("restore-test".into()),
                 keep: "before-restore-1".into(),
                 moved_out: true,
             },

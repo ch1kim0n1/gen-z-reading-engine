@@ -121,8 +121,8 @@ impl Drop for InFlight<'_> {
 }
 
 impl AppState {
-    /// Where the library is, and what opens it.
-    fn find() -> CmdResult<(PathBuf, KeyringSecretStore, StorageKey)> {
+    /// Where the library is, and where its key is kept.
+    fn find() -> CmdResult<(PathBuf, KeyringSecretStore)> {
         let data_dir = match std::env::var_os("GZRE_DATA_DIR") {
             Some(path) if !path.is_empty() => PathBuf::from(path),
             _ => default_data_dir().map_err(err)?,
@@ -142,14 +142,11 @@ impl AppState {
                 return Err("Set a separate smoke data folder and service.".into());
             }
         }
-        let secrets = KeyringSecretStore::new(service);
-        let key = secrets.get_or_create_database_key().map_err(err)?;
-        Ok((data_dir, secrets, key))
+        Ok((data_dir, KeyringSecretStore::new(service)))
     }
 
     fn open(data_dir: &Path, secrets: KeyringSecretStore, key: StorageKey) -> CmdResult<Self> {
-        backup::at_start(data_dir)?;
-        let db_path = data_dir.join("foundation.sqlite");
+        let db_path = data_dir.join(backup::DB);
         let storage = Storage::open(&db_path, &key).map_err(|e| backup::why_closed(&e))?;
         let assets = AssetStore::new(data_dir.join("assets"), ASSET_QUOTA_BYTES).map_err(err)?;
         Ok(Self {
@@ -3604,13 +3601,19 @@ fn context() -> tauri::Context {
 }
 
 fn main() {
-    let (data_dir, secrets, key) = match AppState::find() {
+    use backup::Way;
+    let (data_dir, secrets) = match AppState::find() {
         Ok(found) => found,
-        Err(error) => backup::rescue(error, None),
+        Err(error) => backup::rescue(error, Way::Quit),
+    };
+    let key = match backup::find_key(&data_dir, &secrets) {
+        Ok(Some(key)) => key,
+        Ok(None) => backup::rescue(backup::KEY_LOST.into(), Way::StartEmpty(data_dir)),
+        Err(error) => backup::rescue(error, Way::Quit),
     };
     let state = match AppState::open(&data_dir, secrets, key.clone()) {
         Ok(state) => Arc::new(state),
-        Err(error) => backup::rescue(error, Some((data_dir, key))),
+        Err(error) => backup::rescue(error, Way::Restore(data_dir, key)),
     };
     state.start_indexer();
     tauri::Builder::default()
