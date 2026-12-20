@@ -96,4 +96,4 @@ If approved, the build comes in this order, each step in its own PR:
 
 Then the beta.2 build, which still waits for the owner's production update key (ADR 0020), and the cohort with the owner's choice of testers and their consent.
 
-The owner accepted this protocol on 2026-12-20, with option B and the targets proposal for O06 as written. Still with the owner: checking that chapters I, II and IV are of similar difficulty, which happens when the owner checks the study content in step 1.
+The owner accepted this protocol on 2026-12-20, with option B and the targets proposal for O06 as written. The owner accepted the study content on 2026-12-20 ("Approve content"), including the match of chapters I, II and IV (PR #202).

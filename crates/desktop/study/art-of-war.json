@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "Draft for the owner's check (ADR 0022, step 1). Written with AI help from the Giles translation; nothing here is approved yet.",
+  "status": "Accepted by the owner on 2026-12-20 (\"Approve content\"), chapter match included (ADR 0022, step 1). Written with AI help from the Giles translation.",
   "book": {
     "title": "The Art of War",
     "author": "Sun Tzu",
