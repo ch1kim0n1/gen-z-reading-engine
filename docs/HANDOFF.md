@@ -9,7 +9,7 @@ Date: 2026-12-19. Phase: milestone 0.6 accepted, 0.7 in progress (P01, P02 and P
 - New stored learning data must be added to `forget_learning` in `crates/desktop/src/privacy.rs`, or deleting the history misses it. A page that keeps progress in memory must listen for `history-deleted`.
 - A new folder in the data folder belongs in `uses` in `crates/desktop/src/space.rs`, or it counts as "Other".
 - An error that names "Settings, Privacy" or "Settings, Storage" opens that page (`failOrSetup` in `ui/src/App.tsx`).
-- The owner accepted P-05 on 2026-12-19 ("Accept P-05") with the checks under "Not run" open. Waiting for the owner: ADR 0017, the VD01 signoff, and whether book files, recordings and pictures should be encrypted. They are ordinary files, and the beta 1 release note says "An encrypted library".
+- The owner accepted P-05 on 2026-12-19 ("Accept P-05") with the checks under "Not run" open. ADR 0017 was accepted the same day. Waiting for the owner: the VD01 signoff, and whether book files, recordings and pictures should be encrypted. They are ordinary files, and the beta 1 release note says "An encrypted library".
 - Evidence and checks not run: docs/evidence/p05.
 
 ## 2026-12-19: UI upgrade, one set of sizes (Claude, branch agent/ui-sizes, issue #169)
