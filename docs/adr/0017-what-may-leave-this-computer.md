@@ -1,7 +1,7 @@
 # ADR 0017: The learner decides what may leave this computer
 
 Date: 2026-12-19
-Status: Proposed. The owner has not approved it yet.
+Status: Accepted by the owner on 2026-12-19 ("Approve ADR 0017").
 Related: issue #49 (P05), discovery decisions 49, 50, 72 and 78, ADR 0009, ADR 0014
 
 ## Problem
