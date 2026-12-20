@@ -3,6 +3,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { AnimatePresence, motion } from "motion/react";
 import { Check, Cloud, Laptop } from "lucide-react";
 import { api } from "./api";
+import { useFocusBack } from "./Comfort";
 import { reducedMotion } from "./Play";
 import markSvg from "./assets/brand/mark.svg?raw";
 
@@ -54,6 +55,7 @@ export default function Guide({ onSettings, onAdd, onClose, fail }: {
   onClose: () => void;
   fail: (e: unknown) => void;
 }) {
+  const focusBack = useFocusBack();
   const [step, setStep] = useState(0);
   const [mapped, setMapped] = useState(false);
   const [where, setWhere] = useState<Where | null>(null);
@@ -106,6 +108,7 @@ export default function Guide({ onSettings, onAdd, onClose, fail }: {
           <Dialog.Content
             className="modal guide"
             aria-describedby={undefined}
+            onCloseAutoFocus={focusBack}
             onOpenAutoFocus={(e) => (e.preventDefault(), heading.current?.focus())}
             // A stray click beside the guide should not end it.
             onInteractOutside={(e) => e.preventDefault()}
