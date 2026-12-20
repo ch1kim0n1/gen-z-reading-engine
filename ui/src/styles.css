@@ -92,6 +92,8 @@ h1 { letter-spacing: -0.02em; }
 .channel label { display: inline-flex; align-items: center; gap: var(--size-8); min-height: 24px; }
 .channel input { accent-color: var(--accent-ink); }
 .channel p { margin: 0; }
+.whats-new h3 { margin: var(--size-12) 0 var(--size-4); font-size: inherit; font-weight: var(--weight-medium); }
+.whats-new ul, ul.whats-new { margin: 0 0 var(--size-12); padding-left: var(--size-24); display: grid; gap: var(--size-4); max-height: 40vh; overflow-y: auto; }
 .update-notice .turning { animation: spin 3s linear infinite; }
 /* Takes no room: it sits over the bottom left corner, above the player. Its own background keeps it readable over a list or a page. */
 .version-mark { position: relative; flex: none; height: 0; z-index: 1; pointer-events: none; }
