@@ -37,6 +37,16 @@ On 2026-12-20, with all five versions built again, one install went through the 
 4. 8 to 10: the library step failed and the app asked. The owner pressed "Go back to 1.0.0-beta.8". Version 8 opened with arXiv on.
 5. 8 to 12: version 12 stopped before its window. At the next start the app asked, the owner pressed "Go back to 1.0.0-beta.8", and version 8 opened its library with arXiv on.
 
+### Round 3, one-click update on main
+
+On 2026-12-20, on main at 72132af, two test versions were built with the script above (`20:good 21:good`) and a new key made for the run. The server on this Mac offered 1.0.0-beta.21 to 1.0.0-beta.20, in a new library.
+
+1. Version 20 showed "Update available" in the top bar and the update dialog. The owner pressed the update button once.
+2. The app fetched the signature and the file, checked them, changed places and started as version 21 (`one-click-updating.jpg`, `one-click-updated.jpg`). The corner shows 1.0.0-beta.21 and the notice is gone.
+3. The update record says from 1.0.0-beta.20 to 1.0.0-beta.21, started and working. `codesign --verify --deep` on the app in place passes.
+
+macOS asked no question in this run.
+
 The questions in steps 5 and 8 are alerts drawn by macOS, so there are no pictures of them. What each press did was read from the version and the files on the disk, and from the app that started.
 
 ## Tests
