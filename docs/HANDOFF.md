@@ -2,13 +2,14 @@
 
 Date: 2026-12-19. Phase: milestone 0.6 accepted, 0.7 in progress (P01, P02 and P05 accepted). Milestones 0.1 to 0.3, 0.5 and 0.6 signed off (gates #1, #2, #3, #5 and #6 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
 
-## 2026-12-19: a missing library key (Claude, branch agent/missing-key, issue #184)
+## 2026-12-19: a missing library key (Claude, branches agent/missing-key and agent/wrong-key, issues #184 and #186)
 
 - The app makes a key only when there is no library yet (`key_for` in `crates/storage/src/secrets.rs`). With a library and no key it changes nothing, says so, and offers Quit or an empty library (`find_key` and `offer` in `crates/desktop/src/backup.rs`).
 - Setting the old library aside uses the restore's own move (`Swap` without `from`), so a move that was cut off is finished at the next start.
 - The owner approved ADR 0019 on 2026-12-19 ("Approve ADR 0019"). It changes one part of ADR 0011, because a backup can't help when the key is lost.
-- Not covered: a learner whose key was lost before this change already has a new key that doesn't fit, and still gets only a backup or Quit.
-- Evidence and checks not run: docs/evidence/missing-key.
+- A library that can't be read with its key (`StorageError::unreadable`: a key replaced by an older version, or a damaged file) gets the empty library beside the backups. Quit must stay the last button: an alert that is dismissed counts as that one.
+- agent/wrong-key is on top of agent/missing-key. Merge that one first.
+- Evidence and checks not run: docs/evidence/missing-key and docs/evidence/wrong-key.
 
 ## 2026-12-19: encrypting the files on the disk, design only (Claude, branch agent/encrypt-files-adr, issue #181)
 

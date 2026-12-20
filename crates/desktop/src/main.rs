@@ -145,10 +145,17 @@ impl AppState {
         Ok((data_dir, KeyringSecretStore::new(service)))
     }
 
-    fn open(data_dir: &Path, secrets: KeyringSecretStore, key: StorageKey) -> CmdResult<Self> {
+    /// The error has the reason, and whether the file can't be read with the key.
+    fn open(
+        data_dir: &Path,
+        secrets: KeyringSecretStore,
+        key: StorageKey,
+    ) -> Result<Self, (String, bool)> {
         let db_path = data_dir.join(backup::DB);
-        let storage = Storage::open(&db_path, &key).map_err(|e| backup::why_closed(&e))?;
-        let assets = AssetStore::new(data_dir.join("assets"), ASSET_QUOTA_BYTES).map_err(err)?;
+        let storage =
+            Storage::open(&db_path, &key).map_err(|e| (backup::why_closed(&e), e.unreadable()))?;
+        let assets = AssetStore::new(data_dir.join("assets"), ASSET_QUOTA_BYTES)
+            .map_err(|e| (err(e), false))?;
         Ok(Self {
             db_path,
             key,
@@ -3613,7 +3620,7 @@ fn main() {
     };
     let state = match AppState::open(&data_dir, secrets, key.clone()) {
         Ok(state) => Arc::new(state),
-        Err(error) => backup::rescue(error, Way::Restore(data_dir, key)),
+        Err((error, unreadable)) => backup::rescue(error, Way::Restore(data_dir, key, unreadable)),
     };
     state.start_indexer();
     tauri::Builder::default()
