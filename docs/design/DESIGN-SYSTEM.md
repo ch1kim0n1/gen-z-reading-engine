@@ -60,7 +60,7 @@ Built in OKLCH (perceptual), checked against WCAG 2 contrast. Primitive scales f
 
 **Evidence:** good `#7DD89F` on `#152F1F`; problem `#F98F87` on `#3D1B18`. Warnings use star gold. Every state also has a word or a symbol, never color alone.
 
-**Inside a book**, the same semantic roles are filled from the cover by `ui/src/palette.ts` (already contrast-checked: body text 10:1 or more, secondary 6:1, faint text and accent 5:1, so small text stays above 4.5:1 on cards too). Surfaces and borders inside a book are mixed from the book's ink and paper, so every component works on any cover without a per-book stylesheet.
+**Inside a book**, the same semantic roles are filled from the cover by `ui/src/palette.ts` (already contrast-checked: body text 10:1 or more, secondary 6.5:1, faint text and accent 5.6:1, so small text stays above 4.5:1 on cards too). Surfaces and borders inside a book are mixed from the book's ink and paper, so every component works on any cover without a per-book stylesheet.
 
 ## Type
 
@@ -77,7 +77,7 @@ Rules: sentence case everywhere. No all-caps labels and no tracked-out eyebrows.
 
 ## Space, shape, depth
 
-- **Spacing** on a 4 px base: 4, 8, 12, 16, 24, 32, 48, 64, 96.
+- **Spacing** on a 4 px base: 4, 8, 12, 16, 24, 32, 48, 64, 96. `npm run build` fails on a text size or gap in `styles.css` that is not a token. Nudges up to 3 px are allowed.
 - **Radii:** 4 (badges, chips), 6 (buttons, inputs), 10 (panels, menus, dialogs), 2 to 4 (book covers, which are objects, not cards). The switch is the only pill.
 - **Depth:** solid surfaces, one step lighter per layer, with a 1 px ring. Shadows only for things that float (menus, dialogs, toasts). No backdrop blur in content.
 

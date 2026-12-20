@@ -585,6 +585,7 @@ export function Reader({
             value={note}
             rows={3}
             maxLength={5000}
+            aria-label="Note"
             placeholder="Add a note…"
             onChange={(e) => setNote(e.target.value)}
             onKeyDown={(e) => e.key === "Escape" && setOpen(null)}

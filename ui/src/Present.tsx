@@ -2,6 +2,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { ChevronLeft, ChevronRight, Languages, Loader2, Play, Square, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { Block, Lesson, Translation } from "./api";
+import { useFocusBack } from "./Comfort";
 import { move, sameSpot, slidesFor, type At, type Depth } from "./slides";
 import { say, voicePrefs } from "./voice";
 
@@ -16,6 +17,7 @@ function spoken(block: Block | null, step: number, el: HTMLElement | null): stri
 }
 
 export function PresentView({ lesson, render, onClose }: { lesson: Lesson; render: (block: Block) => ReactNode; onClose: () => void }) {
+  const focusBack = useFocusBack();
   const [depth, setDepth] = useState<Depth>(() => (localStorage.getItem("presentDepth") === "overview" ? "overview" : "full"));
   const slides = useMemo(() => slidesFor(lesson.blocks, depth), [lesson.blocks, depth]);
   const [at, setAt] = useState<At>({ slide: 0, step: 0 });
@@ -76,7 +78,8 @@ export function PresentView({ lesson, render, onClose }: { lesson: Lesson; rende
     <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
       {/* Inside the app element, so the book's colors apply. */}
       <Dialog.Portal container={document.querySelector<HTMLElement>(".app") ?? undefined}>
-        <Dialog.Content className="present" aria-describedby={undefined} onKeyDown={onKey}>
+        {/* It fills the window: only a message can be "outside", and closing that must not close this. */}
+        <Dialog.Content onCloseAutoFocus={focusBack} onInteractOutside={(e) => e.preventDefault()} className="present" aria-describedby={undefined} onKeyDown={onKey}>
           <div className="present-bar">
             <Dialog.Title className="present-title">{lesson.concept}</Dialog.Title>
             <div className="present-depth" role="group" aria-label="Depth">

@@ -29,6 +29,25 @@ export function applyComfort(c: Comfort = load()) {
   window.dispatchEvent(new Event("motionpref"));
 }
 
+/**
+ * `onCloseAutoFocus` for a Dialog.Content: closing gives the focus back to where it was.
+ * Radix does this only for a dialog opened by its own trigger. If that place goes away, with a
+ * removed book or a page that closes, the library button gets it.
+ */
+export function useFocusBack() {
+  const [from] = useState(() => document.activeElement as HTMLElement | null);
+  return (e: Event) => {
+    e.preventDefault();
+    // Settings opens the guide: the new dialog has the focus by now and keeps it.
+    const open = [...document.querySelectorAll('[role="dialog"][data-state="open"]')];
+    if (!from || from === document.body || open.some((d) => !d.contains(from))) return;
+    const home = document.querySelector<HTMLElement>(".brand");
+    (from.isConnected ? from : home)?.focus();
+    // shortcut: one look after the page change and the list reload, watch the element if those get slower.
+    setTimeout(() => document.activeElement === document.body && home?.focus(), 700);
+  };
+}
+
 /** A button with a small panel under it. Escape closes the panel and gives the focus back; a click outside closes it too. */
 export function Pop({ name, label, children }: { name: string; label: ReactNode; children: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false);

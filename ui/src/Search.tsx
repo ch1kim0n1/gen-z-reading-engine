@@ -2,6 +2,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { FileText, Highlighter, Search as SearchIcon, X } from "lucide-react";
 import { Fragment, useEffect, useState } from "react";
 import { api, type BookCard, type SearchResults } from "./api";
+import { useFocusBack } from "./Comfort";
 
 /** "<word>" markers from the index become <mark>; the text itself is verbatim. */
 // ponytail: a literal "<" or ">" in a book's text is read as a marker.
@@ -35,6 +36,7 @@ export default function Search({
   onOpen: (bookId: string, bookTitle: string, page: number, find: string) => void;
   onClose: () => void;
 }) {
+  const focusBack = useFocusBack();
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<Scope>(book ? { kind: "book", ...book } : { kind: "all" });
   const [collections, setCollections] = useState<string[]>([]);
@@ -72,7 +74,7 @@ export default function Search({
     <Dialog.Root open onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal>
         <Dialog.Overlay className="overlay">
-          <Dialog.Content className="modal search-sheet" aria-describedby={undefined}>
+          <Dialog.Content onCloseAutoFocus={focusBack} className="modal search-sheet" aria-describedby={undefined}>
             <Dialog.Title className="sr-only">Search your books</Dialog.Title>
             <div className="search-field">
               <SearchIcon size={17} aria-hidden />

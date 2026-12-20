@@ -2,6 +2,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Plus, Sparkles, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, type BookCard, type Organization, type RemovalPreview } from "./api";
+import { useFocusBack } from "./Comfort";
 import { Cover } from "./App";
 import { player } from "./player";
 
@@ -81,6 +82,7 @@ export default function BookSheet({
   onOpenEdition: (id: string) => void;
   fail: (e: unknown) => void;
 }) {
+  const focusBack = useFocusBack();
   const [org, setOrg] = useState<Organization | null>(null);
   const [suggesting, setSuggesting] = useState(false);
   const [removing, setRemoving] = useState<RemovalPreview | null>(null);
@@ -121,7 +123,7 @@ export default function BookSheet({
     <Dialog.Root open onOpenChange={(o) => !o && onClose(changed)}>
       <Dialog.Portal>
         <Dialog.Overlay className="overlay">
-          <Dialog.Content className="modal book-sheet" aria-describedby={undefined}>
+          <Dialog.Content onCloseAutoFocus={focusBack} className="modal book-sheet" aria-describedby={undefined}>
             <header className="sheet-head">
               <Cover bookId={book.id} title={book.title} author={book.creators[0]} />
               <div>

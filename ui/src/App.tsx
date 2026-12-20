@@ -22,6 +22,7 @@ import {
   type ProviderKey,
   type VoiceModel,
 } from "./api";
+import { useFocusBack } from "./Comfort";
 import { listen } from "@tauri-apps/api/event";
 import * as Collapsible from "@radix-ui/react-collapsible";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -594,8 +595,14 @@ async function mainColor(url: string): Promise<CoverColor | null> {
   const [w, h] = [40, 60];
   const ctx = Object.assign(document.createElement("canvas"), { width: w, height: h }).getContext("2d");
   if (!ctx) return null;
-  ctx.drawImage(img, 0, 0, w, h);
-  const px = ctx.getImageData(0, 0, w, h).data;
+  // WebKit sometimes draws nothing right after decode() resolves, so draw again until something is there.
+  let px = new Uint8ClampedArray();
+  for (let tries = 0; tries < 20 && !px.some(Boolean); tries++) {
+    if (tries) await new Promise((r) => setTimeout(r, 50));
+    ctx.drawImage(img, 0, 0, w, h);
+    px = ctx.getImageData(0, 0, w, h).data;
+  }
+  if (!px.some(Boolean)) return null;
   const buckets = new Map<number, [number, number, number, number]>();
   for (let i = 0; i < px.length; i += 4) {
     const [r, g, b] = [px[i], px[i + 1], px[i + 2]];
@@ -1037,9 +1044,9 @@ export function Thinking({ title, tip, onCancel }: { title: string; tip: string;
 
 /** Concept orb colours, matching .concept.done / .pending in styles.css. */
 const ORB: Record<string, string> = {
-  done: "hsla(140, 55%, 45%, 0.85)",
-  pending: "hsla(42, 95%, 52%, 0.9)",
-  "": "hsla(0, 0%, 100%, 0.09)",
+  done: "var(--good-wash)",
+  pending: "var(--accent-wash)",
+  "": "var(--bg)",
 };
 
 function BookView({
@@ -1409,6 +1416,7 @@ function SettingsModal({
   onGuide: () => void;
   fail: (e: unknown) => void;
 }) {
+  const focusBack = useFocusBack();
   const [problem, setProblem] = useState(reason);
   const [s, setS] = useState<SettingsData | null>(null);
   const [key, setKey] = useState("");
@@ -1524,6 +1532,7 @@ function SettingsModal({
             className="modal settings"
             aria-describedby={undefined}
             // Start in the key field, not on the first provider chip.
+            onCloseAutoFocus={focusBack}
             onOpenAutoFocus={(e) => {
               e.preventDefault();
               const dialog = e.currentTarget as HTMLElement;

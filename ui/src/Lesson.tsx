@@ -631,7 +631,7 @@ export function LessonView({
         <p className="thinking-tip">
           The AI's answer couldn't be used. Trying again usually works.
         </p>
-        <div className="row" style={{ display: "flex", gap: 10 }}>
+        <div className="row" style={{ display: "flex", gap: "var(--size-8)" }}>
           <button className="btn primary" onClick={() => load(true)}>
             <RefreshCw size={13} /> Try again
           </button>
@@ -1192,6 +1192,7 @@ export function LessonView({
                   value={noteText}
                   rows={3}
                   maxLength={5000}
+                  aria-label="Note"
                   placeholder="Add a note…"
                   onChange={(e) => setNoteText(e.target.value)}
                   onKeyDown={(e) => e.key === "Escape" && setOpen(null)}
@@ -1481,6 +1482,7 @@ function ChatPanel({
           value={question}
           rows={2}
           maxLength={1000}
+          aria-label="Your question"
           placeholder="Ask about this concept…"
           onChange={(e) => setQuestion(e.target.value)}
           onKeyDown={(e) => {
@@ -1550,7 +1552,7 @@ function SourceDrawer({
           pages.map((p) => (
             <div className="source-page" key={p.page} data-page={p.page}>
               <div className="pno">
-                {unit.toUpperCase()} {p.page}
+                {Cap(unit)} {p.page}
               </div>
               <p>
                 {find && p.page === focus
@@ -2620,7 +2622,7 @@ function ExplainBack({
   return (
     <div className="card explain-back">
       <div className="kicker">Explain it back</div>
-      <h3>Say it in your own words</h3>
+      <h3 className="block-title">Say it in your own words</h3>
       <p className="muted">
         Two or three sentences, as if telling a friend. The AI compares it with
         the chapter and shows what you missed.
@@ -2692,6 +2694,7 @@ function ExplainBack({
         </div>
       )}
       <textarea
+        aria-label="Your explanation"
         value={text}
         rows={4}
         maxLength={3000}

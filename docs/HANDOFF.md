@@ -2,12 +2,20 @@
 
 Date: 2026-12-19. Phase: milestone 0.6 accepted, 0.7 in progress (P01 and P02 accepted). Milestones 0.1 to 0.3, 0.5 and 0.6 signed off (gates #1, #2, #3, #5 and #6 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
 
+## 2026-12-19: UI upgrade, one set of sizes (Claude, branch agent/ui-sizes, issue #169)
+
+- `npm run build` runs `ui/check-styles.mjs` first. It stops on a raw text size or gap in `ui/src/styles.css`: use a token from `ui/src/tokens.css`.
+- Light pages (a light cover, or the paper theme) have their own figure colors. Use `--text`, `--field` and `color-mix` with `--text` for lines and fills, never a fixed white.
+- A new dialog that is opened without a Radix trigger needs `onCloseAutoFocus={useFocusBack()}` (`ui/src/Comfort.tsx`), or the focus is lost when it closes.
+- `.route` is its own layer, so a page's `z-index` never reaches over a dialog. A full-window view opened from a page must be a portal into `.app`, as in `ui/src/Manga.tsx`.
+- All four parts of #169 are built. Left for the owner: the VD01 signoff. Not run: a screen reader by ear, Windows, the desktop window with books in it.
+- Evidence and checks not run: docs/evidence/ui-sizes.
+
 ## 2026-12-19: UI upgrade, Paths, Knowledge, Stats, Across and Settings (Claude, branch agent/ui-pages, issue #169)
 
 - Paths, Knowledge, Stats and Across books share Home's page (`.page`, `.hero`). Settings stays a window. `BookWorld` in `ui/src/App.tsx` draws a panel in one book's colors. `Constellation` and `Stack` in `ui/src/Charts.tsx` replace the ring and the number cards.
 - `.route:has(> .page)` is what lets a page scroll. A new page needs the class `page` on its outer element.
 - Settings sections are grouped in `SETTINGS` in `ui/src/App.tsx`. Each section has its own error guard (`Broken`).
-- Next part: one set of text sizes and spacing, then the keyboard, screen reader and contrast checks for the rest of the app.
 - Evidence and checks not run: docs/evidence/ui-pages.
 
 ## 2026-12-19: version mark and update notice (Claude, branch agent/update-notice, issue #175)
