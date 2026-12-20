@@ -3159,6 +3159,7 @@ dependencies = [
  "gzre-domain",
  "hex",
  "keyring",
+ "ring",
  "rusqlite",
  "serde",
  "serde_json",
