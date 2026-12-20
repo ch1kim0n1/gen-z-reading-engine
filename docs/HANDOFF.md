@@ -9,7 +9,7 @@ Date: 2026-12-20. Phase: 0.8 started, A01 tester side built (#51). Milestone 0.7
 - The report holds command names and the tester's time of the last twenty errors, never the error words: provider errors can carry hosts, model names or key fragments.
 - The steps are marked in `ui/src/api.ts` (book, question), `ui/src/Lesson.tsx` (lesson shown, cited place opened) and `ui/src/App.tsx` (resume from Home). A second import of the same book does not count.
 - There is no alpha channel and no switch in the app. The alpha build is 1.0.0-beta.2 with the ADR 0020 updater, after the owner makes the production key. Pausing is in `docs/alpha/PAUSE.md`.
-- With the owner: ADR 0021 approval, the five testers and their consent, the production update key, Apple signing. Evidence and checks not run: docs/evidence/a01.
+- The owner approved ADR 0021 on 2026-12-20 ("Approve ADR 0021"). Still with the owner: the five testers and their consent, the production update key, Apple signing. Evidence and checks not run: docs/evidence/a01.
 
 ## 2026-12-19: signed updates and release channels (Claude, branch agent/p06-updates, issue #50)
 
