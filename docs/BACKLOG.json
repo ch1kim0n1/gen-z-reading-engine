@@ -1422,9 +1422,7 @@
       ],
       "title": "Versioned backups, recovery and migrations",
       "status": "completed",
-      "evidence": [
-        "docs/evidence/p02/README.md, PR #158. Repair, restore, automatic restart and restore from the damaged-library alert passed. Checks not run are listed in the README. Owner accepted P-02 on 2026-12-18 (\"Accept P-02\"). VD01 signoff not given."
-      ],
+      "evidence": ["docs/evidence/p02/README.md, PR #158. Repair, restore, automatic restart and restore from the damaged-library alert passed. Checks not run are listed in the README. Owner accepted P-02 on 2026-12-18 (\"Accept P-02\"). VD01 signoff not given."],
       "visual_direction": [
         "VD01"
       ]
@@ -1438,9 +1436,7 @@
       ],
       "title": "Optional encrypted synchronization and self-hosting",
       "status": "testing",
-      "evidence": [
-        "docs/evidence/p03/README.md, PR #159. Case P-03 passed in the desktop app on 2026-12-19. Waiting for owner acceptance."
-      ]
+      "evidence": ["docs/evidence/p03/README.md, PR #159. Case P-03 passed in the desktop app on 2026-12-19. Waiting for owner acceptance."]
     },
     {
       "id": "P04",
@@ -1452,9 +1448,7 @@
       ],
       "title": "Permission-controlled plugin SDK and runtime",
       "status": "testing",
-      "evidence": [
-        "docs/evidence/p04/README.md, PR #160. Case P-04 passed in the desktop app on 2026-12-19. Waiting for owner acceptance."
-      ]
+      "evidence": ["docs/evidence/p04/README.md, PR #160. Case P-04 passed in the desktop app on 2026-12-19. Waiting for owner acceptance."]
     },
     {
       "id": "P05",
@@ -1467,9 +1461,7 @@
       ],
       "title": "Accessibility, privacy and storage controls",
       "status": "completed",
-      "evidence": [
-        "docs/evidence/p05/README.md, PR #179. Case P-05 run on macOS except VoiceOver by ear, a full disk and Windows. Owner accepted P-05 on 2026-12-19 (\"Accept P-05\"). ADR 0017 accepted 2026-12-19. VD01 signoff not given."
-      ],
+      "evidence": ["docs/evidence/p05/README.md, PR #179. Case P-05 run on macOS except VoiceOver by ear, a full disk and Windows. Owner accepted P-05 on 2026-12-19 (\"Accept P-05\"). ADR 0017 accepted 2026-12-19. VD01 signoff not given."],
       "visual_direction": [
         "VD01"
       ]
