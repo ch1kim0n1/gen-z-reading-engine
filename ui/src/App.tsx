@@ -99,6 +99,7 @@ import { Discover } from "./Discover";
 import { OutsideSettings } from "./Outside";
 import { NoteSync } from "./NoteSync";
 import { PrivacySettings } from "./Privacy";
+import { OlderFilesNotice } from "./OlderFiles";
 import { size, StorageSettings } from "./StorageSettings";
 import { Plugins } from "./Plugins";
 import { BackupSettings } from "./Backup";
@@ -530,6 +531,7 @@ export default function App() {
         }}
       />
 
+      <OlderFilesNotice onCopy={() => (setSettingsTab("copy"), setSettingsReason(""))} fail={fail} />
       {settingsReason !== null && (
         <SettingsModal
           reason={settingsReason}

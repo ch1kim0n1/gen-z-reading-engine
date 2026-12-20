@@ -149,6 +149,23 @@ impl Drop for Staged {
     }
 }
 
+/// Why a file of an older version was not encrypted.
+#[derive(Debug)]
+pub enum NotSealed {
+    /// It isn't there any more: moved or removed since.
+    Gone,
+    /// It can't be read, or it is not what its name says.
+    Damaged,
+    /// The encrypted one couldn't be written, for example on a full disk.
+    Unwritten(io::Error),
+}
+
+impl From<io::Error> for NotSealed {
+    fn from(e: io::Error) -> Self {
+        Self::Unwritten(e)
+    }
+}
+
 impl AssetStore {
     pub fn new(root: impl Into<PathBuf>, quota_bytes: u64, key: &StorageKey) -> AssetResult<Self> {
         let root = root.into();
@@ -278,6 +295,64 @@ impl AssetStore {
         self.remove_plain(&staged.place)
     }
 
+    /// Encrypts the plain file of an older version. Nothing is in use yet.
+    pub fn stage_plain(&self, place: &str) -> Result<Staged, NotSealed> {
+        let mut from = File::open(self.plain(place)).map_err(|e| match e.kind() {
+            io::ErrorKind::NotFound => NotSealed::Gone,
+            _ => NotSealed::Damaged,
+        })?;
+        let staged = self.stage::<NotSealed>(place, |to| {
+            let mut buffer = vec![0; 1 << 20];
+            loop {
+                match from.read(&mut buffer).map_err(|_| NotSealed::Damaged)? {
+                    0 => return Ok(()),
+                    n => to.write_all(&buffer[..n])?,
+                }
+            }
+        })?;
+        if staged.whole() {
+            Ok(staged)
+        } else {
+            Err(NotSealed::Damaged)
+        }
+    }
+
+    /// Whether the encrypted form is there and whole. The plain one is not asked.
+    pub fn sealed_is_whole(&self, place: &str) -> bool {
+        let found = File::open(self.sealed(place))
+            .and_then(|f| self.key.open(&self.key.name(place), f))
+            .and_then(|mut f| hash(&mut f));
+        found.is_ok_and(|found| content_hash(place).is_none_or(|h| h == found))
+    }
+
+    /// The places of all files that an older version left unencrypted. Covers
+    /// are left out, they can always be made again.
+    pub fn plain_places(&self) -> Vec<String> {
+        let mut places = vec![];
+        for kind in KINDS.iter().filter(|k| **k != COVERS) {
+            let files = files_in(&self.root.join(kind));
+            places.extend(files.iter().filter_map(|p| self.place_of(p)));
+        }
+        places.retain(|p| !p.rsplit('/').next().is_some_and(|n| n.starts_with('.')));
+        places
+    }
+
+    fn place_of(&self, path: &Path) -> Option<String> {
+        let inside = path.strip_prefix(&self.root).ok()?;
+        let parts: Option<Vec<&str>> = inside.iter().map(|c| c.to_str()).collect();
+        parts.map(|p| p.join("/"))
+    }
+
+    /// Deletes the covers an older version left. They are made again, encrypted.
+    pub fn clear_plain_covers(&self) -> io::Result<()> {
+        for path in files_in(&self.root.join(COVERS)) {
+            if let Some(place) = self.place_of(&path).filter(|p| named_hash(p).is_some()) {
+                self.remove_plain(&place)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Stores a file, encrypted.
     pub fn put(&self, place: &str, bytes: &[u8]) -> io::Result<()> {
         self.keep(self.stage(place, |to| to.write_all(bytes))?)
@@ -334,13 +409,7 @@ impl AssetStore {
             !name.is_some_and(|n| names.contains(n))
         });
         let mut plain = files_in(&self.root.join(kind));
-        plain.retain(|p| {
-            let place = p.strip_prefix(&self.root).ok().and_then(|p| {
-                let parts: Option<Vec<&str>> = p.iter().map(|c| c.to_str()).collect();
-                parts.map(|p| p.join("/"))
-            });
-            !place.is_some_and(|p| named.contains(&p))
-        });
+        plain.retain(|p| !self.place_of(p).is_some_and(|p| named.contains(&p)));
         sealed.append(&mut plain);
         sealed
     }
@@ -771,6 +840,43 @@ mod tests {
             fs::read_dir(store.root.join("tmp")).expect("tmp").count(),
             0
         );
+    }
+
+    /// None of these may ever give back bytes, or be taken for another file.
+    #[test]
+    fn a_wrong_key_a_changed_byte_a_cut_file_and_swapped_files_are_refused() {
+        let temp = TempDir::new().expect("temp");
+        let (_, store) = fixture(&temp);
+        let bytes: Vec<u8> = (0..2_500_000u32).map(|n| (n % 251) as u8).collect();
+        let [one, two] = ["outside/one.jpg", "outside/two.jpg"];
+        store.put(one, &bytes).expect("put");
+        store.put(two, &bytes).expect("put");
+        let [first, second] = [one, two].map(|p| store.on_disk(p).expect("there"));
+        let good = fs::read(&first).expect("read");
+        let refused = |what: &str| {
+            assert!(store.read(one).is_err(), "{what}");
+            assert!(!store.sealed_is_whole(one), "{what}");
+        };
+        let other = AssetStore::new(store.root.clone(), 1024, &StorageKey::generate());
+        let other = other.expect("store");
+        assert!(!other.has(one), "names need the key too");
+        fs::copy(&first, other.sealed(one)).expect("copy");
+        assert!(other.read(one).is_err(), "a wrong key");
+        for at in [0, 1, 20, 41, 60, 1_048_600, good.len() - 1] {
+            let mut changed = good.clone();
+            changed[at] ^= 1;
+            fs::write(&first, changed).expect("write");
+            refused(&format!("byte {at}"));
+        }
+        // Also cut exactly where a piece ends.
+        for len in [0, 10, 41, 500, 1_048_577, 2_097_153, good.len() - 1] {
+            fs::write(&first, &good[..len]).expect("write");
+            refused(&format!("cut to {len}"));
+        }
+        fs::copy(&second, &first).expect("copy");
+        refused("swapped");
+        fs::write(&first, &good).expect("write");
+        assert_eq!(store.read(one).expect("whole again"), bytes);
     }
 
     #[test]

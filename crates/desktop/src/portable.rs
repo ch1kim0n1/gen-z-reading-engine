@@ -1535,6 +1535,9 @@ mod tests {
     #[test]
     fn a_library_arrives_whole_on_a_clean_profile() {
         let (from, a, b) = full();
+        // One file is still as an older version left it. The copy is the same.
+        let audio = narration::place(&hash(AUDIO));
+        crate::moving::tests::make_plain(&from.dir, &from.assets, &audio, AUDIO);
         let (path, left_out) = from.copy(&[a.clone(), b.clone()], false);
         let mut to = shelf("to");
         let coming = look(&to.storage, &path).unwrap();
@@ -1589,8 +1592,10 @@ mod tests {
             to.storage.visual_profile(&bid).unwrap().unwrap().revision,
             3
         );
-        let audio = narration::place(&hash(AUDIO));
         assert_eq!(to.assets.read(&audio).unwrap(), AUDIO);
+        for path in gzre_assets::files_in(&to.dir.join("assets")) {
+            assert!(path.starts_with(to.dir.join("assets/sealed")), "{path:?}");
+        }
 
         // What belongs to this computer stays, and the file says so.
         assert_eq!(to.get(INFERENCE_SETTINGS_KEY), None);

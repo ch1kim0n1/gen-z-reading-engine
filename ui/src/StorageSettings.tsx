@@ -15,7 +15,7 @@ const KINDS: Record<SpaceKind, [string, string]> = {
   models: ["Models and voices", "Remove one in Models. It can be downloaded again."],
   before_restore: ["Libraries set aside", "Remove them in Backups. A backup you checked but didn't restore goes when the app next starts."],
   covers: ["Book covers", "Made again from your books when needed."],
-  leftovers: ["Unfinished files", "Left by an import or download that was cut off."],
+  leftovers: ["Unfinished and unused files", "From an import or download that was cut off, files nothing in your library uses, and the copy from before an update."],
   other: ["Other", "Small files the app needs."],
 };
 
@@ -78,9 +78,9 @@ export function StorageSettings({ reason, onGo }: { reason?: string; onGo: (tab:
       </section>
       <section className="setting">
         <h4>Clear what can be made again</h4>
-        <p className="muted">Book covers, and unfinished files older than a day. Nothing you made or imported is touched.</p>
+        <p className="muted">Book covers, and files older than a day that are unfinished or that nothing in your library uses. The copy of your notes and lessons from before the last update goes too: an older version of the app can then no longer open your library from it.</p>
         <AskFirst
-          label="Clear covers and unfinished files"
+          label="Clear covers and unused files"
           ask={`This frees up to ${size(of("covers") + of("leftovers"))}. Covers are drawn again from your books.`}
           yes="Clear"
           onYes={() => run(async () => {

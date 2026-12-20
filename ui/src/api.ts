@@ -584,8 +584,12 @@ export type Backups = {
   problem: string | null;
   damaged: { what: string; place: string; saved: boolean }[];
   backups: { path: string; name: string; made_at: string | null; books: number }[];
-  kept: { name: string; at: number; bytes: number }[];
+  kept: KeptLibrary[];
 };
+/** `plain`: its files are still unencrypted, from an older version. */
+export type KeptLibrary = { name: string; at: number; bytes: number; plain: boolean };
+/** What an older version left unencrypted. `left` counts the damaged ones too. */
+export type OlderFiles = { ask: boolean; left: number; unused: number; running: boolean; problem: string | null; damaged: string[] };
 export type CheckedBackup = { stage: string; made_at: string; books: string[]; lost: string[] };
 /** Something a library copy does not hold, and the reason. */
 export type LeftOut = { what: string; why: string };
@@ -668,6 +672,9 @@ export const api = {
   keptBack: () => invoke<string[]>("kept_back"),
   clearSent: () => invoke<PrivacyView>("clear_sent"),
   deleteLearningHistory: () => invoke<void>("delete_learning_history"),
+  olderFiles: () => invoke<OlderFiles>("older_files"),
+  encryptOlderFiles: () => invoke<OlderFiles>("encrypt_older_files"),
+  encryptLater: () => invoke<void>("encrypt_later"),
   spaceUsed: () => invoke<{ kind: SpaceKind; bytes: number }[]>("space_used"),
   clearRemade: () => invoke<number>("clear_remade"),
   assetUsage: () => invoke<{ used: number; limit: number }>("asset_usage"),

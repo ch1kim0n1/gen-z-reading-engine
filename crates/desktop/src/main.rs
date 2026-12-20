@@ -11,6 +11,7 @@ mod knowledge;
 mod manga;
 mod mastery;
 mod models;
+mod moving;
 mod narration;
 mod outside;
 mod parts;
@@ -99,6 +100,8 @@ struct AppState {
     index_tx: Mutex<Option<std::sync::mpsc::Sender<()>>>,
     /// The addresses the window loads pictures and sound from.
     shown: shown::Shown,
+    /// Encrypting the files of an older version.
+    moving: moving::Moving,
 }
 
 /// Holds a lesson key in `in_flight` until dropped (also on error or panic).
@@ -174,6 +177,7 @@ impl AppState {
             embed: Mutex::new(gzre_inference::EmbeddingPool::new()),
             index_tx: Mutex::new(None),
             shown: shown::Shown::default(),
+            moving: moving::Moving::default(),
         })
     }
 
@@ -3630,7 +3634,9 @@ fn main() {
         })
         .setup(move |app| {
             remind::start(app.handle().clone(), state.clone());
-            backup::start(app.handle().clone(), state);
+            backup::start(app.handle().clone(), state.clone());
+            moving::start(&state);
+            space::start(state);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -3740,6 +3746,9 @@ fn main() {
             sync::sync_notes,
             space::space_used,
             space::clear_remade,
+            moving::older_files,
+            moving::encrypt_older_files,
+            moving::encrypt_later,
             asset_usage,
             set_asset_quota,
             plugins::installed_plugins,

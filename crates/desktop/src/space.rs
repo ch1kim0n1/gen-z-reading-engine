@@ -99,6 +99,64 @@ pub(crate) async fn space_used(state: State<'_, Shared>) -> CmdResult<Vec<Use>> 
     .map_err(err)?
 }
 
+/// Names the app gives to its own files in the system's temporary folder. They
+/// hold lines of a lesson, a drawing, or a paper, and are not encrypted.
+fn is_ours(name: &str) -> bool {
+    let hex =
+        |s: &str, len| s.len() == len && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+    let Some(rest) = name.strip_prefix("gzre-") else {
+        return false;
+    };
+    if let Some(voice) = rest.strip_prefix("voice-") {
+        return hex(voice, 16);
+    }
+    if let Some((process, n)) = rest.strip_prefix("codex-").and_then(|r| r.split_once('-')) {
+        let number = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+        return number(process) && number(n);
+    }
+    // Papers: only versions before 1.0.0-beta.2 wrote them.
+    rest.strip_suffix(".pdf").is_some_and(|r| hex(r, 64))
+}
+
+/// Deletes what a stopped run left in a folder for temporary files. Anything
+/// that changed in the last hour may still be in use.
+fn clear_temporary(folder: &Path, ours: impl Fn(&str) -> bool, now: SystemTime) {
+    const IDLE: Duration = Duration::from_secs(60 * 60);
+    if !std::fs::symlink_metadata(folder).is_ok_and(|m| m.is_dir()) {
+        return;
+    }
+    for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+        let path = entry.path();
+        let old = || {
+            is_older(&path, now, IDLE)
+                && gzre_assets::files_in(&path)
+                    .iter()
+                    .all(|p| is_older(p, now, IDLE))
+        };
+        if !entry.file_name().to_str().is_some_and(&ours) || !old() {
+            continue;
+        }
+        // Another account's file can't be deleted, and isn't ours.
+        let _ = match entry.file_type() {
+            Ok(t) if t.is_dir() => std::fs::remove_dir_all(&path),
+            Ok(_) => std::fs::remove_file(&path),
+            Err(_) => Ok(()),
+        };
+    }
+}
+
+/// Clears old temporary files now and then every hour.
+pub(crate) fn start(state: Shared) {
+    std::thread::spawn(move || {
+        loop {
+            let now = SystemTime::now();
+            clear_temporary(&std::env::temp_dir(), is_ours, now);
+            clear_temporary(&state.data_dir().join("assets/tmp"), |_| true, now);
+            std::thread::sleep(Duration::from_secs(60 * 60));
+        }
+    });
+}
+
 /// Remove working files that a crash or a closed app left behind.
 fn clear_leftovers(data_dir: &Path, now: SystemTime) -> CmdResult<usize> {
     let mut gone = 0;
@@ -203,5 +261,49 @@ mod tests {
         assert!(dir.join("assets/objects/ab/book").exists());
         assert!(dir.join("models/m/model.gguf").exists());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn only_old_temporary_files_of_the_app_are_deleted() {
+        let dir = std::env::temp_dir().join(format!("gzre-temp-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let hash = "a".repeat(64);
+        let ours = [
+            "gzre-voice-0123456789abcdef/line.wav".to_string(),
+            "gzre-codex-12-3/stdout".into(),
+            format!("gzre-{hash}.pdf"),
+        ];
+        let others = [
+            "gzre-voice-mine/line.wav".to_string(),
+            "gzre-codex-notes/a".into(),
+            format!("{hash}.pdf"),
+            "gzre-thesis.pdf".into(),
+            "other/gzre-codex-1-2".into(),
+        ];
+        for name in ours.iter().chain(&others) {
+            let path = dir.join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, "x").unwrap();
+        }
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(dir.join("other"), dir.join("gzre-codex-9-9")).unwrap();
+        let left = || ours.iter().filter(|n| dir.join(n).exists()).count();
+        clear_temporary(&dir, is_ours, SystemTime::now());
+        assert_eq!(left(), 3, "still in use");
+        let later = SystemTime::now() + Duration::from_secs(2 * 60 * 60);
+        // A folder counts as in use while one file in it is.
+        let line = std::fs::File::options()
+            .write(true)
+            .open(dir.join(&ours[0]))
+            .unwrap();
+        line.set_modified(later).unwrap();
+        clear_temporary(&dir, is_ours, later);
+        assert_eq!(left(), 1);
+        clear_temporary(&dir, is_ours, later + Duration::from_secs(2 * 60 * 60));
+        assert_eq!(left(), 0);
+        for name in &others {
+            assert!(dir.join(name).exists(), "{name}");
+        }
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

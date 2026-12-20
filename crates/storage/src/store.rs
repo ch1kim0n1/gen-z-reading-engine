@@ -180,6 +180,12 @@ impl Storage {
         &self.conn
     }
 
+    /// Changes whenever this or another window wrote to the library.
+    pub fn changes(&self) -> StorageResult<(i64, i64)> {
+        let one = |sql| self.conn.query_row(sql, [], |row| row.get(0));
+        Ok((one("SELECT total_changes()")?, one("PRAGMA data_version")?))
+    }
+
     pub fn schema_version(&self) -> StorageResult<i64> {
         self.conn
             .query_row("PRAGMA user_version", [], |row| row.get(0))

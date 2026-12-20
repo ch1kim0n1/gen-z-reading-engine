@@ -173,6 +173,14 @@ pub(crate) fn all_named(storage: &Storage) -> CmdResult<Option<HashSet<String>>>
     Ok(all.then_some(places))
 }
 
+/// The same files, each with what it is, in the learner's words.
+pub(crate) fn places(storage: &Storage) -> CmdResult<BTreeMap<String, String>> {
+    let files = named(storage)?.0.into_iter().map(|(p, n)| (p, n.what));
+    let pictures = crate::outside::shown_pictures(storage)?;
+    let pictures = pictures.into_iter().map(|p| (p, "A web picture".into()));
+    Ok(files.chain(pictures).collect())
+}
+
 /// Whether the sealed file opens and holds what it should.
 fn good_sealed(sealer: &Sealer, path: &Path, sha256: &str) -> bool {
     path.is_file()
@@ -552,6 +560,7 @@ fn refresh_permissions(storage: &mut Storage, live: Option<&Storage>) -> CmdResu
         "asset-quota-bytes",
         crate::INFERENCE_SETTINGS_KEY,
         crate::manga::SETTINGS_KEY,
+        crate::moving::KEY,
         PLAN_KEY,
         STATUS_KEY,
     ];
@@ -872,6 +881,8 @@ struct Aside {
     name: String,
     at: u64,
     bytes: u64,
+    /// Its files are still as a version before encryption left them.
+    plain: bool,
 }
 
 #[derive(Serialize)]
@@ -935,7 +946,16 @@ fn view(state: &AppState) -> CmdResult<View> {
             let name = e.file_name().to_str()?.to_string();
             let at = name.strip_prefix(KEPT)?.parse().ok()?;
             let bytes = bytes_in(&e.path());
-            Some(Aside { name, at, bytes })
+            let assets = e.path().join("assets");
+            let plain = gzre_assets::KINDS
+                .iter()
+                .any(|kind| !gzre_assets::files_in(&assets.join(kind)).is_empty());
+            Some(Aside {
+                name,
+                at,
+                bytes,
+                plain,
+            })
         })
         .collect();
     kept.sort_by_key(|k| std::cmp::Reverse(k.at));
@@ -1676,6 +1696,98 @@ mod tests {
         at_start(&h.lib()).unwrap();
         assert_eq!(h.note(), "second");
         assert!(h.all_good());
+    }
+
+    /// The library as a version before encryption left it: the first `n` files.
+    fn plain(h: &Home, n: usize) {
+        for (place, _) in h.files().iter().take(n) {
+            let bytes = h.assets().read(place).unwrap();
+            crate::moving::tests::make_plain(&h.lib(), &h.assets(), place, &bytes);
+        }
+    }
+
+    fn encrypt_all(h: &Home) {
+        let secrets = gzre_storage::KeyringSecretStore::new("gzre-test-no-such-service");
+        let state = AppState::open(&h.lib(), secrets, h.key.clone());
+        let state = state.unwrap_or_else(|e| panic!("{}", e.0));
+        assert!(crate::moving::pass(&state).unwrap().is_empty());
+    }
+
+    /// Before, during and after the files of an older version are encrypted.
+    #[test]
+    fn backup_repair_and_restore_work_at_every_point_of_the_move() {
+        for left in [2, 1, 0] {
+            let h = home();
+            let files = h.files();
+            plain(&h, left);
+            assert_eq!(h.assets().plain_places().len(), left);
+            assert_eq!(h.back_up().unwrap(), vec![], "{left}");
+            let saved = |h: &Home| contents(&h.plan.base().join("files"));
+            let before = saved(&h);
+            assert_eq!(before.len(), 2);
+
+            // A repaired file is encrypted, and its damaged plain form goes.
+            for (place, _) in &files {
+                flip(&h.on_disk(place));
+            }
+            let damaged = h.back_up().unwrap();
+            assert_eq!(damaged.len(), 2);
+            let left_over = repair(&h.storage(), &h.key, &h.assets(), &h.plan, damaged);
+            assert!(left_over.unwrap().is_empty() && h.all_good());
+            assert!(h.assets().plain_places().is_empty());
+            for (place, _) in &files {
+                assert!(h.assets().is_sealed(place));
+            }
+
+            // A restore writes no plain file, also from a backup of plain ones.
+            plain(&h, left);
+            let ready = prepare(&h.lib(), &h.key, &h.newest(), Some(&h.storage())).unwrap();
+            let stage = h.lib().join(&ready.stage).join("assets");
+            for path in gzre_assets::files_in(&stage) {
+                assert!(path.starts_with(stage.join("sealed")), "{path:?}");
+            }
+            encrypt_all(&h);
+            assert!(h.all_good() && h.assets().plain_places().is_empty());
+            assert_eq!(h.back_up().unwrap(), vec![]);
+            assert!(saved(&h) == before, "nothing is written again");
+        }
+    }
+
+    /// A library set aside stays as it was. Going back brings the answer to
+    /// the notice along, so its files are encrypted then.
+    #[test]
+    fn a_kept_library_stays_plain_until_the_learner_goes_back_to_it() {
+        let h = home();
+        plain(&h, 2);
+        h.back_up().unwrap();
+        let ready = prepare(&h.lib(), &h.key, &h.newest(), Some(&h.storage())).unwrap();
+        plan_swap(&h.lib(), Some(&ready.stage)).unwrap();
+        at_start(&h.lib()).unwrap();
+        assert!(h.assets().plain_places().is_empty() && h.all_good());
+        h.storage()
+            .set_setting(crate::moving::KEY, &"agreed")
+            .unwrap();
+        let secrets = gzre_storage::KeyringSecretStore::new("gzre-test-no-such-service");
+        let state = AppState::open(&h.lib(), secrets, h.key.clone());
+        let kept = view(&state.unwrap_or_else(|e| panic!("{}", e.0)))
+            .unwrap()
+            .kept;
+        assert!(kept.len() == 1 && kept[0].plain);
+        let name = kept[0].name.clone();
+        let aside = || contents(&h.lib().join(&name).join("assets"));
+        let before = aside();
+        assert_eq!(before.len(), 2);
+        encrypt_all(&h);
+        assert!(aside() == before, "the one set aside is not touched");
+
+        confirm(&h.lib(), &h.lib().join(&name), &h.key).unwrap();
+        plan_swap(&h.lib(), Some(&name)).unwrap();
+        at_start(&h.lib()).unwrap();
+        assert_eq!(h.assets().plain_places().len(), 2);
+        let answer: Option<String> = h.storage().setting(crate::moving::KEY).unwrap();
+        assert_eq!(answer.as_deref(), Some("agreed"));
+        encrypt_all(&h);
+        assert!(h.assets().plain_places().is_empty() && h.all_good());
     }
 
     /// The app can stop after any single move. The next start ends in the

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Trash2 } from "lucide-react";
 import { api, errorText, type PrivacyView, type SentRequest } from "./api";
 import { count } from "./Copy";
+import { OlderFilesSection } from "./OlderFiles";
 
 /** A button that asks once more before it acts. Focus follows the question. */
 export function AskFirst({ label, ask, yes, onYes }: {
@@ -201,8 +202,14 @@ export function PrivacySettings({ reason, onStorage }: { reason?: string; onStor
       <section className="setting">
         <h4>What is stored here</h4>
         <p>
-          Lessons, notes, answers and your profile are in an encrypted database, and backups are encrypted too. The key is in your system
-          keychain. Book files, recordings and pictures are ordinary files on this disk: anyone who can open your account or disk can open them.
+          Your library is encrypted on this disk: books, recordings, drawings and pictures, and the database with your lessons, notes, answers
+          and profile. Backups are encrypted too. The key is in your system keychain. Without it nobody can open the library, and neither can you.
+        </p>
+        <OlderFilesSection />
+        <p className="muted">
+          Not encrypted: downloaded AI models, and a library copy or a part of a lesson you save as a file. While the system's
+          voice records a lesson or Codex draws, their working files are in your temporary folder, and the app deletes them after. A deleted file can stay
+          readable in free space, in Time Machine and in disk snapshots. FileVault covers the whole disk.
         </p>
         <p>The app has no account and sends no usage statistics or crash reports.</p>
         <button className="btn ghost" onClick={onStorage}>See what uses space</button>
@@ -216,7 +223,7 @@ export function PrivacySettings({ reason, onStorage }: { reason?: string; onStor
         </p>
         <AskFirst
           label={<><Trash2 size={13} aria-hidden /> Delete my learning history</>}
-          ask="This can't be undone. Backups, and libraries kept from before a restore, still hold it."
+          ask="This can't be undone. Backups and libraries kept from before a restore still hold it. So does the copy the app makes before an update, until you clear it in Storage."
           yes="Delete history"
           onYes={() =>
             api.deleteLearningHistory().then(
