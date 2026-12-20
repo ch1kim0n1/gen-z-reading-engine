@@ -7,7 +7,7 @@ Date: 2026-12-20. Phase: 0.8 started, A01 tester side and alpha stats built (#51
 - `crates/desktop/src/study.rs` keeps the tester's progress in the setting `study-v1`. Commands: `study_view`, `study_start`, `study_answer`, `study_done`, `study_minute`, `study_text`, `study_preference`. All refuse or do nothing outside test versions (`alpha_stats::testing`).
 - The phase of each chapter comes from the saved answers and the tester's day (`phases`), never from a stored state. A chapter opens the day after the one before is finished; the 7-day questions run from day 7 to day 10, then "missed".
 - Minutes: `useTesterClock` (`ui/src/Report.tsx`) calls `study_minute` for the chapter in `studyOnScreen`. The study page sets `page` while a text or summary is shown; `App.tsx` sets `lesson` while the tester is away from the study page after "Open the chapter's lessons".
-- The reading way shows the chapter's text on the study page, not in the reader, to keep lesson links and "Ask the book" out. ADR 0022 says "the app's reader"; this is recorded in docs/evidence/a02 for the owner.
+- The reading way shows the chapter's text on the study page, not in the reader, to keep lesson links and "Ask the book" out. The owner kept this on 2026-12-20 ("Keep study page"), recorded in ADR 0022.
 - The book is a Tauri resource (`study/art-of-war.epub` in `tauri.conf.json`). Opening the study page adds it again if the tester removed it. Rebuild it with `python3 -I scripts/study-book.py SOURCE.epub crates/desktop/study/art-of-war.epub`; the script checks for the Project's name and the transcriber's note.
 - No copy says the answers go into the report yet. Step 3 adds the report section, then the copy.
 - Checks and the drill: docs/evidence/a02.
