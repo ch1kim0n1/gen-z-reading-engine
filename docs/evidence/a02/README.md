@@ -16,7 +16,7 @@ Not in this step (ADR 0022 step 3): the study section of the saved report, blind
 
 ## Choice made in the build
 
-ADR 0022 says the reading way is "the chapter in the app's reader, original text only, no lesson, no AI". The app's reader has lesson links and "Ask the book" beside the text. The study page therefore shows the chapter's original text itself, without those controls. The translator's page markers ("[p. 32]") are left out of it. The owner may want the full reader instead.
+ADR 0022 says the reading way is "the chapter in the app's reader, original text only, no lesson, no AI". The app's reader has lesson links and "Ask the book" beside the text. The study page therefore shows the chapter's original text itself, without those controls. The translator's page markers ("[p. 32]") are left out of it. The owner kept this on 2026-12-20 ("Keep study page"); ADR 0022 records it.
 
 ## Desktop drill
 
