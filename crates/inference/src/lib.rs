@@ -445,12 +445,14 @@ impl<'a> InferenceService<'a> {
             .provider_secret(&cloud_slot(&cloud_settings.cloud_base_url)?)?
             .ok_or_else(|| InferenceError::MissingSecret(request.provider_id.to_string()))?;
         // Before sending, so a request that fails on the way is listed too.
-        self.storage.log_sent(
-            &cloud_host(&cloud_settings.cloud_base_url)?,
-            &request.task_kind,
-            &request.books,
-            request.prompt.chars().count() as u64,
-        )?;
+        if leaves_computer(&cloud_settings.cloud_base_url)? {
+            self.storage.log_sent(
+                &cloud_host(&cloud_settings.cloud_base_url)?,
+                &request.task_kind,
+                &request.books,
+                request.prompt.chars().count() as u64,
+            )?;
+        }
         let backend = execute_cloud(request, cloud_settings, &secret)?;
         let usage = backend.usage.unwrap_or(TokenUsage {
             prompt_tokens: estimate_prompt_tokens_upper_bound(&request.prompt),
@@ -1367,18 +1369,16 @@ mod tests {
         );
         let audit = storage.audit_messages().expect("audit").join("\n");
         assert!(!audit.contains("sk-test-secret"));
-        let sent = storage.sent().expect("sent");
-        assert_eq!(
-            (sent.len(), &*sent[0].to, sent[0].chars),
-            (1, "127.0.0.1", 5)
-        );
+        // An AI at this computer's own address is not "left this computer".
+        assert!(storage.sent().expect("sent").is_empty());
     }
 
     #[test]
     fn a_request_that_fails_on_the_way_is_listed_and_a_refused_one_is_not() {
         let temp = TempDir::new().expect("temp");
         let (mut storage, secrets) = storage_fixture(&temp);
-        let (base_url, hits) = mock_server("not an answer");
+        // A name that never resolves, so nothing is sent in this test.
+        let base_url = "https://ai.example.invalid/v1".to_string();
         let mut pool = LocalBackendPool::new();
         let mut ask = |storage: &mut Storage| {
             InferenceService::new(storage, &secrets, &mut pool).execute(
@@ -1390,8 +1390,11 @@ mod tests {
         assert!(storage.sent().expect("sent").is_empty());
         allow(&mut storage, &secrets, &base_url, true, 1_000_000_000);
         assert!(ask(&mut storage).is_err());
-        assert_eq!(hits.load(Ordering::SeqCst), 1);
-        assert_eq!(storage.sent().expect("sent").len(), 1);
+        let sent = storage.sent().expect("sent");
+        assert_eq!(
+            (sent.len(), &*sent[0].to, sent[0].chars),
+            (1, "ai.example.invalid", 5)
+        );
     }
 
     #[test]

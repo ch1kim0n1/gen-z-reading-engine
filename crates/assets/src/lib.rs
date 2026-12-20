@@ -18,7 +18,8 @@ pub enum AssetError {
     #[error("asset input denied: {0}")]
     InputDenied(String),
     #[error(
-        "asset quota exceeded: current {current_bytes} bytes + incoming {incoming_bytes} bytes > quota {quota_bytes} bytes"
+        "Nothing was added. This file is {} MB and {} MB of your {} MB for book files is in use. Remove a book or raise the limit in Settings, Storage.",
+        mb(*incoming_bytes), mb(*current_bytes), mb(*quota_bytes)
     )]
     QuotaExceeded {
         current_bytes: u64,
@@ -29,6 +30,11 @@ pub enum AssetError {
     Missing(String),
     #[error("asset integrity failure for {0}")]
     Integrity(String),
+}
+
+/// Megabytes as the Storage page counts them, to one decimal, rounded up.
+fn mb(bytes: u64) -> f64 {
+    (bytes as f64 / 1024.0 / 1024.0 * 10.0).ceil() / 10.0
 }
 
 pub type AssetResult<T> = Result<T, AssetError>;
@@ -407,6 +413,14 @@ mod tests {
             ImportRequest::new(&source, "import", "one", &serde_json::json!({}), "test"),
         );
         assert!(matches!(result, Err(AssetError::QuotaExceeded { .. })));
+        let full = AssetError::QuotaExceeded {
+            current_bytes: 0,
+            incoming_bytes: 1_318_687,
+            quota_bytes: 1_048_576,
+        };
+        assert!(full.to_string().starts_with(
+            "Nothing was added. This file is 1.3 MB and 0 MB of your 1 MB for book files"
+        ));
         assert_eq!(storage.total_asset_bytes().expect("bytes"), 0);
     }
 

@@ -109,7 +109,7 @@ fn slug(name: &str, taken: &[String]) -> String {
 }
 
 /// Concept ids are "book/chapter.concept".
-fn of_book(concept: &str, book: &str) -> bool {
+pub(crate) fn of_book(concept: &str, book: &str) -> bool {
     concept.split('/').next() == Some(book)
 }
 
@@ -582,6 +582,17 @@ pub(crate) fn graph_view(
     })
 }
 
+/// The concepts in scope without those of the books in `kept`.
+pub(crate) fn concepts_but(
+    storage: &Storage,
+    collection: Option<&str>,
+    kept: &std::collections::BTreeMap<String, String>,
+) -> CmdResult<Vec<(ConceptRef, Concept)>> {
+    let mut all = concepts(storage, collection)?;
+    all.retain(|(c, _)| !kept.contains_key(&c.book_id));
+    Ok(all)
+}
+
 /// The AI compares the books in scope. Needs two books with mapped chapters.
 #[tauri::command]
 pub(crate) async fn compare_books(
@@ -590,9 +601,8 @@ pub(crate) async fn compare_books(
 ) -> CmdResult<bool> {
     let (prompt, ids, real, books) = {
         let storage = state.storage()?;
-        let mut all = concepts(&storage, collection.as_deref())?;
         let kept = crate::privacy::left_out(&storage)?;
-        all.retain(|(c, _)| !kept.contains_key(&c.book_id));
+        let all = concepts_but(&storage, collection.as_deref(), &kept)?;
         let mut order: Vec<String> = Vec::new();
         for (c, _) in &all {
             if !order.contains(&c.book_id) {

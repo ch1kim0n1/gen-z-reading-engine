@@ -739,7 +739,7 @@ enum Engine {
 }
 
 /// The engine set in Settings, allowed to draw: permission, key and budget checked.
-struct Pen {
+pub(crate) struct Pen {
     settings: MangaSettings,
     engine: Engine,
 }
@@ -759,7 +759,7 @@ pub(crate) fn one_drawing() -> CmdResult<std::sync::MutexGuard<'static, ()>> {
 }
 
 impl Pen {
-    fn ready(state: &AppState, book_id: &str) -> CmdResult<Pen> {
+    pub(crate) fn ready(state: &AppState, book_id: &str) -> CmdResult<Pen> {
         // Codex sends to OpenAI too, so both engines ask.
         crate::privacy::may_leave(&*state.storage()?, &[book_id])?;
         let settings: MangaSettings = state
@@ -807,10 +807,13 @@ impl Pen {
             Engine::Codex(_) => "OpenAI, through Codex",
         };
         let chars = prompt.chars().count() as u64;
-        state
-            .storage()?
+        // Asked for each image: the cast sheet before a page can take minutes.
+        let mut storage = state.storage()?;
+        crate::privacy::may_leave(&storage, &[book_id])?;
+        storage
             .log_sent(to, "drawing", &[book_id.to_string()], chars)
             .map_err(err)?;
+        drop(storage);
         match &self.engine {
             Engine::Api(key) => {
                 draw(key, &self.settings, prompt, size, reference).map(|(b, u)| (b, Some(u)))

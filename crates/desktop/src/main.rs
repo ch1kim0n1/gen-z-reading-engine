@@ -602,35 +602,7 @@ async fn suggest_labels(
     state: State<'_, Shared>,
     book_id: String,
 ) -> CmdResult<gzre_teaching::Labels> {
-    let prompt = {
-        let storage = state.storage()?;
-        let record = load(&storage, &book_id)?;
-        let names = |v: Vec<(String, Vec<String>)>| -> Vec<String> {
-            v.into_iter().map(|(n, _)| n).collect()
-        };
-        // The names of collections that stay here stay here too.
-        let kept = match privacy::cloud(&storage)? {
-            Some(_) => privacy::choices(&storage)?.kept_here,
-            None => Default::default(),
-        };
-        let mut collections = gzre_library::list_collections(&storage).map_err(err)?;
-        collections.retain(|(name, _)| !kept.contains(name));
-        let titles: Vec<String> = chapters(&record.toc, record.page_or_chapter_count)
-            .into_iter()
-            .map(|c| c.title)
-            .take(40)
-            .collect();
-        gzre_teaching::labels_prompt(
-            &gzre_teaching::clean_title(&record.title),
-            record
-                .creators
-                .first()
-                .map_or("an unknown author", |a| a.as_str()),
-            &titles,
-            &names(collections),
-            &names(gzre_library::list_tags(&storage).map_err(err)?),
-        )
-    };
+    let prompt = label_prompt(&*state.storage()?, &book_id)?;
     retry_once(|| {
         gzre_teaching::parse_labels(&generate(
             &state,
@@ -641,6 +613,54 @@ async fn suggest_labels(
         )?)
         .map_err(err)
     })
+}
+
+fn label_prompt(storage: &Storage, book_id: &str) -> CmdResult<String> {
+    let record = load(storage, book_id)?;
+    let names =
+        |v: Vec<(String, Vec<String>)>| -> Vec<String> { v.into_iter().map(|(n, _)| n).collect() };
+    // The names of collections that stay here stay here too, whatever the
+    // AI is now: it can change before the request is repeated.
+    let kept = privacy::choices(storage)?.kept_here;
+    let mut collections = gzre_library::list_collections(storage).map_err(err)?;
+    collections.retain(|(name, _)| !kept.contains(name));
+    let titles: Vec<String> = chapters(&record.toc, record.page_or_chapter_count)
+        .into_iter()
+        .map(|c| c.title)
+        .take(40)
+        .collect();
+    Ok(gzre_teaching::labels_prompt(
+        &gzre_teaching::clean_title(&record.title),
+        record
+            .creators
+            .first()
+            .map_or("an unknown author", |a| a.as_str()),
+        &titles,
+        &names(collections),
+        &names(gzre_library::list_tags(storage).map_err(err)?),
+    ))
+}
+
+/// The learner profile for a lesson request, and whether it says anything.
+fn learner_to_send(
+    storage: &mut Storage,
+    book_id: &str,
+    chapter: usize,
+    concept: usize,
+    first_lesson: bool,
+) -> CmdResult<(gzre_teaching::Learner, bool)> {
+    let nobody = gzre_teaching::Learner::default();
+    if privacy::profile_stays(storage)? {
+        // Both sides of the comparison would be the same, so it waits.
+        return Ok((nobody, false));
+    }
+    let arm = knowledge::arm_for_lesson(storage, book_id, chapter, concept, first_lesson)?;
+    if arm == Some(gzre_teaching::Arm::Standard) {
+        return Ok((nobody, false));
+    }
+    let learner = profile::learner_for(storage, book_id);
+    let personal = learner != nobody;
+    Ok((learner, personal))
 }
 
 /// Everything kept about one book besides the book itself. A record says which
@@ -2381,21 +2401,13 @@ fn lesson_with(
     .map(|out| gzre_teaching::parse_shape(&out, &source))
     .unwrap_or_default();
     // Looked up only now: the step above can take minutes on a local model.
-    let mut learner = {
-        let mut storage = state.storage()?;
-        if privacy::profile_stays(&storage)? {
-            // Both sides of the comparison would be the same, so it waits.
-            gzre_teaching::Learner::default()
-        } else {
-            let arm =
-                knowledge::arm_for_lesson(&mut storage, book_id, chapter, concept, first_lesson)?;
-            match arm {
-                Some(gzre_teaching::Arm::Standard) => gzre_teaching::Learner::default(),
-                _ => profile::learner_for(&storage, book_id),
-            }
-        }
-    };
-    let personal = learner != gzre_teaching::Learner::default();
+    let (mut learner, personal) = learner_to_send(
+        &mut *state.storage()?,
+        book_id,
+        chapter,
+        concept,
+        first_lesson,
+    )?;
     if let Some(d) = &depth {
         learner.depth = d.clone();
     }

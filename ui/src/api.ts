@@ -853,6 +853,17 @@ export function useProgress(bookId: string): [Progress | null, (change: (p: Prog
   const latest = useRef<Progress | null>(null);
   const pending = useRef<((p: Progress) => Progress)[]>([]);
   const writable = useRef(false);
+  const [looks, setLooks] = useState(0);
+  // Deleted quiz answers must not come back with the next save from this page.
+  useEffect(() => {
+    const again = () => {
+      latest.current = null;
+      pending.current = [];
+      setLooks((n) => n + 1);
+    };
+    window.addEventListener("history-deleted", again);
+    return () => window.removeEventListener("history-deleted", again);
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -875,7 +886,7 @@ export function useProgress(bookId: string): [Progress | null, (change: (p: Prog
     return () => {
       live = false;
     };
-  }, [bookId]);
+  }, [bookId, looks]);
 
   const update = useCallback(
     (change: (p: Progress) => Progress) => {

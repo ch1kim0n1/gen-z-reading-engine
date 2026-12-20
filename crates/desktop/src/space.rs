@@ -33,7 +33,10 @@ fn uses(data_dir: &Path) -> Vec<Use> {
         .into_iter()
         .flatten()
         .flatten()
-        .filter(|e| e.file_name().to_string_lossy().starts_with(backup::KEPT))
+        .filter(|e| {
+            let name = e.file_name().to_string_lossy().to_string();
+            name.starts_with(backup::KEPT) || name.starts_with(backup::STAGED)
+        })
         .map(|e| folder_size(&e.path()))
         .sum();
     let staging = folder_size(&data_dir.join("models/.staging"));
@@ -44,7 +47,10 @@ fn uses(data_dir: &Path) -> Vec<Use> {
             folder_size(&assets.join("comic-art")) + folder_size(&assets.join("outside")),
         ),
         ("recordings", folder_size(&assets.join("narration"))),
-        ("models", folder_size(&data_dir.join("models")) - staging),
+        (
+            "models",
+            folder_size(&data_dir.join("models")).saturating_sub(staging),
+        ),
         ("library", files("foundation.sqlite")),
         ("before_restore", before_restore),
         ("covers", folder_size(&assets.join("covers"))),
@@ -127,6 +133,7 @@ mod tests {
         put("foundation.sqlite", 50);
         put("foundation.sqlite-wal", 5);
         put("before-restore-1/foundation.sqlite", 9);
+        put("restore-1/foundation.sqlite", 2);
         put("something.else", 1);
         let uses = uses(&dir);
         let of = |kind| uses.iter().find(|u| u.kind == kind).unwrap().bytes;
@@ -135,7 +142,7 @@ mod tests {
             [100, 20, 30, 400]
         );
         assert_eq!([of("library"), of("leftovers")], [55, 10]);
-        assert_eq!([of("before_restore"), of("other")], [9, 1]);
+        assert_eq!([of("before_restore"), of("other")], [11, 1]);
         assert_eq!(uses.iter().map(|u| u.bytes).sum::<u64>(), folder_size(&dir));
 
         // A file an import is writing now stays.

@@ -13,13 +13,13 @@ const KINDS: Record<SpaceKind, [string, string]> = {
   recordings: ["Recordings", "Protected. Delete them in Voice and sound."],
   library: ["Library database", "Protected. Lessons, notes, highlights and progress."],
   models: ["Models and voices", "Remove one in Models. It can be downloaded again."],
-  before_restore: ["Libraries from before a restore", "Remove them in Backups."],
+  before_restore: ["Libraries from a restore", "Remove them in Backups."],
   covers: ["Book covers", "Made again from your books when needed."],
   leftovers: ["Unfinished files", "Left by an import or download that was cut off."],
   other: ["Other", "Small files the app needs."],
 };
 
-export function StorageSettings({ onGo }: { onGo: (tab: "voice" | "models" | "backups") => void }) {
+export function StorageSettings({ reason, onGo }: { reason?: string; onGo: (tab: "voice" | "models" | "backups") => void }) {
   const [usage, setUsage] = useState<{ used: number; limit: number } | null>(null);
   const [space, setSpace] = useState<{ kind: SpaceKind; bytes: number }[]>([]);
   const [limit, setLimit] = useState(2048);
@@ -46,6 +46,7 @@ export function StorageSettings({ onGo }: { onGo: (tab: "voice" | "models" | "ba
   return (
     <>
       <h3>Storage</h3>
+      {reason && <p className="problem" role="alert">{reason}</p>}
       <p className="sub">{total ? `${size(total)} in use on this disk. Nothing here is deleted on its own.` : "Counting…"}</p>
       <section className="setting">
         <ul className="space-list">
@@ -82,7 +83,6 @@ export function StorageSettings({ onGo }: { onGo: (tab: "voice" | "models" | "ba
           label="Clear covers and unfinished files"
           ask={`This frees up to ${size(of("covers") + of("leftovers"))}. Covers are drawn again from your books.`}
           yes="Clear"
-          disabled={busy}
           onYes={() => run(async () => {
             await api.clearRemade();
             await load();

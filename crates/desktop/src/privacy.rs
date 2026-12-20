@@ -342,6 +342,74 @@ mod tests {
     }
 
     #[test]
+    fn a_kept_book_is_left_out_of_everything_made_from_many_books() {
+        let (dir, state, id) = library("many");
+        let plan = |title: &str| ChapterPlan {
+            summary: String::new(),
+            concepts: vec![gzre_teaching::Concept {
+                title: title.into(),
+                why: "why".into(),
+                difficulty: 1,
+            }],
+        };
+        let mut storage = state.storage().unwrap();
+        let record = PlanRecord {
+            book_id: id.clone(),
+            chapter: 0,
+            plan: plan("Secret worry"),
+        };
+        storage.put_record(PLAN_KIND, &record).unwrap();
+        let path = serde_json::json!([{
+            "id": "p", "name": "p", "objective": "o", "suggested": [], "at": "now",
+            "steps": [{ "concept": format!("{id}/0.0"), "reason": "r" }],
+            "missing": [{ "topic": "Sleep" }]
+        }]);
+        storage.set_setting(path::PATHS_KEY, &path).unwrap();
+        let seen = |storage: &Storage| {
+            let kept = left_out(storage).unwrap();
+            let graph = graph::concepts_but(storage, None, &kept).unwrap().len();
+            (graph, path::offered(storage).map_or(0, |(c, _)| c.len()))
+        };
+        assert_eq!(seen(&storage), (1, 1));
+        assert!(label_prompt(&storage, &id).unwrap().contains("Diaries"));
+        drop(storage);
+        keep(&state, "Diaries", true);
+        let storage = state.storage().unwrap();
+        assert_eq!(seen(&storage), (0, 0));
+        let labels = label_prompt(&storage, &id).unwrap();
+        assert!(!labels.contains("Diaries") && labels.contains("Work"));
+        // What a path says is missing was written from its books.
+        assert_eq!(
+            path::books_behind(&storage, "Sleep").unwrap(),
+            std::slice::from_ref(&id)
+        );
+        assert!(path::books_behind(&storage, "Typed").unwrap().is_empty());
+        drop(storage);
+        // No picture either, and the refusal comes before any key is read.
+        let refused = manga::Pen::ready(&state, &id).err().unwrap();
+        assert!(refused.contains("Nothing was sent"), "{refused}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_lesson_request_carries_the_profile_only_after_a_yes() {
+        let (dir, state, id) = library("learner");
+        let mut storage = state.storage().unwrap();
+        let mine = serde_json::json!({ "goals": "mine" });
+        storage.set_setting(profile::PROFILE_KEY, &mine).unwrap();
+        let send = |storage: &mut Storage| learner_to_send(storage, &id, 0, 0, true).unwrap();
+        assert_eq!(
+            send(&mut storage),
+            (gzre_teaching::Learner::default(), false)
+        );
+        change(&mut storage, |c| c.profile_to_cloud = true).unwrap();
+        let (learner, personal) = send(&mut storage);
+        assert!(personal && learner != gzre_teaching::Learner::default());
+        drop(storage);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn choices_that_cannot_be_read_allow_nothing() {
         let (dir, state, id) = library("broken");
         state

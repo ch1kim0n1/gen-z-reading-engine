@@ -6,11 +6,10 @@ import { api, errorText, type PrivacyView, type SentRequest } from "./api";
 import { count } from "./Copy";
 
 /** A button that asks once more before it acts. Focus follows the question. */
-export function AskFirst({ label, ask, yes, disabled, onYes }: {
+export function AskFirst({ label, ask, yes, onYes }: {
   label: ReactNode;
   ask: string;
   yes: string;
-  disabled?: boolean;
   onYes: () => void;
 }) {
   const [asking, setAsking] = useState(false);
@@ -22,7 +21,7 @@ export function AskFirst({ label, ask, yes, disabled, onYes }: {
   }, [asking]);
   if (!asking)
     return (
-      <button ref={opener} className="btn ghost danger" disabled={disabled} onClick={() => setAsking(true)}>
+      <button ref={opener} className="btn ghost danger" onClick={() => setAsking(true)}>
         {label}
       </button>
     );
@@ -57,7 +56,7 @@ const SENT: Record<string, string> = {
   "chapter-notes": "Text from the book, for chapter notes",
   "chapter-plan": "Text from the book, to map a chapter",
   "book map": "Text from the book, for its map",
-  "book-labels": "Title, first pages and your collection and tag names, to suggest labels",
+  "book-labels": "Title, author, chapter names and your collection and tag names, to suggest labels",
   comic: "Text from the book, for a storyboard",
   "illustration-scene": "Part of a lesson, to describe a picture",
   drawing: "A scene or storyboard, to draw it",
@@ -101,6 +100,7 @@ const when = (at: string) => new Date(at).toLocaleString(undefined, { dateStyle:
 export function PrivacySettings({ reason, onStorage }: { reason?: string; onStorage: () => void }) {
   const [p, setP] = useState<PrivacyView | null>(null);
   const [status, setStatus] = useState("");
+  const list = useRef<HTMLHeadingElement>(null);
   useEffect(() => void api.privacy().then(setP, (e) => setStatus(errorText(e))), []);
   if (!p) return <p className="hint" role="status">{status || "Loading…"}</p>;
   const save = (change: Promise<PrivacyView>, done = "") =>
@@ -122,6 +122,7 @@ export function PrivacySettings({ reason, onStorage }: { reason?: string; onStor
             <span className="muted">
               Sends your goals, level, interests, how you like to learn and what the app noticed you misunderstood with each lesson request.
               Off: lessons from a cloud AI are written without it. An AI on this computer always uses it.
+              A lesson already written with it can hold an example from your interests, and goes along when you ask for a change to that lesson.
             </span>
           </span>
           <input
@@ -160,7 +161,7 @@ export function PrivacySettings({ reason, onStorage }: { reason?: string; onStor
       </section>
 
       <section className="setting">
-        <h4>What left this computer</h4>
+        <h4 ref={list} tabIndex={-1}>What left this computer</h4>
         <p className="muted">
           Each request the app made, newest first, up to 200. It says where it went and what for, not the words. Requests from before this
           version aren't listed.
@@ -191,7 +192,7 @@ export function PrivacySettings({ reason, onStorage }: { reason?: string; onStor
               label="Clear this list"
               ask="This empties the list. It doesn't take back anything that was sent."
               yes="Clear list"
-              onYes={() => save(api.clearSent(), "The list is empty.")}
+              onYes={() => save(api.clearSent(), "The list is empty.").then(() => list.current?.focus())}
             />
           </>
         )}
@@ -210,12 +211,12 @@ export function PrivacySettings({ reason, onStorage }: { reason?: string; onStor
       <section className="setting">
         <h4>Learning history</h4>
         <p className="muted">
-          Quiz answers, checks, your explanations, review questions and what the app noticed about you. Books, lessons, notes, highlights, paths
-          and which concepts you have read stay.
+          Quiz answers, checks, your explanations, review questions and what the app noticed about you. Books, lessons, notes, highlights, paths,
+          questions you asked and which concepts you have read stay.
         </p>
         <AskFirst
           label={<><Trash2 size={13} aria-hidden /> Delete my learning history</>}
-          ask="This can't be undone. Backups made before now still hold it."
+          ask="This can't be undone. Backups, and libraries kept from before a restore, still hold it."
           yes="Delete history"
           onYes={() =>
             api.deleteLearningHistory().then(

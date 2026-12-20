@@ -154,11 +154,13 @@ pub(crate) async fn save_settings(state: State<'_, Shared>, input: SettingsInput
             &models,
             input,
             |base_url, key| {
-                let host = gzre_inference::cloud_host(base_url).map_err(err)?;
-                shared
-                    .storage()?
-                    .log_sent(&host, "key check", &[], 0)
-                    .map_err(err)?;
+                if gzre_inference::leaves_computer(base_url).map_err(err)? {
+                    let host = gzre_inference::cloud_host(base_url).map_err(err)?;
+                    shared
+                        .storage()?
+                        .log_sent(&host, "key check", &[], 0)
+                        .map_err(err)?;
+                }
                 gzre_inference::check_cloud_key(base_url, key).map_err(|_| {
                     "This provider didn't accept that key. Check that you picked the provider the \
                      key is from, and that the whole key was pasted."

@@ -244,6 +244,7 @@ export default function App() {
     if (/Settings|not authorized|BYOK secret|budget|API key|HTTP 40[13]/i.test(text)) {
       setSettingsTab(
         /Settings, Privacy/.test(text) ? "privacy"
+        : /Settings, Storage/.test(text) ? "storage"
         : /manga|image budget|OpenAI key|Codex/i.test(text) ? "manga"
         : /Voice and sound/.test(text) ? "voice"
         : /Settings, Models/.test(text) ? "models"
@@ -364,7 +365,7 @@ export default function App() {
                   setRoute({ view: "lesson", id: c.book_id, chapter: c.chapter, concept: c.concept, format: c.format });
                 }}
                 notify={setNote}
-                fail={fail}
+                fail={failOrSetup}
               />
             )}
             {route.view === "book" && (
@@ -1346,7 +1347,7 @@ function BookView({
                   </motion.span>
                   </Tip>
                   <span>
-                    <h3>{c.title}</h3>
+                    <h3 aria-level={2}>{c.title}</h3>
                     <p>{c.why}</p>
                     <span className="difficulty" aria-label={`Difficulty ${c.difficulty} of 3`}>
                       {[1, 2, 3].map((d) => (
@@ -1371,12 +1372,12 @@ function BookView({
           current && (
             outline.text_gone ? (
               <div className="map-cta">
-                <h3>No lessons for this chapter</h3>
+                <h3 aria-level={2}>No lessons for this chapter</h3>
                 <p>There are none yet, and the book's text isn't here to make them from.</p>
               </div>
             ) : !current.teachable ? (
               <div className="map-cta">
-                <h3>Not a chapter</h3>
+                <h3 aria-level={2}>Not a chapter</h3>
                 <p>
                   “{current.title}” is front or back matter, not a chapter, so it's skipped. Its{" "}
                   {pageWord(outline.format, true)} are still in the book if you want to read them.
@@ -1384,7 +1385,7 @@ function BookView({
               </div>
             ) : (
             <div className="map-cta">
-              <h3>Turn this chapter into lessons</h3>
+              <h3 aria-level={2}>Turn this chapter into lessons</h3>
               <p>
                 The AI reads {pageWord(outline.format, true)} {current.start_page + 1}–{current.end_page} and breaks them into
                 the core concepts, in the order to learn them. Each concept becomes an interactive
@@ -1453,7 +1454,7 @@ function SettingsModal({
   fail: (e: unknown) => void;
 }) {
   const focusBack = useFocusBack();
-  const [problem, setProblem] = useState(reason);
+  const [said, setProblem] = useState(reason);
   const [s, setS] = useState<SettingsData | null>(null);
   const [key, setKey] = useState("");
   const [stored, setStored] = useState<ProviderKey>({ saved: false, old: false });
@@ -1462,6 +1463,8 @@ function SettingsModal({
   const [saving, setSaving] = useState(false);
   const [advanced, setAdvanced] = useState(false);
   const [tab, setTab] = useState<SettingsTab>(start);
+  // What brought the learner here belongs to the page it opened.
+  const problem = said === reason && tab !== start ? "" : said;
   const pane = useRef<HTMLDivElement>(null);
   // From a button inside a page of Settings, which goes away with its page.
   const goTo = (to: SettingsTab) => (setTab(to), pane.current?.focus());
@@ -1621,7 +1624,7 @@ function SettingsModal({
             ) : tab === "plugins" ? (
               <Plugins />
             ) : tab === "storage" ? (
-              <StorageSettings onGo={goTo} />
+              <StorageSettings reason={problem} onGo={goTo} />
             ) : tab === "privacy" ? (
               <PrivacySettings reason={problem} onStorage={() => goTo("storage")} />
             ) : tab === "backups" ? (

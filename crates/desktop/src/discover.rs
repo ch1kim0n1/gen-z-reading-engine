@@ -196,10 +196,13 @@ pub(crate) async fn find_sources(
         }
         let items: Vec<String> = found.iter().map(describe).collect();
         let prompt = gzre_teaching::pick_prompt("books or papers", &topic, &why, &items, PICKS);
+        // A topic a path found missing was written from that path's books.
+        let behind = crate::path::books_behind(&*shared.storage()?, &topic)?;
+        let books: Vec<&str> = behind.iter().map(String::as_str).collect();
         let picks = retry_once(|| {
             let out = generate(
                 &shared,
-                &[],
+                &books,
                 "source-picks",
                 prompt.clone(),
                 PICK_MAX_TOKENS,
