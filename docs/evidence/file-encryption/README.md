@@ -47,12 +47,48 @@ Reading 500 MB in runs 1 to 4: plain 29, 30, 30 and 50 ms; AES-GCM 99, 101, 89 a
 
 An independent agent compared the layout with the published one and found no difference. After its review one check was added (a single piece from the middle equals the same bytes of the plain file), and the program passed again (run 4).
 
+## Does WebKit write what it got from memory to the disk? Yes
+
+2026-12-19, the first step of the build. Apple M6, macOS 27.2.1 (26B7131), WebKit 22625.2.8.11.9, Tauri 2.11.6, wry 0.55.1. Code: `crates/desktop/examples/webkit_cache`.
+
+The program makes noise pictures and sounds that exist only in its memory. Its page shows and plays them with the same steps as the app: bytes over `invoke`, a `Blob`, an object URL, then `<img>` or `Audio`. It is a small test app with the same Tauri and WebKit, not the app itself.
+
+**WebKit writes a file for every `Blob`.** The app uses one for every book page, cover, drawing, web picture and recording. The file is `com.apple.WebKit.Networking+<app>/BlobRegistryFiles-<random>/mapping-file-<number>.blob` in the temporary folder of the account. WebKit deletes the name at once and keeps using the file.
+
+| Way into the window | Result |
+|---|---|
+| `Blob`, as in the app today: 3 pictures, 3 sounds | 6 files made in each of two runs. The program tries to open them before the name is gone. Run 1 caught 3 (38.9 MB, 0.2 MB and 57.6 MB), run 2 caught another one (7.7 MB). Each held the known file from the first piece to the last. The rest were too quick |
+| Own address (`sealed://`), answered by Rust with `no-store`: 1 picture, 1 sound | No known bytes found |
+| `data:` address: 1 picture, 1 sound | No known bytes found |
+| Decoded in Rust, then a canvas or Web Audio: 1 picture, 1 sound | No known bytes found |
+| HTTP with permission to cache, as a control: 1 picture, 1 sound | The picture was found in `NetworkCache`, as it should be. The sound was not found |
+
+What this means:
+
+- The content reaches the disk unencrypted each time something is shown or played. After the name is deleted it is in the free space of the disk until something overwrites it. FileVault covers that when it is on.
+- Another program under the same account can copy the file in the moment it exists. This program did.
+- A copy of the data folder, a synced folder or Time Machine does not get these files. They are outside the data folder and have no name.
+- The app does this today as well, for files that are plain anyway.
+
+Playing a sound also leaves `WebKit/MediaCache/CachedMedia-*` in the temporary folder after quitting. Each file was 8 KB of zeros, with no sound in it. A list beside them holds the random addresses of the sounds, no names.
+
+How it was searched: pieces of 32 bytes, one every 512 bytes, of each known file and also of its decoded pixels (RGBA and BGRA) and samples (floats). WebKit's own folders for the program were read again and again while it ran. All of the account's cache and temporary folders were read twice in the run, for new files. A log of file events covered the same folders.
+
+```
+cargo build --release --locked -p gzre-desktop --example webkit_cache
+```
+
+Put the program in an `.app` folder whose `Info.plist` has the identifier `dev.gen-z-reading-engine.smoke.webkitcache`, open it, and read its output. `webkit_cache --search` looks again after it has quit. It found only the control picture.
+
+`cargo fmt --all -- --check` and `cargo clippy --locked -p gzre-desktop --example webkit_cache -- -D warnings` exit 0.
+
+Not run: the real app with a library; other macOS versions and Windows; a machine short of memory, where macOS swaps (swap is encrypted); a search of the raw disk for deleted files; folders of the system that this account can't read; `/private/tmp/claude-501`, which held other programs' build output. For sounds the search was only checked against files in memory, because WebKit did not keep the control sound.
+
 ## Not run
 
 - Reading from a cold disk. The encrypted file is almost the same size, so the disk should take the same time as today.
 - Slower Macs and Windows.
 - A move that is stopped in the middle, and a full disk. The prototype only runs the order once.
-- Whether WebKit keeps sound or pictures it got from memory in its own cache.
 - Peak memory. Decrypting works inside the buffer the file was read into, which is read from the code and not measured. The prototype's move holds two copies of a file while it compares them.
 - Tink's own test files.
 - The desktop app. It has not changed.

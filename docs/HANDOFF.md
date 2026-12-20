@@ -5,7 +5,7 @@ Date: 2026-12-19. Phase: milestone 0.6 accepted, 0.7 in progress (P01, P02 and P
 ## 2026-12-19: encrypting the files on the disk, design only (Claude, branch agent/encrypt-files-adr, issue #181)
 
 - The owner approved ADR 0018 on 2026-12-19 ("Approve ADR 0018"). It covers book files, recordings, pictures and covers. The app has not changed and no library was moved.
-- Not built. Start with the check of WebKit's cache: if it keeps plain copies, the ADR goes back to the owner. Until the build ships, release notes should say "encrypted notes, lessons and backups".
+- Not built. The check of WebKit came first: it writes every `Blob` unencrypted to a temporary file and deletes the name at once, so the ADR is back with the owner. An own address answered by Rust left nothing behind in the same test. Code: `crates/desktop/examples/webkit_cache`. Until the build ships, release notes should say "encrypted notes, lessons and backups".
 - Found on the way, true today: when the keychain entry is missing, the app makes a new key without a word and then can't open the library. Only a backup or Quit is offered, and backups need the lost key too. The ADR makes fixing this part of the build.
 - Also true today: the database version is written into every record, so raising it makes older apps refuse new library copies (`crates/desktop/src/portable.rs`, `Opened::data`).
 - Measurements and checks not run: docs/evidence/file-encryption.
