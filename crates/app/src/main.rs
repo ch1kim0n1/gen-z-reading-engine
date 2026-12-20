@@ -596,10 +596,14 @@ fn secret_service() -> String {
 impl Runtime {
     fn start() -> Result<Self, String> {
         let data_dir = runtime_data_dir()?;
+        // Until the desktop app finishes a move, the library can look missing.
+        if !matches!(data_dir.join("restore.json").try_exists(), Ok(false)) {
+            return Err("The desktop app is moving this library. Open it there first.".into());
+        }
         let db_path = data_dir.join("foundation.sqlite");
         let secrets = KeyringSecretStore::new(secret_service());
         let key = secrets
-            .get_or_create_database_key()
+            .key_for(&db_path)
             .map_err(|error| error.to_string())?;
         let mut scheduler =
             JobScheduler::open(&db_path, &key).map_err(|error| error.to_string())?;
@@ -2678,7 +2682,7 @@ mod tests {
         std::fs::create_dir_all(&model_dir).expect("mkdir");
         std::fs::write(model_dir.join("small.gguf"), b"gguf").expect("model");
         let secrets = gzre_storage::MemorySecretStore::new();
-        let key = secrets.get_or_create_database_key().expect("key");
+        let key = secrets.create_database_key().expect("key");
         let db_path = temp.path().join("jobs.sqlite");
         let mut scheduler = JobScheduler::open(&db_path, &key).expect("scheduler");
         let id = scheduler
