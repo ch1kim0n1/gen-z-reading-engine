@@ -1,0 +1,581 @@
+{
+  "version": 1,
+  "status": "Draft for the owner's check (ADR 0022, step 1). Written with AI help from the Giles translation; nothing here is approved yet.",
+  "book": {
+    "title": "The Art of War",
+    "author": "Sun Tzu",
+    "translator": "Lionel Giles (1910)",
+    "source": "Project Gutenberg eBook 132. The translation is public domain; the Gutenberg licence and name are removed before the book ships."
+  },
+  "scoring": "Choice questions score 1 for the right answer. Written answers score 0, 1 or 2 against the rubric. A person scores written answers without seeing the condition (option B); the app's own score is a second opinion.",
+  "orders": [
+    [
+      {
+        "chapter": "I",
+        "condition": "reading"
+      },
+      {
+        "chapter": "II",
+        "condition": "summary"
+      },
+      {
+        "chapter": "IV",
+        "condition": "lesson"
+      }
+    ],
+    [
+      {
+        "chapter": "II",
+        "condition": "lesson"
+      },
+      {
+        "chapter": "IV",
+        "condition": "reading"
+      },
+      {
+        "chapter": "I",
+        "condition": "summary"
+      }
+    ],
+    [
+      {
+        "chapter": "IV",
+        "condition": "summary"
+      },
+      {
+        "chapter": "I",
+        "condition": "lesson"
+      },
+      {
+        "chapter": "II",
+        "condition": "reading"
+      }
+    ]
+  ],
+  "preference": "Which of the three ways helped you learn most: reading the chapter, reading the summary, or the lesson? Why?",
+  "chapters": [
+    {
+      "id": "I",
+      "title": "Laying Plans",
+      "words_with_notes": 1544,
+      "words_without_notes": 694,
+      "summary": [
+        "Sun Tzu opens by saying that war is of vital importance to the State. It is a matter of life and death, a road to safety or to ruin, so it must be studied with care.",
+        "He names five constant factors to weigh before any campaign. The Moral Law puts the people in accord with their ruler, so that they follow him without fear of danger. Heaven means night and day, cold and heat, and the seasons. Earth means distances, danger and security, open ground and narrow passes. The Commander stands for wisdom, sincerity, benevolence, courage and strictness. Method and discipline cover how the army is divided, the ranks of its officers, the roads that carry its supplies, and the control of spending.",
+        "These factors become a comparison between two sides, through seven questions: which ruler has the Moral Law, which general is more able, who has the advantages of Heaven and Earth, where discipline is stricter, which army is stronger, whose officers and men are better trained, and where reward and punishment are applied more constantly. From these, Sun Tzu says, he can forecast victory or defeat. Plans should still change as circumstances change.",
+        "He then states that all warfare is based on deception. When able to attack, seem unable; when near, seem far, and when far, seem near. Offer bait, feign disorder, evade an enemy who is stronger, irritate one who is hot-tempered, and pretend to be weak so that he grows arrogant. Give a resting enemy no rest, split forces that are united, and attack where he is unprepared. These devices must not be revealed beforehand.",
+        "The chapter ends on planning. The general who wins makes many calculations in his temple before the battle; the general who loses makes few. Many calculations lead to victory, few to defeat, and none at all even more surely to defeat."
+      ],
+      "before": [
+        {
+          "kind": "choice",
+          "prompt": "Sun Tzu calls war a matter of life and death for the State. What does he conclude from that?",
+          "options": [
+            "It must be studied with care and never neglected.",
+            "It should be left to generals alone.",
+            "It should be avoided at any cost.",
+            "Its outcome is decided by fate."
+          ],
+          "answer": 0
+        },
+        {
+          "kind": "choice",
+          "prompt": "In Sun Tzu's thinking, what does \"Heaven\" refer to?",
+          "options": [
+            "The will of the gods.",
+            "Night and day, cold and heat, and the seasons.",
+            "The ruler's right to rule.",
+            "The height of the ground."
+          ],
+          "answer": 1
+        },
+        {
+          "kind": "choice",
+          "prompt": "Which qualities does Sun Tzu ask of a commander?",
+          "options": [
+            "Strength, speed, cunning and wealth.",
+            "Loyalty, obedience and silence.",
+            "Wisdom, sincerity, benevolence, courage and strictness.",
+            "Noble birth and long service."
+          ],
+          "answer": 2
+        }
+      ],
+      "after": [
+        {
+          "kind": "choice",
+          "prompt": "How many constant factors does Sun Tzu say govern war?",
+          "options": [
+            "Three.",
+            "Five.",
+            "Seven.",
+            "Nine."
+          ],
+          "answer": 1
+        },
+        {
+          "kind": "choice",
+          "prompt": "According to the chapter, what is all warfare based on?",
+          "options": [
+            "Discipline.",
+            "Numbers.",
+            "Supplies.",
+            "Deception."
+          ],
+          "answer": 3
+        },
+        {
+          "kind": "choice",
+          "prompt": "What does the general who wins a battle do before it, according to the chapter?",
+          "options": [
+            "Makes many calculations in his temple.",
+            "Waits for good weather.",
+            "Gathers the largest possible army.",
+            "Attacks at once, before the enemy can plan."
+          ],
+          "answer": 0
+        },
+        {
+          "kind": "apply",
+          "prompt": "A small company is about to launch a product against a much larger rival. Using the ideas in this chapter, what should it do before the launch? Give two concrete steps.",
+          "rubric": {
+            "2": "Two steps that come from the chapter, such as comparing both sides on set factors (leadership, conditions, discipline, strength, training, fair reward), making many calculations before acting, or hiding its readiness and plans from the rival.",
+            "1": "One such step, or two that are linked to the chapter only loosely.",
+            "0": "Steps with no link to the chapter, or no answer."
+          }
+        },
+        {
+          "kind": "apply",
+          "prompt": "A sports team learns that the opposing coach loses his temper easily. What would Sun Tzu suggest, and why?",
+          "rubric": {
+            "2": "Suggests provoking or irritating the coach, and gives a reason from the chapter: an angry opponent acts rashly, or warfare is based on deception.",
+            "1": "The suggestion without a reason, or a reason from the chapter without a clear suggestion.",
+            "0": "Anything else."
+          }
+        },
+        {
+          "kind": "explain",
+          "prompt": "In your own words, what is the main idea of this chapter? Two or three sentences.",
+          "rubric": {
+            "2": "Says both that war must be weighed and planned before it starts, by comparing the two sides on set factors, and that it relies on deception.",
+            "1": "Says one of the two.",
+            "0": "Says neither."
+          }
+        }
+      ],
+      "later": [
+        {
+          "kind": "choice",
+          "prompt": "What does the Moral Law do, in Sun Tzu's account?",
+          "options": [
+            "Sets the punishments for desertion.",
+            "Forbids attacks at night.",
+            "Puts the people in accord with their ruler, so they follow him despite danger.",
+            "Decides who inherits the throne."
+          ],
+          "answer": 2
+        },
+        {
+          "kind": "choice",
+          "prompt": "Sun Tzu uses seven questions to compare two sides. What does he say they let him do?",
+          "options": [
+            "Avoid war altogether.",
+            "Forecast victory or defeat.",
+            "Choose the day of battle.",
+            "Count the enemy's soldiers."
+          ],
+          "answer": 1
+        },
+        {
+          "kind": "choice",
+          "prompt": "When the enemy is in superior strength, what does the chapter advise?",
+          "options": [
+            "Attack him at once.",
+            "Ask him for terms.",
+            "Split your own forces.",
+            "Evade him."
+          ],
+          "answer": 3
+        },
+        {
+          "kind": "apply",
+          "prompt": "You are choosing between two job offers. Turn Sun Tzu's comparison of two sides into questions you would ask about the two employers. Give at least three.",
+          "rubric": {
+            "2": "Three or more questions that each match one of the chapter's considerations: whose leaders are better, whose conditions are better, where discipline or order is stronger, which is stronger, whose people are better trained, where reward and punishment are fairer.",
+            "1": "One or two such questions.",
+            "0": "None."
+          }
+        },
+        {
+          "kind": "apply",
+          "prompt": "A chess player is ahead but wants the opponent to stay careless. Which advice from the chapter fits, and how would it look on the board?",
+          "rubric": {
+            "2": "Names a device of deception from the chapter (seem weak, seem inactive, offer bait, feign disorder) and gives a plausible move or plan that uses it.",
+            "1": "Names a device without a use, or a use without a link to the chapter.",
+            "0": "Anything else."
+          }
+        },
+        {
+          "kind": "explain",
+          "prompt": "In your own words, how do planning and deception fit together in this chapter? Two or three sentences.",
+          "rubric": {
+            "2": "Explains that the general plans by comparing both sides and calculating before the battle, and uses deception so the enemy cannot read or match those plans.",
+            "1": "Describes planning or deception, but not how they fit together.",
+            "0": "Neither."
+          }
+        }
+      ]
+    },
+    {
+      "id": "II",
+      "title": "Waging War",
+      "words_with_notes": 1561,
+      "words_without_notes": 602,
+      "summary": [
+        "Chapter II is about the cost of war. Sun Tzu reckons that an army of 100,000 men, with a thousand swift chariots, a thousand heavy chariots and supplies carried a thousand li, costs a thousand ounces of silver a day, counting everything from guests to glue and paint.",
+        "Because of this cost, a long war is ruinous. When victory is slow, weapons grow dull and the soldiers lose their ardour. A siege exhausts strength, and a long campaign strains the resources of the State. Once the army is worn out and the treasury is empty, other rulers will take advantage, and no one can then avert the result. Sun Tzu has heard of stupid haste in war, but never of cleverness joined to long delays, and no country has ever gained from prolonged warfare. Only someone who knows the evils of war fully can understand how to carry it on with profit.",
+        "A skilful soldier does not raise a second levy and loads his supply wagons no more than twice. He brings equipment from home but takes food from the enemy. Supplying an army from far away impoverishes the people, and an army close by drives prices up, which drains their substance. Households lose three-tenths of their income, and the government spends four-tenths of its revenue on broken chariots, worn-out horses and equipment. So a wise general forages on the enemy: one cartload of the enemy's provisions is worth twenty of one's own.",
+        "Soldiers must be roused to anger to fight, and rewarded so that defeating the enemy pays. When chariots are captured, those who took the first should be rewarded, and the chariots used with one's own under one's own flags. Captured soldiers should be treated kindly and kept. This is using the conquered foe to add to one's own strength.",
+        "The great object of war is victory, not long campaigns. The general who leads the army decides whether the nation lives in peace or in peril."
+      ],
+      "before": [
+        {
+          "kind": "choice",
+          "prompt": "What does Sun Tzu say about laying siege to a town?",
+          "options": [
+            "It is the surest way to win.",
+            "It saves supplies.",
+            "It exhausts your strength.",
+            "It should last as long as it needs to."
+          ],
+          "answer": 2
+        },
+        {
+          "kind": "choice",
+          "prompt": "What does Sun Tzu say it costs each day to keep an army of 100,000 men in the field?",
+          "options": [
+            "A hundred ounces of silver.",
+            "A thousand ounces of silver.",
+            "Ten thousand ounces of silver.",
+            "One cartload of grain per soldier."
+          ],
+          "answer": 1
+        },
+        {
+          "kind": "choice",
+          "prompt": "Who, according to Sun Tzu, can thoroughly understand the profitable way of carrying on war?",
+          "options": [
+            "Only one who is thoroughly acquainted with the evils of war.",
+            "Only a ruler of noble birth.",
+            "Only a general who has never lost.",
+            "Anyone who studies the ancient texts."
+          ],
+          "answer": 0
+        }
+      ],
+      "after": [
+        {
+          "kind": "choice",
+          "prompt": "What does the chapter say a protracted campaign does to the State?",
+          "options": [
+            "It grows richer from plunder.",
+            "It gains new allies.",
+            "Nothing, if the general is wise.",
+            "Its resources cannot bear the strain."
+          ],
+          "answer": 3
+        },
+        {
+          "kind": "choice",
+          "prompt": "One cartload of the enemy's provisions is worth how many cartloads of your own?",
+          "options": [
+            "Two.",
+            "Ten.",
+            "Twenty.",
+            "A hundred."
+          ],
+          "answer": 2
+        },
+        {
+          "kind": "choice",
+          "prompt": "According to the chapter, what should be the great object in war?",
+          "options": [
+            "Victory, not lengthy campaigns.",
+            "Capturing the enemy's capital.",
+            "The fewest possible losses.",
+            "Glory for the ruler."
+          ],
+          "answer": 0
+        },
+        {
+          "kind": "apply",
+          "prompt": "A small company has money for six months and a project that could take two years. What would this chapter advise?",
+          "rubric": {
+            "2": "Advises a short, decisive effort instead of a long one (cut the scope, aim to finish fast), and gives the chapter's reason: a long effort exhausts resources and leaves you open to others.",
+            "1": "The advice without the reason, or the reason without clear advice.",
+            "0": "Anything else."
+          }
+        },
+        {
+          "kind": "apply",
+          "prompt": "A company buys a competitor. Using this chapter, what should it do with the competitor's staff and equipment?",
+          "rubric": {
+            "2": "Keep the staff and treat them well, and use the equipment as its own, so the acquisition adds to its strength, as the chapter does with captured soldiers and chariots.",
+            "1": "Covers only the staff or only the equipment, or gives no link to the chapter.",
+            "0": "Anything else."
+          }
+        },
+        {
+          "kind": "explain",
+          "prompt": "In your own words, what is the main idea of this chapter? Two or three sentences.",
+          "rubric": {
+            "2": "Says both that war is very costly, so long wars ruin the State, and that a general should win quickly and make the enemy bear the cost (food from the enemy, captured men and chariots used).",
+            "1": "Says one of the two.",
+            "0": "Says neither."
+          }
+        }
+      ],
+      "later": [
+        {
+          "kind": "choice",
+          "prompt": "What does the chapter say about haste and delay in war?",
+          "options": [
+            "Haste is always foolish.",
+            "Delay always helps the defender.",
+            "There is stupid haste, but cleverness is never seen with long delays.",
+            "Both are equally harmful."
+          ],
+          "answer": 2
+        },
+        {
+          "kind": "choice",
+          "prompt": "How often does a skilful soldier load his supply wagons, according to the chapter?",
+          "options": [
+            "Once each season.",
+            "No more than twice.",
+            "Whenever they are empty.",
+            "Ten times."
+          ],
+          "answer": 1
+        },
+        {
+          "kind": "choice",
+          "prompt": "When ten or more chariots are captured, who should be rewarded?",
+          "options": [
+            "Those who took the first.",
+            "The general.",
+            "Every soldier equally.",
+            "No one."
+          ],
+          "answer": 0
+        },
+        {
+          "kind": "apply",
+          "prompt": "A city hosts a large festival that brings many visitors at once. Which point in this chapter does this resemble, and what would you expect to happen to the people who live there?",
+          "rubric": {
+            "2": "Links it to the chapter's point that an army close by raises prices and drains the people's substance, and expects higher local prices or strain on residents.",
+            "1": "The expectation without the link, or the link without the expectation.",
+            "0": "Anything else."
+          }
+        },
+        {
+          "kind": "apply",
+          "prompt": "A team keeps adding people and money to a project that is already late. What would Sun Tzu say, using this chapter?",
+          "rubric": {
+            "2": "Says the team is prolonging the effort and raising a second levy, which drains resources; it should aim for a quick, decisive result instead.",
+            "1": "Says only that it costs too much, or only that it takes too long.",
+            "0": "Anything else."
+          }
+        },
+        {
+          "kind": "explain",
+          "prompt": "In your own words, why does Sun Tzu want armies to live off the enemy? Two or three sentences.",
+          "rubric": {
+            "2": "Explains that supplying an army from home or nearby impoverishes one's own people and treasury, and that taking from the enemy saves that cost many times over (one cartload worth twenty).",
+            "1": "Gives the cost to one's own people or the saving, but not both.",
+            "0": "Neither."
+          }
+        }
+      ]
+    },
+    {
+      "id": "IV",
+      "title": "Tactical Dispositions",
+      "words_with_notes": 1480,
+      "words_without_notes": 477,
+      "summary": [
+        "Chapter IV is about putting yourself in a position where you cannot lose. The good fighters of old first made themselves secure against defeat, then waited for a chance to defeat the enemy. Security against defeat lies in our own hands, but the chance to win is given by the enemy. So a good fighter can make himself safe, but cannot make sure of victory: one may know how to conquer without being able to do it.",
+        "Defence means security against defeat; attack means the ability to defeat the enemy. Standing on the defensive shows that strength is not enough, and attacking shows strength to spare. A general skilled in defence hides as if in the deepest places of the earth; one skilled in attack strikes as if from the heights of heaven.",
+        "Sun Tzu does not admire victories that everyone can see coming, or that the whole Empire praises. Lifting an autumn hair is no sign of strength, and seeing the sun and moon is no sign of sharp sight. The clever fighter wins with ease, so his victories bring him no reputation for wisdom and no credit for courage. He wins by making no mistakes, which means conquering an enemy that is already defeated. The victorious strategist seeks battle only after the victory has been won, while the one who will lose fights first and looks for victory afterwards.",
+        "The leader who cultivates the Moral Law and keeps to method and discipline controls success. Military method runs in five steps, each growing from the one before: Measurement, which comes from the Earth; Estimation of quantity; Calculation; Balancing of chances; and Victory.",
+        "A winning army against a routed one is like a pound weighed against a single grain, and its attack is like pent-up water bursting into a deep chasm."
+      ],
+      "before": [
+        {
+          "kind": "choice",
+          "prompt": "How does Sun Tzu describe the general who is skilled in defence?",
+          "options": [
+            "He builds the highest walls.",
+            "He hides in the most secret recesses of the earth.",
+            "He never leaves his camp.",
+            "He keeps the largest reserve."
+          ],
+          "answer": 1
+        },
+        {
+          "kind": "choice",
+          "prompt": "What does standing on the defensive show, in Sun Tzu's view?",
+          "options": [
+            "That strength is insufficient.",
+            "That the general is a coward.",
+            "That the enemy is weak.",
+            "That victory is certain."
+          ],
+          "answer": 0
+        },
+        {
+          "kind": "choice",
+          "prompt": "What does Sun Tzu say the consummate leader cultivates?",
+          "options": [
+            "The favour of the ruler.",
+            "Fear among his soldiers.",
+            "The Moral Law, together with strict method and discipline.",
+            "Friendship with the enemy's generals."
+          ],
+          "answer": 2
+        }
+      ],
+      "after": [
+        {
+          "kind": "choice",
+          "prompt": "What did the good fighters of old do first?",
+          "options": [
+            "Attacked the enemy's weakest point.",
+            "Put themselves beyond the possibility of defeat.",
+            "Gathered allies.",
+            "Studied the weather."
+          ],
+          "answer": 1
+        },
+        {
+          "kind": "choice",
+          "prompt": "How does the clever fighter win, according to the chapter?",
+          "options": [
+            "By taking bold risks.",
+            "By surprise attacks alone.",
+            "By outnumbering the enemy ten to one.",
+            "By making no mistakes."
+          ],
+          "answer": 3
+        },
+        {
+          "kind": "choice",
+          "prompt": "What does the chapter compare a victorious army facing a routed one to?",
+          "options": [
+            "A lion against a lamb.",
+            "A pound placed in the scale against a single grain.",
+            "A river against a dam.",
+            "Fire against dry grass."
+          ],
+          "answer": 1
+        },
+        {
+          "kind": "apply",
+          "prompt": "A student wants to pass a hard exam. Using this chapter, what can the student secure in advance, and what is left to the exam itself?",
+          "rubric": {
+            "2": "Says the student can secure against failure (prepare fully, avoid mistakes) but a top result also depends on the exam, matching the chapter's point that safety is in our hands and the chance to win comes from the enemy.",
+            "1": "Gives only the part the student controls, or only the part left to the exam.",
+            "0": "Anything else."
+          }
+        },
+        {
+          "kind": "apply",
+          "prompt": "Two managers each finish a difficult project. One works late nights with heroics that everyone praises; the other finishes quietly with no problems. Which would Sun Tzu rate higher, and why?",
+          "rubric": {
+            "2": "The quiet one, because the chapter values winning with ease by making no mistakes, not victories that earn praise or look brave.",
+            "1": "The quiet one without a reason from the chapter.",
+            "0": "The other one, or no answer."
+          }
+        },
+        {
+          "kind": "explain",
+          "prompt": "In your own words, what is the main idea of this chapter? Two or three sentences.",
+          "rubric": {
+            "2": "Says both that you first make yourself impossible to defeat and then wait for the enemy to give you a chance, and that the best victories are won before the battle, by making no mistakes.",
+            "1": "Says one of the two.",
+            "0": "Says neither."
+          }
+        }
+      ],
+      "later": [
+        {
+          "kind": "choice",
+          "prompt": "Why do the clever fighter's victories bring him no reputation for wisdom or courage?",
+          "options": [
+            "Because the ruler takes the credit.",
+            "Because he keeps them secret.",
+            "Because he wins with ease, against an enemy already defeated.",
+            "Because he loses as often as he wins."
+          ],
+          "answer": 2
+        },
+        {
+          "kind": "choice",
+          "prompt": "When does the victorious strategist seek battle?",
+          "options": [
+            "Only after the victory has been won.",
+            "As soon as he sees the enemy.",
+            "At dawn.",
+            "When his army is at its largest."
+          ],
+          "answer": 0
+        },
+        {
+          "kind": "choice",
+          "prompt": "According to the chapter, what lies in our own hands?",
+          "options": [
+            "The chance to defeat the enemy.",
+            "The weather.",
+            "The enemy's mistakes.",
+            "Securing ourselves against defeat."
+          ],
+          "answer": 3
+        },
+        {
+          "kind": "apply",
+          "prompt": "A climber is planning a hard ascent. How would Sun Tzu's idea of winning before the battle apply?",
+          "rubric": {
+            "2": "Prepare and calculate so that success is settled before starting (route, weather, gear, measuring the risks) and set out only when the odds are clearly in favour, instead of starting and hoping.",
+            "1": "Mentions preparation without the idea of going only when success is settled, or the reverse.",
+            "0": "Anything else."
+          }
+        },
+        {
+          "kind": "apply",
+          "prompt": "A company keeps entering new markets and only then looking for a way to win. What would Sun Tzu say it is doing wrong?",
+          "rubric": {
+            "2": "It fights first and looks for victory afterwards; it should first secure a position it cannot lose and calculate its chances, and enter only when the win is already in hand.",
+            "1": "Says it should plan more, without the idea of winning before engaging.",
+            "0": "Anything else."
+          }
+        },
+        {
+          "kind": "explain",
+          "prompt": "In your own words, how does the chapter's chain from Measurement to Victory work? Two or three sentences.",
+          "rubric": {
+            "2": "Explains that each step grows from the one before, from measuring the ground through estimating, calculating and weighing the chances, so that victory comes out of careful reckoning, not chance.",
+            "1": "Lists some steps without explaining that each grows from the last, or explains the idea without the steps.",
+            "0": "Neither."
+          }
+        }
+      ]
+    }
+  ],
+  "for_the_owner": [
+    "Matched length: the three chapters are close with the translator's notes (1,480 to 1,561 words), but the main text differs more: I has 694 words, II 602 and IV 477. Testers in the reading condition see the notes too.",
+    "Difficulty: IV is the most abstract chapter and I has the most lists to recall. Check whether that makes them unequal for this study.",
+    "Each summary is about 300 words, a fifth of the chapter with notes.",
+    "Before questions cover points that the after and later questions do not, so taking them does not rehearse the tested items.",
+    "The later set is parallel to the after set: same kinds of question, different items."
+  ]
+}

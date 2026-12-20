@@ -28,6 +28,9 @@ mod remind;
 mod research;
 mod shown;
 mod space;
+// Study mode is built in the next step of ADR 0022; until then only tests read it.
+#[cfg(test)]
+mod study;
 mod sync;
 mod translate;
 mod updates;
