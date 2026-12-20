@@ -412,8 +412,11 @@ mod tests {
     /// A keychain that refuses new keys.
     struct Locked(MemorySecretStore);
     impl SecretStore for Locked {
-        fn get_or_create_database_key(&self) -> Result<StorageKey, StorageError> {
-            self.0.get_or_create_database_key()
+        fn database_key(&self) -> Result<Option<StorageKey>, StorageError> {
+            self.0.database_key()
+        }
+        fn create_database_key(&self) -> Result<StorageKey, StorageError> {
+            self.0.create_database_key()
         }
         fn set_provider_secret(&self, _: &ProviderId, _: &str) -> Result<(), StorageError> {
             Err(StorageError::SecretStore {

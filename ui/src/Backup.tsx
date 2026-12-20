@@ -176,7 +176,7 @@ export function BackupSettings({ fail }: { fail: (e: unknown) => void }) {
       {view.kept.length > 0 && (
         <section className="setting">
           <strong>Libraries set aside</strong>
-          <p className="muted">Each restore keeps the library it replaced.</p>
+          <p className="muted">Each restore keeps the library it replaced. A library whose key was lost is kept here too, and opens only with that key.</p>
           <ul className="backup-list">
             {view.kept.map((k) => (
               <li key={k.name}>

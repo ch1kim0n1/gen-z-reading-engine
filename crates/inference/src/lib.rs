@@ -1155,7 +1155,7 @@ mod tests {
 
     fn storage_fixture(temp: &TempDir) -> (Storage, MemorySecretStore) {
         let secrets = MemorySecretStore::new();
-        let key = secrets.get_or_create_database_key().expect("key");
+        let key = secrets.create_database_key().expect("key");
         let storage = Storage::open(temp.path().join("db.sqlite"), &key).expect("db");
         (storage, secrets)
     }

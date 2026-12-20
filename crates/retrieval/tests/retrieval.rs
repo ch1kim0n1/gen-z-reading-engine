@@ -7,7 +7,7 @@ use gzre_storage::{MemorySecretStore, SecretStore, Storage};
 
 fn open_storage(path: &std::path::Path) -> Storage {
     let secrets = MemorySecretStore::new();
-    let key = secrets.get_or_create_database_key().expect("key");
+    let key = secrets.create_database_key().expect("key");
     Storage::open(path, &key).expect("storage")
 }
 

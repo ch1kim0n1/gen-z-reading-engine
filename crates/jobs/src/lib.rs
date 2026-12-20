@@ -537,7 +537,7 @@ mod tests {
 
     fn fixture(temp: &TempDir) -> (JobScheduler, StorageKey) {
         let secrets = MemorySecretStore::new();
-        let key = secrets.get_or_create_database_key().expect("key");
+        let key = secrets.create_database_key().expect("key");
         let scheduler = JobScheduler::open(temp.path().join("jobs.sqlite"), &key).expect("open");
         (scheduler, key)
     }

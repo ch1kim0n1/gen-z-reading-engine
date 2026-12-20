@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::Mutex;
 
 use gzre_domain::ProviderId;
@@ -31,7 +32,21 @@ impl From<String> for StorageKey {
 }
 
 pub trait SecretStore: Send + Sync {
-    fn get_or_create_database_key(&self) -> Result<StorageKey, StorageError>;
+    /// The stored key, or nothing when there is none.
+    fn database_key(&self) -> Result<Option<StorageKey>, StorageError>;
+    /// Makes and stores a new key. Apps call `key_for` instead.
+    fn create_database_key(&self) -> Result<StorageKey, StorageError>;
+
+    /// The key for the library at `path`. Makes one only when there is no
+    /// library yet: a new key can't open an old library.
+    fn key_for(&self, path: &Path) -> Result<StorageKey, StorageError> {
+        match self.database_key()? {
+            Some(key) => Ok(key),
+            None if path.try_exists()? => Err(StorageError::KeyMissing),
+            None => self.create_database_key(),
+        }
+    }
+
     fn set_provider_secret(&self, provider: &ProviderId, secret: &str) -> Result<(), StorageError>;
     fn provider_secret(&self, provider: &ProviderId) -> Result<Option<String>, StorageError>;
     fn delete_provider_secret(&self, provider: &ProviderId) -> Result<(), StorageError>;
@@ -57,33 +72,34 @@ impl KeyringSecretStore {
 }
 
 impl SecretStore for KeyringSecretStore {
-    fn get_or_create_database_key(&self) -> Result<StorageKey, StorageError> {
-        let entry = self.entry(DATABASE_KEY_USER)?;
-        match entry.get_password() {
+    fn database_key(&self) -> Result<Option<StorageKey>, StorageError> {
+        match self.entry(DATABASE_KEY_USER)?.get_password() {
             Ok(existing)
                 if existing.len() == 64 && existing.chars().all(|c| c.is_ascii_hexdigit()) =>
             {
-                Ok(StorageKey::from(existing))
+                Ok(Some(StorageKey::from(existing)))
             }
             Ok(_) => Err(StorageError::SecretStore {
                 operation: "validate database key".to_string(),
                 detail: "stored database key has invalid format".to_string(),
             }),
-            Err(keyring::Error::NoEntry) => {
-                let key = StorageKey::generate();
-                entry
-                    .set_password(key.as_str())
-                    .map_err(|source| StorageError::SecretStore {
-                        operation: "store database key".to_string(),
-                        detail: source.to_string(),
-                    })?;
-                Ok(key)
-            }
+            Err(keyring::Error::NoEntry) => Ok(None),
             Err(source) => Err(StorageError::SecretStore {
                 operation: "read database key".to_string(),
                 detail: source.to_string(),
             }),
         }
+    }
+
+    fn create_database_key(&self) -> Result<StorageKey, StorageError> {
+        let key = StorageKey::generate();
+        self.entry(DATABASE_KEY_USER)?
+            .set_password(key.as_str())
+            .map_err(|source| StorageError::SecretStore {
+                operation: "store database key".to_string(),
+                detail: source.to_string(),
+            })?;
+        Ok(key)
     }
 
     fn set_provider_secret(&self, provider: &ProviderId, secret: &str) -> Result<(), StorageError> {
@@ -141,14 +157,18 @@ impl MemorySecretStore {
 }
 
 impl SecretStore for MemorySecretStore {
-    fn get_or_create_database_key(&self) -> Result<StorageKey, StorageError> {
-        let mut values = self.values.lock().map_err(|_| StorageError::LockPoisoned)?;
-        Ok(StorageKey::from(
-            values
-                .entry(DATABASE_KEY_USER.to_string())
-                .or_insert_with(|| StorageKey::generate().as_str().to_string())
-                .clone(),
-        ))
+    fn database_key(&self) -> Result<Option<StorageKey>, StorageError> {
+        let values = self.values.lock().map_err(|_| StorageError::LockPoisoned)?;
+        Ok(values.get(DATABASE_KEY_USER).cloned().map(StorageKey::from))
+    }
+
+    fn create_database_key(&self) -> Result<StorageKey, StorageError> {
+        let key = StorageKey::generate();
+        self.values
+            .lock()
+            .map_err(|_| StorageError::LockPoisoned)?
+            .insert(DATABASE_KEY_USER.to_string(), key.as_str().to_string());
+        Ok(key)
     }
 
     fn set_provider_secret(&self, provider: &ProviderId, secret: &str) -> Result<(), StorageError> {
