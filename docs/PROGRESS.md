@@ -1,4 +1,4 @@
-# Progress dashboard (updated 2026-12-19)
+# Progress dashboard (updated 2026-12-20)
 
 **Implementation: 38/53 verified work packages merged (71.7%). Milestone gates: 6/10 owner-accepted. Owner decisions: 2/5 resolved.**
 
@@ -33,7 +33,7 @@
 
 - P05 (#49): merged in [PR #179](https://github.com/ch1kim0n1/gen-z-reading-engine/pull/179), P-05 owner-accepted on 2026-12-19. A Privacy page (collections that stay on this computer, a yes for the profile, a list of what left, delete the learning history), storage sizes with cleanup, a plain message at the book limit, and an accessibility check of every screen. Earlier parts: #161, #162 and #166. ADR 0017 is accepted. Not run: VoiceOver by ear, a full disk, Windows. Evidence: docs/evidence/p05.
 - A missing library key ([#184](https://github.com/ch1kim0n1/gen-z-reading-engine/issues/184)): the app makes no new key for a library that is already there, and offers to start an empty one. It offers that too when the key no longer fits ([#186](https://github.com/ch1kim0n1/gen-z-reading-engine/issues/186)). ADR 0019 was accepted by the owner on 2026-12-19. It changes no package or gate count. Evidence: docs/evidence/missing-key and docs/evidence/wrong-key.
-- Encrypting the files on the disk ([#181](https://github.com/ch1kim0n1/gen-z-reading-engine/issues/181)): ADR 0018 is measured and was accepted by the owner on 2026-12-19. Nothing is built yet. It changes no package or gate count. Evidence: docs/evidence/file-encryption.
+- Encrypting the files on the disk ([#181](https://github.com/ch1kim0n1/gen-z-reading-engine/issues/181)): ADR 0018 was accepted by the owner on 2026-12-19. Built on 2026-12-20: book files, recordings and pictures are kept encrypted, the window loads them from an address of the app's own, and an older library is moved after one notice. Checked in the real app with a beta 1 library. The pull request waits for the owner. It changes no package or gate count. Evidence: docs/evidence/file-encryption.
 - P03 (#47), merged in [PR #159](https://github.com/ch1kim0n1/gen-z-reading-engine/pull/159). Case P-03 passed on 2026-12-19 in two copies of the app over a network folder, after fixes for saving to such folders. Owner-accepted on 2026-12-19. Not run: two computers, SMB, VoiceOver by ear. Evidence: docs/evidence/p03.
 - P04 (#48), merged in [PR #160](https://github.com/ch1kim0n1/gen-z-reading-engine/pull/160). Case P-04 passed on 2026-12-19 in the app with one good and eight bad plugins. Owner-accepted on 2026-12-19. Not run: VoiceOver by ear, Windows. Evidence: docs/evidence/p04.
 

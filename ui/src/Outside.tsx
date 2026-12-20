@@ -100,19 +100,10 @@ export function OutsidePicture({ service, id, label }: { service: OutsideService
   const [url, setUrl] = useState<string | null>(null);
   const [none, setNone] = useState(false);
   useEffect(() => {
-    let made: string | null = null;
     let live = true;
-    api.outsidePicture(service, id).then(
-      (buf) => {
-        if (!live) return;
-        made = URL.createObjectURL(new Blob([buf]));
-        setUrl(made);
-      },
-      () => live && setNone(true),
-    );
+    api.outsidePicture(service, id).then((u) => live && setUrl(u), () => live && setNone(true));
     return () => {
       live = false;
-      if (made) URL.revokeObjectURL(made);
     };
   }, [service, id]);
   return url ? <img className="outside-picture" src={url} alt={label} /> : <div className="outside-picture none">{none && "No picture"}</div>;

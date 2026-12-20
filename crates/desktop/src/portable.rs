@@ -10,7 +10,7 @@
 //! here are never touched.
 
 use super::*;
-use gzre_domain::{AssetDigest, BookVisualProfile, RecordId, SCHEMA_VERSION};
+use gzre_domain::{AssetDigest, BookVisualProfile, RECORD_VERSION, RecordId};
 use gzre_storage::{Record, StorageError, StoredAsset};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -200,52 +200,30 @@ fn setting_readable(name: &str, value: &Value) -> bool {
     }
 }
 
-/// The audio or drawings a record shows: entry name and place on disk. A
-/// name that is not a hash gives an error, so it can never become a path.
-pub(crate) fn media(
-    assets: &AssetStore,
-    kind: &str,
-    payload: &Value,
-) -> CmdResult<Vec<(String, PathBuf)>> {
-    let (folder, name, extension, digests): (_, _, _, Vec<&Value>) = match kind {
+/// The places of the audio or drawings a record shows. They are also the
+/// names of their entries. A name that is not a hash gives an error, so it
+/// can never become a path.
+pub(crate) fn media(kind: &str, payload: &Value) -> CmdResult<Vec<String>> {
+    let (place, digests): (fn(&str) -> String, Vec<&Value>) = match kind {
         narration::NARRATION_KIND => (
-            narration::folder(assets),
-            "narration",
-            "wav",
+            narration::place,
             payload["clips"]
                 .as_array()
                 .map(|clips| clips.iter().map(|c| &c["digest"]).collect())
                 .unwrap_or_default(),
         ),
-        manga::ART_KIND | manga::illustration::KIND => (
-            manga::art_dir(assets),
-            "comic-art",
-            "img",
-            vec![&payload["digest"]],
-        ),
+        manga::ART_KIND | manga::illustration::KIND => (manga::art_place, vec![&payload["digest"]]),
         _ => return Ok(vec![]),
     };
     digests
         .into_iter()
         .map(|d| {
-            let d = d
-                .as_str()
+            d.as_str()
                 .filter(|d| is_hash(d))
-                .ok_or("A recording or drawing has no valid name.")?;
-            let file = format!("{d}.{extension}");
-            Ok((format!("{name}/{file}"), folder.join(file)))
+                .map(place)
+                .ok_or_else(|| "A recording or drawing has no valid name.".into())
         })
         .collect()
-}
-
-/// The hash in an entry's own name; every book, recording and drawing has one.
-fn named_hash(entry: &str) -> &str {
-    let file = entry.rsplit('/').next().unwrap_or_default();
-    file.split('.').next().unwrap_or_default()
-}
-
-fn whole(path: &Path, digest: &str) -> bool {
-    std::fs::read(path).is_ok_and(|bytes| hash(&bytes) == digest)
 }
 
 fn book_settings_of(id: &str) -> [String; 4] {
@@ -263,7 +241,8 @@ fn book_settings_of(id: &str) -> [String; 4] {
 struct Packed {
     books: Vec<PackedBook>,
     data: Data,
-    files: BTreeMap<String, PathBuf>,
+    /// Entry name and place of each file.
+    files: BTreeMap<String, String>,
     left_out: Vec<LeftOut>,
 }
 
@@ -361,9 +340,9 @@ fn pack(
             }
             record.payload_json = payload.to_string();
         }
-        match media(assets, &record.kind, &payload) {
-            Ok(files) if files.iter().all(|(e, p)| whole(p, named_hash(e))) => {
-                out.files.extend(files);
+        match media(&record.kind, &payload) {
+            Ok(files) if files.iter().all(|p| assets.good(p)) => {
+                out.files.extend(files.into_iter().map(|p| (p.clone(), p)));
             }
             _ => {
                 let what = if record.kind == narration::NARRATION_KIND {
@@ -507,10 +486,10 @@ fn pack_book(
         } else if asset.is_some() && rights["rights"] != OWN_FILE {
             ("Its recorded rights do not allow a copy.", true)
         } else if let Some(a) = asset
-            && let path = assets.object_path(&a.digest)
-            && whole(&path, &digest)
+            && let place = book_place(&a.digest)
+            && assets.good(&place)
         {
-            out.files.insert(object_entry(&digest), path);
+            out.files.insert(object_entry(&digest), place);
             out.data.objects.push(Object {
                 digest,
                 owner_kind: owner_kind.into(),
@@ -643,7 +622,7 @@ fn pack_learner(out: &mut Packed, storage: &Storage, chosen: &HashSet<&str>) -> 
 
 /// Write the file beside its final place and move it there when complete, so
 /// a stopped save never leaves half a file or harms an older copy.
-fn write(packed: &Packed, sharing: bool, path: &Path) -> CmdResult<u64> {
+fn write(packed: &Packed, assets: &AssetStore, sharing: bool, path: &Path) -> CmdResult<u64> {
     let name = path
         .file_name()
         .and_then(|n| n.to_str())
@@ -674,9 +653,9 @@ fn write(packed: &Packed, sharing: bool, path: &Path) -> CmdResult<u64> {
         };
         let data = serde_json::to_vec(&packed.data).map_err(err)?;
         add(&mut zip, DATA, &data, CompressionMethod::Deflated)?;
-        for (entry, from) in &packed.files {
-            let bytes = std::fs::read(from).map_err(err)?;
-            if hash(&bytes) != named_hash(entry) {
+        for (entry, place) in &packed.files {
+            let bytes = assets.read(place).map_err(err)?;
+            if named_hash(entry) != Some(&hash(&bytes)) {
                 return Err("a book or drawing changed while it was being saved.".into());
             }
             add(&mut zip, entry, &bytes, CompressionMethod::Stored)?;
@@ -774,7 +753,7 @@ impl Opened {
         let data: Data = serde_json::from_slice(&self.bytes(DATA)?).map_err(|_| DAMAGED)?;
         for r in &data.records {
             let known = readable(r);
-            if r.schema_version > SCHEMA_VERSION || known.is_none() {
+            if r.schema_version > RECORD_VERSION || known.is_none() {
                 return Err(
                     "A newer version of the app made this file. Update the app first.".into(),
                 );
@@ -867,9 +846,9 @@ fn look(storage: &Storage, path: &Path) -> CmdResult<Coming> {
     })
 }
 
-/// Files written before the records that name them.
+/// Places of files written before the records that name them.
 #[derive(Default)]
-struct Written(Vec<PathBuf>);
+struct Written(Vec<String>);
 
 impl Written {
     /// Delete them again because the copy was not brought in. A file that a
@@ -877,39 +856,28 @@ impl Written {
     /// book being added holds it, so none can arrive in between.
     // shortcut: a paper is added through its own connection, so the same paper
     // arriving in this very moment can lose its file; share a lock if it does.
-    fn undo(&self, storage: &Storage) {
-        for f in &self.0 {
-            let name = f.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-            let owned = AssetDigest::from_sha256_hex(name)
-                .is_ok_and(|d| !matches!(storage.asset(&d), Ok(None)));
+    fn undo(&self, storage: &Storage, assets: &AssetStore) {
+        for place in &self.0 {
+            let owned = named_hash(place)
+                .and_then(|hash| AssetDigest::from_sha256_hex(hash).ok())
+                .filter(|d| *place == book_place(d))
+                .is_some_and(|d| !matches!(storage.asset(&d), Ok(None)));
             if !owned {
-                let _ = std::fs::remove_file(f);
+                let _ = assets.remove(place);
             }
         }
     }
 
-    /// Written beside its place and moved there when complete, so a crash
-    /// never leaves half a file under a name the app trusts.
-    fn put(&mut self, path: &Path, bytes: &[u8]) -> CmdResult<()> {
-        let digest = path.file_stem().and_then(|n| n.to_str());
-        if digest.is_some_and(|d| whole(path, d)) {
+    fn put(&mut self, assets: &AssetStore, place: String, bytes: &[u8]) -> CmdResult<()> {
+        if assets.good(&place) {
             return Ok(());
         }
-        let part = path.with_extension("part");
-        self.0.push(part.clone());
-        if !path.exists() {
-            self.0.push(path.to_path_buf());
+        let new = !assets.has(&place);
+        let put = assets.put(&place, bytes);
+        if new {
+            self.0.push(place);
         }
-        let work = || {
-            if let Some(folder) = path.parent() {
-                std::fs::create_dir_all(folder)?;
-            }
-            let mut file = File::create(&part)?;
-            file.write_all(bytes)?;
-            file.sync_all()?;
-            std::fs::rename(&part, path)
-        };
-        work().map_err(|e: std::io::Error| format!("Couldn't save a file: {e}"))
+        put.map_err(|e| format!("Couldn't save a file: {e}"))
     }
 }
 
@@ -928,7 +896,8 @@ struct Ready {
     data: Data,
     new: HashSet<String>,
     brought: Brought,
-    files: Vec<PathBuf>,
+    /// Place and size of each file.
+    files: BTreeMap<String, u64>,
 }
 
 /// Check a copy, keep what is about books that are not here yet, and put its
@@ -957,7 +926,7 @@ fn prepare(
                 .collect(),
         },
         data: Data::default(),
-        files: vec![],
+        files: BTreeMap::new(),
         new,
     };
     let new = &ready.new;
@@ -974,7 +943,7 @@ fn prepare(
         .iter()
         .map(source)
         .collect();
-    let mut files: BTreeMap<String, PathBuf> = BTreeMap::new();
+    let mut files: BTreeMap<String, String> = BTreeMap::new();
     let mut records = vec![];
     for r in data.records {
         let payload: Value = serde_json::from_str(&r.payload_json).map_err(|_| DAMAGED)?;
@@ -983,7 +952,8 @@ fn prepare(
             None => r.kind == discover::SOURCE_KIND && !sources.contains(&source(&r)),
         };
         if wanted {
-            files.extend(media(assets, &r.kind, &payload)?);
+            let places = media(&r.kind, &payload)?;
+            files.extend(places.into_iter().map(|p| (p.clone(), p)));
             records.push(r);
         }
     }
@@ -1006,7 +976,7 @@ fn prepare(
             return Err(DAMAGED.into());
         }
         let digest = AssetDigest::from_sha256_hex(&o.digest).map_err(err)?;
-        files.insert(object_entry(&o.digest), assets.object_path(&digest));
+        files.insert(object_entry(&o.digest), book_place(&digest));
     }
     for id in new {
         let book = &books[id];
@@ -1025,14 +995,14 @@ fn prepare(
         }
     }
     enough_room(storage, assets, &file, &files)?;
-    for (entry, to) in &files {
-        let bytes = file.bytes(entry)?;
-        if hash(&bytes) != named_hash(entry) {
+    for (entry, place) in files {
+        let bytes = file.bytes(&entry)?;
+        if named_hash(&entry) != Some(&hash(&bytes)) {
             return Err(DAMAGED.into());
         }
-        written.put(to, &bytes)?;
+        ready.files.insert(place.clone(), bytes.len() as u64);
+        written.put(assets, place, &bytes)?;
     }
-    ready.files = files.into_values().collect();
     ready.data = data;
     Ok(ready)
 }
@@ -1042,7 +1012,7 @@ fn enough_room(
     storage: &Storage,
     assets: &AssetStore,
     file: &Opened,
-    files: &BTreeMap<String, PathBuf>,
+    files: &BTreeMap<String, String>,
 ) -> CmdResult<()> {
     let books = assets.room(storage).map_err(err)?;
     let audio = narration::room(storage)?;
@@ -1064,8 +1034,8 @@ fn enough_room(
         ),
     ] {
         let mut need = 0;
-        for (entry, to) in files {
-            if entry.starts_with(folder) && !to.is_file() {
+        for (entry, place) in files {
+            if entry.starts_with(folder) && !assets.has(place) {
                 let size = file.entries.get(entry).ok_or(DAMAGED)?.bytes;
                 need += size.min(MAX_ENTRY_BYTES + 1);
             }
@@ -1090,21 +1060,22 @@ impl Ready {
         let mut objects = vec![];
         for o in &self.data.objects {
             let digest = AssetDigest::from_sha256_hex(&o.digest).map_err(err)?;
-            let path = assets.object_path(&digest);
+            let place = book_place(&digest);
+            let size = *self.files.get(&place).ok_or(DAMAGED)?;
             let known = storage.asset(&digest).map_err(err)?.is_some();
-            objects.push((o, digest, path, known));
+            objects.push((o, digest, size, known));
         }
         if split_books(storage, &self.data)?.0 != self.new
-            || !self.files.iter().all(|f| f.is_file())
+            || !self.files.keys().all(|place| assets.has(place))
         {
             return Err("Your library changed while the copy was being read. Try again.".into());
         }
         storage.all_or_nothing(|s| -> Result<(), Trouble> {
             let mut seen = std::collections::HashSet::new();
             let mut needed = 0_u64;
-            for (_, digest, path, _) in &objects {
+            for (_, digest, size, _) in &objects {
                 if seen.insert(digest.as_str().to_owned()) && s.asset(digest)?.is_none() {
-                    needed = needed.checked_add(path.metadata().map_err(err)?.len()).ok_or_else(|| "Library copy is too large.".to_string())?;
+                    needed = needed.checked_add(*size).ok_or_else(|| "Library copy is too large.".to_string())?;
                 }
             }
             if needed > assets.room(s).map_err(err)? {
@@ -1116,8 +1087,7 @@ impl Ready {
             for p in &self.data.profiles {
                 s.save_visual_profile(p)?;
             }
-            for (o, digest, path, known) in objects {
-                let size = path.metadata().map_err(err)?.len();
+            for (o, digest, size, known) in objects {
                 if !known {
                     s.upsert_asset(&StoredAsset {
                         digest: digest.clone(),
@@ -1125,7 +1095,7 @@ impl Ready {
                         mime_type: o.mime_type.clone(),
                         rights_json: o.rights.to_string(),
                         provenance: o.provenance.clone(),
-                        path: path.to_string_lossy().into_owned(),
+                        path: book_place(&digest),
                         created_at: utc_now_iso(),
                     })?;
                 }
@@ -1152,7 +1122,7 @@ fn finish(
 ) -> CmdResult<Brought> {
     let brought = ready.and_then(|r| r.add(storage, assets));
     if brought.is_err() {
-        written.undo(storage);
+        written.undo(storage, assets);
     }
     brought
 }
@@ -1280,7 +1250,7 @@ pub(crate) async fn save_library_copy(
         let storage = Storage::open(&state.db_path, &state.key).map_err(err)?;
         let packed = pack(&storage, &state.assets, &books, sharing)?;
         drop(storage);
-        let bytes = write(&packed, sharing, &path)?;
+        let bytes = write(&packed, &state.assets, sharing, &path)?;
         Ok(Some(Saved {
             path: path.display().to_string(),
             bytes,
@@ -1347,6 +1317,7 @@ mod tests {
 
     struct Shelf {
         dir: PathBuf,
+        key: StorageKey,
         storage: Storage,
         assets: AssetStore,
     }
@@ -1360,9 +1331,11 @@ mod tests {
     fn shelf(name: &str) -> Shelf {
         let dir = std::env::temp_dir().join(format!("gzre-{name}-{}", RecordId::new()));
         std::fs::create_dir_all(&dir).unwrap();
+        let key = StorageKey::generate();
         Shelf {
-            storage: Storage::open(dir.join("db"), &StorageKey::generate()).unwrap(),
-            assets: AssetStore::new(dir.join("assets"), 1 << 26).unwrap(),
+            storage: Storage::open(dir.join("db"), &key).unwrap(),
+            assets: AssetStore::new(dir.join("assets"), 1 << 26, &key).unwrap(),
+            key,
             dir,
         }
     }
@@ -1394,7 +1367,7 @@ mod tests {
         fn copy(&self, books: &[String], sharing: bool) -> (PathBuf, Vec<LeftOut>) {
             let packed = pack(&self.storage, &self.assets, books, sharing).unwrap();
             let path = self.dir.join("copy.gzre");
-            write(&packed, sharing, &path).unwrap();
+            write(&packed, &self.assets, sharing, &path).unwrap();
             (path, packed.left_out)
         }
 
@@ -1405,20 +1378,7 @@ mod tests {
         }
 
         fn files(&self) -> usize {
-            fn count(p: &Path) -> usize {
-                std::fs::read_dir(p).map_or(0, |d| {
-                    d.flatten()
-                        .map(|e| {
-                            if e.path().is_dir() {
-                                count(&e.path())
-                            } else {
-                                1
-                            }
-                        })
-                        .sum()
-                })
-            }
-            count(self.assets.root())
+            gzre_assets::files_in(&self.dir.join("assets")).len()
         }
 
         fn book(&self, id: &str) -> BookRecord {
@@ -1462,18 +1422,11 @@ mod tests {
                 );
             }
         }
-        for (file, bytes) in [
-            (
-                narration::folder(&s.assets).join(format!("{}.wav", hash(AUDIO))),
-                AUDIO,
-            ),
-            (
-                manga::art_dir(&s.assets).join(format!("{}.img", hash(DRAWING))),
-                DRAWING,
-            ),
+        for (place, bytes) in [
+            (narration::place(&hash(AUDIO)), AUDIO),
+            (manga::art_place(&hash(DRAWING)), DRAWING),
         ] {
-            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-            std::fs::write(file, bytes).unwrap();
+            s.assets.put(&place, bytes).unwrap();
         }
         s.put(
             narration::NARRATION_KIND,
@@ -1585,6 +1538,9 @@ mod tests {
     #[test]
     fn a_library_arrives_whole_on_a_clean_profile() {
         let (from, a, b) = full();
+        // One file is still as an older version left it. The copy is the same.
+        let audio = narration::place(&hash(AUDIO));
+        crate::moving::tests::make_plain(&from.dir, &from.assets, &audio, AUDIO);
         let (path, left_out) = from.copy(&[a.clone(), b.clone()], false);
         let mut to = shelf("to");
         let coming = look(&to.storage, &path).unwrap();
@@ -1639,8 +1595,10 @@ mod tests {
             to.storage.visual_profile(&bid).unwrap().unwrap().revision,
             3
         );
-        let audio = narration::folder(&to.assets).join(format!("{}.wav", hash(AUDIO)));
-        assert_eq!(std::fs::read(audio).unwrap(), AUDIO);
+        assert_eq!(to.assets.read(&audio).unwrap(), AUDIO);
+        for path in gzre_assets::files_in(&to.dir.join("assets")) {
+            assert!(path.starts_with(to.dir.join("assets/sealed")), "{path:?}");
+        }
 
         // What belongs to this computer stays, and the file says so.
         assert_eq!(to.get(INFERENCE_SETTINGS_KEY), None);
@@ -1747,7 +1705,7 @@ mod tests {
         assert!(!book.source_unavailable);
         remove(&mut to.storage, &to.assets, &a, false).unwrap();
         let digest = AssetDigest::from_sha256_hex(book.asset_digest).unwrap();
-        assert!(!to.assets.object_path(&digest).exists());
+        assert!(!to.assets.has(&book_place(&digest)));
     }
 
     /// An EPUB's chapters are worked out from its text, which stays behind.
@@ -1820,8 +1778,8 @@ mod tests {
         let older = b"PNG older drawing";
         let picture = b"PNG picture";
         for bytes in [&older[..], &picture[..]] {
-            let file = manga::art_dir(&from.assets).join(format!("{}.img", hash(bytes)));
-            std::fs::write(file, bytes).unwrap();
+            let place = manga::art_place(&hash(bytes));
+            from.assets.put(&place, bytes).unwrap();
         }
         let part = |extra: Value| {
             let mut p = serde_json::json!({"type": "explain", "title": "T", "paragraphs": ["private part"]});
@@ -1879,7 +1837,7 @@ mod tests {
             .entries
             .keys()
             .filter(|e| e.starts_with("comic-art/"))
-            .map(|e| named_hash(e))
+            .filter_map(|e| named_hash(e))
             .collect();
         drawings.sort_unstable();
         let mut expected = [hash(DRAWING), hash(picture)];
@@ -1932,7 +1890,7 @@ mod tests {
         to.set("narration-limit-mb", serde_json::json!(0));
         assert!(to.bring(&path).unwrap_err().contains("recordings"));
         to.set("narration-limit-mb", serde_json::json!(10));
-        let assets = AssetStore::new(to.dir.join("assets"), 100).unwrap();
+        let assets = AssetStore::new(to.dir.join("assets"), 100, &to.key).unwrap();
         let full = std::mem::replace(&mut to.assets, assets);
         assert!(to.bring(&path).unwrap_err().contains("books"));
         assert_eq!(to.files(), before);

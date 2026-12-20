@@ -16,6 +16,7 @@ hex.workspace = true
 time.workspace = true
 rusqlite.workspace = true
 sha2.workspace = true
+ring.workspace = true
 keyring.workspace = true
 directories.workspace = true
 

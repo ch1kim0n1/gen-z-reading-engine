@@ -32,7 +32,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; frame-src http://127.0.0.1:*; connect-src ipc: http://ipc.localhost"
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: sealed: http://sealed.localhost; media-src 'self' sealed: http://sealed.localhost; frame-src http://127.0.0.1:*; connect-src ipc: http://ipc.localhost"
     },
     "macOSPrivateApi": true
   },

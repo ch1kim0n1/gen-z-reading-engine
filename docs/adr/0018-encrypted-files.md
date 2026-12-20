@@ -1,7 +1,7 @@
 # ADR 0018: Book files, recordings and pictures are encrypted on the disk with a key made from the library's key
 
 Date: 2026-12-19
-Status: Accepted by the owner on 2026-12-19 ("Approve ADR 0018"). Not built yet.
+Status: Accepted by the owner on 2026-12-19 ("Approve ADR 0018"), amended the same day after the WebKit check ("Use own address"). Built on 2026-12-20, issue #181; the merge waits for the owner.
 Related: issue #181, decisions 90 and 92, ADR 0001, ADR 0010, ADR 0011, ADR 0017
 
 ## Problem
@@ -43,7 +43,7 @@ Pages, covers, text recognition, recordings and pictures already load the whole 
 |---|---|
 | PDF pages, covers and text recognition | PDFium gets the bytes from memory, as today |
 | EPUB | The reading page uses the text in the database. Only import and the cover open the file, from memory |
-| Recordings and pictures | Rust sends the bytes to the window, which plays or shows them from memory, as today |
+| Pages, covers, recordings and pictures in the window | The window asks for each one through an address of the app's own, and Rust answers from memory. No `Blob` |
 
 Plain copies the app makes today, and what happens to them:
 
@@ -57,7 +57,11 @@ Plain copies the app makes today, and what happens to them:
 
 Today a crash can leave the temporary ones behind. New: at each start the app deletes its own old temporary folders and files.
 
-Whether WebKit writes sound or pictures it got from memory to its own cache is not known. The build has to check this first: show and play known bytes, then search the app's caches and the temporary folder for them. If it does, this ADR comes back to the owner.
+**WebKit and the window.** Today the window wraps each picture and recording in a `Blob`. The first check of the build found that WebKit writes every `Blob` unencrypted to a file in the account's temporary folder and deletes its name at once. The content stays in the free space of the disk until something overwrites it, and another program can copy the file in the moment it exists. So the window stops using `Blob` for library files. It uses an address that only Rust answers, such as `sealed://`, with `no-store` and with parts of a file for sound. In the same check this left no known bytes behind. Details: [docs/evidence/file-encryption](../evidence/file-encryption/README.md).
+
+- Rust answers only for names the app knows, and only to the app's own window. A wrong name gets "not found" and never a path.
+- The content policy of the window allows this address for pictures and sound only, and no longer allows `blob:`.
+- The voice that reads aloud without saving uses a `Blob` too, and moves to the same address.
 
 ## Speed
 
@@ -122,8 +126,10 @@ Deleting a plain file does not wipe it from the disk. Time Machine and disk snap
 
 ## Tests the build needs
 
-Stop the move after each single step and start again; a damaged plain file; a full disk; a removal and a page opened during the move; an old window left open; a kept library; backup, repair and restore before, during and after the move; a library copy in both directions; a wrong key, a changed byte, a cut-off file and two swapped files; the search for plain bytes in caches and temporary folders after using every reader; a removed keychain entry, through to a library copy brought into the new library; a new copy opened in beta 1.
+Stop the move after each single step and start again; a damaged plain file; a full disk; a removal and a page opened during the move; an old window left open; a kept library; backup, repair and restore before, during and after the move; a library copy in both directions; a wrong key, a changed byte, a cut-off file and two swapped files; the search for plain bytes in caches and temporary folders, and for new `Blob` files of WebKit, after using every reader in the real app; the own address with an unknown name and a path in the name; a removed keychain entry, through to a library copy brought into the new library; a new copy opened in beta 1.
 
 ## Owner approval evidence
 
 On 2026-12-19 the owner was asked to approve this ADR, knowing that a lost keychain then also loses the files in the app. Answer: "Approve ADR 0018". This approves the design. If WebKit turns out to keep plain copies, the ADR goes back to the owner.
+
+It did, and the owner was asked the same day how pictures and recordings should reach the window: through an address of the app's own, or with the temporary files accepted and named on the Privacy page. Answer: "Use own address".

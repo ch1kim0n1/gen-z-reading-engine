@@ -275,19 +275,10 @@ function PanelEditor({
 export function MangaImage({ digest, label }: { digest: string; label: string }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
-    let made: string | null = null;
     let live = true;
-    api.comicImage(digest).then(
-      (buf) => {
-        if (!live) return;
-        made = URL.createObjectURL(new Blob([buf]));
-        setUrl(made);
-      },
-      () => live && setUrl(null),
-    );
+    api.comicImage(digest).then((u) => live && setUrl(u), () => live && setUrl(null));
     return () => {
       live = false;
-      if (made) URL.revokeObjectURL(made);
     };
   }, [digest]);
   return url ? (

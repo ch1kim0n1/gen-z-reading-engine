@@ -137,12 +137,9 @@ fn lesson_hash(lesson: &Lesson) -> CmdResult<String> {
     Ok(digest(&script))
 }
 
-pub(crate) fn folder(assets: &AssetStore) -> PathBuf {
-    assets.root().join("narration")
-}
-
-fn file(assets: &AssetStore, digest: &str) -> PathBuf {
-    folder(assets).join(format!("{digest}.wav"))
+/// Where a recording has its place among the library's files.
+pub(crate) fn place(digest: &str) -> String {
+    format!("narration/{digest}.wav")
 }
 
 fn all(storage: &Storage) -> CmdResult<Vec<Narration>> {
@@ -165,17 +162,9 @@ fn prune(storage: &Storage, assets: &AssetStore) -> CmdResult<()> {
     let keep: HashSet<String> = all(storage)?
         .into_iter()
         .flat_map(|n| n.clips)
-        .map(|c| format!("{}.wav", c.digest))
+        .map(|c| place(&c.digest))
         .collect();
-    let Ok(files) = std::fs::read_dir(folder(assets)) else {
-        return Ok(()); // no audio was ever made
-    };
-    for f in files.flatten() {
-        if !f.file_name().to_str().is_some_and(|n| keep.contains(n)) {
-            std::fs::remove_file(f.path()).map_err(err)?;
-        }
-    }
-    Ok(())
+    assets.keep_only("narration", &keep).map(drop).map_err(err)
 }
 
 /// Delete the narrations `gone` picks, then the files only they used. Call
@@ -295,20 +284,20 @@ pub(crate) fn delete_narration(state: State<'_, Shared>, id: String) -> CmdResul
     forget(&mut *state.storage()?, &state.assets, |n| n.id == id)
 }
 
-/// One clip's WAV file.
+/// The address of one clip's WAV file.
 #[tauri::command]
-pub(crate) async fn narration_audio(
-    state: State<'_, Shared>,
-    digest: String,
-) -> CmdResult<tauri::ipc::Response> {
-    if digest.len() != 64 || !digest.bytes().all(|b| b.is_ascii_hexdigit()) {
+pub(crate) async fn narration_audio(state: State<'_, Shared>, digest: String) -> CmdResult<String> {
+    if !portable::is_hash(&digest) {
         return Err("Unknown audio.".into());
     }
-    let path = file(&state.assets, &digest);
+    let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        std::fs::read(path)
-            .map(tauri::ipc::Response::new)
-            .map_err(|_| "That audio file is missing. Make it again.".to_string())
+        let place = place(&digest);
+        state
+            .assets
+            .read(&place)
+            .map_err(|_| "That audio file is missing. Make it again.")?;
+        Ok(state.shown.place(&place))
     })
     .await
     .map_err(err)?
@@ -625,7 +614,6 @@ fn record(
         let storage = state.storage()?;
         (limit_mb(&storage)? * MB, used(&all(&storage)?))
     };
-    std::fs::create_dir_all(folder(&state.assets)).map_err(err)?;
     let scratch = tempdir()?;
     let total = script.len();
     let mut clips = Vec::with_capacity(total);
@@ -656,8 +644,8 @@ fn record(
             let wav = wav?;
             let ms = wav_ms(&wav).ok_or("The voice gave no audio.")?;
             let digest = digest(&wav);
-            let path = file(&state.assets, &digest);
-            if !path.is_file() {
+            let place = place(&digest);
+            if !state.assets.good(&place) {
                 space += wav.len() as u64;
                 if space > limit {
                     return Err(format!(
@@ -665,7 +653,7 @@ fn record(
                         limit / MB
                     ));
                 }
-                std::fs::write(&path, &wav).map_err(err)?;
+                state.assets.put(&place, &wav).map_err(err)?;
             }
             clips.push(Clip {
                 segment: segment.clone(),
@@ -746,11 +734,11 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("gzre-narration-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let mut storage = Storage::open(dir.join("db"), &StorageKey::generate()).unwrap();
-        let assets = AssetStore::new(dir.join("assets"), 1 << 26).unwrap();
-        std::fs::create_dir_all(folder(&assets)).unwrap();
+        let key = StorageKey::generate();
+        let mut storage = Storage::open(dir.join("db"), &key).unwrap();
+        let assets = AssetStore::new(dir.join("assets"), 1 << 26, &key).unwrap();
         for d in ["one", "both", "two", "orphan"] {
-            std::fs::write(file(&assets, d), b"wav").unwrap();
+            assets.put(&place(d), b"wav").unwrap();
         }
         let (x, y) = (
             "00000000-0000-4000-8000-000000000001",
@@ -767,8 +755,8 @@ mod tests {
         let left = all(&storage).unwrap();
         assert_eq!(left.len(), 1);
         assert_eq!(left[0].id, "b");
-        assert!(!file(&assets, "one").exists() && !file(&assets, "orphan").exists());
-        assert!(file(&assets, "both").exists() && file(&assets, "two").exists());
+        let has = |d: &str| assets.has(&place(d));
+        assert!(!has("one") && !has("orphan") && has("both") && has("two"));
         // A narration whose lesson is gone is out of date, not an error.
         let v = views(&storage, left).unwrap();
         assert!(v[0].stale && v[0].clip == 0);

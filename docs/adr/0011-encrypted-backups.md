@@ -60,7 +60,7 @@ The app sends nothing. If the learner chooses a folder that another program sync
 ## Consequences
 
 - A removed book stays in the backups until the days with it have passed. The screen says so.
-- Book files, recordings and drawings in the library folder itself are not encrypted, as before. Only the database and the backups are.
+- Book files, recordings and drawings in the library folder itself are not encrypted, as before. Only the database and the backups are. Update 2026-12-20: ADR 0018 encrypts them too.
 - A restore needs free space for a second library, and the one set aside keeps using space until the learner deletes it.
 - Every sealed file is read at each backup. With 2 GB of books on a slow disk this can take minutes, in the background.
 - Two windows of the app on one library are not protected from each other during a restore.

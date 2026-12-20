@@ -205,22 +205,14 @@ export function Reader({
     };
   }, [bookId, chapter, concept, start, fail]);
 
-  // Free rendered pages when leaving.
-  useEffect(() => {
-    const cache = images.current;
-    return () => cache.forEach((p) => p.then(URL.revokeObjectURL, () => {}));
-  }, []);
-
+  // The app keeps the last pages; this only joins two requests for one page.
   const render = (n: number) => {
     let hit = images.current.get(n);
     if (!hit) {
-      hit = api
-        .pageImage(bookId, n)
-        .then((bytes) =>
-          URL.createObjectURL(new Blob([bytes], { type: "image/png" })),
-        );
+      hit = api.pageImage(bookId, n);
       images.current.set(n, hit);
-      hit.catch(() => images.current.delete(n));
+      const done = () => images.current.delete(n);
+      hit.then(done, done);
     }
     return hit;
   };

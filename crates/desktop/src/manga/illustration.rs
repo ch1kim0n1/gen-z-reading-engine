@@ -250,7 +250,7 @@ pub(super) fn draw_scene(
     };
     let mut storage = state.storage()?;
     if load_book(&storage, &made.book_id).map_err(err)?.is_none() {
-        let _ = std::fs::remove_file(art_dir(&state.assets).join(format!("{}.img", made.digest)));
+        let _ = state.assets.remove(&art_place(&made.digest));
         return Err("The book was removed, so the picture wasn't kept.".into());
     }
     storage.put_record(KIND, &made).map_err(err)?;
@@ -321,13 +321,12 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("gzre-picture-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let mut storage = Storage::open(dir.join("db"), &StorageKey::generate()).unwrap();
-        let assets = AssetStore::new(dir.join("assets"), 1 << 26).unwrap();
-        std::fs::create_dir_all(art_dir(&assets)).unwrap();
-        let path = |d: &str| art_dir(&assets).join(format!("{d}.img"));
-        let (one, both) = ("1".repeat(64), "2".repeat(64));
-        for d in [&one, &both] {
-            std::fs::write(path(d), b"x").unwrap();
+        let key = StorageKey::generate();
+        let mut storage = Storage::open(dir.join("db"), &key).unwrap();
+        let assets = AssetStore::new(dir.join("assets"), 1 << 26, &key).unwrap();
+        let (one, both) = (hash("1"), hash("2"));
+        for (digest, bytes) in [(&one, b"1"), (&both, b"2")] {
+            assets.put(&art_place(digest), bytes).unwrap();
         }
         for p in [
             picture("1", "a", &one),
@@ -337,7 +336,7 @@ mod tests {
             storage.put_record(KIND, &p).unwrap();
         }
         forget(&mut storage, &assets, |v| v["book_id"] == "a").unwrap();
-        assert!(!path(&one).exists() && path(&both).exists());
+        assert!(!assets.has(&art_place(&one)) && assets.has(&art_place(&both)));
         assert_eq!(of_concept(&storage, "b", 0, 0).unwrap().len(), 1);
         assert!(of_concept(&storage, "a", 0, 0).unwrap().is_empty());
         let _ = std::fs::remove_dir_all(&dir);

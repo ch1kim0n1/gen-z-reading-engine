@@ -598,8 +598,9 @@ pub(crate) mod tests {
         let dir = std::env::temp_dir().join(format!("gzre-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let mut storage = Storage::open(dir.join("db"), &StorageKey::generate()).unwrap();
-        let assets = AssetStore::new(dir.join("assets"), 1 << 26).unwrap();
+        let key = StorageKey::generate();
+        let mut storage = Storage::open(dir.join("db"), &key).unwrap();
+        let assets = AssetStore::new(dir.join("assets"), 1 << 26, &key).unwrap();
         let engine = PdfiumEngine::shared().unwrap();
         let pdf = include_bytes!("../../library/tests/fixtures/scanned-two-pages.pdf");
         std::fs::write(dir.join("a.pdf"), pdf).unwrap();

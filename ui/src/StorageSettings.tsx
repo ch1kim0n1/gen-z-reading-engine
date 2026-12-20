@@ -16,7 +16,7 @@ const KINDS: Record<SpaceKind, [string, string]> = {
   before_restore: ["Libraries set aside", "Remove them in Backups. A backup you checked but didn't restore goes when the app next starts."],
   version_before: ["The version before", "Kept after an update, so you can go back. The next update replaces it."],
   covers: ["Book covers", "Made again from your books when needed."],
-  leftovers: ["Unfinished files", "Left by an import or download that was cut off."],
+  leftovers: ["Unfinished and unused files", "From an import or download that was cut off, files nothing in your library uses, and the copy from before an update."],
   other: ["Other", "Small files the app needs."],
 };
 
@@ -48,7 +48,7 @@ export function StorageSettings({ reason, onGo }: { reason?: string; onGo: (tab:
     <>
       <h3>Storage</h3>
       {reason && <p className="problem" role="alert">{reason}</p>}
-      <p className="sub">{total ? `${size(total)} in use on this disk. Nothing here is deleted on its own.` : "Counting…"}</p>
+      <p className="sub">{total ? `${size(total)} in use on this disk. Nothing you made or added is deleted on its own.` : "Counting…"}</p>
       <section className="setting">
         <ul className="space-list">
           {space
@@ -79,9 +79,9 @@ export function StorageSettings({ reason, onGo }: { reason?: string; onGo: (tab:
       </section>
       <section className="setting">
         <h4>Clear what can be made again</h4>
-        <p className="muted">Book covers, and unfinished files older than a day. Nothing you made or imported is touched.</p>
+        <p className="muted">Book covers, and files older than a day that are unfinished or that nothing in your library uses. The copy of your notes and lessons from before the last update goes too: an older version of the app can then no longer open your library from it.</p>
         <AskFirst
-          label="Clear covers and unfinished files"
+          label="Clear covers and unused files"
           ask={`This frees up to ${size(of("covers") + of("leftovers"))}. Covers are drawn again from your books.`}
           yes="Clear"
           onYes={() => run(async () => {

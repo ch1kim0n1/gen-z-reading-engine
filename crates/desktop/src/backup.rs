@@ -8,17 +8,16 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::{self, File};
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, TryLockError};
 use std::time::Duration;
 
-use gzre_assets::AssetStore;
+use gzre_assets::{AssetStore, book_place, named_hash};
 use gzre_domain::{RecordId, utc_now_iso};
 use gzre_storage::{Sealer, SecretStore, Storage, StorageError, StorageKey};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 use tauri::{AppHandle, State};
 
 use crate::install::Before;
@@ -32,8 +31,10 @@ const VERSION: u32 = 1;
 /// Backups stay for this many different days.
 const KEEP_DAYS: usize = 7;
 pub(crate) const DB: &str = "foundation.sqlite";
-/// What a swap moves: the database and the files beside it.
-const PARTS: [&str; 4] = [
+/// What a swap moves: the database and the files beside it. The copy from
+/// before an update belongs to its own library, so it goes along.
+const PARTS: [&str; 5] = [
+    "foundation.before-v2",
     "foundation.sqlite-wal",
     "foundation.sqlite-shm",
     DB,
@@ -111,7 +112,13 @@ fn alone() -> CmdResult<MutexGuard<'static, ()>> {
 
 /// Every file the library's records name, by its place in the assets folder.
 /// Covers and web pictures are left out: the app gets them again.
-fn needed(storage: &Storage, assets: &AssetStore) -> CmdResult<BTreeMap<String, Needed>> {
+fn needed(storage: &Storage) -> CmdResult<BTreeMap<String, Needed>> {
+    Ok(named(storage)?.0)
+}
+
+/// The same, and whether every record could be read. If not, a file that
+/// seems to belong to nothing may belong to one of those.
+fn named(storage: &Storage) -> CmdResult<(BTreeMap<String, Needed>, bool)> {
     let books = list_books(storage).map_err(err)?;
     let title = |b: &gzre_library::LibraryEntry| gzre_teaching::clean_title(&b.title);
     let by_file: HashMap<&str, String> = books
@@ -123,13 +130,10 @@ fn needed(storage: &Storage, assets: &AssetStore) -> CmdResult<BTreeMap<String, 
         .map(|b| (b.record_id.as_str(), title(b)))
         .collect();
     let mut files = BTreeMap::new();
-    let mut add = |path: PathBuf, what: String| {
-        if let Ok(place) = path.strip_prefix(assets.root())
-            && let (Some(place), Some(hash)) =
-                (place.to_str(), path.file_stem().and_then(|s| s.to_str()))
-        {
-            let sha256 = hash.to_string();
-            files.insert(place.to_string(), Needed { what, sha256 });
+    let mut all = true;
+    let mut add = |place: String, what: String| {
+        if let Some(sha256) = named_hash(&place).map(str::to_string) {
+            files.insert(place, Needed { what, sha256 });
         }
     };
     for digest in storage.asset_digests().map_err(err)? {
@@ -137,11 +141,12 @@ fn needed(storage: &Storage, assets: &AssetStore) -> CmdResult<BTreeMap<String, 
             Some(title) => format!("The file of {title}"),
             None => "A stored file".to_string(),
         };
-        add(assets.object_path(&digest), what);
+        add(book_place(&digest), what);
     }
     for record in storage.records().map_err(err)? {
         // One record the app can't read must not stop the backup of the rest.
         let Ok(payload) = serde_json::from_str::<Value>(&record.payload_json) else {
+            all = false;
             continue;
         };
         let kind = if record.kind == crate::narration::NARRATION_KIND {
@@ -149,31 +154,34 @@ fn needed(storage: &Storage, assets: &AssetStore) -> CmdResult<BTreeMap<String, 
         } else {
             "A drawing"
         };
-        for (_, path) in portable::media(assets, &record.kind, &payload).unwrap_or_default() {
+        let places = portable::media(&record.kind, &payload);
+        all &= places.is_ok();
+        for place in places.unwrap_or_default() {
             let what = match payload["book_id"].as_str().and_then(|id| by_id.get(id)) {
                 Some(title) => format!("{kind} for {title}"),
                 None => kind.to_string(),
             };
-            add(path, what);
+            add(place, what);
         }
     }
-    Ok(files)
+    Ok((files, all))
 }
 
-/// Whether the file is there and its content is what its name says.
-fn good(path: &Path, sha256: &str) -> bool {
-    let read = || -> std::io::Result<String> {
-        let mut file = File::open(path)?;
-        let mut hash = Sha256::new();
-        let mut buffer = vec![0_u8; 1 << 20];
-        loop {
-            match file.read(&mut buffer)? {
-                0 => return Ok(hex::encode(hash.finalize())),
-                n => hash.update(&buffer[..n]),
-            }
-        }
-    };
-    read().is_ok_and(|h| h == sha256)
+/// The places of all files that belong to something, web pictures too. None
+/// while a record can't be read.
+pub(crate) fn all_named(storage: &Storage) -> CmdResult<Option<HashSet<String>>> {
+    let (files, all) = named(storage)?;
+    let mut places = crate::outside::shown_pictures(storage)?;
+    places.extend(files.into_keys());
+    Ok(all.then_some(places))
+}
+
+/// The same files, each with what it is, in the learner's words.
+pub(crate) fn places(storage: &Storage) -> CmdResult<BTreeMap<String, String>> {
+    let files = named(storage)?.0.into_iter().map(|(p, n)| (p, n.what));
+    let pictures = crate::outside::shown_pictures(storage)?;
+    let pictures = pictures.into_iter().map(|p| (p, "A web picture".into()));
+    Ok(files.chain(pictures).collect())
 }
 
 /// Whether the sealed file opens and holds what it should.
@@ -201,31 +209,26 @@ fn put(from: &Path, to: &Path) -> CmdResult<()> {
     })
 }
 
-/// Unseals a file to its place. False when the sealed one is missing or damaged.
-fn take_out(sealer: &Sealer, from: &Path, to: &Path, sha256: &str) -> CmdResult<bool> {
+/// Puts a file of the backup into the library, encrypted on the way. False
+/// when the sealed one is missing or damaged.
+fn take_out(
+    sealer: &Sealer,
+    from: &Path,
+    assets: &AssetStore,
+    place: &str,
+    sha256: &str,
+) -> CmdResult<bool> {
     if !from.is_file() {
         return Ok(false);
     }
-    if let Some(folder) = to.parent() {
-        fs::create_dir_all(folder).map_err(err)?;
-    }
-    let part = to.with_extension(format!("{}.part", RecordId::new()));
-    let mut file = File::create_new(&part).map_err(err)?;
-    let whole = match sealer.open(from, &mut file) {
-        Ok(hash) => hash == sha256,
-        Err(StorageError::Io(e)) => {
-            let _ = fs::remove_file(&part);
-            return Err(format!("Couldn't write a file: {e}"));
+    match assets.stage(place, |mut to| sealer.open(from, &mut to).map(drop)) {
+        Ok(staged) if staged.sha256() == sha256 => {
+            assets.keep(staged).map_err(err)?;
+            Ok(true)
         }
-        Err(_) => false,
-    };
-    if !whole {
-        let _ = fs::remove_file(&part);
-        return Ok(false);
+        Err(StorageError::Io(e)) => Err(format!("Couldn't write a file: {e}")),
+        _ => Ok(false),
     }
-    file.sync_all().map_err(err)?;
-    fs::rename(&part, to).map_err(err)?;
-    Ok(true)
 }
 
 /// Finished backups in a folder, oldest first. Their names are dates.
@@ -274,7 +277,7 @@ fn too_old(found: &[PathBuf]) -> Vec<&PathBuf> {
 
 /// Deletes backups that are too old, then sealed files no backup needs. If one
 /// backup can't be read, its files are not known, so no sealed file goes.
-fn tidy(base: &Path, key: &StorageKey, sealer: &Sealer, assets: &AssetStore) -> CmdResult<()> {
+fn tidy(base: &Path, key: &StorageKey, sealer: &Sealer) -> CmdResult<()> {
     let found = backups(base)?;
     if found.is_empty() {
         return Ok(());
@@ -297,7 +300,7 @@ fn tidy(base: &Path, key: &StorageKey, sealer: &Sealer, assets: &AssetStore) -> 
         if old.contains(&backup) {
             continue;
         }
-        let files = needed(&storage, assets)?;
+        let files = needed(&storage)?;
         names.extend(files.values().map(|f| sealer.name(&f.sha256)));
     }
     for file in old {
@@ -354,7 +357,7 @@ fn back_up(
     let copy = work.join(DB);
     storage.snapshot(&copy).map_err(err)?;
     let mut snapshot = Storage::open(&copy, key).map_err(err)?;
-    let files = needed(&snapshot, assets)?;
+    let files = needed(&snapshot)?;
     let books = list_books(&snapshot).map_err(err)?;
     snapshot
         .set_setting(
@@ -373,14 +376,14 @@ fn back_up(
 
     let mut damaged = vec![];
     for (place, file) in files {
-        let live = assets.root().join(&place);
         let sealed = folder.join(sealer.name(&file.sha256));
-        let is_good = good(&live, &file.sha256);
+        let is_good = assets.good(&place);
         let mut saved = good_sealed(&sealer, &sealed, &file.sha256);
         if is_good && !saved {
             let new = work.join("sealed");
             let _ = fs::remove_file(&new);
-            let hash = sealer.seal(&live, &new).map_err(err)?;
+            let live = assets.open(&place).map_err(err)?;
+            let hash = sealer.seal(live, &new).map_err(err)?;
             if hash == file.sha256 {
                 put(&new, &sealed)?;
                 saved = good_sealed(&sealer, &sealed, &file.sha256);
@@ -400,10 +403,8 @@ fn back_up(
     }
     // What was removed or repaired while this ran is no damage.
     if !damaged.is_empty() {
-        let now = needed(&storage, assets)?;
-        damaged.retain(|d| {
-            now.contains_key(&d.place) && !good(&assets.root().join(&d.place), &d.sha256)
-        });
+        let now = needed(&storage)?;
+        damaged.retain(|d| now.contains_key(&d.place) && !assets.good(&d.place));
     }
 
     let name = storage.local_time().map_err(err)?;
@@ -421,7 +422,7 @@ fn back_up(
     }
     let _ = fs::remove_dir_all(&work);
     // The backup is done. Old ones that could not be cleared go next time.
-    if let Err(e) = tidy(&base, key, &sealer, assets) {
+    if let Err(e) = tidy(&base, key, &sealer) {
         eprintln!("backup: {e}");
     }
     Ok(damaged)
@@ -437,13 +438,13 @@ fn repair(
     plan: &Plan,
     mut damaged: Vec<Damage>,
 ) -> CmdResult<Vec<Damage>> {
-    let now = needed(storage, assets)?;
+    let now = needed(storage)?;
     damaged.retain(|d| now.contains_key(&d.place));
     let sealer = Sealer::new(key).map_err(err)?;
     let mut left = vec![];
     for d in damaged {
         let sealed = plan.base().join("files").join(sealer.name(&d.sha256));
-        if !take_out(&sealer, &sealed, &assets.root().join(&d.place), &d.sha256)? {
+        if !take_out(&sealer, &sealed, assets, &d.place, &d.sha256)? {
             left.push(Damage { saved: false, ..d });
         }
     }
@@ -520,31 +521,20 @@ fn unpack(
 
     let sealer = Sealer::new(key).map_err(err)?;
     let sealed = backup.with_file_name("files");
-    let staged = AssetStore::new(dir.join("assets"), quota).map_err(err)?;
+    let staged = AssetStore::new(dir.join("assets"), quota, key).map_err(err)?;
+    let here = AssetStore::new(data_dir.join("assets"), quota, key).map_err(err)?;
     let mut lost = vec![];
-    for (place, file) in needed(&storage, &staged)? {
-        let to = staged.root().join(&place);
+    for (place, file) in needed(&storage)? {
         let from = sealed.join(sealer.name(&file.sha256));
-        if take_out(&sealer, &from, &to, &file.sha256)? {
+        if take_out(&sealer, &from, &staged, &place, &file.sha256)? {
             continue;
         }
-        let here = data_dir.join("assets").join(&place);
-        if good(&here, &file.sha256) {
-            if let Some(folder) = to.parent() {
-                fs::create_dir_all(folder).map_err(err)?;
-            }
-            fs::copy(&here, &to).map_err(err)?;
+        if here.good(&place) {
+            let copy = |to: &mut dyn Write| std::io::copy(&mut here.open(&place)?, to).map(drop);
+            let copy = staged.stage(&place, copy).map_err(err)?;
+            staged.keep(copy).map_err(err)?;
         } else {
             lost.push(file.what);
-        }
-    }
-
-    // The database names each book file by its full place on this computer.
-    let home = AssetStore::new(data_dir.join("assets"), quota).map_err(err)?;
-    for digest in storage.asset_digests().map_err(err)? {
-        if let Some(mut asset) = storage.asset(&digest).map_err(err)? {
-            asset.path = home.object_path(&digest).to_string_lossy().to_string();
-            storage.upsert_asset(&asset).map_err(err)?;
         }
     }
     refresh_permissions(&mut storage, live)?;
@@ -573,6 +563,7 @@ pub(crate) fn refresh_permissions(storage: &mut Storage, live: Option<&Storage>)
         "asset-quota-bytes",
         crate::INFERENCE_SETTINGS_KEY,
         crate::manga::SETTINGS_KEY,
+        crate::moving::KEY,
         PLAN_KEY,
         STATUS_KEY,
     ];
@@ -904,6 +895,8 @@ struct Aside {
     name: String,
     at: u64,
     bytes: u64,
+    /// Its files are still as a version before encryption left them.
+    plain: bool,
 }
 
 #[derive(Serialize)]
@@ -967,7 +960,16 @@ fn view(state: &AppState) -> CmdResult<View> {
             let name = e.file_name().to_str()?.to_string();
             let at = name.strip_prefix(KEPT)?.parse().ok()?;
             let bytes = bytes_in(&e.path());
-            Some(Aside { name, at, bytes })
+            let assets = e.path().join("assets");
+            let plain = gzre_assets::KINDS
+                .iter()
+                .any(|kind| !gzre_assets::files_in(&assets.join(kind)).is_empty());
+            Some(Aside {
+                name,
+                at,
+                bytes,
+                plain,
+            })
         })
         .collect();
     kept.sort_by_key(|k| std::cmp::Reverse(k.at));
@@ -1388,6 +1390,7 @@ mod tests {
     use super::*;
     use crate::{PdfiumEngine, import_book};
     use gzre_storage::MemorySecretStore;
+    use sha2::{Digest, Sha256};
 
     struct Home {
         dir: PathBuf,
@@ -1441,9 +1444,8 @@ mod tests {
                 &serde_json::json!({"book_id": h.book, "digest": digest}),
             )
             .unwrap();
-        let place = crate::manga::art_dir(&h.assets());
-        fs::create_dir_all(&place).unwrap();
-        fs::write(place.join(format!("{digest}.img")), DRAWING).unwrap();
+        let place = crate::manga::art_place(&digest);
+        h.assets().put(&place, DRAWING).unwrap();
         h
     }
 
@@ -1455,7 +1457,7 @@ mod tests {
             Storage::open(self.lib().join(DB), &self.key).unwrap()
         }
         fn assets(&self) -> AssetStore {
-            AssetStore::new(self.lib().join("assets"), 1 << 26).unwrap()
+            AssetStore::new(self.lib().join("assets"), 1 << 26, &self.key).unwrap()
         }
         fn back_up(&self) -> CmdResult<Vec<Damage>> {
             back_up(&self.lib().join(DB), &self.key, &self.assets(), &self.plan)
@@ -1463,13 +1465,18 @@ mod tests {
         fn newest(&self) -> PathBuf {
             backups(&self.plan.base()).unwrap().pop().unwrap()
         }
-        /// Each file of the library with its place on disk.
-        fn files(&self) -> Vec<(PathBuf, String)> {
-            needed(&self.storage(), &self.assets())
-                .unwrap()
-                .into_iter()
-                .map(|(place, f)| (self.assets().root().join(place), f.sha256))
-                .collect()
+        /// Each file of the library: its place, and its hash.
+        fn files(&self) -> Vec<(String, String)> {
+            let files = needed(&self.storage()).unwrap().into_iter();
+            files.map(|(place, f)| (place, f.sha256)).collect()
+        }
+        fn all_good(&self) -> bool {
+            self.files()
+                .iter()
+                .all(|(place, _)| self.assets().good(place))
+        }
+        fn on_disk(&self, place: &str) -> PathBuf {
+            self.assets().on_disk(place).unwrap()
         }
         fn sealed(&self, sha256: &str) -> PathBuf {
             let name = Sealer::new(&self.key).unwrap().name(sha256);
@@ -1619,7 +1626,7 @@ mod tests {
         h.back_up().unwrap();
         let base = h.plan.base();
         let sealer = Sealer::new(&h.key).unwrap();
-        let clear = || tidy(&base, &h.key, &sealer, &h.assets());
+        let clear = || tidy(&base, &h.key, &sealer);
         let other = h.dir.join("other");
         fs::rename(base.join("files"), &other).unwrap();
         let stray = other.join("a".repeat(64));
@@ -1652,14 +1659,10 @@ mod tests {
         plan_swap(&empty, Some(&ready.stage)).unwrap();
         at_start(&empty).unwrap();
         let storage = Storage::open(empty.join(DB), &h.key).unwrap();
-        let assets = AssetStore::new(empty.join("assets"), 1 << 26).unwrap();
+        let assets = AssetStore::new(empty.join("assets"), 1 << 26, &h.key).unwrap();
         assert_eq!(storage.records().unwrap(), h.storage().records().unwrap());
-        for (place, file) in needed(&storage, &assets).unwrap() {
-            assert!(good(&assets.root().join(place), &file.sha256));
-        }
-        for d in storage.asset_digests().unwrap() {
-            let path = storage.asset(&d).unwrap().unwrap().path;
-            assert!(Path::new(&path).starts_with(&empty) && Path::new(&path).is_file());
+        for place in needed(&storage).unwrap().keys() {
+            assert!(assets.good(place) && assets.is_sealed(place) && !assets.is_plain(place));
         }
         // Permission to use the internet does not come back by itself.
         let access: Option<Value> = storage.setting(crate::outside::ACCESS_KEY).unwrap();
@@ -1687,8 +1690,8 @@ mod tests {
         let h = home();
         h.back_up().unwrap();
         let files = h.files();
-        flip(&files[0].0);
-        fs::remove_file(&files[1].0).unwrap();
+        flip(&h.on_disk(&files[0].0));
+        fs::remove_file(h.on_disk(&files[1].0)).unwrap();
         let damaged = h.back_up().unwrap();
         assert_eq!(damaged.len(), 2);
         assert!(damaged.iter().all(|d| d.saved));
@@ -1696,7 +1699,7 @@ mod tests {
         // The bad file did not replace the good one.
         let left = repair(&h.storage(), &h.key, &h.assets(), &h.plan, damaged).unwrap();
         assert!(left.is_empty());
-        assert!(files.iter().all(|(path, sha)| good(path, sha)));
+        assert!(h.all_good());
         assert_eq!(h.back_up().unwrap(), vec![]);
 
         // A sealed file that went bad is made again from the good one here.
@@ -1709,7 +1712,7 @@ mod tests {
         let live = h.storage();
         let ready = prepare(&h.lib(), &h.key, &h.newest(), Some(&live)).unwrap();
         assert!(ready.lost.is_empty(), "the good one here is used");
-        flip(&files[0].0);
+        flip(&h.on_disk(&files[0].0));
         let ready = prepare(&h.lib(), &h.key, &h.newest(), Some(&live)).unwrap();
         assert_eq!(ready.lost.len(), 1);
         let damaged = h.back_up().unwrap();
@@ -1725,12 +1728,12 @@ mod tests {
         let h = home();
         h.back_up().unwrap();
         let files = h.files();
-        files.iter().for_each(|(path, _)| flip(path));
+        files.iter().for_each(|(place, _)| flip(&h.on_disk(place)));
         let damaged = h.back_up().unwrap();
         assert!(damaged.len() == 2 && damaged.iter().all(|d| d.saved));
         crate::remove(&mut h.storage(), &h.assets(), &h.book, false).unwrap();
         let left = repair(&h.storage(), &h.key, &h.assets(), &h.plan, damaged).unwrap();
-        assert!(files.iter().all(|(path, _)| !path.exists()));
+        assert!(files.iter().all(|(place, _)| !h.assets().has(place)));
         assert!(left.is_empty(), "the list no longer names the book");
     }
 
@@ -1750,7 +1753,7 @@ mod tests {
         assert_eq!(h.note(), "first");
         let access: Option<Value> = h.storage().setting(crate::outside::ACCESS_KEY).unwrap();
         assert!(access.is_none(), "turned off since, so it stays off");
-        assert!(h.files().iter().all(|(path, sha)| good(path, sha)));
+        assert!(h.all_good());
         assert!(h.stages() == 0 && !h.lib().join(MARKER).exists());
 
         // And back again.
@@ -1763,7 +1766,103 @@ mod tests {
         plan_swap(&h.lib(), Some(&kept)).unwrap();
         at_start(&h.lib()).unwrap();
         assert_eq!(h.note(), "second");
-        assert!(h.files().iter().all(|(path, sha)| good(path, sha)));
+        assert!(h.all_good());
+    }
+
+    /// The library as a version before encryption left it: the first `n` files.
+    fn plain(h: &Home, n: usize) {
+        for (place, _) in h.files().iter().take(n) {
+            let bytes = h.assets().read(place).unwrap();
+            crate::moving::tests::make_plain(&h.lib(), &h.assets(), place, &bytes);
+        }
+    }
+
+    fn encrypt_all(h: &Home) {
+        let secrets = gzre_storage::KeyringSecretStore::new("gzre-test-no-such-service");
+        let state = AppState::open(&h.lib(), secrets, h.key.clone());
+        let state = state.unwrap_or_else(|e| panic!("{}", e.0));
+        assert!(crate::moving::pass(&state).unwrap().is_empty());
+    }
+
+    /// Before, during and after the files of an older version are encrypted.
+    #[test]
+    fn backup_repair_and_restore_work_at_every_point_of_the_move() {
+        for left in [2, 1, 0] {
+            let h = home();
+            let files = h.files();
+            plain(&h, left);
+            assert_eq!(h.assets().plain_places().len(), left);
+            assert_eq!(h.back_up().unwrap(), vec![], "{left}");
+            let saved = |h: &Home| contents(&h.plan.base().join("files"));
+            let before = saved(&h);
+            assert_eq!(before.len(), 2);
+
+            // A repaired file is encrypted, and its damaged plain form goes.
+            for (place, _) in &files {
+                flip(&h.on_disk(place));
+            }
+            let damaged = h.back_up().unwrap();
+            assert_eq!(damaged.len(), 2);
+            let left_over = repair(&h.storage(), &h.key, &h.assets(), &h.plan, damaged);
+            assert!(left_over.unwrap().is_empty() && h.all_good());
+            assert!(h.assets().plain_places().is_empty());
+            for (place, _) in &files {
+                assert!(h.assets().is_sealed(place));
+            }
+
+            // A restore writes no plain file, also from a backup of plain ones.
+            plain(&h, left);
+            let ready = prepare(&h.lib(), &h.key, &h.newest(), Some(&h.storage())).unwrap();
+            let stage = h.lib().join(&ready.stage).join("assets");
+            for path in gzre_assets::files_in(&stage) {
+                assert!(path.starts_with(stage.join("sealed")), "{path:?}");
+            }
+            encrypt_all(&h);
+            assert!(h.all_good() && h.assets().plain_places().is_empty());
+            assert_eq!(h.back_up().unwrap(), vec![]);
+            assert!(saved(&h) == before, "nothing is written again");
+        }
+    }
+
+    /// A library set aside stays as it was. Going back brings the answer to
+    /// the notice along, so its files are encrypted then.
+    #[test]
+    fn a_kept_library_stays_plain_until_the_learner_goes_back_to_it() {
+        let h = home();
+        plain(&h, 2);
+        h.back_up().unwrap();
+        let ready = prepare(&h.lib(), &h.key, &h.newest(), Some(&h.storage())).unwrap();
+        plan_swap(&h.lib(), Some(&ready.stage)).unwrap();
+        at_start(&h.lib()).unwrap();
+        assert!(h.assets().plain_places().is_empty() && h.all_good());
+        h.storage()
+            .set_setting(crate::moving::KEY, &"agreed")
+            .unwrap();
+        let secrets = gzre_storage::KeyringSecretStore::new("gzre-test-no-such-service");
+        let state = AppState::open(&h.lib(), secrets, h.key.clone());
+        let kept = view(&state.unwrap_or_else(|e| panic!("{}", e.0)))
+            .unwrap()
+            .kept;
+        assert!(kept.len() == 1 && kept[0].plain);
+        let name = kept[0].name.clone();
+        let aside = || contents(&h.lib().join(&name).join("assets"));
+        let before = aside();
+        assert_eq!(before.len(), 2);
+        encrypt_all(&h);
+        assert!(aside() == before, "the one set aside is not touched");
+
+        confirm(&h.lib(), &h.lib().join(&name), &h.key).unwrap();
+        // What opening a library of beta 1 leaves beside it.
+        fs::write(h.lib().join(&name).join("foundation.before-v2"), "copy").unwrap();
+        plan_swap(&h.lib(), Some(&name)).unwrap();
+        at_start(&h.lib()).unwrap();
+        assert_eq!(h.assets().plain_places().len(), 2);
+        assert!(h.lib().join("foundation.before-v2").exists());
+        assert!(!h.lib().join(&name).exists(), "no empty library is listed");
+        let answer: Option<String> = h.storage().setting(crate::moving::KEY).unwrap();
+        assert_eq!(answer.as_deref(), Some("agreed"));
+        encrypt_all(&h);
+        assert!(h.assets().plain_places().is_empty() && h.all_good());
     }
 
     /// The app can stop after any single move. The next start ends in the
@@ -1795,7 +1894,7 @@ mod tests {
             }
             at_start(&lib).unwrap();
             assert_eq!(h.note(), "first", "{moves}");
-            assert!(h.files().iter().all(|(path, sha)| good(path, sha)));
+            assert!(h.all_good());
             let old = Storage::open(keep.join(DB), &h.key).unwrap();
             assert_eq!(old.setting::<String>("note").unwrap().unwrap(), "second");
             assert!(keep.join("assets").is_dir() && h.stages() == 0);
@@ -1875,9 +1974,9 @@ mod tests {
             assert!(key != h.key && !lib.join(MARKER).exists(), "{moves}");
             let new = Storage::open(lib.join(DB), &key).unwrap();
             assert!(list_books(&new).unwrap().is_empty());
-            for (path, sha) in files {
-                let place = path.strip_prefix(&lib).unwrap();
-                assert!(!path.exists() && good(&keep.join(place), &sha));
+            let kept = AssetStore::new(keep.join("assets"), 1, &h.key).unwrap();
+            for (place, _) in files {
+                assert!(!h.assets().has(&place) && kept.good(&place));
             }
 
             // The new key doesn't open it and doesn't harm it. The old one does.
@@ -1914,9 +2013,8 @@ mod tests {
         assert!(list_books(&new).unwrap().is_empty());
         let old = Storage::open(keep.join(DB), &h.key).unwrap();
         assert_eq!(old.setting::<String>("note").unwrap().unwrap(), "first");
-        for (path, sha) in files {
-            assert!(good(&keep.join(path.strip_prefix(&lib).unwrap()), &sha));
-        }
+        let kept = AssetStore::new(keep.join("assets"), 1, &h.key).unwrap();
+        assert!(files.iter().all(|(place, _)| kept.good(place)));
         drop(new);
 
         // A damaged file looks the same. A newer library doesn't.
@@ -2053,7 +2151,7 @@ mod tests {
             .join(format!("2020-01-01 10.00.00.{EXTENSION}"));
         fs::write(&unread, "not a backup").unwrap();
         let sealer = Sealer::new(&h.key).unwrap();
-        let clear = || tidy(&h.plan.base(), &h.key, &sealer, &h.assets()).unwrap();
+        let clear = || tidy(&h.plan.base(), &h.key, &sealer).unwrap();
         clear();
         assert!(stray.exists(), "one backup can't be read, so nothing goes");
         fs::remove_file(&unread).unwrap();

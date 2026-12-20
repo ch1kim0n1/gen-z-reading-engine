@@ -99,6 +99,7 @@ import { Discover } from "./Discover";
 import { OutsideSettings } from "./Outside";
 import { NoteSync } from "./NoteSync";
 import { PrivacySettings } from "./Privacy";
+import { OlderFilesNotice } from "./OlderFiles";
 import { size, StorageSettings } from "./StorageSettings";
 import { Plugins } from "./Plugins";
 import { BackupSettings } from "./Backup";
@@ -530,6 +531,7 @@ export default function App() {
         }}
       />
 
+      <OlderFilesNotice onCopy={() => (setSettingsTab("copy"), setSettingsReason(""))} fail={fail} />
       {settingsReason !== null && (
         <SettingsModal
           reason={settingsReason}
@@ -599,12 +601,16 @@ const covers = new Map<string, Promise<string | null>>();
 const coverUrl = (bookId: string) => {
   let hit = covers.get(bookId);
   if (!hit) {
-    hit = api.bookCover(bookId).then(
-      (bytes) => URL.createObjectURL(new Blob([bytes])),
-      () => null,
-    );
+    hit = api.bookCover(bookId).catch(() => null);
     covers.set(bookId, hit);
   }
+  return hit;
+};
+
+/** Covers are cleared in Storage, and when older files are encrypted. Then the app makes the cover again. */
+const coverAgain = (bookId: string) => {
+  const hit = api.bookCover(bookId).then((u) => `${u}?${Date.now()}`, () => null);
+  covers.set(bookId, hit);
   return hit;
 };
 
@@ -619,13 +625,20 @@ export const coverHue = (bookId: string) => coverColor(bookId).then((c) => c?.hu
 export const coverColor = (bookId: string) => {
   let hit = colors.get(bookId);
   if (!hit) {
-    hit = coverUrl(bookId).then((url) => (url ? mainColor(url) : null));
+    hit = coverUrl(bookId).then(async (url) => {
+      if (!url) return null;
+      const found = await mainColor(url);
+      const again = found ? null : await coverAgain(bookId);
+      return again ? mainColor(again) : found;
+    });
     colors.set(bookId, hit);
   }
   return hit;
 };
 async function mainColor(url: string): Promise<CoverColor | null> {
   const img = new Image();
+  // Without this the canvas can't be read: the cover has another address than the page.
+  img.crossOrigin = "anonymous";
   img.src = url;
   await img.decode().catch(() => null);
   if (!img.naturalWidth) return null;
@@ -685,8 +698,10 @@ export function BookWorld({ bookId, className = "", children }: { bookId: string
 /** The book's real cover when it has one, else a generated one with its title. */
 export function Cover({ bookId, title, author, style }: { bookId?: string; title: string; author?: string; style?: CSSProperties }) {
   const [url, setUrl] = useState<string | null>(null);
+  const retried = useRef(false);
   useEffect(() => {
     let live = true;
+    retried.current = false;
     if (bookId) coverUrl(bookId).then((u) => live && setUrl(u));
     return () => {
       live = false;
@@ -695,7 +710,17 @@ export function Cover({ bookId, title, author, style }: { bookId?: string; title
   return (
     <div className={`cover ${url ? "real" : ""}`} style={{ "--h": bookHue(title), ...style } as CSSProperties}>
       {url ? (
-        <img src={url} alt={`Cover of ${title}`} draggable={false} />
+        <img
+          src={url}
+          alt={`Cover of ${title}`}
+          draggable={false}
+          onError={() => {
+            setUrl(null);
+            if (!bookId || retried.current) return;
+            retried.current = true;
+            void coverAgain(bookId).then(setUrl);
+          }}
+        />
       ) : (
         <>
           <div className="cover-title">{title}</div>

@@ -528,13 +528,20 @@ impl FoundationApp {
             self.asset_status = "Enter an authorized test file path.".to_string();
             return;
         }
+        let bytes = match gzre_assets::read_source(Path::new(&source)) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                self.asset_status = format!("Import failed: {error}");
+                return;
+            }
+        };
         let rights = serde_json::json!({
             "scope": "owner-authorized foundation test",
             "redistribution": "not granted",
         });
         let owner_id = format!("manual-import-{}", uuid::Uuid::new_v4());
         let mut request = ImportRequest::new(
-            Path::new(&source),
+            &bytes,
             "foundation-test",
             &owner_id,
             &rights,
@@ -547,7 +554,7 @@ impl FoundationApp {
         };
         match runtime
             .asset_store
-            .import_file(runtime.scheduler.storage_mut(), request)
+            .import(runtime.scheduler.storage_mut(), request)
         {
             Ok(outcome) => {
                 let references = runtime
@@ -619,7 +626,7 @@ impl Runtime {
                 }
             })
             .map_err(|error| error.to_string())?;
-        let asset_store = AssetStore::new(data_dir.join("assets"), ASSET_QUOTA_BYTES)
+        let asset_store = AssetStore::new(data_dir.join("assets"), ASSET_QUOTA_BYTES, &key)
             .map_err(|error| error.to_string())?;
         // pdfium bindings initialize exactly once per process; the single
         // engine is shared with the job worker thread (Pdfium is Send+Sync).
@@ -1274,15 +1281,9 @@ impl FoundationApp {
             self.removal_status = "Storage unavailable.".to_string();
             return;
         };
-        let assets_root = runtime.asset_store.root().to_path_buf();
-        let assets = gzre_assets::AssetStore::new(assets_root, ASSET_QUOTA_BYTES);
-        let Ok(assets) = assets else {
-            self.removal_status = "Asset store unavailable.".to_string();
-            return;
-        };
         match gzre_library::remove_book(
             runtime.scheduler.storage_mut(),
-            &assets,
+            &runtime.asset_store,
             &record_id,
             policy,
         ) {
@@ -2058,7 +2059,9 @@ impl FoundationApp {
             ));
             ui.label(format!(
                 "Asset root: {}",
-                redacted_display_path(runtime.asset_store.root())
+                runtime_data_dir()
+                    .map(|dir| redacted_display_path(&dir.join("assets")))
+                    .unwrap_or_default()
             ));
         }
     }
@@ -2172,21 +2175,18 @@ fn dispatch_book_ocr(
     };
     // Original bytes are read from the content-addressed store; derivative
     // OCR text never replaces them.
-    if book.asset_digest.len() < 4 {
+    let Ok(digest) = gzre_domain::AssetDigest::from_sha256_hex(&book.asset_digest) else {
         return JobOutcome::Failed {
             message: "invalid asset digest in book record".to_string(),
         };
-    }
+    };
     let asset_root = db_path
         .parent()
         .map(|parent| parent.join("assets"))
         .unwrap_or_else(|| PathBuf::from("assets"));
-    let object_path = asset_root
-        .join("objects")
-        .join(&book.asset_digest[..2])
-        .join(&book.asset_digest[2..4])
-        .join(&book.asset_digest);
-    let bytes = match std::fs::read(&object_path) {
+    let bytes = AssetStore::new(asset_root, ASSET_QUOTA_BYTES, key)
+        .and_then(|assets| Ok(assets.read(&gzre_assets::book_place(&digest))?));
+    let bytes = match bytes {
         Ok(bytes) => bytes,
         Err(error) => {
             return JobOutcome::Retry {

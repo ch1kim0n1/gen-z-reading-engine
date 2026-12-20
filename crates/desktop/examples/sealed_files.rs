@@ -312,7 +312,7 @@ fn main() -> Res<()> {
         fs::write(&plain, &content)?;
         seal(&library, "x", &content, &mut File::create(&gcm)?)?;
         let _ = fs::remove_file(&sql);
-        sealer.seal(&plain, &sql)?;
+        sealer.seal(File::open(&plain)?, &sql)?;
         assert!(read(&library, "x", &gcm)? == content);
         if size >= 10 * MB {
             let segment = size / MB / 2;

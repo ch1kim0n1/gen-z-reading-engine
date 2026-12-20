@@ -1,7 +1,7 @@
 // The narration player: one audio element for the whole app, so playback goes on
 // while the learner moves between pages and comes back where it stopped.
 import { useSyncExternalStore } from "react";
-import { api, type Clip, type Narration } from "./api";
+import { api, type Narration } from "./api";
 import { locate } from "./clips";
 import { saveVoicePrefs, voicePrefs } from "./voice";
 
@@ -18,12 +18,10 @@ let state: PlayerState = { n: null, clip: 0, at: 0, playing: false, rate: 1 };
 let audio: HTMLAudioElement | null = null;
 /** Which clip the audio element holds; empty when it must be loaded. */
 let loaded = "";
-let url = "";
 /** Counts requests, so a slow load never plays over a newer choice. */
 let turn = 0;
 let saved = 0;
 let onFail: (e: unknown) => void = () => {};
-const files = new Map<string, Promise<ArrayBuffer>>();
 const watchers = new Set<() => void>();
 
 function set(patch: Partial<PlayerState>) {
@@ -34,18 +32,6 @@ function set(patch: Partial<PlayerState>) {
 function remember() {
   saved = Date.now();
   if (state.n) api.saveNarrationPosition(state.n.id, state.clip, state.at).catch(onFail);
-}
-
-function fetchClip(c: Clip): Promise<ArrayBuffer> {
-  let hit = files.get(c.digest);
-  if (!hit) {
-    hit = api.narrationAudio(c.digest);
-    hit.catch(() => files.delete(c.digest));
-    files.set(c.digest, hit);
-    // The clip playing and the one after it are enough.
-    if (files.size > 3) files.delete(files.keys().next().value!);
-  }
-  return hit;
 }
 
 function element(): HTMLAudioElement {
@@ -85,10 +71,8 @@ async function start(clip: number, at: number) {
   set({ clip, at, playing: true });
   try {
     if (loaded !== c.digest) {
-      const bytes = await fetchClip(c);
+      const url = await api.narrationAudio(c.digest);
       if (mine !== turn) return;
-      URL.revokeObjectURL(url);
-      url = URL.createObjectURL(new Blob([bytes], { type: "audio/wav" }));
       el.src = url;
       loaded = c.digest;
     }
@@ -97,7 +81,6 @@ async function start(clip: number, at: number) {
     await el.play();
     if (mine !== turn) return;
     remember();
-    if (n.clips[clip + 1]) fetchClip(n.clips[clip + 1]).catch(() => {});
   } catch (e) {
     if (mine !== turn) return;
     set({ playing: false });

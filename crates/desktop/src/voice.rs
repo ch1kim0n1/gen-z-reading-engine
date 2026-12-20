@@ -10,7 +10,6 @@ use sherpa_onnx::{
     GenerationConfig, OfflineRecognizer, OfflineRecognizerConfig, OfflineTts, OfflineTtsConfig,
 };
 use tauri::State;
-use tauri::ipc::Response;
 
 use crate::models::{installed_dir, kind_of};
 use crate::{CmdResult, Shared};
@@ -155,20 +154,25 @@ pub(crate) fn synth(
     Ok(wav(audio.samples(), audio.sample_rate() as u32))
 }
 
-/// Read `text` aloud with installed TTS model `id`; returns a WAV file.
+/// Read `text` aloud with installed TTS model `id`; gives the address of a WAV
+/// file that is never on the disk.
 #[tauri::command]
 pub async fn speak(
     state: State<'_, Shared>,
     id: String,
     text: String,
     speed: f32,
-) -> CmdResult<Response> {
+) -> CmdResult<String> {
     if kind_of(&id) != Some("tts") {
         return Err(format!("Unknown voice {id}"));
     }
     let dir = installed_dir(&state, &id).ok_or("That voice isn't downloaded yet.")?;
+    let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        synth(&id, &dir, &text, speed, 0).map(Response::new)
+        let wav = synth(&id, &dir, &text, speed, 0)?;
+        Ok(state
+            .shown
+            .bytes(&gzre_domain::RecordId::new().to_string(), wav))
     })
     .await
     .map_err(crate::err)?
