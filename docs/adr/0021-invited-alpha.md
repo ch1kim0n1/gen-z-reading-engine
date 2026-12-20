@@ -1,7 +1,7 @@
 # ADR 0021: The invited alpha records its test path on the computer and reports problems as a file the tester sends
 
 Date: 2026-12-20
-Status: Proposed. Needs the owner's approval.
+Status: Accepted by the owner on 2026-12-20 ("Approve ADR 0021"). Built in PR #196, issue #51.
 Related: issue #51 (A01), decision 119, case A-01, ADR 0009, ADR 0016, ADR 0020
 
 ## Problem
