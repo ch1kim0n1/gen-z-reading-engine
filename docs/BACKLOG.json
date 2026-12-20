@@ -1475,8 +1475,8 @@
         "F01"
       ],
       "title": "Signed updater and release channels",
-      "status": "in_review",
-      "evidence": ["docs/evidence/p06/README.md. Case P-06 run on macOS with a test key and a test server: valid, changed and older signed files, going back with the same and a newer library layout, a failed library step and a version that stops before its window. Off in release builds until the owner makes a key. Waiting for owner acceptance and ADR 0020."]
+      "status": "completed",
+      "evidence": ["docs/evidence/p06/README.md, PR #191. Case P-06 run on macOS with a test key and a test server in two rounds, the second on the code with all review fixes. Owner accepted P-06 and approved ADR 0020 on 2026-12-20 (\"Accept both\"). Off in release builds until the owner makes a production key."]
     },
     {
       "id": "A01",
@@ -1752,5 +1752,5 @@
     ]
   },
   "last_updated": "2026-12-19",
-  "status_note": "0.1, 0.2 and 0.3 owner-accepted (gates #1 to #3 closed). 0.4 in progress: M02, M03 and M05 completed (#128, #127, #132; M-02, M-03, M-05, M-06 owner-accepted, M-07 approved). M04: only the VD01 visual signoff open. M01: M-01 owner-accepted, only the VD01 visual signoff open (needs Figma). 37/53 packages completed. Open: #116, DEC02, DEC03, DEC05. Post-MVP: X01 mobile companion (#122). 0.5: all six packages completed and owner-accepted (V01 #134, V02 #138, V03 #135, V04 #139 and #143, V05 #140, V06 #141); ADR 0007 and ADR 0008 accepted; VD01 signoff given for V01 and V03; gate #5 accepted 2026-12-18. 0.6: D01 to D05 completed (#148), gate #6 accepted 2026-12-18; ADR 0009 accepted; two checks that need the owner's keys and VD01 are open in #150. 0.7: P01 completed (#153); P-01 and ADR 0010 accepted 2026-12-18. P02 completed (#158); P-02 and ADR 0011 accepted 2026-12-18. P03 completed (#159, #188) and P04 completed (#160); P-03 and P-04 accepted 2026-12-19. P05 completed (#179); P-05 and ADR 0017 accepted 2026-12-19."
+  "status_note": "0.1, 0.2 and 0.3 owner-accepted (gates #1 to #3 closed). 0.4 in progress: M02, M03 and M05 completed (#128, #127, #132; M-02, M-03, M-05, M-06 owner-accepted, M-07 approved). M04: only the VD01 visual signoff open. M01: M-01 owner-accepted, only the VD01 visual signoff open (needs Figma). 38/53 packages completed. Open: #116, DEC02, DEC03, DEC05. Post-MVP: X01 mobile companion (#122). 0.5: all six packages completed and owner-accepted (V01 #134, V02 #138, V03 #135, V04 #139 and #143, V05 #140, V06 #141); ADR 0007 and ADR 0008 accepted; VD01 signoff given for V01 and V03; gate #5 accepted 2026-12-18. 0.6: D01 to D05 completed (#148), gate #6 accepted 2026-12-18; ADR 0009 accepted; two checks that need the owner's keys and VD01 are open in #150. 0.7: P01 completed (#153); P-01 and ADR 0010 accepted 2026-12-18. P02 completed (#158); P-02 and ADR 0011 accepted 2026-12-18. P03 completed (#159, #188) and P04 completed (#160); P-03 and P-04 accepted 2026-12-19. P05 completed (#179); P-05 and ADR 0017 accepted 2026-12-19."
 }
