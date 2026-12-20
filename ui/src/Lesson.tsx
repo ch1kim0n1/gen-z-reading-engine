@@ -411,6 +411,11 @@ export function LessonView({
   const resumeAt = useRef<number | null>(null);
   // The lesson is on screen once both it and the saved progress are loaded.
   const shown = lesson !== null && learnt !== null ? lesson : null;
+  // Test path (ADR 0021): a lesson on screen, and the cited place in the book open.
+  const onScreen = shown !== null;
+  useEffect(() => {
+    if (onScreen) api.markStep("lesson");
+  }, [onScreen]);
 
   const load = (regenerate: boolean) => {
     setLesson(null);
@@ -531,6 +536,9 @@ export function LessonView({
   };
   const spoken = useSpokenPart(bookId, chapter, concept, !!readFirst, shown);
 
+  useEffect(() => {
+    if (showSource && source && (focusPage !== null || focusText)) api.markStep("source");
+  }, [showSource, source, focusPage, focusText]);
   const openSource = (page?: number | null, find?: string) => {
     setShowSource(true);
     setFocusPage(page ?? null);

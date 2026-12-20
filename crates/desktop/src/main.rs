@@ -3,6 +3,7 @@
 //! call and validation lives here.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod alpha;
 mod backup;
 mod comic;
 mod discover;
@@ -3778,6 +3779,10 @@ fn main() {
             updates::newer_version,
             updates::update_view,
             updates::set_update_channel,
+            alpha::tester_path,
+            alpha::mark_tester_step,
+            alpha::problem_report,
+            alpha::save_problem_report,
             install::install_update,
             install::undo_update,
             discover::find_sources,

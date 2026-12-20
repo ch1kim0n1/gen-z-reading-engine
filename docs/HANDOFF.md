@@ -1,6 +1,15 @@
 # Current agent handoff
 
-Date: 2026-12-20. Phase: milestone 0.7 accepted on 2026-12-20 ("Accept 0.7"), open checks in #193. Milestones 0.1 to 0.3 and 0.5 to 0.7 signed off (gates #1, #2, #3, #5, #6 and #7 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
+Date: 2026-12-20. Phase: 0.8 started, A01 tester side built (#51). Milestone 0.7 accepted on 2026-12-20 ("Accept 0.7"), open checks in #193. Milestones 0.1 to 0.3 and 0.5 to 0.7 signed off (gates #1, #2, #3, #5, #6 and #7 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
+
+## 2026-12-20: invited alpha, tester side (Claude, branch agent/a01-alpha, issue #51)
+
+- Settings, "Test and report" (`ui/src/Report.tsx`, `crates/desktop/src/alpha.rs`): the test path shows the first day of each of five steps, on test versions only; the problem report is a text file the tester saves and sends. The app sends nothing.
+- The page sends the tester's local day (`en-CA`, YYYY-MM-DD), so "came back on a later day" uses their calendar. The return step needs a lesson day strictly earlier.
+- The report holds command names and the tester's time of the last twenty errors, never the error words: provider errors can carry hosts, model names or key fragments.
+- The steps are marked in `ui/src/api.ts` (book, question), `ui/src/Lesson.tsx` (lesson shown, cited place opened) and `ui/src/App.tsx` (resume from Home). A second import of the same book does not count.
+- There is no alpha channel and no switch in the app. The alpha build is 1.0.0-beta.2 with the ADR 0020 updater, after the owner makes the production key. Pausing is in `docs/alpha/PAUSE.md`.
+- With the owner: ADR 0021 approval, the five testers and their consent, the production update key, Apple signing. Evidence and checks not run: docs/evidence/a01.
 
 ## 2026-12-19: signed updates and release channels (Claude, branch agent/p06-updates, issue #50)
 

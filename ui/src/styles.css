@@ -449,6 +449,13 @@ h1 { letter-spacing: -0.02em; }
 .field span { display: block; font-size: var(--text-sm); color: var(--fg-2); margin-bottom: var(--size-8); font-weight: var(--weight-medium); }
 .field input { width: 100%; height: 30px; padding: 0 var(--size-12); border-radius: var(--radius-sm); border: 1px solid var(--line-control); background: var(--bg); color: var(--fg); font: inherit; font-size: var(--text-md); }
 .field input:focus { outline: none; border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
+.field textarea { width: 100%; padding: var(--size-8) var(--size-12); border-radius: var(--radius-sm); border: 1px solid var(--line-control); background: var(--bg); color: var(--fg); font: inherit; font-size: var(--text-md); resize: vertical; }
+.field textarea:focus { outline: none; border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
+.field textarea.report-text { font-family: var(--font-mono, ui-monospace, monospace); font-size: var(--text-sm); }
+.tester-path { list-style: none; margin: var(--size-12) 0 0; padding: 0; display: grid; gap: var(--size-8); }
+.tester-path li { display: grid; grid-template-columns: 20px 1fr auto; gap: var(--size-12); align-items: center; }
+.tester-mark { width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--line-control); display: grid; place-items: center; }
+.tester-path li.done .tester-mark { background: var(--fill); border-color: transparent; color: var(--on-fill); }
 .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--size-8); }
 .spend { font-size: var(--text-sm); color: var(--muted); margin: -2px 0 var(--size-16); }
 .modal-actions { display: flex; justify-content: flex-end; gap: var(--size-8); margin-top: var(--size-8); }

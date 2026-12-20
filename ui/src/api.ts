@@ -6,11 +6,25 @@ import { invoke as call } from "@tauri-apps/api/core";
  * it (same words in main.rs). The page that asked is often closed by then, so
  * `App` shows it. */
 export const BOOK_GONE = "This book is no longer in your library, so what was made for it wasn't kept.";
+/** Where and when the app answered an error in this window, also for work in the background, for a problem report (ADR 0021).
+ * Not the words: a provider's error can quote a key, a model or book text. Kept in memory only. */
+export type Failure = { command: string; at: string };
+const failures: Failure[] = [];
 const invoke = <T>(command: string, args?: Record<string, unknown>): Promise<T> =>
   call<T>(command, args).catch((e) => {
     if (e === BOOK_GONE) window.dispatchEvent(new Event("book-gone"));
+    failures.push({ command, at: new Date().toLocaleString() });
+    failures.splice(0, failures.length - 20);
     throw e;
   });
+export type TesterStep = "book" | "lesson" | "source" | "question" | "return";
+export type TesterPath = { testing: boolean; steps: { step: TesterStep; label: string; done: string | null }[] };
+/** A step of the test path was done. A failure to note it is not the learner's problem, so it is not shown. */
+const walked = <T>(step: TesterStep, result: T): T => {
+  // The learner's own date: "a later day" means theirs. en-CA writes it as 2026-12-20.
+  call("mark_tester_step", { step, day: new Date().toLocaleDateString("en-CA") }).catch(() => {});
+  return result;
+};
 /** The learner may have left and opened the page again while the AI worked:
  * the page that is open now listens for this and loads what was saved. */
 const announce = <T>(event: "paths-saved" | "comparison-saved", result: T): T => {
@@ -633,7 +647,7 @@ export const api = {
   deleteKeptLibrary: (name: string) => invoke<Backups>("delete_kept_library", { name }),
   openCopy: () => invoke<ComingCopy | null>("open_library_copy"),
   bringInCopy: (path: string) => invoke<{ books: number; here: string[] }>("bring_in_library_copy", { path }),
-  importBook: (path: string) => invoke<BookCard>("import_book_file", { path }),
+  importBook: (path: string) => invoke<BookCard>("import_book_file", { path }).then((b) => (b.duplicate ? b : walked("book", b))),
   organization: (bookId: string) => invoke<Organization>("organization", { bookId }),
   organize: (bookId: string, collections: string[], tags: string[]) =>
     invoke<void>("organize", { bookId, collections, tags }),
@@ -660,7 +674,13 @@ export const api = {
   questions: (bookId: string, chapter: number, concept: number | null) =>
     invoke<QaRecord[]>("questions", { bookId, chapter, concept }),
   ask: (bookId: string, chapter: number, concept: number | null, question: string, parent: string | null = null, anchor: string | null = null) =>
-    invoke<QaRecord>("ask", { bookId, chapter, concept, question, parent, anchor }),
+    invoke<QaRecord>("ask", { bookId, chapter, concept, question, parent, anchor }).then((q) => walked("question", q)),
+  testerPath: () => invoke<TesterPath>("tester_path"),
+  markStep: (step: TesterStep) => void walked(step, null),
+  problemReport: (told: string) => invoke<string>("problem_report", { failures, told }),
+  /** Where it was saved; null when the learner cancelled. */
+  saveProblemReport: (text: string) =>
+    invoke<string | null>("save_problem_report", { text, day: new Date().toLocaleDateString("en-CA") }),
   /** Lessons in progress, most recent first (at most 3). */
   continueLearning: () =>
     invoke<{ book_id: string; title: string; format: BookFormat; chapter: number; chapter_title: string; concept: number; concept_title: string; done: number; total: number; at: string }[]>("continue_learning"),
