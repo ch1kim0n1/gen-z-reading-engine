@@ -1465,13 +1465,13 @@ function SettingsModal({
   const [tab, setTab] = useState<SettingsTab>(start);
   // What brought the learner here belongs to the page it opened.
   const problem = said === reason && tab !== start ? "" : said;
-  const pane = useRef<HTMLDivElement>(null);
+  const pane = useRef<HTMLDivElement | null>(null);
   // From a button inside a page of Settings, which goes away with its page.
   const goTo = (to: SettingsTab) => (setTab(to), pane.current?.focus());
   // A button that turns off while it works, or goes away after, drops the keyboard's place. Give it back.
-  useEffect(() => {
-    const box = pane.current;
-    if (!box) return;
+  // A ref and not an effect: the pane is drawn later than this component.
+  const keepPlace = useCallback((box: HTMLDivElement) => {
+    pane.current = box;
     let last: HTMLElement | null = null;
     const keep = (e: FocusEvent) => void (last = e.target as HTMLElement);
     const seen = new MutationObserver(() => {
@@ -1620,7 +1620,7 @@ function SettingsModal({
               </button>
               </div>
             </nav>
-            <div className="settings-pane" ref={pane} tabIndex={-1} role="region" aria-label={SETTINGS.flatMap(([, tabs]) => tabs).find(([t]) => t === tab)?.[1]}>
+            <div className="settings-pane" ref={keepPlace} tabIndex={-1} role="region" aria-label={SETTINGS.flatMap(([, tabs]) => tabs).find(([t]) => t === tab)?.[1]}>
             <Broken key={tab}>
             {tab === "manga" ? (
               <MangaSettingsPane reason={problem} />

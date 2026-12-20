@@ -8,6 +8,8 @@ Desktop test on an isolated macOS debug app after removing the picker filter. In
 
 ## Case P-04 in the desktop app, 2026-12-19
 
+The owner accepted P-04 on 2026-12-19 ("Accept P-03 and P-04"), with the checks under "Not run" open.
+
 An isolated macOS copy of the app with a made-up book. The nine plugins were written for this test.
 
 | Plugin | Result |
@@ -24,7 +26,7 @@ After the three bad ones the example still ran. Disabling takes the run button a
 ![A plugin that never ends is stopped](endless-stopped.jpg)
 ![A plugin that asks for access is refused](refused.jpg)
 
-Keyboard: in the app, Tab and Space alone enabled, ran and uninstalled the example. The file picker is the one from macOS. The page lost the keyboard's place after each button, which is fixed for all of Settings. Uninstall now uses the same question as the rest of the app, with the focus on Cancel. The automated accessibility check of this page at 1280 and 700 pixels found nothing.
+Keyboard: in the app, Tab and Space alone enabled, ran and uninstalled the example. The file picker is the one from macOS. The page lost the keyboard's place after each button, which is fixed for all of Settings. Uninstall now uses the same question as the rest of the app, with the focus on Cancel. The review then found that the fix did not work on the page Settings opens on. That is fixed and checked in headless Chromium on that page and after a page change, not again in the app. The automated accessibility check of this page at 1280 and 700 pixels found nothing.
 
 The refusal does not say which access the plugin asked for.
 
@@ -32,4 +34,4 @@ Not run: VoiceOver by ear, Windows, a security audit.
 
 ## Checks for both cases
 
-On the branch agent/p03-p04-checks with main at f662179: cargo fmt --all -- --check, cargo clippy --workspace --all-targets -- -D warnings, cargo test --workspace (279 passed, 8 ignored), cargo build --workspace, npm --prefix ui run build and the five UI script tests exited 0.
+On the branch agent/p03-p04-checks with main at 335e833: cargo fmt --all -- --check, cargo clippy --workspace --all-targets -- -D warnings, cargo test --workspace (284 passed, 8 ignored), cargo build --workspace, npm --prefix ui run build and the five UI script tests exited 0.

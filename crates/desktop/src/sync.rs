@@ -115,7 +115,14 @@ fn exchange(dir: &Path, secret: &str, note: &Note) -> CmdResult<Vec<String>> {
             .take(LIMIT + 1)
             .read_to_end(&mut data)
             .map_err(unread)?;
-        if !(28..=LIMIT).contains(&(data.len() as u64)) {
+        // Too short to hold a note: the server stopped while it was saved.
+        if data.len() < 28 {
+            return Err(format!(
+                "Your note was not shared. {} in this folder is cut short. Try again later. If it stays, delete that file.",
+                file.file_name().display()
+            ));
+        }
+        if data.len() as u64 > LIMIT {
             return Err(BAD.into());
         }
         let (iv, body) = data.split_at_mut(12);
@@ -294,6 +301,9 @@ mod tests {
         fs::write(dir.join("._ab.gzrenote"), b"not a note").unwrap();
         assert!(sync(&a).is_empty());
         fs::remove_file(dir.join("._ab.gzrenote")).unwrap();
+        fs::write(dir.join("ab.gzrenote"), b"").unwrap();
+        assert!(send(&a, &key, [1; 32]).unwrap_err().contains("ab.gzrenote"));
+        fs::remove_file(dir.join("ab.gzrenote")).unwrap();
         fs::rename(&dir, root.join("offline")).unwrap();
         apply(&mut a, "a", "n", "start", "first secret").unwrap();
         apply(&mut b, "a", "n", "start", "other secret").unwrap();

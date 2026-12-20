@@ -13,7 +13,6 @@ export function Plugins() {
   const [result, setResult] = useState("");
   useEffect(() => { invoke<Plugin[]>("installed_plugins").then(setList, e => setProblem(errorText(e))); }, []);
   async function act(command: string, args = {}) {
-    if (busy) return;
     setBusy(true);
     setProblem("");
     setResult("");
@@ -44,6 +43,7 @@ export function Plugins() {
           label="Uninstall"
           ask="This removes the plugin from this computer."
           yes="Confirm uninstall"
+          disabled={busy}
           onYes={() => act("change_plugin", {id:p.id, enabled:null})}
         />
       </div>

@@ -69,3 +69,5 @@ The app sends nothing. If the learner chooses a folder that another program sync
 ## Versions
 
 `version` is checked before anything is used. A backup from an older version of the database goes through the same steps as the library.
+
+2026-12-19: on a network folder that refuses the strongest disk sync, a backup uses `fsync`, as ADR 0012 says for notes. A crash of the server right after a backup can damage that backup. The app checks a backup before it restores anything from it.

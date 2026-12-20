@@ -8,6 +8,8 @@ P-03 passed at the Rust storage and folder boundary. Test sync::tests::two_offli
 
 ## Case P-03 in the desktop app, 2026-12-19
 
+The owner accepted P-03 on 2026-12-19 ("Accept P-03 and P-04"), with the checks under "Not run" open.
+
 Two copies of the app on one Mac (macOS 27.2), each with its own app id, library and keychain entry, a made-up book and made-up notes. The shared folder was a WebDAV server on this computer (Apple's httpd), mounted twice, once for each copy. That is a real network folder to macOS, and nothing left the computer.
 
 | Step | Result |
@@ -28,9 +30,10 @@ Found and fixed on the way:
 - Note sync and backups could not save to this folder at all. macOS refuses its strongest disk sync on WebDAV ("Inappropriate ioctl for device"). `settle` in `crates/desktop/src/main.rs` falls back to the ordinary sync.
 - The library copy failed there too, with "Resource busy", because the file was renamed while it was open. It now closes first. After the fix a copy and a backup were saved to the same folder, the copy passed `unzip -t` and the app reported the backup as whole.
 - The `._` files that macOS leaves beside each file counted as damaged notes. They are skipped.
-- A folder that can't be read or written now gives "Your note was not shared" and the reason. The wording is covered by the test and was not seen in the app.
+- A folder that can't be read or written now gives "Your note was not shared" and the reason. A test covers the folder that can't be read. Neither message was seen in the app.
 - The key field cut the key off, and the page did not say that each passage needs its own folder.
 - In Settings a button that turns off while it works lost the keyboard's place. The panel gives it back now, on every page of Settings.
+- Found by the review: an empty file left by a server that stopped blocked the sync without saying which file. The app names it now (automated test, not run in the app).
 
 The whole page works by keyboard alone in headless Chromium, and the automated accessibility check of this page at 1280 and 700 pixels found nothing.
 
