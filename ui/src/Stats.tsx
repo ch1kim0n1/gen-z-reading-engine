@@ -1,8 +1,8 @@
-import { ArrowRight, BookOpen, Link2, MessageCircleQuestion, Mountain, NotebookPen, RotateCcw, Target } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, type BookCard, type EvaluationView, type Galaxy, type Progress } from "./api";
-import { Bars, Columns, Legend, Ring, Waffle, type Part } from "./Charts";
-import type { LucideIcon } from "lucide-react";
+import { Cover } from "./App";
+import { Bars, Columns, Legend, Stack, Waffle, type Part } from "./Charts";
+import { count } from "./Copy";
 
 /*
  * What you have read and what you have shown you understand, from data the app
@@ -55,7 +55,7 @@ export function Stats({ onBook, fail }: { onBook: (id: string, title: string) =>
   const depth = [1, 2, 3].map((lvl) => planets.filter((p) => p.difficulty === lvl).length);
   const coverage: Part[] = [
     { value: completed, tone: "good", label: "Completed" },
-    { value: explored, tone: "gold", label: "Read, quiz open" },
+    { value: explored, tone: "dim", label: "Read, quiz open" },
     {
       value: Math.max(0, total - completed - explored),
       tone: "faint",
@@ -64,7 +64,10 @@ export function Stats({ onBook, fail }: { onBook: (id: string, title: string) =>
   ];
 
   // A few plain facts, only when there is enough behind them.
-  const facts: [LucideIcon, string][] = [];
+  const facts: string[] = [];
+  if (d.due) facts.push(`${count(d.due, "question")} you missed ${d.due === 1 ? "is" : "are"} due for review.`);
+  if (questions || notes)
+    facts.push(`In the concepts you completed, you asked ${count(questions, "question")} and wrote ${count(notes, "note")}.`);
   const degree = new Map<string, number>();
   for (const l of d.galaxy.links) for (const id of [l.from, l.to]) degree.set(id, (degree.get(id) ?? 0) + 1);
   const hub = planets.reduce<(typeof planets)[number] | null>(
@@ -72,19 +75,18 @@ export function Stats({ onBook, fail }: { onBook: (id: string, title: string) =>
     null,
   );
   if (hub && (degree.get(hub.id) ?? 0) >= 3)
-    facts.push([
-      Link2,
+    facts.push(
       `"${hub.title}" (${hub.book}) connects to ${degree.get(hub.id)} other ideas, more than any other concept you have completed.`,
-    ]);
+    );
   const asked = planets.reduce<(typeof planets)[number] | null>(
     (best, p) => (p.questions > (best?.questions ?? 0) ? p : best),
     null,
   );
   if (asked && asked.questions >= 2)
-    facts.push([MessageCircleQuestion, `You asked the most about "${asked.title}": ${asked.questions} questions.`]);
+    facts.push(`You asked the most about "${asked.title}": ${asked.questions} questions.`);
   const chapters = new Map<string, { title: string; q: number; f: number }>();
   for (const p of planets) {
-    const key = `${p.book} · ${p.chapter_title || `chapter ${p.chapter + 1}`}`;
+    const key = `${p.chapter_title || `chapter ${p.chapter + 1}`} in ${p.book}`;
     const c = chapters.get(key) ?? { title: key, q: 0, f: 0 };
     c.q += p.quizzes;
     c.f += p.first_try;
@@ -92,137 +94,102 @@ export function Stats({ onBook, fail }: { onBook: (id: string, title: string) =>
   }
   const strong = [...chapters.values()].filter((c) => c.q >= 6).sort((a, b) => b.f / b.q - a.f / a.q)[0];
   if (strong)
-    facts.push([Target, `Your surest chapter so far is ${strong.title}: ${pct(strong.f, strong.q)}% right on the first try.`]);
-  if (depth[2] >= 3) facts.push([Mountain, `${depth[2]} of your completed concepts are Advanced ones.`]);
+    facts.push(`Your surest chapter so far is ${strong.title}: ${pct(strong.f, strong.q)}% right on the first try.`);
+  if (depth[2] >= 3) facts.push(`${depth[2]} of your completed concepts are Advanced ones.`);
+
+  const reading = d.books.filter((b) => b.started || b.passed > 0);
+  const longest = Math.max(1, ...reading.map((b) => Math.max(b.concepts, b.passed, d.progress.get(b.id)?.done.length ?? 0)));
 
   return (
-    <section className="stats">
-      <h1>Your stats</h1>
-      <p className="muted">What you have read and what you have shown you understand. Nothing to keep up with.</p>
+    <div className="page stats-page">
+      <div className="hero">
+        <h1>Your stats</h1>
+        <p>What you have read and what you have shown you understand. Nothing to keep up with.</p>
+      </div>
 
-      <div className="stats-hero">
-        <div className="hero-card">
-          <h2>Concepts</h2>
-          <div className="hero-body">
-            <Ring parts={coverage} size={148} stroke={12} label={`${completed} of ${about}${total} concepts completed`}>
-              <strong>{completed}</strong>
-              <span className="muted">{total ? `of ${about}${total}` : "completed"}</span>
-            </Ring>
-            <Legend parts={coverage} />
-          </div>
-        </div>
-        <div className="hero-card">
-          <h2>Right on the first try</h2>
+      <section>
+        <p className="figure">
+          {total ? `${completed} of ${about}${count(total, "concept")} completed` : "No concepts completed yet"}
+        </p>
+        {total > 0 && <Stack parts={coverage} label={`${completed} of ${about}${total} concepts completed`} />}
+        <Legend parts={coverage} />
+      </section>
+
+      <section>
+        <h2 className="shelf-name">By book</h2>
+        {reading.length === 0 && <p className="muted">Start a book and it shows up here.</p>}
+        {reading.map((b) => {
+          const done = d.progress.get(b.id)?.done.length ?? 0;
+          const ps = d.galaxy.books.find((g) => g.id === b.id)?.planets ?? [];
+          const q = ps.reduce((n, p) => n + p.quizzes, 0);
+          const f = ps.reduce((n, p) => n + p.first_try, 0);
+          const all = Math.max(b.concepts, done, b.passed);
+          return (
+            <button key={b.id} className="stats-book" onClick={() => onBook(b.id, b.title)}>
+              <Cover bookId={b.id} title={b.title} />
+              <span className="stats-book-title">
+                <strong>{b.title}</strong>
+                <Stack
+                  label={b.title}
+                  share={all / longest}
+                  parts={[
+                    { value: b.passed, tone: "good", label: "Completed" },
+                    { value: Math.max(0, done - b.passed), tone: "dim", label: "Read, quiz open" },
+                    { value: Math.max(0, all - Math.max(done, b.passed)), tone: "faint", label: "Not started" },
+                  ]}
+                />
+                <span className="muted">
+                  {b.passed} completed
+                  {done > b.passed ? `, ${done - b.passed} read` : ""}
+                  {b.concepts ? ` of ${b.estimated ? "about " : ""}${b.concepts}` : ""}
+                  {q ? `. ${pct(f, q)}% right on the first try` : ""}
+                </span>
+              </span>
+            </button>
+          );
+        })}
+      </section>
+
+      <div className="stats-pair">
+        <section>
+          <h2 className="shelf-name">Right on the first try</h2>
           <div className="hero-body">
             <Waffle
               share={quizzes ? firstTry / quizzes : 0}
               label={quizzes ? `${firstTry} of ${quizzes} quiz questions right on the first try` : "No quiz answers yet"}
             />
-            <div className="hero-figure">
-              <strong>{quizzes ? `${pct(firstTry, quizzes)}%` : "None yet"}</strong>
-              <span className="muted">
+            <div>
+              <p className="figure">{quizzes ? `${pct(firstTry, quizzes)}%` : "None yet"}</p>
+              <p className="muted">
                 {quizzes
                   ? `${firstTry} of ${quizzes} questions, in completed concepts. Each square is 1%.`
                   : "Pass a concept's quiz and your answers fill this in."}
-              </span>
+              </p>
             </div>
           </div>
-        </div>
-      </div>
-
-      <div className="stat-tiles">
-        <Tile icon={RotateCcw} value={d.due} label="Due for review" sub="Questions you missed, coming back" />
-        <Tile icon={MessageCircleQuestion} value={questions} label="Questions asked" sub="In Ask the book" />
-        <Tile icon={NotebookPen} value={notes} label="Notes" sub="On lessons" />
-      </div>
-
-      {completed > 0 && (
-        <section className="stats-block">
-          <h2>Depth of what you completed</h2>
-          <Columns
-            items={[
-              { label: "Foundational", value: depth[0], tone: "dim" },
-              { label: "Intermediate", value: depth[1], tone: "gold" },
-              { label: "Advanced", value: depth[2], tone: "good" },
-            ]}
-          />
         </section>
-      )}
-
-      <section className="stats-block">
-        <h2>By book</h2>
-        {d.books.filter((b) => b.started || b.passed > 0).length === 0 && (
-          <p className="muted">Start a book and it shows up here.</p>
+        {completed > 0 && (
+          <section>
+            <h2 className="shelf-name">Depth of what you completed</h2>
+            <Columns
+              items={["Foundational", "Intermediate", "Advanced"].map((label, i) => ({ label, value: depth[i], tone: "chart" as const }))}
+            />
+          </section>
         )}
-        {d.books
-          .filter((b) => b.started || b.passed > 0)
-          .map((b) => {
-            const done = d.progress.get(b.id)?.done.length ?? 0;
-            const ps = d.galaxy.books.find((g) => g.id === b.id)?.planets ?? [];
-            const q = ps.reduce((n, p) => n + p.quizzes, 0);
-            const f = ps.reduce((n, p) => n + p.first_try, 0);
-            return (
-              <button key={b.id} className="stats-book" onClick={() => onBook(b.id, b.title)}>
-                <span className="stats-book-title">
-                  <strong>{b.title}</strong>
-                  <span className="muted">
-                    {b.passed} completed
-                    {done > b.passed ? `, ${done - b.passed} read` : ""}
-                    {b.concepts ? ` of ${b.estimated ? "about " : ""}${b.concepts}` : ""}
-                    {q ? ` · ${pct(f, q)}% first try` : ""}
-                  </span>
-                </span>
-                <Ring
-                  size={44}
-                  stroke={5}
-                  label={b.title}
-                  parts={[
-                    { value: b.passed, tone: "good", label: "Completed" },
-                    {
-                      value: Math.max(0, done - b.passed),
-                      tone: "gold",
-                      label: "Read",
-                    },
-                    {
-                      value: Math.max(0, b.concepts - Math.max(done, b.passed)),
-                      tone: "faint",
-                      label: "Not started",
-                    },
-                  ]}
-                >
-                  <BookOpen size={14} className="muted" />
-                </Ring>
-                <ArrowRight size={14} className="muted" />
-              </button>
-            );
-          })}
-      </section>
+      </div>
 
       <Comparison view={d.evaluation} />
 
       {facts.length > 0 && (
-        <section className="stats-block">
-          <h2>Worth knowing</h2>
-          <ul className="facts icon-facts">
-            {facts.map(([Icon, f]) => (
-              <li key={f}>
-                <Icon size={16} aria-hidden /> <span>{f}</span>
-              </li>
+        <section>
+          <h2 className="shelf-name">Worth knowing</h2>
+          <ul className="facts">
+            {facts.map((f) => (
+              <li key={f}>{f}</li>
             ))}
           </ul>
         </section>
       )}
-    </section>
-  );
-}
-
-function Tile({ icon: Icon, value, label, sub }: { icon: LucideIcon; value: number | string; label: string; sub: string }) {
-  return (
-    <div className="stat-tile">
-      <Icon size={18} className="tile-icon" aria-hidden />
-      <strong>{value}</strong>
-      <span>{label}</span>
-      <span className="muted">{sub}</span>
     </div>
   );
 }
@@ -238,15 +205,15 @@ function Comparison({ view }: { view: EvaluationView }) {
       <td>{a.concepts}</td>
       <td>{a.read}</td>
       <td>
-        {a.checked} · {share(a.check_share)}
+        {a.checked}: {share(a.check_share)}
       </td>
       <td>{a.reviews[1] ? `${a.reviews[0]} of ${a.reviews[1]}` : "None yet"}</td>
     </tr>
   );
   return (
-    <section className="stats-block">
-      <h2>Adaptive vs standard lessons</h2>
-      <p className="muted small">
+    <section>
+      <h2 className="shelf-name">Adaptive vs standard lessons</h2>
+      <p className="muted lead">
         {view.on ? "Comparing is on." : "Comparing is off; earlier results are kept."} The checks are written from the book, not
         from either lesson, so both kinds are scored the same way. Review answers come from each lesson's own quizzes, so they are
         a weaker signal.
@@ -257,7 +224,7 @@ function Comparison({ view }: { view: EvaluationView }) {
             label: "Adaptive",
             share: adaptive.check_share,
             note: share(adaptive.check_share),
-            tone: "gold",
+            tone: "chart",
           },
           {
             label: "Standard",
@@ -275,7 +242,7 @@ function Comparison({ view }: { view: EvaluationView }) {
               <th scope="col">Lesson</th>
               <th scope="col">Concepts</th>
               <th scope="col">Read</th>
-              <th scope="col">Checked · score</th>
+              <th scope="col">Checked, with score</th>
               <th scope="col">Reviews right</th>
             </tr>
           </thead>

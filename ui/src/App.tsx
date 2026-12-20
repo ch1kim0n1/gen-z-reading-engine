@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Kit } from "./Kit";
 import { Sky } from "./Sky";
 import { OnboardingCard, ProfileSettings } from "./Profile";
@@ -72,10 +72,13 @@ import {
   SwatchBook,
   X,
   Brush,
+  Package,
+  type LucideIcon,
 } from "lucide-react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { useMotionSetting } from "./Play";
 import { Galaxy } from "./Galaxy";
+import { Constellation } from "./Charts";
 import { Stats } from "./Stats";
 import { Paths } from "./Paths";
 import { Knowledge } from "./Knowledge";
@@ -616,6 +619,25 @@ async function mainColor(url: string): Promise<CoverColor | null> {
   return { hue, pal: palette(rgb) };
 }
 
+/** A panel in one book's own colors, on a page that is outside the book (VD01). */
+export function BookWorld({ bookId, className = "", children }: { bookId: string; className?: string; children: ReactNode }) {
+  const [tint, setTint] = useState<CoverColor | null | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    coverColor(bookId).then((c) => live && setTint(c), () => live && setTint(null));
+    return () => {
+      live = false;
+    };
+  }, [bookId]);
+  // The colors come first, so the panel never shows in one color and changes to another.
+  const style = tint === undefined ? { visibility: "hidden" } : tint ? themeVars(tint.pal) : undefined;
+  return (
+    <div className={`${className} ${tint ? "book-world" : ""} ${tint?.pal.light ? "on-light" : ""}`} style={style as CSSProperties}>
+      {children}
+    </div>
+  );
+}
+
 /** The book's real cover when it has one, else a generated one with its title. */
 export function Cover({ bookId, title, author, style }: { bookId?: string; title: string; author?: string; style?: CSSProperties }) {
   const [url, setUrl] = useState<string | null>(null);
@@ -889,17 +911,9 @@ type ContinueItem = Awaited<ReturnType<typeof api.continueLearning>>[number];
  */
 function ContinueLearning({ onResume }: { onResume: (c: ContinueItem) => void }) {
   const [items, setItems] = useState<ContinueItem[]>([]);
-  const [tint, setTint] = useState<CoverColor | null>(null);
   useEffect(() => {
     let live = true;
-    api.continueLearning().then(
-      async (found) => {
-        // The colors come first, so the panel never appears in one color and changes to another.
-        const color = found.length ? await coverColor(found[0].book_id).catch(() => null) : null;
-        if (live) (setTint(color), setItems(found));
-      },
-      () => {},
-    );
+    api.continueLearning().then((found) => live && setItems(found), () => {});
     return () => {
       live = false;
     };
@@ -908,10 +922,7 @@ function ContinueLearning({ onResume }: { onResume: (c: ContinueItem) => void })
   const [first, ...rest] = items;
   return (
     <section className={`resume ${rest.length ? "" : "alone"}`} aria-label="Continue reading">
-      <div
-        className={`resume-main ${tint ? "book-world" : ""} ${tint?.pal.light ? "on-light" : ""}`}
-        style={(tint ? themeVars(tint.pal) : undefined) as CSSProperties}
-      >
+      <BookWorld bookId={first.book_id} className="resume-main">
         <Cover bookId={first.book_id} title={first.title} />
         <div className="resume-text">
           <p className="resume-book">{first.title}</p>
@@ -922,7 +933,7 @@ function ContinueLearning({ onResume }: { onResume: (c: ContinueItem) => void })
             Continue reading
           </button>
         </div>
-      </div>
+      </BookWorld>
       {rest.length > 0 && (
         <div className="resume-rest">
           {rest.map((c) => (
@@ -943,19 +954,11 @@ function ContinueLearning({ onResume }: { onResume: (c: ContinueItem) => void })
   );
 }
 
-/** How much of a chapter is read, drawn as a constellation: one node per concept, filled once read. */
+/** How much of a chapter is read: one node per concept, filled once read. */
 function ConceptLine({ done, total, seed }: { done: number; total: number; seed: string }) {
-  const start = [...seed].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
-  const at = (i: number): [number, number] => [8 + i * 26, 14 + Math.round(Math.sin(start + i * 2.1) * 7)];
   return (
     <div className="concept-line">
-      {/* A chapter plan has at most 12 concepts, so the line always fits. */}
-      <svg width={16 + (total - 1) * 26} height={28} aria-hidden>
-        <polyline points={Array.from({ length: total }, (_, i) => at(i).join(",")).join(" ")} />
-        {Array.from({ length: total }, (_, i) => (
-          <circle key={i} cx={at(i)[0]} cy={at(i)[1]} r={i < done ? 5 : 4} className={i < done ? "read" : ""} />
-        ))}
-      </svg>
+      <Constellation filled={Array.from({ length: total }, (_, i) => i < done)} seed={seed} />
       <span>
         {done} of {total} concepts read
       </span>
@@ -1372,6 +1375,12 @@ const PRESETS: Preset[] = [
 const DEFAULT_BUDGET_USD = 5;
 
 type SettingsTab = "ai" | "manga" | "you" | "voice" | "models" | "internet" | "copy" | "sync" | "plugins" | "storage" | "backups";
+const SETTINGS: [string, [SettingsTab, string, LucideIcon][]][] = [
+  ["AI", [["ai", "AI provider", Cpu], ["models", "Models", Package], ["manga", "Comics and pictures", Brush]]],
+  ["Reading", [["you", "You and learning", UserRound], ["voice", "Voice and sound", AudioLines]]],
+  ["Library", [["backups", "Backups", DatabaseBackup], ["copy", "Library copy", FolderOutput], ["sync", "Note sync", FolderSync], ["storage", "Storage", HardDrive]]],
+  ["Connections", [["internet", "Internet", Globe], ["plugins", "Plugins", Puzzle]]],
+];
 
 // URL.canParse needs Safari 17, and macOS 13.3 has 16.4.
 function hostOf(address: string) {
@@ -1525,47 +1534,28 @@ function SettingsModal({
               <Dialog.Title asChild>
                 <h2>Settings</h2>
               </Dialog.Title>
-              <button className={tab === "ai" ? "on" : ""} aria-current={tab === "ai"} onClick={() => setTab("ai")}>
-                <Cpu size={15} /> AI provider
-              </button>
-              <button className={tab === "manga" ? "on" : ""} aria-current={tab === "manga"} onClick={() => setTab("manga")}>
-                <Brush size={15} /> Comics and pictures
-              </button>
-              <button className={tab === "you" ? "on" : ""} aria-current={tab === "you"} onClick={() => setTab("you")}>
-                <UserRound size={15} /> You and learning
-              </button>
-              <button className={tab === "voice" ? "on" : ""} aria-current={tab === "voice"} onClick={() => setTab("voice")}>
-                <AudioLines size={15} /> Voice and sound
-              </button>
-              <button className={tab === "models" ? "on" : ""} aria-current={tab === "models"} onClick={() => setTab("models")}>
-                <HardDrive size={15} /> Models
-              </button>
-              <button className={tab === "internet" ? "on" : ""} aria-current={tab === "internet"} onClick={() => setTab("internet")}>
-                <Globe size={15} /> Internet
-              </button>
-              <button className={tab === "copy" ? "on" : ""} aria-current={tab === "copy"} onClick={() => setTab("copy")}>
-                <FolderOutput size={15} /> Library copy
-              </button>
-              <button className={tab === "backups" ? "on" : ""} aria-current={tab === "backups"} onClick={() => setTab("backups")}>
-                <DatabaseBackup size={15} /> Backups
-              </button>
-              <button className={tab === "sync" ? "on" : ""} aria-current={tab === "sync"} onClick={() => setTab("sync")}>
-                <FolderSync size={15} /> Note sync
-              </button>
-              <button className={tab === "plugins" ? "on" : ""} aria-current={tab === "plugins"} onClick={() => setTab("plugins")}>
-                <Puzzle size={15} /> Plugins
-              </button>
-              <button className={tab === "storage" ? "on" : ""} aria-current={tab === "storage"} onClick={() => setTab("storage")}>
-                <HardDrive size={15} /> Storage
-              </button>
-              <button className="settings-kit" disabled={saving} onClick={onGuide}>
+              {SETTINGS.map(([group, entries]) => (
+                <div key={group} className="settings-group" role="group" aria-label={group}>
+                  <p aria-hidden>{group}</p>
+                  {entries.map(([id, label, Icon]) => (
+                    <button key={id} className={tab === id ? "on" : ""} aria-current={tab === id} onClick={() => setTab(id)}>
+                      <Icon size={15} /> {label}
+                    </button>
+                  ))}
+                </div>
+              ))}
+              <div className="settings-group" role="group" aria-label="Help">
+              <p aria-hidden>Help</p>
+              <button disabled={saving} onClick={onGuide}>
                 <Compass size={15} /> Getting started
               </button>
               <button disabled={saving} onClick={onKit}>
                 <SwatchBook size={15} /> Component library
               </button>
+              </div>
             </nav>
             <div className="settings-pane">
+            <Broken key={tab}>
             {tab === "manga" ? (
               <MangaSettingsPane reason={problem} />
             ) : tab === "you" ? (
@@ -1707,6 +1697,7 @@ function SettingsModal({
               </button>
             </div>
             )}
+            </Broken>
             </div>
           </Dialog.Content>
         </Dialog.Overlay>

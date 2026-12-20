@@ -110,7 +110,10 @@ Each component reads semantic tokens only, so it works in the shell and in any b
 | Tooltip | one style, short text |
 | Dialog and toast | info, problem |
 | Book cover | real cover art, flat and sharp with a hinge crease; a plain cloth binding with the title when there is none |
-| Continue panel | Home only: the newest lesson in progress, in its book's own colors, with the cover and one action |
+| Continue panel | the one thing to do next, in its book's own colors, with the cover and one action: Home, Paths and Knowledge |
+| Book take | one book's view of a shared idea, in that book's colors; takes stand side by side on one chart line |
+| Star map | a book's concepts as moon phases on a line, one line per chapter; pointing or Tab names the star |
+| Amount bar | one bar split into parts on a shared scale, always with the numbers in words |
 | Concept line | one ring node per concept on a constellation line, filled once read, always with the count in words |
 | Lesson bar | the lesson's place, then Original text, Listen, Text and More in one quiet sticky row; words drop to icons when the column is narrow |
 | First-run guide | five steps, words on one side and one picture on the other; the picture's nine marks keep their identity from step to step; jumps instead of moving with reduced motion |

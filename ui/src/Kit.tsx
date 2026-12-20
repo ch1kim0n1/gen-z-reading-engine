@@ -29,7 +29,7 @@ const WORLDS = [
 
 export function Kit() {
   return (
-    <section className="stats kit">
+    <section className="page kit">
       <h1>Component library</h1>
       <p className="muted kit-lead">
         Night Chart, the design system for Reading Engine. Outside a book the app is a star chart at night; inside a book it takes
