@@ -1209,7 +1209,6 @@ pub(crate) enum Way {
     TryAgain(PathBuf),
 }
 
-/// The version before the last update, and the layout the library has now.
 /// The version before, the layout of the library of now, and its key.
 pub(crate) type Back = Option<(Before, Option<i64>, Option<StorageKey>)>;
 

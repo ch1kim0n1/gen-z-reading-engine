@@ -419,8 +419,17 @@ impl Before {
             backup::no_links(&self.data_dir.join(&update.copy))?;
             // Restoring it from "Libraries set aside" may have changed its layout.
             let db = self.data_dir.join(&update.copy).join(backup::DB);
-            if key.is_some_and(|k| Storage::layout(&db, k).map_or(true, |l| l > update.layout)) {
-                return Err("The library from before the update was changed since, so the version before can't read it either. Nothing was changed.".into());
+            match key.map(|k| Storage::layout(&db, k)) {
+                Some(Ok(layout)) if layout > update.layout => {
+                    return Err("The library from before the update was changed since, so the version before can't read it either. Nothing was changed.".into());
+                }
+                Some(Err(_)) => {
+                    return Err(
+                        "The library from before the update can't be read. Nothing was changed."
+                            .into(),
+                    );
+                }
+                _ => {}
             }
         }
         save(&self.data_dir, &update)?;
