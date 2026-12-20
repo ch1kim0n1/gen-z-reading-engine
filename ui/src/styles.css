@@ -459,6 +459,20 @@ h1 { letter-spacing: -0.02em; }
 .tester-stats h5 { margin: var(--size-24) 0 var(--size-12); font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--fg-2); }
 .tester-counts { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: var(--size-12) var(--size-24); margin: var(--size-16) 0 0; }
 .tester-counts dd { margin: 0; font-family: var(--font-serif); font-size: var(--display-sm); font-weight: 700; font-variant-numeric: tabular-nums; }
+/* Learning study (ADR 0022). Provisional styling; VD01 signoff is the owner's. */
+.study-runs { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--size-16); }
+.study-run h2 { margin: 0 0 var(--size-8); font-size: var(--text-lg); }
+.study-way { display: block; font-size: var(--text-sm); font-weight: var(--weight-medium); }
+.study-run:not(.open) { opacity: 0.8; }
+.study-consent ul { margin: 0 0 var(--size-16); padding-left: var(--size-24); display: grid; gap: var(--size-8); }
+.study-reading { max-width: 66ch; font-family: var(--font-serif); font-size: var(--text-md); line-height: 1.65; }
+.study-reading p { margin: 0 0 var(--size-12); }
+.study-questions { display: grid; gap: var(--size-16); max-width: 66ch; }
+.study-questions fieldset { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--size-12) var(--size-16); margin: 0; display: grid; gap: var(--size-8); }
+.study-questions legend { padding: 0 var(--size-4); font-weight: var(--weight-medium); }
+.check { display: flex; gap: var(--size-8); align-items: flex-start; cursor: pointer; }
+.check input { margin-top: 3px; }
+.study-back { position: fixed; left: 50%; bottom: var(--size-16); transform: translateX(-50%); z-index: 5; }
 .tester-ai { width: 100%; border-collapse: collapse; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .tester-ai th { text-align: left; font-weight: var(--weight-medium); color: var(--fg-2); padding: var(--size-4) var(--size-8) var(--size-4) 0; border-bottom: 1px solid var(--line); }
 .tester-ai td { padding: var(--size-8) var(--size-8) var(--size-8) 0; border-bottom: 1px solid var(--line); }

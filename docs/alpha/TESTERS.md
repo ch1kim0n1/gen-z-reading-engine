@@ -35,6 +35,12 @@ Set up the AI first: on this computer, or a cloud provider with your own key and
 
 Settings, "Test and report" shows what this test version counted on your Mac: days and minutes you used it, lessons opened and read to the end, cited places opened, questions asked, quiz answers right and wrong on the first try, how long each test step took from the first start, and how fast the AI answered and how much memory it used. It counts no book text, titles, questions, answers or notes. The counts go into a report only when you save one, and you can read or delete them there first.
 
+## The learning study
+
+If the person who invited you gave you a tester number, you can also take the learning study: Settings, "Test and report", "Open the study". You learn three chapters of The Art of War, at most one a day, each in a different way: reading the chapter, reading a short summary, or the app's lesson. The app picks the way from your tester number. Each chapter has a few questions before, a few right after, and a few more seven days later, when a macOS notification tells you they are ready. You have four days to answer them. Keep to the way the study gives you for each chapter.
+
+The book comes with the test version. Your answers and minutes stay on your Mac. The person who invited you reads your written answers without knowing which way you learnt each chapter.
+
 ## When something goes wrong
 
 1. Open Settings, "Test and report".

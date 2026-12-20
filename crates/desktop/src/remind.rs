@@ -46,6 +46,9 @@ pub(crate) fn check(app: &AppHandle, state: &Shared) {
     if let Err(e) = try_check(app, state) {
         eprintln!("review reminder: {e}");
     }
+    if let Err(e) = crate::study::remind(app, state) {
+        eprintln!("study reminder: {e}");
+    }
 }
 
 fn try_check(app: &AppHandle, state: &Shared) -> CmdResult<()> {

@@ -232,6 +232,7 @@ fn forget_learning(storage: &mut Storage) -> CmdResult<usize> {
                 }
             }
             s.delete_setting(remind::REMINDED_KEY)?;
+            gone += usize::from(s.delete_setting(crate::study::KEY)?);
             profile::forget_observed(s)?;
             Ok(gone)
         })

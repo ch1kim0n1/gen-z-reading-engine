@@ -33,6 +33,36 @@ export type TesterDay = {
   right: number;
   wrong: number;
 };
+/** The learner's date, YYYY-MM-DD. */
+const today = () => new Date().toLocaleDateString("en-CA");
+
+export type StudyCondition = "reading" | "summary" | "lesson";
+export type StudyQuestion = { kind: "choice" | "written"; prompt: string; options: string[] };
+export type StudyAnswer = number | string;
+export type StudyRun = {
+  chapter: string;
+  title: string;
+  condition: StudyCondition;
+  book_chapter: number | null;
+  minutes: number;
+  questions: StudyQuestion[];
+  summary: string[];
+  scores: [[number, number], [number, number]] | null;
+} & (
+  | { phase: "locked"; opens: string | null }
+  | { phase: "before" | "studying" | "after" | "complete" | "missed" }
+  | { phase: "waiting"; opens: string }
+  | { phase: "later"; until: string }
+);
+export type StudyView = {
+  testing: boolean;
+  tester: number | null;
+  book_id: string | null;
+  runs: StudyRun[];
+  preference: string | null;
+  preference_given: boolean;
+};
+
 export type TesterStats = {
   testing: boolean;
   journey: { step: TesterStep; label: string; minutes: number | null }[];
@@ -699,6 +729,13 @@ export const api = {
   testerPath: () => invoke<TesterPath>("tester_path"),
   note: (event: TesterEvent) => void noted(event, null),
   testerStats: () => invoke<TesterStats>("tester_stats"),
+  study: () => invoke<StudyView>("study_view", { day: today() }),
+  studyStart: (tester: number) => invoke<StudyView>("study_start", { tester, day: today() }),
+  studyAnswer: (index: number, answers: StudyAnswer[]) => invoke<void>("study_answer", { index, answers, day: today() }),
+  studyDone: (index: number) => invoke<void>("study_done", { index, day: today() }),
+  studyMinute: (index: number) => invoke<void>("study_minute", { index, day: today() }),
+  studyText: (index: number) => invoke<string>("study_text", { index, day: today() }),
+  studyPreference: (text: string) => invoke<void>("study_preference", { text }),
   problemReport: (told: string) => invoke<string>("problem_report", { failures, told }),
   /** Where it was saved; null when the learner cancelled. */
   saveProblemReport: (text: string) =>

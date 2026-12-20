@@ -104,7 +104,8 @@ import { OlderFilesNotice } from "./OlderFiles";
 import { size, StorageSettings } from "./StorageSettings";
 import { Plugins } from "./Plugins";
 import { BackupSettings } from "./Backup";
-import { ReportSettings, useTesterClock } from "./Report";
+import { ReportSettings, studyOnScreen, useTesterClock } from "./Report";
+import { StudyPage } from "./Study";
 import { CopySettings } from "./Copy";
 import { FindPapers, Research } from "./Research";
 import { LessonView } from "./Lesson";
@@ -115,6 +116,7 @@ const IS_WINDOWS = navigator.userAgent.includes("Windows");
 
 type Route =
   | { view: "library" }
+  | { view: "study" }
   | { view: "review" }
   | { view: "stats" }
   | { view: "paths" }
@@ -156,6 +158,7 @@ const PAGE_NAMES: Record<Route["view"], string> = {
   recap: "Chapter recap",
   lesson: "Lesson",
   reader: "Book pages",
+  study: "Learning study",
 };
 
 /** Views that should animate in when the route changes. A chapter switch
@@ -176,6 +179,7 @@ function routeKey(r: Route): string {
     case "across":
     case "papers":
     case "discover":
+    case "study":
       return r.view;
     default:
       return `${r.view}/${r.id}`;
@@ -186,6 +190,13 @@ export default function App() {
   useTesterClock();
   const reducedMotion = useMotionSetting();
   const [route, setRoute] = useState<Route>({ view: "library" });
+  // The study chapter being learnt through the app's lessons, if any: a way back
+  // stays on screen, and its minutes count only on the study book's own pages.
+  const [studying, setStudying] = useState<{ index: number; bookId: string } | null>(null);
+  useEffect(() => {
+    const onBook = ["book", "map", "recap", "lesson", "reader"].includes(route.view) && "id" in route && route.id === studying?.bookId;
+    studyOnScreen.lesson = studying && onBook ? studying.index : null;
+  }, [studying, route]);
   const page = useRef<HTMLElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -399,6 +410,16 @@ export default function App() {
                 fail={failOrSetup}
               />
             )}
+            {route.view === "study" && (
+              <StudyPage
+                onLesson={(id, chapter, index) => (setStudying({ index, bookId: id }), touchBook(id), setRoute({ view: "book", id, chapter }))}
+                onLearning={(bookId, index) =>
+                  // Keeps the same object when nothing changed, so the page does not loop.
+                  setStudying((old) => (index === null ? null : old?.index === index && old.bookId === bookId ? old : { index, bookId }))
+                }
+                onEnd={() => setStudying(null)}
+              />
+            )}
             {route.view === "recap" && <Recap bookId={route.id} chapter={route.chapter} fail={failOrSetup} />}
             {route.view === "lesson" && (
               <LessonView
@@ -527,6 +548,11 @@ export default function App() {
         </AnimatePresence>
       </main>
       <VersionMark />
+      {studying !== null && route.view !== "study" && (
+        <button className="btn primary study-back" onClick={() => setRoute({ view: "study" })}>
+          Back to the study
+        </button>
+      )}
       <MiniPlayer
         onOpen={(n) => {
           touchBook(n.book_id);
@@ -544,6 +570,7 @@ export default function App() {
           onGuide={() => (setSettingsReason(null), setSettingsTab("ai"), setSettingsLocal(null), setRoute({ view: "library" }), setGuide(true))}
           onClose={() => (setSettingsReason(null), setSettingsTab("ai"), setSettingsLocal(null), window.dispatchEvent(new Event("settings-closed")))}
           onKit={() => (setSettingsReason(null), setSettingsTab("ai"), setSettingsLocal(null), setRoute({ view: "kit" }))}
+          onStudy={() => (setSettingsReason(null), setSettingsTab("ai"), setSettingsLocal(null), setRoute({ view: "study" }))}
           fail={fail}
         />
       )}
@@ -1472,6 +1499,7 @@ function SettingsModal({
   onClose,
   onKit,
   onGuide,
+  onStudy,
   fail,
 }: {
   reason: string;
@@ -1481,6 +1509,7 @@ function SettingsModal({
   onClose: () => void;
   onKit: () => void;
   onGuide: () => void;
+  onStudy: () => void;
   fail: (e: unknown) => void;
 }) {
   const focusBack = useFocusBack();
@@ -1676,7 +1705,7 @@ function SettingsModal({
             ) : tab === "backups" ? (
               <BackupSettings fail={fail} />
             ) : tab === "report" ? (
-              <ReportSettings />
+              <ReportSettings onStudy={onStudy} />
             ) : (
             <>
             <h3>AI provider</h3>
