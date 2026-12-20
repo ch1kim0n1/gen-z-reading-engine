@@ -108,6 +108,11 @@ fn slug(name: &str, taken: &[String]) -> String {
     id
 }
 
+/// Concept ids are "book/chapter.concept".
+fn of_book(concept: &str, book: &str) -> bool {
+    concept.split('/').next() == Some(book)
+}
+
 fn same_pair(l: &Link, a: &str, b: &str) -> bool {
     (l.from == a && l.to == b) || (l.from == b && l.to == a)
 }
@@ -585,7 +590,9 @@ pub(crate) async fn compare_books(
 ) -> CmdResult<bool> {
     let (prompt, ids, real, books) = {
         let storage = state.storage()?;
-        let all = concepts(&storage, collection.as_deref())?;
+        let mut all = concepts(&storage, collection.as_deref())?;
+        let kept = crate::privacy::left_out(&storage)?;
+        all.retain(|(c, _)| !kept.contains_key(&c.book_id));
         let mut order: Vec<String> = Vec::new();
         for (c, _) in &all {
             if !order.contains(&c.book_id) {
@@ -593,7 +600,12 @@ pub(crate) async fn compare_books(
             }
         }
         if order.len() < 2 {
-            return Err("Map at least one chapter in two books first, then compare them.".into());
+            return Err(if kept.is_empty() {
+                "Map at least one chapter in two books first, then compare them."
+            } else {
+                "Fewer than two mapped books are left without the ones that stay on this computer. Nothing was sent."
+            }
+            .into());
         }
         let mut real = HashMap::new();
         let mut groups: Vec<(&str, Vec<BookConcept>)> = Vec::new();
@@ -620,15 +632,22 @@ pub(crate) async fn compare_books(
         let known: Vec<(String, String)> = load_graph(&storage)?
             .ideas
             .iter()
+            // An idea's name can come from a book that stays here.
+            .filter(|i| {
+                !i.members
+                    .iter()
+                    .any(|m| kept.keys().any(|b| of_book(&m.concept, b)))
+            })
             .map(|i| (i.id.clone(), i.name.clone()))
             .collect();
         let prompt = gzre_teaching::compare_prompt(&groups, &known);
         let ids: Vec<String> = real.keys().cloned().collect();
         (prompt, ids, real, order)
     };
+    let about: Vec<&str> = books.iter().map(String::as_str).collect();
     let comparison = retry_once(|| {
         gzre_teaching::parse_comparison(
-            &generate(&state, "compare-books", prompt.clone(), 8192)?,
+            &generate(&state, &about, "compare-books", prompt.clone(), 8192)?,
             &ids,
         )
         .map_err(err)

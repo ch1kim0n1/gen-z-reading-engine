@@ -17,10 +17,12 @@ mod parts;
 mod path;
 mod plugins;
 mod portable;
+mod privacy;
 mod profile;
 mod provider;
 mod remind;
 mod research;
+mod space;
 mod sync;
 mod translate;
 mod updates;
@@ -216,11 +218,12 @@ impl AppState {
         Some((0, pages))
     }
 
+    fn data_dir(&self) -> &Path {
+        self.db_path.parent().unwrap_or(Path::new("."))
+    }
+
     fn models_dir(&self) -> PathBuf {
-        self.db_path
-            .parent()
-            .unwrap_or(Path::new("."))
-            .join("models")
+        self.data_dir().join("models")
     }
 
     /// Asks the search indexer to bring the index up to date.
@@ -314,14 +317,6 @@ fn clear_cover_cache(root: &Path) -> CmdResult<usize> {
         }
     }
     Ok(removed)
-}
-
-#[tauri::command]
-async fn clear_cached_covers(state: State<'_, Shared>) -> CmdResult<usize> {
-    let state = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || clear_cover_cache(state.assets.root()))
-        .await
-        .map_err(err)?
 }
 
 // ---------------------------------------------------------------- library
@@ -613,6 +608,13 @@ async fn suggest_labels(
         let names = |v: Vec<(String, Vec<String>)>| -> Vec<String> {
             v.into_iter().map(|(n, _)| n).collect()
         };
+        // The names of collections that stay here stay here too.
+        let kept = match privacy::cloud(&storage)? {
+            Some(_) => privacy::choices(&storage)?.kept_here,
+            None => Default::default(),
+        };
+        let mut collections = gzre_library::list_collections(&storage).map_err(err)?;
+        collections.retain(|(name, _)| !kept.contains(name));
         let titles: Vec<String> = chapters(&record.toc, record.page_or_chapter_count)
             .into_iter()
             .map(|c| c.title)
@@ -625,13 +627,19 @@ async fn suggest_labels(
                 .first()
                 .map_or("an unknown author", |a| a.as_str()),
             &titles,
-            &names(gzre_library::list_collections(&storage).map_err(err)?),
+            &names(collections),
             &names(gzre_library::list_tags(&storage).map_err(err)?),
         )
     };
     retry_once(|| {
-        gzre_teaching::parse_labels(&generate(&state, "book-labels", prompt.clone(), 512)?)
-            .map_err(err)
+        gzre_teaching::parse_labels(&generate(
+            &state,
+            &[&book_id],
+            "book-labels",
+            prompt.clone(),
+            512,
+        )?)
+        .map_err(err)
     })
 }
 
@@ -1749,11 +1757,17 @@ async fn book_map(state: State<'_, Shared>, book_id: String, build: bool) -> Cmd
             })
             .collect();
         let prompt = gzre_teaching::links_prompt(&gzre_teaching::clean_title(&title), &concepts);
-        let shared = Arc::clone(state.inner());
+        let (shared, book) = (Arc::clone(state.inner()), book_id.clone());
         let ids2 = ids.clone();
         let fresh = tauri::async_runtime::spawn_blocking(move || {
             retry_once(|| {
-                let output = generate(&shared, "book map", prompt.clone(), MAP_MAX_TOKENS)?;
+                let output = generate(
+                    &shared,
+                    &[&book],
+                    "book map",
+                    prompt.clone(),
+                    MAP_MAX_TOKENS,
+                )?;
                 gzre_teaching::parse_links(&output, &ids2).map_err(err)
             })
         })
@@ -2100,7 +2114,27 @@ fn cached<T: for<'de> Deserialize<'de>>(
         .collect())
 }
 
-fn generate(state: &AppState, task: &str, prompt: String, max_tokens: u32) -> CmdResult<String> {
+/// Ask the learner's AI. `books` are the books the prompt is about: a cloud
+/// request is refused when one of them stays on this computer.
+fn generate(
+    state: &AppState,
+    books: &[&str],
+    task: &str,
+    prompt: String,
+    max_tokens: u32,
+) -> CmdResult<String> {
+    ask_ai(state, books, false, task, prompt, max_tokens)
+}
+
+/// `generate`, for a prompt that may hold the learner profile.
+fn ask_ai(
+    state: &AppState,
+    books: &[&str],
+    profile: bool,
+    task: &str,
+    prompt: String,
+    max_tokens: u32,
+) -> CmdResult<String> {
     // Own connection: the shared one stays free for the UI during the call.
     let mut storage = Storage::open(&state.db_path, &state.key).map_err(err)?;
     let settings: FoundationInferenceSettings = storage
@@ -2115,6 +2149,14 @@ fn generate(state: &AppState, task: &str, prompt: String, max_tokens: u32) -> Cm
         })
         .ok_or("Set up an AI provider in Settings first.")?;
     let local = settings.active_provider == LOCAL_PROVIDER;
+    // Asked here, with the settings this request uses: the provider may have
+    // changed since the prompt was written.
+    if privacy::cloud_in(&settings)?.is_some() {
+        privacy::may_leave(&storage, books)?;
+        if profile && !privacy::choices(&storage)?.profile_to_cloud {
+            return Err("Nothing was sent. The AI provider changed while this was being written. Try again.".into());
+        }
+    }
     let request = InferenceRequest {
         provider_id: if local {
             ProviderId::local_llamacpp()
@@ -2132,6 +2174,7 @@ fn generate(state: &AppState, task: &str, prompt: String, max_tokens: u32) -> Cm
         temperature: 0.7,
         // Notes are plain text; plans and lessons are JSON.
         json_mode: task != "chapter-notes",
+        books: books.iter().map(|b| b.to_string()).collect(),
     };
     // One local model runs at a time, so local requests take turns; cloud ones don't wait.
     let response = if local {
@@ -2194,7 +2237,7 @@ async fn chapter_plan(
     if source.trim().len() < 200 {
         return Err("This section has almost no text to learn from.".to_string());
     }
-    let shared = Arc::clone(state.inner());
+    let (shared, book) = (Arc::clone(state.inner()), book_id.clone());
     let plan = tauri::async_runtime::spawn_blocking(move || {
         // Long chapters: notes per piece first, so the map covers the whole
         // chapter instead of only its first 60k characters.
@@ -2208,6 +2251,7 @@ async fn chapter_plan(
                     gzre_teaching::notes_prompt(&book_title, &ch.title, i + 1, parts.len(), part);
                 notes.push(generate(
                     &shared,
+                    &[&book],
                     "chapter-notes",
                     prompt,
                     NOTES_MAX_TOKENS,
@@ -2217,7 +2261,13 @@ async fn chapter_plan(
         };
         let prompt = gzre_teaching::plan_prompt(&book_title, &ch.title, &input);
         retry_once(|| {
-            let output = generate(&shared, "chapter-plan", prompt.clone(), PLAN_MAX_TOKENS)?;
+            let output = generate(
+                &shared,
+                &[&book],
+                "chapter-plan",
+                prompt.clone(),
+                PLAN_MAX_TOKENS,
+            )?;
             gzre_teaching::parse_plan(&output).map_err(err)
         })
     })
@@ -2291,7 +2341,7 @@ fn lesson_with(
             return Ok(hit);
         }
     };
-    let (record, ch, plan, learner) = {
+    let (record, ch, plan) = {
         let storage = state.storage()?;
         let plan = cached::<PlanRecord>(&storage, PLAN_KIND, |r| {
             r.book_id == book_id && r.chapter == chapter
@@ -2301,7 +2351,7 @@ fn lesson_with(
         .plan;
         let record = load(&storage, book_id)?;
         let ch = chapter_of(&record, chapter)?;
-        (record, ch, plan, profile::learner_for(&storage, book_id))
+        (record, ch, plan)
     };
     let source = source_text(&record, &ch)?;
     // M05 comparison (opt-in): a concept in the standard arm gets the lesson
@@ -2310,27 +2360,11 @@ fn lesson_with(
         r.book_id == book_id && r.chapter == chapter && r.concept == concept
     })?
     .is_empty();
-    let arm = knowledge::arm_for_lesson(
-        &mut *state.storage()?,
-        book_id,
-        chapter,
-        concept,
-        first_lesson,
-    )?;
-    let learner = if arm == Some(gzre_teaching::Arm::Standard) {
-        gzre_teaching::Learner::default()
-    } else {
-        learner
-    };
     let target = plan.concepts.get(concept).ok_or("Concept not found.")?;
     let earlier: Vec<String> = plan.concepts[..concept]
         .iter()
         .map(|c| c.title.clone())
         .collect();
-    let mut learner = learner;
-    if let Some(d) = &depth {
-        learner.depth = d.clone();
-    }
     let book_title = gzre_teaching::clean_title(&record.title);
     // The prompt gets the pages most relevant to this concept; quotes are still
     // verified against the whole chapter.
@@ -2339,12 +2373,32 @@ fn lesson_with(
     // A failed or unproven analysis leaves the default plan.
     let basis = generate(
         state,
+        &[book_id],
         "lesson-shape",
         gzre_teaching::shape_prompt(&book_title, &ch.title, target, &focused),
         SHAPE_MAX_TOKENS,
     )
     .map(|out| gzre_teaching::parse_shape(&out, &source))
     .unwrap_or_default();
+    // Looked up only now: the step above can take minutes on a local model.
+    let mut learner = {
+        let mut storage = state.storage()?;
+        if privacy::profile_stays(&storage)? {
+            // Both sides of the comparison would be the same, so it waits.
+            gzre_teaching::Learner::default()
+        } else {
+            let arm =
+                knowledge::arm_for_lesson(&mut storage, book_id, chapter, concept, first_lesson)?;
+            match arm {
+                Some(gzre_teaching::Arm::Standard) => gzre_teaching::Learner::default(),
+                _ => profile::learner_for(&storage, book_id),
+            }
+        }
+    };
+    let personal = learner != gzre_teaching::Learner::default();
+    if let Some(d) = &depth {
+        learner.depth = d.clone();
+    }
     let prompt = gzre_teaching::lesson_prompt(
         &book_title,
         &ch.title,
@@ -2356,7 +2410,14 @@ fn lesson_with(
         &basis,
     );
     let attempt = || -> CmdResult<Lesson> {
-        let output = generate(state, "lesson", prompt.clone(), LESSON_MAX_TOKENS)?;
+        let output = ask_ai(
+            state,
+            &[book_id],
+            personal,
+            "lesson",
+            prompt.clone(),
+            LESSON_MAX_TOKENS,
+        )?;
         gzre_teaching::parse_lesson(&output, &source).map_err(err)
     };
     // Retry once when the lesson is unusable or incomplete; keep the better one.
@@ -2376,11 +2437,15 @@ fn lesson_with(
     for kind in gzre_teaching::missing_blocks(&lesson) {
         let prompt =
             gzre_teaching::block_prompt(&book_title, &ch.title, target, kind, &basis, &focused);
-        if let Ok(block) = generate(state, "lesson-block", prompt, REWRITE_MAX_TOKENS)
-            .map_err(|e| e.to_string())
-            .and_then(|out| {
-                gzre_teaching::parse_block(&out, kind, &source).map_err(|e| e.to_string())
-            })
+        if let Ok(block) = generate(
+            state,
+            &[book_id],
+            "lesson-block",
+            prompt,
+            REWRITE_MAX_TOKENS,
+        )
+        .map_err(|e| e.to_string())
+        .and_then(|out| gzre_teaching::parse_block(&out, kind, &source).map_err(|e| e.to_string()))
         {
             lesson.blocks.insert(1.min(lesson.blocks.len()), block);
             gzre_teaching::settle(&mut lesson, &basis, &source);
@@ -2552,10 +2617,10 @@ async fn ask(
         &asked,
         &focused,
     );
-    let shared = Arc::clone(state.inner());
+    let (shared, book) = (Arc::clone(state.inner()), book_id.clone());
     let answer = tauri::async_runtime::spawn_blocking(move || {
         retry_once(|| {
-            let output = generate(&shared, "ask", prompt.clone(), ASK_MAX_TOKENS)?;
+            let output = generate(&shared, &[&book], "ask", prompt.clone(), ASK_MAX_TOKENS)?;
             gzre_teaching::parse_answer(&output, &source).map_err(err)
         })
     })
@@ -2657,10 +2722,16 @@ async fn rewrite_block(
         deeper,
         &focused,
     );
-    let shared = Arc::clone(state.inner());
+    let (shared, book) = (Arc::clone(state.inner()), book_id.clone());
     let block = tauri::async_runtime::spawn_blocking(move || {
         retry_once(|| {
-            let output = generate(&shared, "rewrite", prompt.clone(), REWRITE_MAX_TOKENS)?;
+            let output = generate(
+                &shared,
+                &[&book],
+                "rewrite",
+                prompt.clone(),
+                REWRITE_MAX_TOKENS,
+            )?;
             gzre_teaching::parse_rewrite(&output, &original, &source).map_err(err)
         })
     })
@@ -2747,10 +2818,16 @@ async fn diagnose(
         &explanation,
         &focused,
     );
-    let shared = Arc::clone(state.inner());
+    let (shared, book) = (Arc::clone(state.inner()), book_id.clone());
     let (misunderstanding, block) = tauri::async_runtime::spawn_blocking(move || {
         retry_once(|| {
-            let output = generate(&shared, "diagnose", prompt.clone(), REWRITE_MAX_TOKENS)?;
+            let output = generate(
+                &shared,
+                &[&book],
+                "diagnose",
+                prompt.clone(),
+                REWRITE_MAX_TOKENS,
+            )?;
             gzre_teaching::parse_diagnosis(&output, &wrong, &source).map_err(err)
         })
     })
@@ -2825,10 +2902,16 @@ async fn expand_phrase(
         &context,
         &focused,
     );
-    let shared = Arc::clone(state.inner());
+    let (shared, book) = (Arc::clone(state.inner()), book_id.clone());
     let block = tauri::async_runtime::spawn_blocking(move || {
         retry_once(|| {
-            let output = generate(&shared, "expand", prompt.clone(), REWRITE_MAX_TOKENS)?;
+            let output = generate(
+                &shared,
+                &[&book],
+                "expand",
+                prompt.clone(),
+                REWRITE_MAX_TOKENS,
+            )?;
             gzre_teaching::parse_expansion(&output, &phrase, &source).map_err(err)
         })
     })
@@ -3149,10 +3232,16 @@ async fn explain_back(
         &explanation,
         &focused,
     );
-    let shared = Arc::clone(state.inner());
+    let (shared, book) = (Arc::clone(state.inner()), book_id.clone());
     let feedback = tauri::async_runtime::spawn_blocking(move || {
         retry_once(|| {
-            let output = generate(&shared, "explain-back", prompt.clone(), FEEDBACK_MAX_TOKENS)?;
+            let output = generate(
+                &shared,
+                &[&book],
+                "explain-back",
+                prompt.clone(),
+                FEEDBACK_MAX_TOKENS,
+            )?;
             gzre_teaching::parse_feedback(&output, &source).map_err(err)
         })
     })
@@ -3626,7 +3715,8 @@ fn main() {
             profile::delete_profile,
             backup::backups_view,
             sync::sync_notes,
-            clear_cached_covers,
+            space::space_used,
+            space::clear_remade,
             asset_usage,
             set_asset_quota,
             plugins::installed_plugins,
@@ -3644,6 +3734,12 @@ fn main() {
             backup::forget_checked_backup,
             backup::restore_library,
             backup::delete_kept_library,
+            privacy::privacy,
+            privacy::share_profile,
+            privacy::keep_here,
+            privacy::kept_back,
+            privacy::clear_sent,
+            privacy::delete_learning_history,
             portable::save_library_copy,
             portable::open_library_copy,
             portable::bring_in_library_copy,

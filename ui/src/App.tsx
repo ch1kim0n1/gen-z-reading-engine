@@ -75,6 +75,7 @@ import {
   Brush,
   Package,
   type LucideIcon,
+  ShieldCheck,
 } from "lucide-react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { useMotionSetting } from "./Play";
@@ -97,7 +98,8 @@ import { MangaShelf } from "./Manga";
 import { Discover } from "./Discover";
 import { OutsideSettings } from "./Outside";
 import { NoteSync } from "./NoteSync";
-import { StorageSettings } from "./StorageSettings";
+import { PrivacySettings } from "./Privacy";
+import { size, StorageSettings } from "./StorageSettings";
 import { Plugins } from "./Plugins";
 import { BackupSettings } from "./Backup";
 import { CopySettings } from "./Copy";
@@ -133,6 +135,26 @@ const PAGES = [
   ["stats", "Stats", ChartNoAxesColumn],
 ] as const;
 
+/** What a screen reader says when a page opens. */
+const PAGE_NAMES: Record<Route["view"], string> = {
+  library: "Library",
+  paths: "Paths",
+  knowledge: "Knowledge",
+  stats: "Stats",
+  review: "Review",
+  kit: "Component library",
+  galaxy: "Galaxy",
+  across: "Across your books",
+  papers: "Find papers",
+  discover: "Outside sources",
+  research: "Paper",
+  book: "Book",
+  map: "Book map",
+  recap: "Chapter recap",
+  lesson: "Lesson",
+  reader: "Book pages",
+};
+
 /** Views that should animate in when the route changes. A chapter switch
  * inside a book is not a new view. */
 function routeKey(r: Route): string {
@@ -160,6 +182,7 @@ function routeKey(r: Route): string {
 export default function App() {
   const reducedMotion = useMotionSetting();
   const [route, setRoute] = useState<Route>({ view: "library" });
+  const page = useRef<HTMLElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
@@ -220,7 +243,8 @@ export default function App() {
     const text = errorText(e);
     if (/Settings|not authorized|BYOK secret|budget|API key|HTTP 40[13]/i.test(text)) {
       setSettingsTab(
-        /manga|image budget|OpenAI key|Codex/i.test(text) ? "manga"
+        /Settings, Privacy/.test(text) ? "privacy"
+        : /manga|image budget|OpenAI key|Codex/i.test(text) ? "manga"
         : /Voice and sound/.test(text) ? "voice"
         : /Settings, Models/.test(text) ? "models"
         : "ai",
@@ -296,8 +320,20 @@ export default function App() {
         {IS_WINDOWS && <WindowControls />}
       </header>
 
-      <main className="scroll" style={{ overflow: route.view === "library" ? "auto" : "hidden" }}>
-        <AnimatePresence mode="wait" initial={false}>
+      <main
+        ref={page}
+        tabIndex={-1}
+        aria-label={PAGE_NAMES[route.view]}
+        className="scroll"
+        style={{ overflow: route.view === "library" ? "auto" : "hidden" }}
+      >
+        <AnimatePresence
+          mode="wait"
+          initial={false}
+          // The button that opened the page went with the old one. Without this
+          // a keyboard starts again at the top and a screen reader says nothing.
+          onExitComplete={() => setTimeout(() => document.activeElement === document.body && page.current?.focus({ preventScroll: true }))}
+        >
           <motion.div
             key={routeKey(route)}
             className="route"
@@ -1381,12 +1417,12 @@ const PRESETS: Preset[] = [
 ];
 const DEFAULT_BUDGET_USD = 5;
 
-type SettingsTab = "ai" | "manga" | "you" | "voice" | "models" | "internet" | "copy" | "sync" | "plugins" | "storage" | "backups";
+type SettingsTab = "ai" | "manga" | "you" | "voice" | "models" | "internet" | "copy" | "sync" | "plugins" | "storage" | "backups" | "privacy";
 const SETTINGS: [string, [SettingsTab, string, LucideIcon][]][] = [
   ["AI", [["ai", "AI provider", Cpu], ["models", "Models", Package], ["manga", "Comics and pictures", Brush]]],
   ["Reading", [["you", "You and learning", UserRound], ["voice", "Voice and sound", AudioLines]]],
   ["Library", [["backups", "Backups", DatabaseBackup], ["copy", "Library copy", FolderOutput], ["sync", "Note sync", FolderSync], ["storage", "Storage", HardDrive]]],
-  ["Connections", [["internet", "Internet", Globe], ["plugins", "Plugins", Puzzle]]],
+  ["Connections", [["privacy", "Privacy", ShieldCheck], ["internet", "Internet", Globe], ["plugins", "Plugins", Puzzle]]],
 ];
 
 // URL.canParse needs Safari 17, and macOS 13.3 has 16.4.
@@ -1426,6 +1462,9 @@ function SettingsModal({
   const [saving, setSaving] = useState(false);
   const [advanced, setAdvanced] = useState(false);
   const [tab, setTab] = useState<SettingsTab>(start);
+  const pane = useRef<HTMLDivElement>(null);
+  // From a button inside a page of Settings, which goes away with its page.
+  const goTo = (to: SettingsTab) => (setTab(to), pane.current?.focus());
   const [local, setLocal] = useState(false);
 
   const load = useCallback(() => {
@@ -1563,14 +1602,14 @@ function SettingsModal({
               </button>
               </div>
             </nav>
-            <div className="settings-pane">
+            <div className="settings-pane" ref={pane} tabIndex={-1} role="region" aria-label={SETTINGS.flatMap(([, tabs]) => tabs).find(([t]) => t === tab)?.[1]}>
             <Broken key={tab}>
             {tab === "manga" ? (
               <MangaSettingsPane reason={problem} />
             ) : tab === "you" ? (
-              <ProfileSettings />
+              <ProfileSettings onPrivacy={() => goTo("privacy")} />
             ) : tab === "voice" ? (
-              <VoiceSettings onModels={() => setTab("models")} />
+              <VoiceSettings onModels={() => goTo("models")} />
             ) : tab === "models" ? (
               <ModelsSettings kinds={["embed", "stt", "tts"]} />
             ) : tab === "internet" ? (
@@ -1582,7 +1621,9 @@ function SettingsModal({
             ) : tab === "plugins" ? (
               <Plugins />
             ) : tab === "storage" ? (
-              <StorageSettings />
+              <StorageSettings onGo={goTo} />
+            ) : tab === "privacy" ? (
+              <PrivacySettings reason={problem} onStorage={() => goTo("storage")} />
             ) : tab === "backups" ? (
               <BackupSettings fail={fail} />
             ) : (
@@ -1616,7 +1657,7 @@ function SettingsModal({
             <p className="sub">
               Pick your provider and paste its API key. The key stays in your system keychain and is
               only ever sent to {host}: once when you save it, to check it, and then with each request.
-              Lessons and answers also send text from your book, your learning profile and what you write.
+              Lessons and answers also send text from your book and what you write. Your learning profile is sent only if you allow it in Privacy.
             </p>
             <div className="presets">
               {PRESETS.map((p) => (
@@ -1763,7 +1804,7 @@ function VoiceSettings({ onModels }: { onModels: () => void }) {
   return (
     <>
       <h3>Voice</h3>
-      <p className="sub">Everything here runs on your computer. Nothing you hear or say is sent anywhere.</p>
+      <p className="sub">Voices and recordings are made and kept on your computer. If you answer by voice, the written text of your answer goes to your AI provider like a typed one.</p>
       <section className="setting">
         <label className="switch-row">
           <span>
@@ -1878,8 +1919,6 @@ function VoiceSettings({ onModels }: { onModels: () => void }) {
   );
 }
 
-const mb = (bytes: number) => (bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : `${Math.round(bytes / 1024 ** 2)} MB`);
-
 function Rating({ label, value }: { label: string; value: number }) {
   return (
     <span className="rating" aria-label={`${label} ${value} of 5`} title={`${label} ${value} of 5`}>
@@ -1978,7 +2017,7 @@ function ModelsSettings({
                   <div className="model-meta">
                     <Rating label="Quality" value={m.quality} />
                     <Rating label="Speed" value={m.speed} />
-                    <span className="model-size">{m.installed ? `${mb(m.on_disk)} on disk` : `${mb(m.download)} download`}</span>
+                    <span className="model-size">{m.installed ? `${size(m.on_disk)} on disk` : `${size(m.download)} download`}</span>
                     {kind === "llm" && (
                       <span className={`model-fit ${f}`}>
                         {f === "good"
@@ -1996,9 +2035,9 @@ function ModelsSettings({
                         {p?.stage === "unpack"
                           ? "Unpacking…"
                           : p?.stage === "engine"
-                            ? `Getting the llama.cpp engine first: ${mb(p.done)} of ${mb(p.total)}`
+                            ? `Getting the llama.cpp engine first: ${size(p.done)} of ${size(p.total)}`
                             : p
-                              ? `${mb(p.done)} of ${mb(p.total)}`
+                              ? `${size(p.done)} of ${size(p.total)}`
                               : "Starting…"}
                       </span>
                     </div>

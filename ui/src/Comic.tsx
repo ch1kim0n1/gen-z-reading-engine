@@ -676,8 +676,8 @@ export function MangaSettingsPane({ reason }: { reason: string }) {
     <>
       <h3>Comics and pictures</h3>
       <p className="sub">
-        Storyboards are written on this computer. To draw them as black-and-white manga pages, connect an image engine.
-        Only the storyboard is sent: the cast, captions and dialogue, never the chapter text. Lesson pictures use the
+        Storyboards are written by your AI provider, from the chapter text. To draw them as black-and-white manga pages,
+        connect an image engine. It gets only the storyboard: the cast, captions and dialogue, never the chapter text. Lesson pictures use the
         same engine, and show you the scene before it is sent.
       </p>
       <div className="segmented" role="radiogroup" aria-label="Drawing engine">

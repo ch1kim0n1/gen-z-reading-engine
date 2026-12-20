@@ -130,7 +130,7 @@ pub(crate) fn allow_outside(
 }
 
 /// Refuses before any request when the service is off or the address is not
-/// one of its own, and writes the audit line.
+/// one of its own, and adds it to the list of what was sent.
 fn gate(storage: &mut Storage, service: Service, url: &str, why: &str) -> CmdResult<()> {
     let name = service.name();
     if !is_on(storage, service)? {
@@ -139,13 +139,11 @@ fn gate(storage: &mut Storage, service: Service, url: &str, why: &str) -> CmdRes
     if !service.addresses().iter().any(|a| url.starts_with(a)) {
         return Err(format!("That address isn't part of {name}."));
     }
-    storage
-        .audit("outside", &format!("{name}: {why}; words sent omitted"))
-        .map_err(err)
+    storage.log_sent(name, why, &[], 0).map_err(err)
 }
 
-/// Fetch one public resource. `why` goes in the audit log, so it holds no
-/// search words.
+/// Fetch one public resource. `why` goes in the list of what was sent, so it
+/// holds no search words.
 pub(crate) fn get(
     state: &AppState,
     service: Service,
@@ -402,6 +400,12 @@ mod tests {
         assert!(gate(&mut s, Service::Github, "https://api.github.com/user", "x").is_err());
         assert_eq!(all_on(&s).unwrap(), [Service::Youtube, Service::Github]);
         s.set_setting(UPDATES_OFF, &true).unwrap();
+        // Two requests were let through, and only those are listed.
+        let sent = s.sent().unwrap();
+        assert_eq!(
+            sent.iter().map(|r| &*r.to).collect::<Vec<_>>(),
+            ["GitHub", "arXiv"]
+        );
         assert!(gate(&mut s, Service::Github, crate::updates::RELEASES, "x").is_err());
         assert_eq!(all_on(&s).unwrap(), [Service::Youtube]);
         let _ = std::fs::remove_dir_all(&dir);

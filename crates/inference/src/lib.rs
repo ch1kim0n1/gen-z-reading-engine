@@ -267,6 +267,8 @@ pub struct InferenceRequest {
     /// Ask the provider to enforce a JSON object (`response_format`). Providers
     /// that reject the parameter are retried once without it.
     pub json_mode: bool,
+    /// Record ids of the books the prompt is about, for the list of what was sent.
+    pub books: Vec<String>,
 }
 
 impl InferenceRequest {
@@ -279,6 +281,7 @@ impl InferenceRequest {
             max_tokens: 32,
             temperature: 0.0,
             json_mode: false,
+            books: vec![],
         }
     }
 
@@ -291,6 +294,7 @@ impl InferenceRequest {
             max_tokens: 32,
             temperature: 0.0,
             json_mode: false,
+            books: vec![],
         }
     }
 }
@@ -440,6 +444,13 @@ impl<'a> InferenceService<'a> {
             .secrets
             .provider_secret(&cloud_slot(&cloud_settings.cloud_base_url)?)?
             .ok_or_else(|| InferenceError::MissingSecret(request.provider_id.to_string()))?;
+        // Before sending, so a request that fails on the way is listed too.
+        self.storage.log_sent(
+            &cloud_host(&cloud_settings.cloud_base_url)?,
+            &request.task_kind,
+            &request.books,
+            request.prompt.chars().count() as u64,
+        )?;
         let backend = execute_cloud(request, cloud_settings, &secret)?;
         let usage = backend.usage.unwrap_or(TokenUsage {
             prompt_tokens: estimate_prompt_tokens_upper_bound(&request.prompt),
@@ -547,6 +558,21 @@ pub fn cloud_slot(base_url: &str) -> InferenceResult<ProviderId> {
     Ok(ProviderId::parse(format!("cloud-{}", &digest[..40])).expect("lowercase hex is a valid id"))
 }
 
+/// The host a cloud address names, for telling the learner where things go.
+pub fn cloud_host(base_url: &str) -> InferenceResult<String> {
+    let url = validate_cloud_base_url(base_url.trim())?;
+    Ok(url.host_str().unwrap_or_default().to_string())
+}
+
+/// Whether requests to this address leave the computer.
+pub fn leaves_computer(base_url: &str) -> InferenceResult<bool> {
+    Ok(!is_loopback(&cloud_host(base_url)?))
+}
+
+fn is_loopback(host: &str) -> bool {
+    matches!(host, "localhost" | "127.0.0.1" | "::1" | "[::1]")
+}
+
 /// Check an API key with the provider's free `GET /models` before saving it.
 /// Only a 401/403 counts as a rejected key: some providers have no `/models`
 /// route, and an outage shouldn't block saving.
@@ -593,8 +619,7 @@ fn validate_cloud_base_url(value: &str) -> InferenceResult<Url> {
             "base URL requires a host".to_string(),
         ));
     };
-    let loopback = host == "localhost" || host == "127.0.0.1" || host == "::1" || host == "[::1]";
-    if url.scheme() != "https" && !(url.scheme() == "http" && loopback) {
+    if url.scheme() != "https" && !(url.scheme() == "http" && is_loopback(host)) {
         return Err(InferenceError::InvalidCloudConfig(
             "cloud base URL must use HTTPS; HTTP is allowed only for loopback tests".to_string(),
         ));
@@ -1342,6 +1367,31 @@ mod tests {
         );
         let audit = storage.audit_messages().expect("audit").join("\n");
         assert!(!audit.contains("sk-test-secret"));
+        let sent = storage.sent().expect("sent");
+        assert_eq!(
+            (sent.len(), &*sent[0].to, sent[0].chars),
+            (1, "127.0.0.1", 5)
+        );
+    }
+
+    #[test]
+    fn a_request_that_fails_on_the_way_is_listed_and_a_refused_one_is_not() {
+        let temp = TempDir::new().expect("temp");
+        let (mut storage, secrets) = storage_fixture(&temp);
+        let (base_url, hits) = mock_server("not an answer");
+        let mut pool = LocalBackendPool::new();
+        let mut ask = |storage: &mut Storage| {
+            InferenceService::new(storage, &secrets, &mut pool).execute(
+                &InferenceRequest::cloud("test-model", "hello"),
+                &cloud_settings(base_url.clone()),
+            )
+        };
+        assert!(ask(&mut storage).is_err());
+        assert!(storage.sent().expect("sent").is_empty());
+        allow(&mut storage, &secrets, &base_url, true, 1_000_000_000);
+        assert!(ask(&mut storage).is_err());
+        assert_eq!(hits.load(Ordering::SeqCst), 1);
+        assert_eq!(storage.sent().expect("sent").len(), 1);
     }
 
     #[test]

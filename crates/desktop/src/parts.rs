@@ -110,10 +110,16 @@ pub(crate) async fn regenerate_lesson_part(
         &lesson.basis,
         &focused,
     );
-    let shared = Arc::clone(state.inner());
+    let (shared, book) = (Arc::clone(state.inner()), book_id.clone());
     let block = tauri::async_runtime::spawn_blocking(move || {
         retry_once(|| {
-            let output = generate(&shared, "lesson-block", prompt.clone(), REWRITE_MAX_TOKENS)?;
+            let output = generate(
+                &shared,
+                &[&book],
+                "lesson-block",
+                prompt.clone(),
+                REWRITE_MAX_TOKENS,
+            )?;
             gzre_teaching::parse_block(&output, &kind, &source).map_err(err)
         })
     })

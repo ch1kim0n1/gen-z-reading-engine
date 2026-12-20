@@ -754,6 +754,50 @@ impl Storage {
         Ok(())
     }
 
+    /// Notes one request that is about to leave this computer: where to, for
+    /// what, about which books and how long it is. Never what it says.
+    pub fn log_sent(
+        &mut self,
+        to: &str,
+        what: &str,
+        books: &[String],
+        chars: u64,
+    ) -> StorageResult<()> {
+        let line = serde_json::json!({ "to": to, "what": what, "books": books, "chars": chars });
+        self.conn.execute(
+            "INSERT INTO audit_events(category,message,created_at) VALUES ('sent',?1,?2)",
+            params![line.to_string(), utc_now_iso()],
+        )?;
+        self.conn.execute(
+            "DELETE FROM audit_events WHERE category='sent' AND id <=
+             (SELECT id FROM audit_events WHERE category='sent' ORDER BY id DESC LIMIT 1 OFFSET ?1)",
+            params![SENT_KEPT],
+        )?;
+        Ok(())
+    }
+
+    /// What was sent, newest first.
+    pub fn sent(&self) -> StorageResult<Vec<Sent>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT message,created_at FROM audit_events WHERE category='sent' ORDER BY id DESC",
+        )?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+        let mut out = vec![];
+        for row in rows {
+            let (line, at) = row?;
+            let mut sent: Sent = serde_json::from_str(&line)?;
+            sent.at = at;
+            out.push(sent);
+        }
+        Ok(out)
+    }
+
+    pub fn clear_sent(&mut self) -> StorageResult<()> {
+        self.conn
+            .execute("DELETE FROM audit_events WHERE category='sent'", [])?;
+        Ok(())
+    }
+
     pub fn audit_messages(&self) -> StorageResult<Vec<String>> {
         let mut stmt = self
             .conn
@@ -869,6 +913,21 @@ fn first_layout(tx: &Transaction<'_>) -> rusqlite::Result<()> {
         );
         ",
     )
+}
+
+/// Requests kept in the list of what was sent.
+const SENT_KEPT: i64 = 2_000;
+
+/// One request that left this computer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Sent {
+    #[serde(default)]
+    pub at: String,
+    pub to: String,
+    pub what: String,
+    /// Record ids, so a removed book leaves no title behind.
+    pub books: Vec<String>,
+    pub chars: u64,
 }
 
 pub fn redact_sensitive(input: &str) -> String {
@@ -1023,6 +1082,30 @@ mod tests {
             Err(StorageError::Stale)
         ));
         assert_eq!(secrets.provider_secret(&slot).unwrap(), None);
+    }
+
+    #[test]
+    fn the_list_of_what_was_sent_keeps_the_newest_and_can_be_cleared() {
+        let temp = TempDir::new().expect("temp");
+        let (mut storage, _) = test_storage(&temp);
+        storage.audit("settings", "not a request").expect("audit");
+        // A word that the redactor would cut must not break the line.
+        let books = ["task-sk-1".to_string()];
+        for n in 0..=SENT_KEPT as u64 {
+            storage
+                .log_sent("ai.example.com", "ask", &books, n)
+                .expect("log");
+        }
+        let sent = storage.sent().expect("read");
+        assert_eq!(sent.len(), SENT_KEPT as usize);
+        assert_eq!(
+            (sent[0].chars, sent[0].books.as_slice()),
+            (SENT_KEPT as u64, &books[..])
+        );
+        assert_eq!(sent.last().map(|s| s.chars), Some(1));
+        storage.clear_sent().expect("clear");
+        assert!(storage.sent().expect("read").is_empty());
+        assert_eq!(storage.audit_messages().expect("audit").len(), 1);
     }
 
     #[test]

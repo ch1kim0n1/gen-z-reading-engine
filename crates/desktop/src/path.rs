@@ -366,7 +366,15 @@ pub(crate) async fn create_path(
     if objective.is_empty() || objective.chars().count() > MAX_OBJECTIVE_CHARS {
         return Err("Describe your objective in under 300 characters.".into());
     }
-    let (concepts, needs) = library(&*state.storage()?)?;
+    let (mut concepts, needs, kept) = {
+        let storage = state.storage()?;
+        let (concepts, needs) = library(&storage)?;
+        (concepts, needs, crate::privacy::left_out(&storage)?)
+    };
+    concepts.retain(|_, c| !kept.contains_key(&c.book_id));
+    if concepts.is_empty() && !kept.is_empty() {
+        return Err("Nothing was sent. Every mapped book stays on this computer. Use an AI model on this computer, or change it in Settings, Privacy.".into());
+    }
     if concepts.is_empty() {
         return Err("Map at least one chapter first: paths are built from mapped concepts.".into());
     }
@@ -381,11 +389,16 @@ pub(crate) async fn create_path(
         })
         .collect();
     let ids: Vec<String> = listed.iter().map(|(id, _)| id.clone()).collect();
+    let books: std::collections::BTreeSet<String> = ids
+        .iter()
+        .filter_map(|id| concepts.get(id).map(|c| c.book_id.clone()))
+        .collect();
     let prompt = gzre_teaching::path_prompt(&objective, &listed);
     let shared = Arc::clone(state.inner());
     let (chosen, missing) = tauri::async_runtime::spawn_blocking(move || {
+        let about: Vec<&str> = books.iter().map(String::as_str).collect();
         retry_once(|| {
-            let output = generate(&shared, "path", prompt.clone(), PATH_MAX_TOKENS)?;
+            let output = generate(&shared, &about, "path", prompt.clone(), PATH_MAX_TOKENS)?;
             gzre_teaching::parse_path(&output, &ids).map_err(err)
         })
     })

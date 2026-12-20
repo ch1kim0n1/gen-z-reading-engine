@@ -129,11 +129,17 @@ pub(crate) async fn translate_part(
         );
     }
     let prompt = gzre_teaching::translate_prompt(&original, name);
-    let shared = Arc::clone(state.inner());
+    let (shared, book) = (Arc::clone(state.inner()), book_id.clone());
     let source = original.clone();
     let block = tauri::async_runtime::spawn_blocking(move || {
         retry_once(|| {
-            let output = generate(&shared, "translate", prompt.clone(), REWRITE_MAX_TOKENS)?;
+            let output = generate(
+                &shared,
+                &[&book],
+                "translate",
+                prompt.clone(),
+                REWRITE_MAX_TOKENS,
+            )?;
             gzre_teaching::parse_translation(&output, &source).map_err(err)
         })
     })

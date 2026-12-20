@@ -135,6 +135,7 @@ pub(crate) async fn plan_illustration(
         retry_once(|| {
             let out = generate(
                 &shared,
+                &[&book_id],
                 "illustration-scene",
                 prompt.clone(),
                 SCENE_MAX_TOKENS,
@@ -178,7 +179,8 @@ pub(crate) fn illustration_quote(
             None
         } else {
             check_budget(&storage).err()
-        },
+        }
+        .or_else(|| crate::privacy::may_leave(&storage, &[&book_id]).err()),
         estimate_usd: (!codex).then(|| estimate_microusd(&s.quality) as f64 / 1e6),
         left_usd: (!codex).then(|| left.max(0) as f64 / 1e6),
         engine: s.engine,
@@ -227,9 +229,9 @@ pub(super) fn draw_scene(
     if let Some(saved) = saved {
         return Ok(saved);
     }
-    let pen = Pen::ready(state)?;
+    let pen = Pen::ready(state, &book_id)?;
     agreed.still(&pen.settings)?;
-    let (bytes, usage) = pen.draw(&prompt, SIZE, None)?;
+    let (bytes, usage) = pen.draw(state, &book_id, &prompt, SIZE, None)?;
     let request = hash(&prompt);
     let (digest, at) = store_image(state, pen.model(), TASK, &request, &bytes, usage.as_ref())?;
     let made = Illustration {

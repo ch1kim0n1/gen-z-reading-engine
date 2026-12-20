@@ -80,6 +80,7 @@ impl Storage {
         );
         let mut policies: Vec<Policy> = vec![];
         let mut usage: Vec<Usage> = vec![];
+        let mut sent: Option<Vec<(String, String)>> = None;
         if let Some(now) = now {
             let conn = now.raw_connection();
             policies = conn
@@ -102,8 +103,24 @@ impl Storage {
                     ))
                 })?
                 .collect::<Result<_, _>>()?;
+            sent = Some(
+                conn.prepare(
+                    "SELECT message,created_at FROM audit_events WHERE category='sent' ORDER BY id",
+                )?
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect::<Result<_, _>>()?,
+            );
         }
         self.transactionally(|tx| {
+            if let Some(sent) = &sent {
+                tx.execute("DELETE FROM audit_events WHERE category='sent'", [])?;
+                for (message, at) in sent {
+                    tx.execute(
+                        "INSERT INTO audit_events(category,message,created_at) VALUES ('sent',?1,?2)",
+                        params![message, at],
+                    )?;
+                }
+            }
             tx.execute("DELETE FROM provider_policies", [])?;
             for p in &policies {
                 tx.execute(
