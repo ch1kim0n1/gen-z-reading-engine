@@ -2,6 +2,14 @@
 
 Date: 2026-12-19. Phase: milestone 0.6 accepted, 0.7 in progress (P01, P02 and P05 accepted). Milestones 0.1 to 0.3, 0.5 and 0.6 signed off (gates #1, #2, #3, #5 and #6 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
 
+## 2026-12-19: a missing library key (Claude, branch agent/missing-key, issue #184)
+
+- The app makes a key only when there is no library yet (`key_for` in `crates/storage/src/secrets.rs`). With a library and no key it changes nothing, says so, and offers Quit or an empty library (`find_key` and `offer` in `crates/desktop/src/backup.rs`).
+- Setting the old library aside uses the restore's own move (`Swap` without `from`), so a move that was cut off is finished at the next start.
+- Waiting for the owner: ADR 0019. It changes one part of ADR 0011, because a backup can't help when the key is lost.
+- Not covered: a learner whose key was lost before this change already has a new key that doesn't fit, and still gets only a backup or Quit.
+- Evidence and checks not run: docs/evidence/missing-key.
+
 ## 2026-12-19: privacy, storage and accessibility (Claude, branch agent/p05-privacy, issue #49)
 
 - Every AI request goes through `generate` or `ask_ai` in `crates/desktop/src/main.rs` with the ids of the books it is about. Pass them all: a book in a kept collection is refused there. A prompt made from many books drops the kept ones first (`privacy::left_out`). A request with the learner profile in it goes through `ask_ai` with `profile` true.

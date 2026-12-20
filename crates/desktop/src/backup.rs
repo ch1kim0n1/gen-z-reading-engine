@@ -1176,7 +1176,7 @@ pub(crate) fn why_closed(error: &StorageError) -> String {
 }
 
 pub(crate) const KEY_LOST: &str = "The key to your library is no longer in this Mac's keychain. Your books and notes are still on this Mac, but the library opens only with that key. Your backups need the same key.\n\nNothing was changed or deleted. If you can bring the old keychain back, quit and do that first. Then open the app again.\n\nYou can also start with an empty library. If you saved a library copy, you can bring it in there.";
-const START_EMPTY: &str = "Start with an empty library?\n\nThe app sets your old library aside and deletes nothing. You find it in Settings, Backups. It still opens only with its old key.\n\nThe app makes a new key for the empty library. If the old keychain comes back later, the app can't switch to the old library by itself. Cancel if you still hope to bring it back.\n\nYou can bring in a library copy in Settings, Library copy.";
+const START_EMPTY: &str = "Start with an empty library?\n\nThe app sets your old library aside and deletes nothing. You find it in Settings, Backups. It still opens only with its old key.\n\nThe app makes a new key for the empty library. If the old keychain comes back later, the app can't switch to the old library by itself. Cancel if you still hope to bring it back.\n\nYour settings start over too. The app looks for new versions on GitHub until you turn that off in Settings, Internet.\n\nYou can bring in a library copy in Settings, Library copy.";
 
 /// What the learner can do when the library can't be opened, beside quitting.
 pub(crate) enum Way {
