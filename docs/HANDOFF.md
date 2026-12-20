@@ -1,6 +1,6 @@
 # Current agent handoff
 
-Date: 2026-12-20. Phase: milestone 0.6 accepted, 0.7 packages P01 to P06 accepted, gate #7 waits for the owner. Milestones 0.1 to 0.3, 0.5 and 0.6 signed off (gates #1, #2, #3, #5 and #6 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
+Date: 2026-12-20. Phase: milestone 0.7 accepted on 2026-12-20 ("Accept 0.7"), open checks in #193. Milestones 0.1 to 0.3 and 0.5 to 0.7 signed off (gates #1, #2, #3, #5, #6 and #7 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
 
 ## 2026-12-19: signed updates and release channels (Claude, branch agent/p06-updates, issue #50)
 
@@ -10,7 +10,7 @@ Date: 2026-12-20. Phase: milestone 0.6 accepted, 0.7 packages P01 to P06 accepte
 - `gzre-desktop --version` must answer without opening a window or the library. An update is refused when it does not.
 - Work that has to happen before the library opens goes after `install::before_library` in `main.rs`.
 - Debug builds take `GZRE_UPDATE_SERVER=http://127.0.0.1:<port>` for drills. How the test versions were built: docs/evidence/p06/build-test-versions.sh.txt.
-- The owner accepted P-06 and approved ADR 0020 on 2026-12-20 ("Accept both"). Still with the owner: the production signing key, and acceptance of milestone 0.7 (gate #7). Evidence and checks not run: docs/evidence/p06.
+- The owner accepted P-06 and approved ADR 0020 on 2026-12-20 ("Accept both"). The owner accepted milestone 0.7 the same day ("Accept 0.7"). Still with the owner: the production signing key (#193). Evidence and checks not run: docs/evidence/p06.
 
 ## 2026-12-19: desktop checks for note sync and plugins (Claude, branch agent/p03-p04-checks, issues #47 and #48)
 
