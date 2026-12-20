@@ -31,7 +31,7 @@
 - 134 product discovery decisions and 24 primary UI/UX decisions recorded (158 total planning decisions). See [UI-UX-DESIGN.md](UI-UX-DESIGN.md).
 - VD01 owner-approved visual refinement recorded in [VISUAL-DIRECTION.md](VISUAL-DIRECTION.md): cosmic global shell and per-book immersive visual identity. New owner-supplied Figma references and exact visual fidelity approval remain pending; previous assistant mockups are exploratory only. No changes to implementation counts or milestone acceptance.
 
-- P05 (#49): book storage limit (#161), cover cleanup (#162), and provider keys and permissions stored per address (#166, ADR 0014 accepted). Accessibility, palettes and the full privacy review remain.
+- P05 (#49): built, waiting for the owner. A Privacy page (collections that stay on this computer, a yes for the profile, a list of what left, delete the learning history), storage sizes with cleanup, a plain message at the book limit, and an accessibility check of every screen. Earlier parts: #161, #162 and #166. ADR 0017 is proposed. Not run: VoiceOver by ear, a full disk, Windows. Evidence: docs/evidence/p05.
 - P03 [PR #159](https://github.com/ch1kim0n1/gen-z-reading-engine/pull/159). Two isolated clients retained both offline edits. Remote mount and desktop checks remain.
 
 ## Current focus

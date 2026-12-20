@@ -1,4 +1,75 @@
-# P05 book-file quota increment
+# P05 accessibility, privacy and storage controls (issue #49)
+
+## Privacy page, storage sizes and the accessibility check (2026-12-19)
+
+macOS 27.2 arm64, branch agent/p05-privacy. `privacy.jpg` and `storage.jpg` come from `harness.tsx.txt`: the real screens with made-up books and a stand-in for the Rust side, drawn by Chromium. No owner data.
+
+### Acceptance case P-05
+
+| Step | Result |
+|---|---|
+| Inspect and edit the learner profile | Tests and browser page: pass. The profile, what the app noticed and the learning history can each be deleted. |
+| Revoke provider permission | Desktop: pass. At a limit of 0 the next request is refused before anything is sent. |
+| Keyboard | Browser page: pass on the flows listed below. By hand in the desktop window: not run, keys sent to a background window don't move the focus. |
+| Screen reader | Names, roles and headings read from the accessibility tree: pass. VoiceOver by ear: not run. |
+| Fill the quota | Desktop: pass. A 1.3 MB book over a 1 MB limit was refused, the first book stayed, nothing was left behind. |
+| Selective cleanup | Desktop: pass. An 18 day old working file went, a fresh one and the book stayed. |
+
+### Desktop run
+
+Debug build as its own app, an empty library, a separate keychain service, books made for the test. The AI address was `https://ai.example.invalid`, a name that cannot exist, and no key was saved, so no request could go out.
+
+1. Mapping a chapter: "Nothing was sent: no key is saved".
+2. Switched on the hold for the book's collection. Mapping again: "Nothing was sent. "Diary of a Lighthouse" is in the collection "Diaries", which stays on this computer." Settings opened on the Privacy page. The refused tries were not in the list of requests. The app's check for a new version was.
+3. Cleared the list. Deleted the learning history; its message showed.
+4. Storage showed 977 KB of unfinished files, 395 KB database and 19 KB of books, the same as on the disk. After clearing, 293 KB of unfinished files were left.
+5. Set the limit to 1 MB and added the larger book. The refusal was machine text ("asset quota exceeded: current 18859 bytes"). Rewrote it and ran it again: it names the sizes, says nothing was added and opens the Storage page.
+6. The hold was still on after a restart.
+7. Set the spending limit to 0 and switched the hold off. Mapping: "Nothing was sent: https://ai.example.invalid/v1 isn't allowed yet."
+
+The run also showed the limit message following the learner to other settings pages. It now stays on the page it opened. That last change was checked by the build only.
+
+### Tests and checks
+
+On the final code: `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `npm --prefix ui run build` exit 0. `cargo test --workspace`, run in two parts, reports 277 passed, 0 failed, 8 ignored. The five node checks in ui/src pass.
+
+| Requirement | Tests |
+|---|---|
+| A kept book is refused before anything is sent | `a_book_that_stays_here_is_refused_before_anything_is_sent`, `a_kept_book_is_left_out_of_everything_made_from_many_books`, `choices_that_cannot_be_read_allow_nothing` |
+| The profile needs a yes | `the_profile_goes_to_a_cloud_ai_only_after_a_yes`, `a_lesson_request_carries_the_profile_only_after_a_yes` |
+| Requests are listed, refused ones are not | `a_request_that_fails_on_the_way_is_listed_and_a_refused_one_is_not`, `the_list_names_books_that_are_still_here` |
+| Deleting history keeps what it says | `deleting_learning_history_keeps_the_book_and_notes` |
+| Sizes add up, only old working files go | `sizes_add_up_and_only_old_leftovers_go` |
+| A restore keeps today's choices | the restore test in backup.rs |
+
+### Screens, keyboard and contrast
+
+A script opened 21 screens at 1280 and 768 px, and the changed ones at 900 and 340 px, with reduced motion on. It read the accessibility tree and measured contrast, target sizes and overflow. Book and lesson pages ran with 12 covers and the paper theme.
+
+Found and fixed:
+- Opening a page with the keyboard lost the focus, and a screen reader said nothing. The new page takes it now and has a name.
+- Following a link inside Settings, or clearing a list, lost the focus.
+- The result value had a contrast of 2.82 on purple books, and some figure colors went down to 2.38 on blue ones. Both are above 3 now.
+- Some controls were 13 and 18 px high. They are at least 24.
+- Headings skipped a level in lesson steps and on the book page.
+
+Keyboard flows run: both kinds of switch with Space; the question before a deletion takes the focus on Cancel and gives it back; clearing the list; Escape back to the Settings button; opening a lesson, going back, and a link from Storage to Voice.
+
+Deleted quiz answers: with a lesson open behind Settings, the next save after a deletion held none of them. With the fix switched off the same check failed.
+
+### Independent review
+
+A review agent read the whole change and found one blocker: an open lesson wrote deleted quiz answers back. It also found that a restore into a new library dropped the kept collections, that a drawing asked the hold only once for two requests, that an AI at this computer's own address was listed as having left it, and a size that could go below zero. All are fixed, most with a test. Left as they are, and written down in ADR 0017: a repeated request is one line, catalog searches list no book, and a lesson already written with the profile can hold an example from it.
+
+### Not run
+
+- VoiceOver by ear, and the keyboard by hand in the desktop window.
+- A real cloud request, so no real line from an AI in the list. A real restore with kept collections; a test covers it.
+- A full disk. Only the limit the learner sets was filled.
+- The desktop window with mapped chapters, lessons and recordings. Those screens were checked in the browser page.
+- Windows and Linux.
+
+## Book-file quota increment
 
 On macOS 27.2.1 arm64, in an isolated debug app, Settings > Storage showed 0 MiB used and a 2048 MiB limit. Changed it to 1 MiB, saved, closed and reopened settings. The screen still showed 1 MiB. The accessibility tree exposed the labelled input and status. No screenshot was saved.
 
