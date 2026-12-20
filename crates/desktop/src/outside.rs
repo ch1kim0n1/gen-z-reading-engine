@@ -256,18 +256,15 @@ pub(crate) async fn outside_picture(
     let shared = Arc::clone(state.inner());
     tauri::async_runtime::spawn_blocking(move || {
         let url = picture_url(service, &id).ok_or("Unknown picture.")?;
-        let dir = pictures(&shared.assets);
-        let name = picture_name(service, &id);
-        let file = dir.join(&name);
-        if let Ok(bytes) = std::fs::read(&file) {
+        let place = picture_place(service, &id);
+        if let Ok(bytes) = shared.assets.read(&place) {
             return Ok(tauri::ipc::Response::new(bytes));
         }
         let bytes = get(&shared, service, &url, "picture", MAX_PICTURE_BYTES)?;
         // Held while the file is written: a removal deletes what nothing shows.
         let storage = shared.storage()?;
-        if shown_pictures(&storage)?.contains(&name) {
-            std::fs::create_dir_all(&dir).map_err(err)?;
-            std::fs::write(&file, &bytes).map_err(err)?;
+        if shown_pictures(&storage)?.contains(&place) {
+            shared.assets.put(&place, &bytes).map_err(err)?;
         }
         Ok(tauri::ipc::Response::new(bytes))
     })
@@ -275,23 +272,19 @@ pub(crate) async fn outside_picture(
     .map_err(err)?
 }
 
-fn pictures(assets: &AssetStore) -> PathBuf {
-    assets.root().join("outside")
+fn picture_place(service: Service, id: &str) -> String {
+    format!("outside/{}-{id}.jpg", service.name().replace(' ', "-"))
 }
 
-fn picture_name(service: Service, id: &str) -> String {
-    format!("{}-{id}.jpg", service.name().replace(' ', "-"))
-}
-
-/// The pictures that accepted sources and attached videos show.
-fn shown_pictures(storage: &Storage) -> CmdResult<HashSet<String>> {
+/// The places of the pictures that accepted sources and attached videos show.
+pub(crate) fn shown_pictures(storage: &Storage) -> CmdResult<HashSet<String>> {
     Ok(videos::thumbnails(storage)?
         .into_iter()
-        .map(|id| picture_name(Service::Youtube, &id))
+        .map(|id| picture_place(Service::Youtube, &id))
         .chain(
             discover::covers(storage)?
                 .into_iter()
-                .map(|id| picture_name(Service::OpenLibrary, &id)),
+                .map(|id| picture_place(Service::OpenLibrary, &id)),
         )
         .collect())
 }
@@ -299,15 +292,7 @@ fn shown_pictures(storage: &Storage) -> CmdResult<HashSet<String>> {
 /// Delete pictures nothing shows any more, after a removal.
 pub(crate) fn prune_pictures(storage: &Storage, assets: &AssetStore) -> CmdResult<()> {
     let keep = shown_pictures(storage)?;
-    let Ok(files) = std::fs::read_dir(pictures(assets)) else {
-        return Ok(()); // none were ever kept
-    };
-    for f in files.flatten() {
-        if !f.file_name().to_str().is_some_and(|n| keep.contains(n)) {
-            std::fs::remove_file(f.path()).map_err(err)?;
-        }
-    }
-    Ok(())
+    assets.keep_only("outside", &keep).map(drop).map_err(err)
 }
 
 fn picture_url(service: Service, id: &str) -> Option<String> {

@@ -419,8 +419,9 @@ fn check_budget(storage: &Storage) -> CmdResult<()> {
     Ok(())
 }
 
-pub(crate) fn art_dir(assets: &AssetStore) -> PathBuf {
-    assets.root().join("comic-art")
+/// Where a drawing has its place among the library's files.
+pub(crate) fn art_place(digest: &str) -> String {
+    format!("comic-art/{digest}.img")
 }
 
 /// Delete the comic drawings and lesson pictures `goes` picks, and their
@@ -446,9 +447,8 @@ pub(crate) fn forget(
     }
     for (id, digest) in gone {
         // The file first: without its record nothing could find it again.
-        let path = art_dir(assets).join(format!("{digest}.img"));
-        if portable::is_hash(&digest) && !shown.contains(&digest) && path.exists() {
-            std::fs::remove_file(path).map_err(err)?;
+        if portable::is_hash(&digest) && !shown.contains(&digest) {
+            assets.remove(&art_place(&digest)).map_err(err)?;
         }
         storage.delete_record(&id).map_err(err)?;
     }
@@ -466,9 +466,8 @@ fn store_image(
 ) -> CmdResult<(String, String)> {
     let digest = hex::encode(Sha256::digest(bytes));
     let at = utc_now_iso();
-    let dir = art_dir(&state.assets);
-    std::fs::create_dir_all(&dir).map_err(err)?;
-    std::fs::write(dir.join(format!("{digest}.img")), bytes).map_err(err)?;
+    let place = art_place(&digest);
+    state.assets.put(&place, bytes).map_err(err)?;
     let mut storage = state.storage()?;
     // Codex runs bill the learner's ChatGPT plan, not this budget.
     if let Some(usage) = usage {
@@ -886,7 +885,9 @@ fn draw_page(
             kept
         }
     };
-    let reference = std::fs::read(art_dir(&state.assets).join(format!("{}.img", sheet.digest)))
+    let reference = state
+        .assets
+        .read(&art_place(&sheet.digest))
         .map_err(|_| "The cast sheet's image file is missing.".to_string())?;
     let prompt = page_prompt(&comic, page, split.len(), &comic.panels[range]);
     let (bytes, usage) = pen.draw(state, book_id, &prompt, "1024x1536", Some(&reference))?;
@@ -916,10 +917,12 @@ pub(crate) fn comic_image(
     state: State<'_, Shared>,
     digest: String,
 ) -> CmdResult<tauri::ipc::Response> {
-    if digest.len() != 64 || !digest.bytes().all(|b| b.is_ascii_hexdigit()) {
+    if !portable::is_hash(&digest) {
         return Err("Unknown image.".into());
     }
-    let bytes = std::fs::read(art_dir(&state.assets).join(format!("{digest}.img")))
+    let bytes = state
+        .assets
+        .read(&art_place(&digest))
         .map_err(|_| "This drawing's file is missing.".to_string())?;
     Ok(tauri::ipc::Response::new(bytes))
 }

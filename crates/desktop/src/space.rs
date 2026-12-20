@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::models::folder_size;
+use gzre_assets::is_older;
 use std::time::SystemTime;
 
 /// Working files older than this belong to no import or download that still runs.
@@ -14,10 +15,29 @@ pub(crate) struct Use {
     bytes: u64,
 }
 
+/// Files of the library that nothing uses any more. While a record can't be
+/// read there are none: it may be the one that names them.
+fn strays(storage: &Storage, assets: &AssetStore, now: SystemTime) -> CmdResult<Vec<PathBuf>> {
+    let Some(named) = backup::all_named(storage)? else {
+        return Ok(vec![]);
+    };
+    Ok(assets.leftovers(&named, now, STALE))
+}
+
 /// Every part of the data folder, and the rest of it as "other", so the sizes
-/// add up to what the folder takes.
-fn uses(data_dir: &Path) -> Vec<Use> {
+/// add up to what the folder takes. `strays` count as leftovers.
+fn uses(data_dir: &Path, strays: &[PathBuf]) -> Vec<Use> {
     let assets = data_dir.join("assets");
+    let size = |p: &PathBuf| p.metadata().map_or(0, |m| m.len());
+    // A kind's files are encrypted, or still as an older version left them.
+    let stored = |kind: &str| {
+        let folders = [assets.join("sealed").join(kind), assets.join(kind)];
+        let all: u64 = folders.iter().map(|f| folder_size(f)).sum();
+        let loose = strays
+            .iter()
+            .filter(|p| folders.iter().any(|f| p.starts_with(f)));
+        all.saturating_sub(loose.map(size).sum())
+    };
     let files = |start: &str| -> u64 {
         std::fs::read_dir(data_dir)
             .into_iter()
@@ -41,20 +61,20 @@ fn uses(data_dir: &Path) -> Vec<Use> {
         .sum();
     let staging = folder_size(&data_dir.join("models/.staging"));
     let mut out = vec![
-        ("books", folder_size(&assets.join("objects"))),
-        (
-            "pictures",
-            folder_size(&assets.join("comic-art")) + folder_size(&assets.join("outside")),
-        ),
-        ("recordings", folder_size(&assets.join("narration"))),
+        ("books", stored("objects")),
+        ("pictures", stored("comic-art") + stored("outside")),
+        ("recordings", stored("narration")),
         (
             "models",
             folder_size(&data_dir.join("models")).saturating_sub(staging),
         ),
         ("library", files("foundation.sqlite")),
         ("before_restore", before_restore),
-        ("covers", folder_size(&assets.join("covers"))),
-        ("leftovers", folder_size(&assets.join("tmp")) + staging),
+        ("covers", stored("covers")),
+        (
+            "leftovers",
+            folder_size(&assets.join("tmp")) + staging + strays.iter().map(size).sum::<u64>(),
+        ),
     ];
     let known: u64 = out.iter().map(|(_, b)| b).sum();
     out.push(("other", folder_size(data_dir).saturating_sub(known)));
@@ -66,9 +86,12 @@ fn uses(data_dir: &Path) -> Vec<Use> {
 #[tauri::command]
 pub(crate) async fn space_used(state: State<'_, Shared>) -> CmdResult<Vec<Use>> {
     let shared = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || Ok(uses(shared.data_dir())))
-        .await
-        .map_err(err)?
+    tauri::async_runtime::spawn_blocking(move || {
+        let strays = strays(&*shared.storage()?, &shared.assets, SystemTime::now())?;
+        Ok(uses(shared.data_dir(), &strays))
+    })
+    .await
+    .map_err(err)?
 }
 
 /// Remove working files that a crash or a closed app left behind.
@@ -82,10 +105,7 @@ fn clear_leftovers(data_dir: &Path, now: SystemTime) -> CmdResult<usize> {
         }
         for entry in std::fs::read_dir(&folder).map_err(err)?.flatten() {
             let Ok(meta) = entry.metadata() else { continue };
-            let old = meta
-                .modified()
-                .is_ok_and(|t| now.duration_since(t).is_ok_and(|age| age > STALE));
-            if !old {
+            if !is_older(&entry.path(), now, STALE) {
                 continue;
             }
             if meta.is_dir() {
@@ -104,8 +124,16 @@ fn clear_leftovers(data_dir: &Path, now: SystemTime) -> CmdResult<usize> {
 pub(crate) async fn clear_remade(state: State<'_, Shared>) -> CmdResult<usize> {
     let shared = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        Ok(clear_cover_cache(shared.assets.root())?
-            + clear_leftovers(shared.data_dir(), SystemTime::now())?)
+        let now = SystemTime::now();
+        // Nothing may be made or removed while files are looked up and deleted.
+        let _quiet = (narration::busy()?, manga::one_drawing()?);
+        let old = clear_leftovers(shared.data_dir(), now)?;
+        let storage = shared.storage()?;
+        let strays = strays(&storage, &shared.assets, now)?;
+        for path in &strays {
+            std::fs::remove_file(path).map_err(err)?;
+        }
+        Ok(old + strays.len() + shared.assets.clear_covers().map_err(err)?)
     })
     .await
     .map_err(err)?
@@ -135,7 +163,7 @@ mod tests {
         put("before-restore-1/foundation.sqlite", 9);
         put("restore-1/foundation.sqlite", 2);
         put("something.else", 1);
-        let uses = uses(&dir);
+        let uses = uses(&dir, &[]);
         let of = |kind| uses.iter().find(|u| u.kind == kind).unwrap().bytes;
         assert_eq!(
             [of("books"), of("pictures"), of("recordings"), of("models")],

@@ -2,7 +2,6 @@
 //! database, and single files sealed in encrypted databases of their own.
 //! SQLCipher does all encryption, so there is no second crypto library.
 
-use std::fs;
 use std::io::{Read, Write};
 use std::path::Path;
 
@@ -184,9 +183,9 @@ impl Sealer {
         format!("\"x'{}'\"", self.key)
     }
 
-    /// Encrypts `from` into the new file `to`. Returns the SHA-256 of what was read.
-    pub fn seal(&self, from: &Path, to: &Path) -> StorageResult<String> {
-        let mut input = fs::File::open(from)?;
+    /// Encrypts what `from` gives into the new file `to`. Returns the SHA-256
+    /// of what was read.
+    pub fn seal(&self, mut from: impl Read, to: &Path) -> StorageResult<String> {
         let mut conn = Connection::open(to)?;
         conn.execute_batch(&format!(
             "PRAGMA key = {};
@@ -198,7 +197,7 @@ impl Sealer {
         let tx = conn.transaction()?;
         for n in 0_i64.. {
             let mut piece = vec![];
-            Read::by_ref(&mut input)
+            Read::by_ref(&mut from)
                 .take(PIECE as u64)
                 .read_to_end(&mut piece)?;
             if piece.is_empty() {
@@ -233,6 +232,7 @@ mod tests {
     use super::*;
     use crate::{ProviderPolicy, UsageRecord};
     use gzre_domain::{BookId, BookVisualProfile, ProviderId};
+    use std::fs;
     use tempfile::TempDir;
 
     fn flip(path: &Path, at: usize) {
@@ -301,7 +301,9 @@ mod tests {
                 .copied()
                 .collect::<Vec<_>>();
             fs::write(&plain, &content).unwrap();
-            let hash = sealer.seal(&plain, &sealed).unwrap();
+            let hash = sealer
+                .seal(fs::File::open(&plain).unwrap(), &sealed)
+                .unwrap();
             let mut back = vec![];
             assert_eq!(sealer.open(&sealed, &mut back).unwrap(), hash);
             assert!(back == content);

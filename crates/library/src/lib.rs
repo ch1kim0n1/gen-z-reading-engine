@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use gzre_assets::{AssetStore, ImportRequest};
+use gzre_assets::{AssetStore, ImportRequest, book_place, read_source};
 use gzre_ingestion::{
     BookFormat, ImportedDocument, IngestionError, IngestionLimits, PdfiumEngine, TocEntry,
     detect_format, parse_epub, parse_pdf, rasterize_pdf_page,
@@ -205,15 +205,27 @@ pub fn import_book(
     assets: &AssetStore,
     storage: &mut Storage,
 ) -> LibraryResult<BookImportOutcome> {
-    let bytes = std::fs::read(path)?;
-    let format = detect_format(&bytes)?;
+    let bytes = read_source(path)?;
+    import_book_bytes(&bytes, &fallback_title(path), engine, assets, storage)
+}
+
+/// The same for a book that is in memory only. `name` is its title when the
+/// file itself has none.
+pub fn import_book_bytes(
+    bytes: &[u8],
+    name: &str,
+    engine: Option<&PdfiumEngine>,
+    assets: &AssetStore,
+    storage: &mut Storage,
+) -> LibraryResult<BookImportOutcome> {
+    let format = detect_format(bytes)?;
     let limits = IngestionLimits::default();
     let parsed: ImportedDocument = match format {
         BookFormat::Pdf => {
             let engine = engine.ok_or(LibraryError::EngineMissing)?;
-            parse_pdf(engine, &bytes, &limits)?
+            parse_pdf(engine, bytes, &limits)?
         }
-        BookFormat::Epub => parse_epub(&bytes, &limits)?,
+        BookFormat::Epub => parse_epub(bytes, &limits)?,
     };
     // OCR is deliberately NOT run synchronously here: a scanned book can mean
     // minutes of recognition work, so it is queued as a durable job by the
@@ -225,12 +237,12 @@ pub fn import_book(
         .metadata
         .title
         .clone()
-        .unwrap_or_else(|| fallback_title(path));
+        .unwrap_or_else(|| name.to_string());
     // Hash through the asset import itself; it is idempotent.
-    let digest_probe = assets.import_file(
+    let digest_probe = assets.import(
         storage,
         ImportRequest::new(
-            path,
+            bytes,
             "book",
             &provisional_title,
             &serde_json::json!({"rights": "user-owned import, unverified"}),
@@ -551,7 +563,7 @@ pub fn remove_book(
         assets.remove_reference_and_prune(storage, &reference_id)?;
         references_removed += 1;
     }
-    let pruned = !assets.object_path(&digest).exists();
+    let pruned = !assets.has(&book_place(&digest));
 
     match policy {
         RemovalPolicy::Cascade => {

@@ -192,14 +192,11 @@ pub(crate) async fn import_paper(state: State<'_, Shared>, id: String) -> CmdRes
 }
 
 fn keep(state: &Shared, paper: ArxivPaper, source_url: String, pdf: &[u8]) -> CmdResult<String> {
-    use sha2::{Digest, Sha256};
-    let file = std::env::temp_dir().join(format!("gzre-{}.pdf", hex::encode(Sha256::digest(pdf))));
-    std::fs::write(&file, pdf).map_err(err)?;
     // Own connection: reading a long PDF must not keep the app waiting.
     let mut storage = Storage::open(&state.db_path, &state.key).map_err(err)?;
-    let imported = import_book(&file, state.pdfium.as_deref(), &state.assets, &mut storage);
-    let _ = std::fs::remove_file(&file);
-    let imported = imported.map_err(err)?;
+    let engine = state.pdfium.as_deref();
+    let imported =
+        import_book_bytes(pdf, &paper.title, engine, &state.assets, &mut storage).map_err(err)?;
     let book_id = imported.entry.record_id;
     // arXiv's title and authors are better than what a PDF says of itself.
     // A copy the learner already had keeps its own.

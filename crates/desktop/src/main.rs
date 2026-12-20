@@ -34,14 +34,16 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use gzre_assets::AssetStore;
+use gzre_assets::{AssetStore, book_place, named_hash};
 use gzre_domain::{ProviderId, utc_now_iso};
 use gzre_inference::{
     CLOUD_PROVIDER, FoundationInferenceSettings, InferenceError, InferenceRequest,
     InferenceService, LOCAL_PROVIDER, LocalBackendPool,
 };
 use gzre_ingestion::{BookFormat, PdfiumEngine};
-use gzre_library::{BookRecord, ImportOutcomeKind, import_book, list_books, load_book};
+use gzre_library::{
+    BookRecord, ImportOutcomeKind, import_book, import_book_bytes, list_books, load_book,
+};
 use gzre_storage::{
     KeyringSecretStore, ProviderPolicy, SecretStore, Storage, StorageKey, default_data_dir,
 };
@@ -154,7 +156,7 @@ impl AppState {
         let db_path = data_dir.join(backup::DB);
         let storage =
             Storage::open(&db_path, &key).map_err(|e| (backup::why_closed(&e), e.unreadable()))?;
-        let assets = AssetStore::new(data_dir.join("assets"), ASSET_QUOTA_BYTES)
+        let assets = AssetStore::new(data_dir.join("assets"), ASSET_QUOTA_BYTES, &key)
             .map_err(|e| (err(e), false))?;
         Ok(Self {
             db_path,
@@ -187,9 +189,7 @@ impl AppState {
                 let record = load_book(&storage, &id)
                     .map_err(err)?
                     .ok_or("Book not found.")?;
-                let digest =
-                    gzre_domain::AssetDigest::from_sha256_hex(record.asset_digest).map_err(err)?;
-                let bytes = std::fs::read(state.assets.object_path(&digest)).map_err(err)?;
+                let bytes = book_file(&state.assets, &record)?;
                 let report = gzre_library::ocr_book(
                     &id,
                     &engine,
@@ -294,33 +294,6 @@ fn set_asset_quota(state: State<'_, Shared>, limit: u64) -> CmdResult<AssetUsage
             .map_err(err)?;
     }
     asset_usage(state)
-}
-
-/// Remove only locally regenerated cover thumbnails.
-fn clear_cover_cache(root: &Path) -> CmdResult<usize> {
-    let folder = root.join("covers");
-    match std::fs::symlink_metadata(&folder) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(0),
-        Err(e) => return Err(err(e)),
-        Ok(m) if !m.is_dir() => return Err("The cover folder is not a directory.".into()),
-        Ok(_) => (),
-    }
-    let mut removed = 0;
-    for entry in std::fs::read_dir(folder).map_err(err)? {
-        let entry = entry.map_err(err)?;
-        let path = entry.path();
-        if entry.file_type().map_err(err)?.is_file()
-            && path.extension().is_some_and(|e| e == "img")
-            && path
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .is_some_and(portable::is_hash)
-        {
-            std::fs::remove_file(path).map_err(err)?;
-            removed += 1;
-        }
-    }
-    Ok(removed)
 }
 
 // ---------------------------------------------------------------- library
@@ -791,10 +764,8 @@ fn remove(storage: &mut Storage, assets: &AssetStore, book_id: &str, keep: bool)
     }
     storage.delete_settings_of(book_id).map_err(err)?;
     outside::prune_pictures(storage, assets)?;
-    let cover = cover_file(assets, &book.asset_digest);
-    if cover.exists() {
-        std::fs::remove_file(cover).map_err(err)?;
-    }
+    let cover = cover_place(&book.asset_digest);
+    assets.remove(&cover).map_err(err)?;
     let policy = gzre_library::RemovalPolicy::Cascade;
     gzre_library::remove_book(storage, assets, book_id, policy).map_err(err)?;
     Ok(())
@@ -1998,9 +1969,7 @@ async fn page_image(
                     .to_string(),
             );
         }
-        let digest =
-            gzre_domain::AssetDigest::from_sha256_hex(record.asset_digest.clone()).map_err(err)?;
-        let bytes = std::fs::read(state.assets.object_path(&digest)).map_err(err)?;
+        let bytes = book_file(&state.assets, &record)?;
         let image =
             gzre_ingestion::rasterize_pdf_page(&engine, &bytes, page.saturating_sub(1), 1800)
                 .map_err(err)?;
@@ -2014,17 +1983,29 @@ async fn page_image(
     .map_err(err)?
 }
 
-fn cover_file(assets: &AssetStore, digest: &str) -> PathBuf {
-    assets.root().join("covers").join(format!("{digest}.img"))
+/// The file the learner added, as it was.
+fn book_file(assets: &AssetStore, book: &BookRecord) -> CmdResult<Vec<u8>> {
+    let digest = gzre_domain::AssetDigest::from_sha256_hex(&book.asset_digest).map_err(err)?;
+    assets.read(&book_place(&digest)).map_err(err)
+}
+
+/// Named after the book's file, not after the picture.
+fn cover_place(digest: &str) -> String {
+    format!("{}/{digest}.img", gzre_assets::COVERS)
 }
 
 /// Keep the cover next to the stored book. `storage` is the app's, held while
 /// the file is written.
 // ponytail: best-effort cache; a failed write just renders again next time.
-fn keep_cover(storage: &Storage, book_id: &str, file: &Path, cover: &[u8]) -> CmdResult<()> {
+fn keep_cover(
+    storage: &Storage,
+    assets: &AssetStore,
+    book_id: &str,
+    place: &str,
+    cover: &[u8],
+) -> CmdResult<()> {
     if is_here(storage, book_id)? {
-        let _ = std::fs::create_dir_all(file.parent().unwrap_or(file))
-            .and_then(|_| std::fs::write(file, cover));
+        let _ = assets.put(place, cover);
     }
     Ok(())
 }
@@ -2039,13 +2020,11 @@ async fn book_cover(state: State<'_, Shared>, book_id: String) -> CmdResult<taur
         if record.source_unavailable {
             return Err("No cover: the original file was removed.".to_string());
         }
-        let digest =
-            gzre_domain::AssetDigest::from_sha256_hex(record.asset_digest.clone()).map_err(err)?;
-        let cached = cover_file(&state.assets, &record.asset_digest);
-        if let Ok(bytes) = std::fs::read(&cached) {
+        let cached = cover_place(&record.asset_digest);
+        if let Ok(bytes) = state.assets.read(&cached) {
             return Ok(tauri::ipc::Response::new(bytes));
         }
-        let book = std::fs::read(state.assets.object_path(&digest)).map_err(err)?;
+        let book = book_file(&state.assets, &record)?;
         let cover = match record.format {
             BookFormat::Epub => gzre_ingestion::epub_cover(&book)
                 .map_err(err)?
@@ -2064,7 +2043,8 @@ async fn book_cover(state: State<'_, Shared>, book_id: String) -> CmdResult<taur
                 png.into_inner()
             }
         };
-        keep_cover(&*state.storage()?, &book_id, &cached, &cover)?;
+        let storage = state.storage()?;
+        keep_cover(&storage, &state.assets, &book_id, &cached, &cover)?;
         Ok(tauri::ipc::Response::new(cover))
     })
     .await
@@ -3800,23 +3780,11 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn clearing_cover_cache_keeps_book_files_and_unrelated_data() {
-        let root = std::env::temp_dir().join(gzre_domain::RecordId::new().to_string());
-        let covers = root.join("covers");
-        let books = root.join("objects");
-        std::fs::create_dir_all(&covers).unwrap();
-        std::fs::create_dir_all(&books).unwrap();
-        let name = "a".repeat(64);
-        std::fs::write(covers.join(format!("{name}.img")), b"cached").unwrap();
-        std::fs::write(covers.join("keep.txt"), b"user").unwrap();
-        std::fs::write(books.join(&name), b"book").unwrap();
-        assert_eq!(super::clear_cover_cache(&root).unwrap(), 1);
-        assert_eq!(std::fs::read(covers.join("keep.txt")).unwrap(), b"user");
-        assert_eq!(std::fs::read(books.join(&name)).unwrap(), b"book");
-        std::fs::remove_dir_all(root).unwrap();
-    }
     use super::*;
+
+    fn place_of(digest: &str) -> String {
+        book_place(&gzre_domain::AssetDigest::from_sha256_hex(digest).unwrap())
+    }
 
     /// Two editions (same PDF, one byte apart) with app data each. Removing one
     /// takes its data and file; the other edition and its data stay.
@@ -3825,8 +3793,9 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("gzre-remove-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let mut storage = Storage::open(dir.join("db"), &StorageKey::generate()).unwrap();
-        let assets = AssetStore::new(dir.join("assets"), 1 << 26).unwrap();
+        let key = StorageKey::generate();
+        let mut storage = Storage::open(dir.join("db"), &key).unwrap();
+        let assets = AssetStore::new(dir.join("assets"), 1 << 26, &key).unwrap();
         let engine = PdfiumEngine::shared().unwrap();
         let pdf = include_bytes!("../../library/tests/fixtures/scanned-two-pages.pdf");
         let mut ids = Vec::new();
@@ -3843,20 +3812,19 @@ mod tests {
         }
         let (a, b) = (&ids[0], &ids[1]);
         let digest = |id: &str| load_book(&storage, id).unwrap().unwrap().asset_digest;
-        let file =
-            |d: String| assets.object_path(&gzre_domain::AssetDigest::from_sha256_hex(d).unwrap());
+        let file = |d: String| place_of(&d);
         let (fa, fb) = (file(digest(a)), file(digest(b)));
         assert_ne!(fa, fb);
 
         // Keep: the file goes, the book and its lessons stay, marked.
         remove(&mut storage, &assets, b, true).unwrap();
-        assert!(!fb.exists() && load_book(&storage, b).unwrap().unwrap().source_unavailable);
+        assert!(!assets.has(&fb) && load_book(&storage, b).unwrap().unwrap().source_unavailable);
         let lessons = |s: &Storage| cached::<serde_json::Value>(s, LESSON_KIND, |_| true).unwrap();
         assert_eq!(lessons(&storage).len(), 2);
 
         // Everything: book, lessons and notes of `a` go; `b` keeps its own.
         remove(&mut storage, &assets, a, false).unwrap();
-        assert!(load_book(&storage, a).unwrap().is_none() && !fa.exists());
+        assert!(load_book(&storage, a).unwrap().is_none() && !assets.has(&fa));
         assert_eq!(lessons(&storage), [serde_json::json!({ "book_id": b })]);
         assert!(
             storage
@@ -3881,23 +3849,25 @@ mod tests {
         let dir =
             std::env::temp_dir().join(format!("gzre-remove-all-{}", gzre_domain::RecordId::new()));
         std::fs::create_dir_all(&dir).unwrap();
-        let mut storage = Storage::open(dir.join("db"), &StorageKey::generate()).unwrap();
-        let assets = AssetStore::new(dir.join("assets"), 1 << 26).unwrap();
+        let key = StorageKey::generate();
+        let mut storage = Storage::open(dir.join("db"), &key).unwrap();
+        let assets = AssetStore::new(dir.join("assets"), 1 << 26, &key).unwrap();
         let engine = PdfiumEngine::shared().unwrap();
         let pdf = include_bytes!("../../library/tests/fixtures/scanned-two-pages.pdf");
         let hash = |text: &str| {
             use sha2::{Digest, Sha256};
             hex::encode(Sha256::digest(text))
         };
-        let audio =
-            |of: &str| narration::folder(&assets).join(format!("{}.wav", hash(&format!("a{of}"))));
-        let drawing =
-            |of: &str| manga::art_dir(&assets).join(format!("{}.img", hash(&format!("d{of}"))));
+        let audio = |of: &str| narration::place(&hash(&format!("a{of}")));
+        let drawing = |of: &str| manga::art_place(&hash(&format!("d{of}")));
         // Both books use the files "both".
         for of in ["0", "1", "both"] {
-            for file in [audio(of), drawing(of), drawing(&format!("{of}-picture"))] {
-                std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-                std::fs::write(file, of).unwrap();
+            for (place, text) in [
+                (audio(of), format!("a{of}")),
+                (drawing(of), format!("d{of}")),
+                (drawing(&format!("{of}-picture")), format!("d{of}-picture")),
+            ] {
+                assets.put(&place, text.as_bytes()).unwrap();
             }
         }
         let mut ids = vec![];
@@ -3972,19 +3942,22 @@ mod tests {
                 )
                 .unwrap();
             let book = load_book(&storage, &id).unwrap().unwrap();
-            let cover = cover_file(&assets, &book.asset_digest);
-            std::fs::create_dir_all(cover.parent().unwrap()).unwrap();
-            std::fs::write(cover, "cover").unwrap();
+            assets
+                .put(&cover_place(&book.asset_digest), b"cover")
+                .unwrap();
             gzre_retrieval::reindex_book(&storage, &id, &book).unwrap();
             // Its look has one picture of its own and one both books use.
             let mut own = vec![];
             for look in [format!("look {n}"), "look of both".into()] {
-                let file = dir.join("look.png");
-                std::fs::write(&file, &look).unwrap();
                 let rights = serde_json::json!({});
-                let request =
-                    gzre_assets::ImportRequest::new(&file, "visual-profile", &id, &rights, "test");
-                own.push(assets.import_file(&mut storage, request).unwrap().digest);
+                let request = gzre_assets::ImportRequest::new(
+                    look.as_bytes(),
+                    "visual-profile",
+                    &id,
+                    &rights,
+                    "test",
+                );
+                own.push(assets.import(&mut storage, request).unwrap().digest);
             }
             storage
                 .save_visual_profile(&gzre_domain::BookVisualProfile {
@@ -4048,16 +4021,10 @@ mod tests {
             }
             out
         };
-        let book_file = |s: &Storage, id: &str| {
-            let digest = load_book(s, id).unwrap().unwrap().asset_digest;
-            assets.object_path(&gzre_domain::AssetDigest::from_sha256_hex(digest).unwrap())
-        };
-        let (file_a, file_b) = (book_file(&storage, a), book_file(&storage, b));
-        let cover = |file: &Path| cover_file(&assets, file.file_name().unwrap().to_str().unwrap());
+        let digest_of = |id: &str| load_book(&storage, id).unwrap().unwrap().asset_digest;
+        let (digest_a, digest_b) = (digest_of(a), digest_of(b));
         // Everything but what is only about `a`, and what both books share.
-        let file_name = |p: &Path| p.file_name().unwrap().to_str().unwrap().to_string();
-        let digest_b = file_name(&file_b);
-        let only_a = [file_name(&file_a), looks[0][0].to_string()];
+        let only_a = [digest_a.clone(), looks[0][0].to_string()];
         let rest = |s: &Storage| -> Vec<String> {
             let mut all = rows(s, "");
             all.retain(|r| {
@@ -4070,7 +4037,6 @@ mod tests {
         };
         let of_others = rest(&storage);
 
-        let object_path = |d: &gzre_domain::AssetDigest| assets.object_path(d);
         let p = preview(&storage, a).unwrap();
         assert_eq!(
             (p.lessons, p.questions, p.passed, p.highlights),
@@ -4081,13 +4047,15 @@ mod tests {
 
         // A file that can't be deleted stops the removal. The book is still
         // there, so it can be asked for again.
-        for stuck in [file_a.clone(), object_path(&looks[0][0])] {
+        for stuck in [place_of(&digest_a), book_place(&looks[0][0])] {
+            let stuck = assets.on_disk(&stuck).unwrap();
+            let bytes = std::fs::read(&stuck).unwrap();
             std::fs::remove_file(&stuck).unwrap();
             std::fs::create_dir(&stuck).unwrap();
             assert!(remove(&mut storage, &assets, a, false).is_err());
             assert!(load_book(&storage, a).unwrap().is_some());
             std::fs::remove_dir(&stuck).unwrap();
-            std::fs::write(&stuck, "back").unwrap();
+            std::fs::write(&stuck, bytes).unwrap();
         }
         remove(&mut storage, &assets, a, false).unwrap();
 
@@ -4115,28 +4083,28 @@ mod tests {
             Some(serde_json::json!({ "last": null, "at": { "audio-1-1": [0, 2.0] } }))
         );
         for gone in [
-            cover(&file_a),
-            file_a,
+            cover_place(&digest_a),
+            place_of(&digest_a),
             audio("0"),
             drawing("0"),
             drawing("0-picture"),
-            object_path(&looks[0][0]),
+            book_place(&looks[0][0]),
         ] {
-            assert!(!gone.exists(), "{gone:?}");
+            assert!(!assets.has(&gone), "{gone}");
         }
         for stays in [
-            cover(&file_b),
-            file_b,
+            cover_place(&digest_b),
+            place_of(&digest_b),
             audio("1"),
             audio("both"),
             drawing("1"),
             drawing("both"),
             drawing("1-picture"),
             drawing("both-picture"),
-            object_path(&looks[1][0]),
-            object_path(&looks[1][1]),
+            book_place(&looks[1][0]),
+            book_place(&looks[1][1]),
         ] {
-            assert!(stays.exists(), "{stays:?}");
+            assert!(assets.has(&stays), "{stays}");
         }
         assert!(
             remove(&mut storage, &assets, a, false).is_err(),
@@ -4149,7 +4117,7 @@ mod tests {
         let after = rows(&storage, "");
         let gone: Vec<_> = before.iter().filter(|r| !after.contains(r)).collect();
         assert!(gone.iter().all(|r| r.contains(&digest_b)), "{gone:#?}");
-        assert!(drawing("1").exists() && audio("1").exists());
+        assert!(assets.has(&drawing("1")) && assets.has(&audio("1")));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -4245,11 +4213,11 @@ mod tests {
         }
         assert_eq!(naming(&storage, &gone), [""; 0]);
 
-        let file = dir.join("covers").join("late.img");
-        keep_cover(&storage, &gone, &file, b"cover").unwrap();
-        assert!(!file.exists(), "nor its cover");
-        keep_cover(&storage, &stays, &file, b"cover").unwrap();
-        assert!(file.exists());
+        let (assets, place) = (&state.assets, cover_place("late"));
+        keep_cover(&storage, assets, &gone, &place, b"cover").unwrap();
+        assert!(!assets.has(&place), "nor its cover");
+        keep_cover(&storage, assets, &stays, &place, b"cover").unwrap();
+        assert!(assets.has(&place));
 
         // Keeping the lessons keeps the book, so results still come in.
         remove(&mut storage, &state.assets, &stays, true).unwrap();

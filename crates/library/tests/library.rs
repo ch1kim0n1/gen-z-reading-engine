@@ -7,7 +7,7 @@ use gzre_library::{
     ImportOutcomeKind, import_book, list_books, load_book, load_reading_position,
     resolve_unit_index, save_reading_position,
 };
-use gzre_storage::{MemorySecretStore, SecretStore, Storage};
+use gzre_storage::{MemorySecretStore, SecretStore, Storage, StorageKey};
 
 fn open_storage(path: &std::path::Path) -> Storage {
     let secrets = MemorySecretStore::new();
@@ -66,7 +66,12 @@ fn epub_import_dedup_list_reload() {
 
     let db = temp.path().join("library.sqlite");
     let mut storage = open_storage(&db);
-    let assets = AssetStore::new(temp.path().join("assets"), 64 * 1024 * 1024).expect("assets");
+    let assets = AssetStore::new(
+        temp.path().join("assets"),
+        64 * 1024 * 1024,
+        &StorageKey::generate(),
+    )
+    .expect("assets");
 
     let outcome = import_book(&book_path, None, &assets, &mut storage).expect("import");
     assert_eq!(outcome.kind, ImportOutcomeKind::Imported);
@@ -96,7 +101,8 @@ fn import_rejects_missing_and_garbage() {
     let temp = tempfile::TempDir::new().expect("temp");
     let db = temp.path().join("library.sqlite");
     let mut storage = open_storage(&db);
-    let assets = AssetStore::new(temp.path().join("assets"), 1024).expect("assets");
+    let assets =
+        AssetStore::new(temp.path().join("assets"), 1024, &StorageKey::generate()).expect("assets");
 
     let garbage = temp.path().join("garbage.bin");
     std::fs::write(&garbage, b"not a book").unwrap();
@@ -108,7 +114,12 @@ fn pdf_import_requires_engine() {
     let temp = tempfile::TempDir::new().expect("temp");
     let db = temp.path().join("library.sqlite");
     let mut storage = open_storage(&db);
-    let assets = AssetStore::new(temp.path().join("assets"), 1024 * 1024).expect("assets");
+    let assets = AssetStore::new(
+        temp.path().join("assets"),
+        1024 * 1024,
+        &StorageKey::generate(),
+    )
+    .expect("assets");
     let pdf = temp.path().join("x.pdf");
     std::fs::write(&pdf, b"%PDF-1.7 junk").unwrap();
     assert!(import_book(&pdf, None, &assets, &mut storage).is_err());
@@ -224,7 +235,12 @@ fn scanned_pdf_import_then_ocr_job_pass() {
 
     let db = temp.path().join("ocr.sqlite");
     let mut storage = open_storage(&db);
-    let assets = AssetStore::new(temp.path().join("assets"), 64 * 1024 * 1024).expect("assets");
+    let assets = AssetStore::new(
+        temp.path().join("assets"),
+        64 * 1024 * 1024,
+        &StorageKey::generate(),
+    )
+    .expect("assets");
     let engine = PdfiumEngine::shared().expect("pdfium engine");
 
     let outcome =
@@ -293,7 +309,12 @@ fn scanned_pdf_import_then_ocr_job_pass() {
     std::fs::write(&book2, include_bytes!("fixtures/scanned-two-pages.pdf")).expect("write");
     let db2 = temp2.path().join("ocr2.sqlite");
     let mut storage2 = open_storage(&db2);
-    let assets2 = AssetStore::new(temp2.path().join("assets"), 64 * 1024 * 1024).expect("assets");
+    let assets2 = AssetStore::new(
+        temp2.path().join("assets"),
+        64 * 1024 * 1024,
+        &StorageKey::generate(),
+    )
+    .expect("assets");
     let outcome2 =
         import_book(&book2, Some(engine.as_ref()), &assets2, &mut storage2).expect("import");
     let abort = gzre_library::ocr_book(
@@ -344,8 +365,12 @@ fn write_epub_fixture_with_text(path: &std::path::Path, unique: &str) {
 fn import_epub_book(storage: &mut Storage, dir: &std::path::Path, name: &str) -> String {
     let path = dir.join(name);
     write_epub_fixture_with_text(&path, &format!("Unique chapter text for {name}."));
-    let assets =
-        AssetStore::new(dir.join(format!("{name}-assets")), 64 * 1024 * 1024).expect("assets");
+    let assets = AssetStore::new(
+        dir.join(format!("{name}-assets")),
+        64 * 1024 * 1024,
+        &StorageKey::generate(),
+    )
+    .expect("assets");
     let outcome = import_book(&path, None, &assets, storage).expect("import");
     outcome.entry.record_id
 }
@@ -538,8 +563,12 @@ fn import_epub_with_assets(
 ) -> (String, AssetStore) {
     let path = dir.join(name);
     write_epub_fixture_with_text(&path, &format!("Unique chapter text for {name}."));
-    let assets =
-        AssetStore::new(dir.join(format!("{name}-assets")), 64 * 1024 * 1024).expect("assets");
+    let assets = AssetStore::new(
+        dir.join(format!("{name}-assets")),
+        64 * 1024 * 1024,
+        &StorageKey::generate(),
+    )
+    .expect("assets");
     let outcome = import_book(&path, None, &assets, storage).expect("import");
     (outcome.entry.record_id, assets)
 }
@@ -556,7 +585,7 @@ fn cascade_removal_deletes_record_position_and_bytes() {
         .expect("book");
     let digest = gzre_domain::AssetDigest::from_sha256_hex(&book.asset_digest).expect("digest");
     assert!(
-        assets.object_path(&digest).exists(),
+        assets.has(&gzre_assets::book_place(&digest)),
         "bytes present before removal"
     );
 
@@ -580,7 +609,10 @@ fn cascade_removal_deletes_record_position_and_bytes() {
             .is_none(),
         "reading position cascaded"
     );
-    assert!(!assets.object_path(&digest).exists(), "bytes pruned");
+    assert!(
+        !assets.has(&gzre_assets::book_place(&digest)),
+        "bytes pruned"
+    );
 }
 
 #[test]
@@ -608,7 +640,7 @@ fn removal_is_duplicate_safe_when_foreign_reference_protects_bytes() {
     .expect("removal");
     assert!(!report.bytes_pruned, "foreign reference must protect bytes");
     assert!(
-        assets.object_path(&digest).exists(),
+        assets.has(&gzre_assets::book_place(&digest)),
         "shared bytes survive removal"
     );
     assert!(
@@ -638,7 +670,7 @@ fn preserve_marks_source_unavailable_but_keeps_derivatives() {
     assert!(!book.units.is_empty(), "derivative text preserved");
     let digest = gzre_domain::AssetDigest::from_sha256_hex(&book.asset_digest).expect("digest");
     assert!(
-        !assets.object_path(&digest).exists(),
+        !assets.has(&gzre_assets::book_place(&digest)),
         "original bytes removed"
     );
 }
@@ -674,7 +706,12 @@ fn removing_unknown_record_errors() {
     let temp = tempfile::tempdir().expect("tempdir");
     let db = temp.path().join("rm5.sqlite");
     let mut storage = open_storage(&db);
-    let assets = AssetStore::new(temp.path().join("assets"), 64 * 1024 * 1024).expect("assets");
+    let assets = AssetStore::new(
+        temp.path().join("assets"),
+        64 * 1024 * 1024,
+        &StorageKey::generate(),
+    )
+    .expect("assets");
     let bogus = "00000000-0000-0000-0000-000000000000";
     assert!(
         gzre_library::remove_book(
