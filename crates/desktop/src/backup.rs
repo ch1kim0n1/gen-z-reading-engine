@@ -1176,12 +1176,13 @@ pub(crate) fn why_closed(error: &StorageError) -> String {
 }
 
 pub(crate) const KEY_LOST: &str = "The key to your library is no longer in this Mac's keychain. Your books and notes are still on this Mac, but the library opens only with that key. Your backups need the same key.\n\nNothing was changed or deleted. If you can bring the old keychain back, quit and do that first. Then open the app again.\n\nYou can also start with an empty library. If you saved a library copy, you can bring it in there.";
-const START_EMPTY: &str = "Start with an empty library?\n\nThe app sets your old library aside and deletes nothing. You find it in Settings, Backups. It still opens only with its old key.\n\nThe app makes a new key for the empty library. If the old keychain comes back later, the app can't switch to the old library by itself. Cancel if you still hope to bring it back.\n\nYour settings start over too. The app looks for new versions on GitHub until you turn that off in Settings, Internet.\n\nYou can bring in a library copy in Settings, Library copy.";
+const START_EMPTY: &str = "Start with an empty library?\n\nThe app sets your old library aside and deletes nothing. You find it in Settings, Backups. If its key is lost, it opens only with that key.\n\nThe empty library gets the key that is in the keychain now, or a new one if there is none. If the old keychain comes back later, the app can't switch to the old library by itself. Cancel if you still hope to bring it back.\n\nYour settings start over too. The app looks for new versions on GitHub until you turn that off in Settings, Internet.\n\nYou can bring in a library copy in Settings, Library copy.";
 
 /// What the learner can do when the library can't be opened, beside quitting.
 pub(crate) enum Way {
     Quit,
-    Restore(PathBuf, StorageKey),
+    /// A backup, and an empty library too when the file can't be read.
+    Restore(PathBuf, StorageKey, bool),
     StartEmpty(PathBuf),
 }
 
@@ -1205,42 +1206,77 @@ pub(crate) fn rescue(reason: String, way: Way) -> ! {
 }
 
 fn offer(app: &AppHandle, reason: &str, way: Way) {
-    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
-    let ask = |text: String, yes: &str, no: &str| {
+    use tauri_plugin_dialog::{
+        DialogExt, MessageDialogButtons, MessageDialogKind, MessageDialogResult,
+    };
+    const BACKUP: &str = "Choose a backup";
+    const EMPTY: &str = "Start an empty library…";
+    let alert = |text: String| {
         app.dialog()
             .message(text)
             .title("Your library can't be opened")
             .kind(MessageDialogKind::Error)
+    };
+    let ask = |text: String, yes: &str, no: &str| {
+        alert(text)
             .buttons(MessageDialogButtons::OkCancelCustom(yes.into(), no.into()))
             .blocking_show()
     };
-    let (data_dir, key) = match way {
-        Way::Restore(dir, key) if matches!(dir.join(MARKER).try_exists(), Ok(false)) => (dir, key),
+    // Comes back only when the learner cancels or it can't be done.
+    let start_empty = |dir: &Path, text: &mut String| {
+        if ask(START_EMPTY.into(), "Start empty", "Cancel") {
+            match plan_swap(dir, None) {
+                Ok(()) => app.restart(),
+                Err(e) => *text = e,
+            }
+        }
+    };
+    let (data_dir, key, unreadable) = match way {
+        Way::Restore(dir, key, unreadable)
+            if matches!(dir.join(MARKER).try_exists(), Ok(false)) =>
+        {
+            (dir, key, unreadable)
+        }
         Way::StartEmpty(dir) => {
             let mut text = reason.to_string();
-            while ask(text.clone(), "Start an empty library…", "Quit") {
-                if ask(START_EMPTY.into(), "Start empty", "Cancel") {
-                    match plan_swap(&dir, None) {
-                        Ok(()) => app.restart(),
-                        Err(e) => text = e,
-                    }
-                }
+            while ask(text.clone(), EMPTY, "Quit") {
+                start_empty(&dir, &mut text);
             }
             return app.exit(1);
         }
         _ => {
-            app.dialog()
-                .message(reason)
-                .title("Your library can't be opened")
-                .kind(MessageDialogKind::Error)
-                .blocking_show();
+            alert(reason.into()).blocking_show();
             return app.exit(1);
         }
     };
     let mut text = format!(
         "{reason}\n\nNothing was deleted. You can restore a backup. The library that can't be opened is kept beside it."
     );
-    while ask(text.clone(), "Choose a backup", "Quit") {
+    if unreadable {
+        text += "\n\nIf you can bring an older keychain back, quit and do that first. If no backup opens either, you can start with an empty library. A library copy can be brought in there, if you saved one.";
+    }
+    loop {
+        let restore = if unreadable {
+            // Quit is last: an alert that is dismissed counts as the last button.
+            let buttons =
+                MessageDialogButtons::YesNoCancelCustom(BACKUP.into(), EMPTY.into(), "Quit".into());
+            match alert(text.clone())
+                .buttons(buttons)
+                .blocking_show_with_result()
+            {
+                MessageDialogResult::Custom(pressed) if pressed == EMPTY => {
+                    start_empty(&data_dir, &mut text);
+                    continue;
+                }
+                MessageDialogResult::Custom(pressed) => pressed == BACKUP,
+                _ => false,
+            }
+        } else {
+            ask(text.clone(), BACKUP, "Quit")
+        };
+        if !restore {
+            break;
+        }
         let restored = pick_backup(app).and_then(|path| {
             let Some(path) = path else { return Ok(None) };
             let live = regular(&data_dir.join(DB)).then(|| Storage::open(data_dir.join(DB), &key).ok()).flatten();
@@ -1779,6 +1815,47 @@ mod tests {
             assert_eq!(old.setting::<String>("note").unwrap().unwrap(), "first");
             old.check().unwrap();
         }
+    }
+
+    /// Older versions made a new key when the old one was lost.
+    #[test]
+    fn a_key_that_does_not_fit_leads_to_an_empty_library() {
+        let h = home();
+        let (lib, files) = (h.lib(), h.files());
+        let secrets = MemorySecretStore::new();
+        let wrong = secrets.create_database_key().unwrap();
+        let open = |key: &StorageKey| {
+            let keychain = gzre_storage::KeyringSecretStore::new("gzre-test-no-such-service");
+            crate::AppState::open(&lib, keychain, key.clone()).map(drop)
+        };
+        let (reason, unreadable) = open(&wrong).unwrap_err();
+        assert!(unreadable && reason.contains("damaged, or its key"));
+        assert_eq!(h.note(), "first", "the try changed nothing");
+
+        plan_swap(&lib, None).unwrap();
+        let marker = fs::read(lib.join(MARKER)).unwrap();
+        let keep = lib.join(serde_json::from_slice::<Swap>(&marker).unwrap().keep);
+        // The key in the keychain stays and opens the empty library.
+        assert_eq!(find_key(&lib, &secrets).unwrap().unwrap(), wrong);
+        open(&wrong).unwrap();
+        let new = Storage::open(lib.join(DB), &wrong).unwrap();
+        assert!(list_books(&new).unwrap().is_empty());
+        let old = Storage::open(keep.join(DB), &h.key).unwrap();
+        assert_eq!(old.setting::<String>("note").unwrap().unwrap(), "first");
+        for (path, sha) in files {
+            assert!(good(&keep.join(path.strip_prefix(&lib).unwrap()), &sha));
+        }
+        drop(new);
+
+        // A damaged file looks the same. A newer library doesn't.
+        let new = Storage::open(lib.join(DB), &wrong).unwrap();
+        let newer = "PRAGMA user_version = 999;";
+        new.connection().execute_batch(newer).unwrap();
+        drop(new);
+        let (reason, unreadable) = open(&wrong).unwrap_err();
+        assert!(!unreadable && reason.starts_with("A newer version"));
+        fs::write(lib.join(DB), [7; 8192]).unwrap();
+        assert!(open(&wrong).unwrap_err().1);
     }
 
     #[cfg(unix)]

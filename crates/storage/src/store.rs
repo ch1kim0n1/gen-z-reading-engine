@@ -51,6 +51,15 @@ pub enum StorageError {
     VisualProfile(#[from] gzre_domain::VisualProfileError),
 }
 
+impl StorageError {
+    /// The file can't be read with the key. A wrong key and a damaged file
+    /// look the same here. Not for a file that is in use, newer or not allowed.
+    pub fn unreadable(&self) -> bool {
+        matches!(self, Self::Sqlite(e)
+            if e.sqlite_error_code() == Some(rusqlite::ErrorCode::NotADatabase))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Record {
     pub id: RecordId,
@@ -1258,7 +1267,11 @@ mod tests {
         drop(storage);
 
         let failed = Storage::open_with(&path, &key, &[STEPS[0], ADD, FAIL]);
-        assert!(matches!(failed, Err(StorageError::UpgradeFailed(_))));
+        let failed = failed.err().unwrap();
+        assert!(matches!(failed, StorageError::UpgradeFailed(_)) && !failed.unreadable());
+        // Another copy of the app has the file.
+        let busy = rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_BUSY);
+        assert!(!StorageError::from(rusqlite::Error::SqliteFailure(busy, None)).unreadable());
         let storage = Storage::open(&path, &key).unwrap();
         assert_eq!(storage.schema_version().unwrap(), 1);
         assert_eq!(storage.setting::<String>("kept").unwrap().unwrap(), "yes");
