@@ -107,8 +107,8 @@ h1 { letter-spacing: -0.02em; }
 .btn.primary:hover { background: var(--fill-hover); }
 .btn.ghost { border-color: transparent; background: transparent; box-shadow: none; color: var(--muted); }
 .btn.ghost:hover { color: var(--fg); background: var(--surface-hover); }
-.btn:disabled { color: var(--fg-disabled); background: transparent; border-color: var(--line); }
-.btn.ghost:disabled { border-color: transparent; }
+.btn:is(:disabled, [aria-disabled="true"]) { color: var(--fg-disabled); background: transparent; border-color: var(--line); }
+.btn.ghost:is(:disabled, [aria-disabled="true"]) { border-color: transparent; }
 .btn.primary:disabled { color: var(--fg-disabled); background: transparent; border-color: var(--line); }
 .icon-btn { width: 30px; padding: 0; justify-content: center; font-size: var(--text-lg); }
 
@@ -919,6 +919,7 @@ button.review-card:hover { background: var(--surface-hover); }
 .space-bar { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: var(--surface-active); overflow: hidden; }
 .space-bar > span { display: block; height: 100%; background: var(--accent); }
 .ask-first p { margin: 0 0 var(--size-8); font-size: var(--text-md); }
+.row > .ask-first { flex-basis: 100%; margin-top: var(--size-8); }
 .profile-kept { flex-wrap: wrap; align-items: center; }
 .profile-kept p { margin: 0; flex: 1 1 260px; }
 .copy-list { margin: 0 0 var(--size-8); padding-left: var(--size-16); font-size: var(--text-md); line-height: 1.6; }

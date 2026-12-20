@@ -1468,6 +1468,21 @@ function SettingsModal({
   const pane = useRef<HTMLDivElement>(null);
   // From a button inside a page of Settings, which goes away with its page.
   const goTo = (to: SettingsTab) => (setTab(to), pane.current?.focus());
+  // A button that turns off while it works, or goes away after, drops the keyboard's place. Give it back.
+  useEffect(() => {
+    const box = pane.current;
+    if (!box) return;
+    let last: HTMLElement | null = null;
+    const keep = (e: FocusEvent) => void (last = e.target as HTMLElement);
+    const seen = new MutationObserver(() => {
+      if (!last || ![document.body, box.closest("[role=dialog]")].includes(document.activeElement as HTMLElement)) return;
+      if (!last.isConnected) box.focus();
+      else if (!last.matches(":disabled")) last.focus();
+    });
+    box.addEventListener("focusin", keep);
+    seen.observe(box, { subtree: true, childList: true, attributeFilter: ["disabled"] });
+    return () => (box.removeEventListener("focusin", keep), seen.disconnect());
+  }, [tab]);
   const [local, setLocal] = useState(false);
 
   const load = useCallback(() => {

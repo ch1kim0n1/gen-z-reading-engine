@@ -2,6 +2,13 @@
 
 Date: 2026-12-19. Phase: milestone 0.6 accepted, 0.7 in progress (P01, P02 and P05 accepted). Milestones 0.1 to 0.3, 0.5 and 0.6 signed off (gates #1, #2, #3, #5 and #6 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
 
+## 2026-12-19: desktop checks for note sync and plugins (Claude, branch agent/p03-p04-checks, issues #47 and #48)
+
+- Cases P-03 and P-04 passed in the desktop app. Both wait for the owner to accept, so the issues and the gate boxes stay open.
+- A file that the app writes to a folder the reader picked must use `crate::settle` instead of `sync_all`, and must be closed before it is renamed. Network folders refuse both otherwise.
+- The Settings panel gives the keyboard its place back after a button turns off or goes away (`SettingsModal` in `ui/src/App.tsx`). A button that stays off after its work needs `aria-disabled` instead of `disabled`, as "Create key" in `ui/src/NoteSync.tsx`.
+- Evidence and checks not run: docs/evidence/p03 and docs/evidence/p04.
+
 ## 2026-12-19: encrypting the files on the disk, design only (Claude, branch agent/encrypt-files-adr, issue #181)
 
 - The owner approved ADR 0018 on 2026-12-19 ("Approve ADR 0018"). It covers book files, recordings, pictures and covers. The app has not changed and no library was moved.

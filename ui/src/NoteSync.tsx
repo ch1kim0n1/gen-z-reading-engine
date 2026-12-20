@@ -39,7 +39,7 @@ export function NoteSync() {
             onChange={e => {setSecret(e.target.value.trim()); reset();}} />
         </label>
         <div className="row">
-          <button className="btn ghost" disabled={busy || !!secret} onClick={() => run(async () => {
+          <button className="btn ghost" disabled={busy} aria-disabled={!!secret} onClick={() => secret || run(async () => {
             setSecret(await invoke<string>("sync_key")); setShow(true);
           })}>Create key</button>
           <button className="btn ghost" onClick={() => setShow(!show)}>{show ? "Hide key" : "Show key"}</button>
