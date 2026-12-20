@@ -76,6 +76,7 @@ import {
   Package,
   type LucideIcon,
   ShieldCheck,
+  LifeBuoy,
 } from "lucide-react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { useMotionSetting } from "./Play";
@@ -103,6 +104,7 @@ import { OlderFilesNotice } from "./OlderFiles";
 import { size, StorageSettings } from "./StorageSettings";
 import { Plugins } from "./Plugins";
 import { BackupSettings } from "./Backup";
+import { ReportSettings } from "./Report";
 import { CopySettings } from "./Copy";
 import { FindPapers, Research } from "./Research";
 import { LessonView } from "./Lesson";
@@ -361,6 +363,7 @@ export default function App() {
                 onGuideDone={() => setGuide(false)}
                 onSetUpAi={(local) => (setSettingsLocal(local), setSettingsTab("ai"), setSettingsReason(""))}
                 onResume={(c) => {
+                  api.markStep("return");
                   touchBook(c.book_id);
                   setHue(bookHue(c.title));
                   setRoute({ view: "lesson", id: c.book_id, chapter: c.chapter, concept: c.concept, format: c.format });
@@ -1443,12 +1446,13 @@ const PRESETS: Preset[] = [
 ];
 const DEFAULT_BUDGET_USD = 5;
 
-type SettingsTab = "ai" | "manga" | "you" | "voice" | "models" | "internet" | "copy" | "sync" | "plugins" | "storage" | "backups" | "privacy";
+type SettingsTab = "ai" | "manga" | "you" | "voice" | "models" | "internet" | "copy" | "sync" | "plugins" | "storage" | "backups" | "privacy" | "report";
 const SETTINGS: [string, [SettingsTab, string, LucideIcon][]][] = [
   ["AI", [["ai", "AI provider", Cpu], ["models", "Models", Package], ["manga", "Comics and pictures", Brush]]],
   ["Reading", [["you", "You and learning", UserRound], ["voice", "Voice and sound", AudioLines]]],
   ["Library", [["backups", "Backups", DatabaseBackup], ["copy", "Library copy", FolderOutput], ["sync", "Note sync", FolderSync], ["storage", "Storage", HardDrive]]],
   ["Connections", [["privacy", "Privacy", ShieldCheck], ["internet", "Internet", Globe], ["plugins", "Plugins", Puzzle]]],
+  ["Help", [["report", "Test and report", LifeBuoy]]],
 ];
 
 // URL.canParse needs Safari 17, and macOS 13.3 has 16.4.
@@ -1633,17 +1637,18 @@ function SettingsModal({
                       <Icon size={15} /> {label}
                     </button>
                   ))}
+                  {group === "Help" && (
+                    <>
+                      <button disabled={saving} onClick={onGuide}>
+                        <Compass size={15} /> Getting started
+                      </button>
+                      <button disabled={saving} onClick={onKit}>
+                        <SwatchBook size={15} /> Component library
+                      </button>
+                    </>
+                  )}
                 </div>
               ))}
-              <div className="settings-group" role="group" aria-label="Help">
-              <p aria-hidden>Help</p>
-              <button disabled={saving} onClick={onGuide}>
-                <Compass size={15} /> Getting started
-              </button>
-              <button disabled={saving} onClick={onKit}>
-                <SwatchBook size={15} /> Component library
-              </button>
-              </div>
             </nav>
             <div className="settings-pane" ref={keepPlace} tabIndex={-1} role="region" aria-label={SETTINGS.flatMap(([, tabs]) => tabs).find(([t]) => t === tab)?.[1]}>
             <Broken key={tab}>
@@ -1669,6 +1674,8 @@ function SettingsModal({
               <PrivacySettings reason={problem} onStorage={() => goTo("storage")} />
             ) : tab === "backups" ? (
               <BackupSettings fail={fail} />
+            ) : tab === "report" ? (
+              <ReportSettings />
             ) : (
             <>
             <h3>AI provider</h3>

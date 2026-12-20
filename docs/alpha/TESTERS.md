@@ -1,0 +1,43 @@
+# Testing Reading Engine: instructions for invited testers
+
+Thank you for testing. This is a test version for a small group the owner invited. Some things will break; that is what the test is for.
+
+## Before you start
+
+- You need a Mac with Apple silicon (M1 or later) and macOS 13.3 or later.
+- Use books you own or that are free to use. The app keeps them on your Mac.
+- The app sends nothing about how you use it. Nobody sees your books, notes or reports unless you send them yourself.
+- You can stop at any time. To leave the test, quit the app and move it to the Bin. Your library stays in `~/Library/Application Support/dev.GenZReadingEngine.Gen-Z-Reading-Engine/` until you delete that folder too.
+
+## Install
+
+1. Download the `.dmg` from the release link in your invitation, and only from there.
+2. Open it and drag Reading Engine to Applications.
+3. Open the app from Applications. macOS blocks it the first time, because this test version has no paid Apple certificate. Press Done.
+4. Go to System Settings, Privacy & Security. Scroll down to the line about the app and choose Open Anyway. Your Mac asks for your password once.
+
+Later fixes come as updates inside the app: press "Update available" in the top bar, then "Update and restart". Each update is checked against the project's signing key before it is installed, and you can go back to the version before.
+
+## The test path
+
+Try each step once. On a test version, Settings, "Test and report" shows which ones the app has seen you do.
+
+1. Add a book.
+2. Open a lesson.
+3. Open the place in the book that a lesson cites.
+4. Ask a follow-up question.
+5. Quit the app. On a later day, open it and continue a lesson from Home. The same day does not count.
+
+Set up the AI first: on this computer, or a cloud provider with your own key and spending limit. A cloud provider receives text from your book for each lesson or answer. Settings, Privacy shows what left your computer.
+
+## When something goes wrong
+
+1. Open Settings, "Test and report".
+2. Under "Report a problem", write what you did, what you expected and what happened.
+3. Press "Prepare report". Read the whole report. Change or delete anything you don't want to send.
+4. Press "Save report" and pick where the file goes.
+5. Send the file to the person who invited you, the way the invitation says.
+
+What a report holds: the app and macOS version, the kind of processor, which versions you hear of, whether the AI runs on this computer, in the cloud or is not set up, how many books and lessons you have, the days you did each test step, where and when the app showed an error since the window opened (the last twenty, not their words), and what you wrote. It holds no book text, notes, keys or addresses unless you write them in. If an error message helps, copy it into what you write, after checking that it holds nothing private.
+
+Stop testing and tell the owner at once if you lose data, a citation sends you to the wrong place, the app spends money you did not ask it to, or it does not start.
