@@ -69,6 +69,7 @@ const SENT: Record<string, string> = {
   "video details": "The numbers of the videos found, to show their titles",
   "video check": "A video's number, to see if it is still there",
   "new version": "A check for a new version of the app",
+  update: "The download of a new version, after you asked for it",
   narration: "A lesson, to write what is read aloud",
   "compare-books": "Concept names and notes, to compare books",
   path: "Your objective and concept names, for a path",

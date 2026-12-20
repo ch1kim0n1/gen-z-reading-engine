@@ -21,7 +21,8 @@ pub(crate) enum Service {
     Arxiv,
     OpenLibrary,
     Youtube,
-    /// Asks only whether a newer version of this app is out.
+    /// Asks whether a newer version of this app is out, and gets it when the
+    /// learner says so.
     Github,
 }
 
@@ -50,14 +51,29 @@ impl Service {
                 "https://www.youtube.com/oembed",
                 "https://i.ytimg.com/vi/",
             ],
-            Service::Github => &[crate::updates::RELEASES],
+            Service::Github => updates::places(),
         }
     }
 
-    /// Whether a redirect may be followed: the service's own addresses, and
-    /// for covers the Internet Archive, which runs Open Library and stores them.
+    /// How long one request may take. A whole app is larger than the rest.
+    fn patience(self, url: &str) -> Duration {
+        if self == Service::Github && url.starts_with(updates::places()[1]) {
+            Duration::from_secs(20 * 60)
+        } else {
+            TIMEOUT
+        }
+    }
+
+    /// Whether a redirect may be followed: the service's own addresses, for
+    /// covers the Internet Archive, which runs Open Library and stores them, and
+    /// for files of a release GitHub's file server.
     fn may_move_to(self, from: &str, url: &str) -> bool {
+        const FILES: [&str; 2] = [
+            "https://release-assets.githubusercontent.com/",
+            "https://objects.githubusercontent.com/",
+        ];
         self.addresses().iter().any(|a| url.starts_with(a))
+            || from.starts_with(updates::DOWNLOADS) && FILES.iter().any(|f| url.starts_with(f))
             || from.starts_with(COVERS)
                 && tauri::Url::parse(url).is_ok_and(|u| {
                     u.scheme() == "https"
@@ -189,8 +205,9 @@ pub(crate) fn fetch(
     let name = service.name();
     let agent = ureq::Agent::new_with_config(
         ureq::Agent::config_builder()
-            .timeout_global(Some(TIMEOUT))
-            .https_only(true)
+            .timeout_global(Some(service.patience(url)))
+            // The gate lets a test server on this computer through only in a debug build.
+            .https_only(!url.starts_with("http://127.0.0.1:"))
             // Followed below, one checked hop at a time.
             .max_redirects(0)
             .max_redirects_will_error(false)
@@ -430,6 +447,12 @@ mod tests {
         }
         let search = "https://openlibrary.org/search.json?q=x";
         assert!(!library.may_move_to(search, "https://archive.org/x"));
+        let app = format!("{}v1.0.0/a.tar.gz", updates::DOWNLOADS);
+        let files = "https://release-assets.githubusercontent.com/x";
+        assert!(Service::Github.may_move_to(&app, files));
+        assert!(!Service::Github.may_move_to(updates::RELEASES, files));
+        assert!(!Service::Github.may_move_to(&app, "https://raw.githubusercontent.com/x"));
+        assert!(!Service::Github.may_move_to(&app, "https://github.com/someone/else"));
         let paper = "https://arxiv.org/pdf/1";
         assert!(!Service::Arxiv.may_move_to(paper, "https://example.com/pdf/"));
     }

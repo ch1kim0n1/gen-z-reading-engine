@@ -14,6 +14,7 @@ const KINDS: Record<SpaceKind, [string, string]> = {
   library: ["Library database", "Protected. Lessons, notes, highlights and progress."],
   models: ["Models and voices", "Remove one in Models. It can be downloaded again."],
   before_restore: ["Libraries set aside", "Remove them in Backups. A backup you checked but didn't restore goes when the app next starts."],
+  version_before: ["The version before", "Kept after an update, so you can go back. The next update replaces it."],
   covers: ["Book covers", "Made again from your books when needed."],
   leftovers: ["Unfinished files", "Left by an import or download that was cut off."],
   other: ["Other", "Small files the app needs."],

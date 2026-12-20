@@ -148,6 +148,18 @@ impl Storage {
     }
 
     fn open_with(path: &Path, key: &StorageKey, steps: &[Step]) -> StorageResult<Self> {
+        let mut storage = Self::connect(path, key)?;
+        storage.migrate(path, steps)?;
+        Ok(storage)
+    }
+
+    /// The version of the layout a library has now. Changes nothing in it, and
+    /// also answers for a library that a newer version of the app made.
+    pub fn layout(path: &Path, key: &StorageKey) -> StorageResult<i64> {
+        Self::connect(path, key)?.schema_version()
+    }
+
+    fn connect(path: &Path, key: &StorageKey) -> StorageResult<Self> {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
@@ -162,9 +174,7 @@ impl Storage {
         )?;
         // Force cipher authentication/decryption now rather than at first business write.
         conn.query_row("SELECT count(*) FROM sqlite_master", [], |_| Ok(()))?;
-        let mut storage = Self { conn };
-        storage.migrate(path, steps)?;
-        Ok(storage)
+        Ok(Self { conn })
     }
 
     /// Read access to the underlying connection for derivative index
@@ -1291,5 +1301,6 @@ mod tests {
             Storage::open(&path, &key),
             Err(StorageError::SchemaMismatch { found: 2, .. })
         ));
+        assert_eq!(Storage::layout(&path, &key).unwrap(), 2);
     }
 }

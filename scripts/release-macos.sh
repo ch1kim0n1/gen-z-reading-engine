@@ -2,6 +2,11 @@
 # Build the macOS installer: release/Reading-Engine-<version>-mac-arm64.dmg and its checksum.
 # Needs a Mac with Apple silicon, Rust, Node and Xcode's command line tools. macOS asks once
 # to let the terminal control Finder: that is how the installer window gets its layout.
+#
+# With both of these set, it also makes the signed file that installed apps update from (ADR 0020):
+#   GZRE_UPDATE_KEY          the public key, built into the app: the text of the .pub file
+#   GZRE_UPDATE_SIGNING_KEY  the path of the private key. Keep it out of this folder.
+# The password of the key is read from TAURI_SIGNING_PRIVATE_KEY_PASSWORD, or asked for.
 set -eu
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
@@ -41,3 +46,6 @@ NAME="Reading-Engine-$VERSION-mac-arm64.dmg"
 cp "$BUNDLE/dmg/Gen Z Reading Engine_${VERSION}_aarch64.dmg" "release/$NAME"
 (cd release && shasum -a 256 "$NAME" > "$NAME.sha256" && cat "$NAME.sha256")
 ls -l "release/$NAME"
+
+[ -n "${GZRE_UPDATE_KEY:-}" ] && [ -n "${GZRE_UPDATE_SIGNING_KEY:-}" ] || exit 0
+./scripts/pack-update.sh "$APP" "$VERSION" release

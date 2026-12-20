@@ -380,11 +380,13 @@ export type PrivacyView = {
   collections: { name: string; books: number; kept_here: boolean }[];
   sent: SentRequest[];
 };
-export type SpaceKind = "books" | "pictures" | "recordings" | "models" | "library" | "before_restore" | "covers" | "leftovers" | "other";
+export type SpaceKind = "books" | "pictures" | "recordings" | "models" | "library" | "before_restore" | "version_before" | "covers" | "leftovers" | "other";
 
 export type OutsideService = "arxiv" | "open_library" | "youtube" | "github";
 /** A newer version of the app, and its page. */
-export type Newer = { version: string; url: string };
+export type Newer = { version: string; url: string; installs: boolean };
+/** Which versions the learner hears of, and the version an update replaced. */
+export type UpdateView = { channel: "finished" | "test"; before: string | null; brings_library: boolean; library_gone: boolean };
 /** D05: a book or paper as a catalog lists it, and why it was suggested. */
 export interface SuggestedSource {
   source: {
@@ -743,6 +745,10 @@ export const api = {
   allowOutside: (service: OutsideService, allowed: boolean) =>
     invoke<OutsideService[]>("allow_outside", { service, allowed }),
   newerVersion: () => invoke<Newer | null>("newer_version"),
+  installUpdate: (version: string) => invoke<void>("install_update", { version }),
+  undoUpdate: () => invoke<void>("undo_update"),
+  updateView: () => invoke<UpdateView>("update_view"),
+  setUpdateChannel: (channel: UpdateView["channel"]) => invoke<UpdateView>("set_update_channel", { channel }),
   openPage: (url: string) => invoke<void>("open_page", { url }),
   outsidePicture: (service: OutsideService, id: string) => invoke<ArrayBuffer>("outside_picture", { service, id }),
   findSources: (topic: string, why: string, words: string) =>

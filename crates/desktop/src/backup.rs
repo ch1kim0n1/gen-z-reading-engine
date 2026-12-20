@@ -21,6 +21,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, State};
 
+use crate::install::Before;
 use crate::{AppState, CmdResult, Shared, err, list_books, now_secs, portable};
 
 const PLAN_KEY: &str = "backup.plan";
@@ -42,7 +43,7 @@ const PARTS: [&str; 4] = [
 const WORK: &str = "backup-work";
 pub(crate) const STAGED: &str = "restore-";
 pub(crate) const KEPT: &str = "before-restore-";
-const MARKER: &str = "restore.json";
+pub(crate) const MARKER: &str = "restore.json";
 
 const HOUR: u64 = 60 * 60;
 
@@ -557,7 +558,7 @@ fn unpack(
     Ok((manifest, lost))
 }
 
-fn refresh_permissions(storage: &mut Storage, live: Option<&Storage>) -> CmdResult<()> {
+pub(crate) fn refresh_permissions(storage: &mut Storage, live: Option<&Storage>) -> CmdResult<()> {
     // Permission and spending are about now. An old copy must not give back
     // what the learner turned off since.
     storage.take_permissions(live).map_err(err)?;
@@ -657,23 +658,34 @@ fn write_swap(data_dir: &Path, swap: &Swap) -> CmdResult<()> {
     work().map_err(|e| format!("Couldn't start moving the library: {e}"))
 }
 
-fn plan_swap(data_dir: &Path, from: Option<&str>) -> CmdResult<()> {
-    if data_dir.join(MARKER).try_exists().map_err(err)? {
-        return Err("Restart to finish the pending restore.".into());
-    }
-    // Found here, nothing is planned. Found at the next start, the app can't open.
-    if PARTS.iter().any(|n| data_dir.join(n).is_symlink()) {
-        return Err("A library file is a link. Nothing was changed.".into());
-    }
+/// A free name for a library that is set aside now.
+pub(crate) fn kept_name(data_dir: &Path) -> String {
     let mut at = now_secs();
     while data_dir.join(format!("{KEPT}{at}")).exists() {
         at += 1;
     }
+    format!("{KEPT}{at}")
+}
+
+/// Found before a move is planned, nothing changes. Found at the next start,
+/// the app can't open.
+pub(crate) fn no_links(data_dir: &Path) -> CmdResult<()> {
+    if PARTS.iter().any(|n| data_dir.join(n).is_symlink()) {
+        return Err("A library file is a link. Nothing was changed.".into());
+    }
+    Ok(())
+}
+
+pub(crate) fn plan_swap(data_dir: &Path, from: Option<&str>) -> CmdResult<()> {
+    if data_dir.join(MARKER).try_exists().map_err(err)? {
+        return Err("Restart to finish the pending restore.".into());
+    }
+    no_links(data_dir)?;
     write_swap(
         data_dir,
         &Swap {
             from: from.map(str::to_string),
-            keep: format!("{KEPT}{at}"),
+            keep: kept_name(data_dir),
             moved_out: false,
         },
     )
@@ -1128,24 +1140,33 @@ pub(crate) async fn restore_library(
     name: String,
 ) -> CmdResult<()> {
     slow(&state, move |state| {
-        let _alone = alone()?;
-        let _quiet = portable::quiet()?;
-        let dir = data_dir(state);
-        let start = if name.starts_with(KEPT) { KEPT } else { STAGED };
-        let from = own_folder(dir, &name, start)?;
-
-        // The local AI programs must not go on without the app.
-        const BUSY: &str = "The local AI is still working. Try again when it is done.";
-        let mut local = state.local.try_lock().map_err(|_| BUSY)?;
-        let mut embed = state.embed.try_lock().map_err(|_| BUSY)?;
-        *local = gzre_inference::LocalBackendPool::new();
-        *embed = gzre_inference::EmbeddingPool::new();
-        let _storage = state.storage()?;
-        confirm(dir, &from, &state.key)?;
-        plan_swap(dir, Some(&name))?;
-        app.restart()
+        then_restart(&app, state, |_| {
+            let dir = data_dir(state);
+            let start = if name.starts_with(KEPT) { KEPT } else { STAGED };
+            confirm(dir, &own_folder(dir, &name, start)?, &state.key)?;
+            plan_swap(dir, Some(&name))
+        })
     })
     .await
+}
+
+/// Stops the local AI and keeps the rest of the app waiting while the work is
+/// done, then starts the app again. Goes on as before when it can't be done.
+pub(crate) fn then_restart(
+    app: &AppHandle,
+    state: &AppState,
+    work: impl FnOnce(&Storage) -> CmdResult<()>,
+) -> CmdResult<()> {
+    let _alone = alone()?;
+    let _quiet = portable::quiet()?;
+    // The local AI programs must not go on without the app.
+    const BUSY: &str = "The local AI is still working. Try again when it is done.";
+    let mut local = state.local.try_lock().map_err(|_| BUSY)?;
+    let mut embed = state.embed.try_lock().map_err(|_| BUSY)?;
+    *local = gzre_inference::LocalBackendPool::new();
+    *embed = gzre_inference::EmbeddingPool::new();
+    work(&*state.storage()?)?;
+    app.restart()
 }
 
 /// Deletes a library that was set aside, for good.
@@ -1184,17 +1205,23 @@ pub(crate) enum Way {
     /// A backup, and an empty library too when the file can't be read.
     Restore(PathBuf, StorageKey, bool),
     StartEmpty(PathBuf),
+    /// Nothing is known to be wrong with the library.
+    TryAgain(PathBuf),
 }
 
-/// Shown instead of the app when the library can't be opened.
-pub(crate) fn rescue(reason: String, way: Way) -> ! {
+/// The version before, the layout of the library of now, and its key.
+pub(crate) type Back = Option<(Before, Option<i64>, Option<StorageKey>)>;
+
+/// Shown instead of the app when the library can't be opened, or when an
+/// update does not work.
+pub(crate) fn rescue(reason: String, way: Way, back: Back) -> ! {
     let mut context = crate::context();
     context.config_mut().app.windows.clear();
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(move |app| {
             let app = app.handle().clone();
-            std::thread::spawn(move || offer(&app, &reason, way));
+            std::thread::spawn(move || offer(&app, &reason, way, back));
             Ok(())
         })
         .build(context);
@@ -1205,16 +1232,20 @@ pub(crate) fn rescue(reason: String, way: Way) -> ! {
     std::process::exit(1)
 }
 
-fn offer(app: &AppHandle, reason: &str, way: Way) {
+fn offer(app: &AppHandle, reason: &str, way: Way, back: Back) {
     use tauri_plugin_dialog::{
         DialogExt, MessageDialogButtons, MessageDialogKind, MessageDialogResult,
     };
     const BACKUP: &str = "Choose a backup";
     const EMPTY: &str = "Start an empty library…";
+    let title = match way {
+        Way::TryAgain(_) => "The update did not start",
+        _ => "Your library can't be opened",
+    };
     let alert = |text: String| {
         app.dialog()
             .message(text)
-            .title("Your library can't be opened")
+            .title(title)
             .kind(MessageDialogKind::Error)
     };
     let ask = |text: String, yes: &str, no: &str| {
@@ -1222,6 +1253,37 @@ fn offer(app: &AppHandle, reason: &str, way: Way) {
             .buttons(MessageDialogButtons::OkCancelCustom(yes.into(), no.into()))
             .blocking_show()
     };
+    let again = matches!(way, Way::TryAgain(_));
+    if let Some((before, layout, key)) = back {
+        let other = if again {
+            "Start it again"
+        } else {
+            "Other options"
+        };
+        let library = if before.needs_copy(layout) {
+            let can = if layout.is_some() {
+                "can't"
+            } else {
+                "may not be able to"
+            };
+            format!(
+                "The version before {can} read the library of now. Your library from before the update comes back, and the one of now is set aside in Settings, Backups. Internet access, cloud AI and automatic backups will be off. Choose your AI and your backup folder again in Settings."
+            )
+        } else {
+            "Your books and notes stay as they are.".into()
+        };
+        let mut text = format!(
+            "{reason}\n\nThis app was just updated to version {}. You can go back to version {}. {library}",
+            crate::install::VERSION,
+            before.version()
+        );
+        while ask(text, &format!("Go back to {}", before.version()), other) {
+            match before.go_back(layout, key.as_ref()) {
+                Ok(()) => app.restart(),
+                Err(e) => text = e,
+            }
+        }
+    }
     // Comes back only when the learner cancels or it can't be done.
     let start_empty = |dir: &Path, text: &mut String| {
         if ask(START_EMPTY.into(), "Start empty", "Cancel") {
@@ -1244,6 +1306,13 @@ fn offer(app: &AppHandle, reason: &str, way: Way) {
             }
             return app.exit(1);
         }
+        Way::TryAgain(dir) => match crate::install::try_again(&dir) {
+            Ok(()) => app.restart(),
+            Err(e) => {
+                alert(e).blocking_show();
+                return app.exit(1);
+            }
+        },
         _ => {
             alert(reason.into()).blocking_show();
             return app.exit(1);
