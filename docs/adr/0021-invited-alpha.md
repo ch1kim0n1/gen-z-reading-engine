@@ -1,7 +1,7 @@
 # ADR 0021: The invited alpha records its test path on the computer and reports problems as a file the tester sends
 
 Date: 2026-12-20
-Status: Accepted by the owner on 2026-12-20 ("Approve ADR 0021"). Built in PR #196, issue #51. Amended on 2026-12-20 with alpha stats (see "Amendment: alpha stats"), proposed and waiting for the owner's approval.
+Status: Accepted by the owner on 2026-12-20 ("Approve ADR 0021"). Built in PR #196, issue #51. Amended on 2026-12-20 with alpha stats (see "Amendment: alpha stats"), built in PR #198, accepted by the owner on 2026-12-20 ("Approve amendment").
 Related: issue #51 (A01), decision 119, case A-01, ADR 0009, ADR 0016, ADR 0020
 
 ## Problem
@@ -61,4 +61,3 @@ This is a fact sheet, not a scoreboard: no points, streaks, badges or goals (UX1
 
 - The owner approves this ADR, makes the production update key and chooses the group.
 - The "Test and report" page and docs/alpha/TESTERS.md say what a report holds, in the same words as here.
-- The owner approves the amendment.
