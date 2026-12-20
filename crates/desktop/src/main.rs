@@ -28,8 +28,6 @@ mod remind;
 mod research;
 mod shown;
 mod space;
-// Study mode is built in the next step of ADR 0022; until then only tests read it.
-#[cfg(test)]
 mod study;
 mod sync;
 mod translate;
@@ -3805,6 +3803,13 @@ fn main() {
             alpha::tester_path,
             alpha_stats::tester_event,
             alpha_stats::tester_stats,
+            study::study_view,
+            study::study_start,
+            study::study_answer,
+            study::study_done,
+            study::study_minute,
+            study::study_text,
+            study::study_preference,
             alpha::problem_report,
             alpha::save_problem_report,
             install::install_update,

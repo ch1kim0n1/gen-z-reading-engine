@@ -9,6 +9,9 @@ import { Bars, Columns, Waffle } from "./Charts";
 let opened = false;
 /** Counts the window opening once, then each minute it is in front while the
  * learner does something (alpha stats, kept on this computer). */
+/** The study chapter whose text, summary or lesson is on screen (ADR 0022). */
+export const studyOnScreen: { page: number | null; lesson: number | null } = { page: null, lesson: null };
+
 export function useTesterClock() {
   useEffect(() => {
     if (!opened) api.note("session");
@@ -18,7 +21,10 @@ export function useTesterClock() {
     const kinds = ["pointerdown", "keydown", "wheel", "scroll"] as const;
     for (const k of kinds) window.addEventListener(k, seen, { capture: true, passive: true });
     const tick = setInterval(() => {
-      if (document.visibilityState === "visible" && document.hasFocus() && Date.now() - last < 120_000) api.note("minute");
+      if (document.visibilityState !== "visible" || !document.hasFocus() || Date.now() - last >= 120_000) return;
+      api.note("minute");
+      const chapter = studyOnScreen.page ?? studyOnScreen.lesson;
+      if (chapter !== null) api.studyMinute(chapter).catch(() => {});
     }, 60_000);
     return () => {
       clearInterval(tick);
@@ -30,7 +36,7 @@ export function useTesterClock() {
 /** A YYYY-MM-DD date the app kept, read as a day here, not as midnight UTC. */
 const day = (at: string) => new Date(`${at}T00:00`).toLocaleDateString(undefined, { dateStyle: "medium" });
 
-export function ReportSettings() {
+export function ReportSettings({ onStudy }: { onStudy: () => void }) {
   const [path, setPath] = useState<TesterPath | null>(null);
   const [told, setTold] = useState("");
   const [report, setReport] = useState<string | null>(null);
@@ -88,6 +94,20 @@ export function ReportSettings() {
               </li>
             ))}
           </ol>
+        </section>
+      )}
+      {path?.testing && (
+        <section className="setting">
+          <h4>Learning study</h4>
+          <p className="muted">
+            Three chapters of a short book, each learnt a different way, with questions before, right after and seven days later. It helps
+            show whether the app's lessons teach better than reading. Your answers stay on this Mac.
+          </p>
+          <div className="row">
+            <button className="btn" onClick={onStudy}>
+              Open the study
+            </button>
+          </div>
         </section>
       )}
       {path?.testing && <StatsSection />}

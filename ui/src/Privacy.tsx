@@ -221,7 +221,7 @@ export function PrivacySettings({ reason, onStorage }: { reason?: string; onStor
       <section className="setting">
         <h4>Learning history</h4>
         <p className="muted">
-          Quiz answers, checks, your explanations, review questions and what the app noticed about you. Books, lessons, notes, highlights, paths,
+          Quiz answers, checks, your explanations, review questions, learning study answers and what the app noticed about you. Books, lessons, notes, highlights, paths,
           questions you asked and which concepts you have read stay.
         </p>
         <AskFirst

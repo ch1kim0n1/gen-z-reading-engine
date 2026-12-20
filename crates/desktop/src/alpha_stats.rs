@@ -116,7 +116,7 @@ fn now() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
-fn testing() -> bool {
+pub(crate) fn testing() -> bool {
     semver::Version::parse(install::VERSION).is_ok_and(|v| !v.pre.is_empty())
 }
 
