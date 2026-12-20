@@ -72,6 +72,10 @@ fn uses(data_dir: &Path, strays: &[PathBuf]) -> Vec<Use> {
         ),
         ("library", files("foundation.sqlite")),
         ("before_restore", before_restore),
+        (
+            "version_before",
+            folder_size(&data_dir.join(install::FOLDER)),
+        ),
         ("covers", stored("covers")),
         (
             "leftovers",
@@ -240,6 +244,7 @@ mod tests {
         put("assets/sealed/narration/stray", 16);
         put("before-restore-1/foundation.sqlite", 9);
         put("restore-1/foundation.sqlite", 2);
+        put("updates/2.0.0/app/program", 6);
         put("something.else", 1);
         let stray = dir.join("assets/sealed/narration/stray");
         let uses = uses(&dir, std::slice::from_ref(&stray));
@@ -251,6 +256,7 @@ mod tests {
         assert_eq!([of("library"), of("leftovers")], [55, 10 + 8 + 16]);
         assert_eq!(of("covers"), 6000);
         assert_eq!([of("before_restore"), of("other")], [11, 1]);
+        assert_eq!(of("version_before"), 6);
         assert_eq!(uses.iter().map(|u| u.bytes).sum::<u64>(), folder_size(&dir));
 
         // A file an import is writing now stays.

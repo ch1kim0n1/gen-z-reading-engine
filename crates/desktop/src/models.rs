@@ -283,7 +283,7 @@ fn cancelled(id: &str) -> bool {
 
 /// The system's tar: on Windows the built-in bsdtar (reads zip, gz and bz2) by
 /// full path, since another `tar` earlier on PATH may not read zip.
-fn tar() -> std::process::Command {
+pub(crate) fn tar() -> std::process::Command {
     #[cfg(windows)]
     if let Some(root) = std::env::var_os("SystemRoot") {
         let built_in = Path::new(&root).join("System32").join("tar.exe");

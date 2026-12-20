@@ -1405,6 +1405,12 @@
           "date": "2026-12-18",
           "note": "Merged in PR #153. Visual profiles checked by unit tests only. VD01 visual signoff not given",
           "pull_request": 153
+        },
+        {
+          "type": "verification",
+          "date": "2026-12-20",
+          "note": "Owner accepted milestone 0.7 in chat (\"Accept 0.7\"). Open checks in #193. VD01 visual signoff not given separately",
+          "pull_request": 153
         }
       ],
       "visual_direction": [
@@ -1422,7 +1428,15 @@
       ],
       "title": "Versioned backups, recovery and migrations",
       "status": "completed",
-      "evidence": ["docs/evidence/p02/README.md, PR #158. Repair, restore, automatic restart and restore from the damaged-library alert passed. Checks not run are listed in the README. Owner accepted P-02 on 2026-12-18 (\"Accept P-02\"). VD01 signoff not given."],
+      "evidence": [
+        "docs/evidence/p02/README.md, PR #158. Repair, restore, automatic restart and restore from the damaged-library alert passed. Checks not run are listed in the README. Owner accepted P-02 on 2026-12-18 (\"Accept P-02\"). VD01 signoff not given.",
+        {
+          "type": "verification",
+          "date": "2026-12-20",
+          "note": "Owner accepted milestone 0.7 in chat (\"Accept 0.7\"). Open checks in #193. VD01 visual signoff not given separately",
+          "pull_request": 158
+        }
+      ],
       "visual_direction": [
         "VD01"
       ]
@@ -1436,7 +1450,15 @@
       ],
       "title": "Optional encrypted synchronization and self-hosting",
       "status": "completed",
-      "evidence": ["docs/evidence/p03/README.md, PR #159. Case P-03 passed in the desktop app on 2026-12-19. Owner accepted P-03 and P-04 on 2026-12-19 (\"Accept P-03 and P-04\")."]
+      "evidence": [
+        "docs/evidence/p03/README.md, PR #159. Case P-03 passed in the desktop app on 2026-12-19. Owner accepted P-03 and P-04 on 2026-12-19 (\"Accept P-03 and P-04\").",
+        {
+          "type": "verification",
+          "date": "2026-12-20",
+          "note": "Owner accepted milestone 0.7 in chat (\"Accept 0.7\"). Open checks in #193. VD01 visual signoff not given separately",
+          "pull_request": 188
+        }
+      ]
     },
     {
       "id": "P04",
@@ -1448,7 +1470,15 @@
       ],
       "title": "Permission-controlled plugin SDK and runtime",
       "status": "completed",
-      "evidence": ["docs/evidence/p04/README.md, PR #160. Case P-04 passed in the desktop app on 2026-12-19. Owner accepted P-03 and P-04 on 2026-12-19 (\"Accept P-03 and P-04\")."]
+      "evidence": [
+        "docs/evidence/p04/README.md, PR #160. Case P-04 passed in the desktop app on 2026-12-19. Owner accepted P-03 and P-04 on 2026-12-19 (\"Accept P-03 and P-04\").",
+        {
+          "type": "verification",
+          "date": "2026-12-20",
+          "note": "Owner accepted milestone 0.7 in chat (\"Accept 0.7\"). Open checks in #193. VD01 visual signoff not given separately",
+          "pull_request": 160
+        }
+      ]
     },
     {
       "id": "P05",
@@ -1461,7 +1491,15 @@
       ],
       "title": "Accessibility, privacy and storage controls",
       "status": "completed",
-      "evidence": ["docs/evidence/p05/README.md, PR #179. Case P-05 run on macOS except VoiceOver by ear, a full disk and Windows. Owner accepted P-05 on 2026-12-19 (\"Accept P-05\"). ADR 0017 accepted 2026-12-19. VD01 signoff not given."],
+      "evidence": [
+        "docs/evidence/p05/README.md, PR #179. Case P-05 run on macOS except VoiceOver by ear, a full disk and Windows. Owner accepted P-05 on 2026-12-19 (\"Accept P-05\"). ADR 0017 accepted 2026-12-19. VD01 signoff not given.",
+        {
+          "type": "verification",
+          "date": "2026-12-20",
+          "note": "Owner accepted milestone 0.7 in chat (\"Accept 0.7\"). Open checks in #193. VD01 visual signoff not given separately",
+          "pull_request": 179
+        }
+      ],
       "visual_direction": [
         "VD01"
       ]
@@ -1475,8 +1513,16 @@
         "F01"
       ],
       "title": "Signed updater and release channels",
-      "status": "backlog",
-      "evidence": []
+      "status": "completed",
+      "evidence": [
+        "docs/evidence/p06/README.md, PR #191. Case P-06 run on macOS with a test key and a test server in two rounds, the second on the code with all review fixes. Owner accepted P-06 and approved ADR 0020 on 2026-12-20 (\"Accept both\"). Off in release builds until the owner makes a production key.",
+        {
+          "type": "verification",
+          "date": "2026-12-20",
+          "note": "Owner accepted milestone 0.7 in chat (\"Accept 0.7\"). Open checks in #193. VD01 visual signoff not given separately",
+          "pull_request": 191
+        }
+      ]
     },
     {
       "id": "A01",
@@ -1752,5 +1798,5 @@
     ]
   },
   "last_updated": "2026-12-19",
-  "status_note": "0.1, 0.2 and 0.3 owner-accepted (gates #1 to #3 closed). 0.4 in progress: M02, M03 and M05 completed (#128, #127, #132; M-02, M-03, M-05, M-06 owner-accepted, M-07 approved). M04: only the VD01 visual signoff open. M01: M-01 owner-accepted, only the VD01 visual signoff open (needs Figma). 37/53 packages completed. Open: #116, DEC02, DEC03, DEC05. Post-MVP: X01 mobile companion (#122). 0.5: all six packages completed and owner-accepted (V01 #134, V02 #138, V03 #135, V04 #139 and #143, V05 #140, V06 #141); ADR 0007 and ADR 0008 accepted; VD01 signoff given for V01 and V03; gate #5 accepted 2026-12-18. 0.6: D01 to D05 completed (#148), gate #6 accepted 2026-12-18; ADR 0009 accepted; two checks that need the owner's keys and VD01 are open in #150. 0.7: P01 completed (#153); P-01 and ADR 0010 accepted 2026-12-18. P02 completed (#158); P-02 and ADR 0011 accepted 2026-12-18. P03 completed (#159, #188) and P04 completed (#160); P-03 and P-04 accepted 2026-12-19. P05 completed (#179); P-05 and ADR 0017 accepted 2026-12-19."
+  "status_note": "0.1, 0.2 and 0.3 owner-accepted (gates #1 to #3 closed). 0.4 in progress: M02, M03 and M05 completed (#128, #127, #132; M-02, M-03, M-05, M-06 owner-accepted, M-07 approved). M04: only the VD01 visual signoff open. M01: M-01 owner-accepted, only the VD01 visual signoff open (needs Figma). 38/53 packages completed. Open: #116, DEC02, DEC03, DEC05. Post-MVP: X01 mobile companion (#122). 0.5: all six packages completed and owner-accepted (V01 #134, V02 #138, V03 #135, V04 #139 and #143, V05 #140, V06 #141); ADR 0007 and ADR 0008 accepted; VD01 signoff given for V01 and V03; gate #5 accepted 2026-12-18. 0.6: D01 to D05 completed (#148), gate #6 accepted 2026-12-18; ADR 0009 accepted; two checks that need the owner's keys and VD01 are open in #150. 0.7: P01 completed (#153); P-01 and ADR 0010 accepted 2026-12-18. P02 completed (#158); P-02 and ADR 0011 accepted 2026-12-18. P03 completed (#159, #188) and P04 completed (#160); P-03 and P-04 accepted 2026-12-19. P05 completed (#179); P-05 and ADR 0017 accepted 2026-12-19. P06 completed (#191); P-06 and ADR 0020 accepted 2026-12-20. Gate #7 accepted 2026-12-20 (\"Accept 0.7\"); open checks in #193."
 }

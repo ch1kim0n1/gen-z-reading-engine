@@ -3,6 +3,7 @@
 import { ExternalLink, Globe } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { api, type OutsideService } from "./api";
+import { ChannelChoice } from "./Updates";
 
 const SERVICES: Record<OutsideService, { name: string; sends: string }> = {
   arxiv: {
@@ -19,7 +20,7 @@ const SERVICES: Record<OutsideService, { name: string; sends: string }> = {
   },
   github: {
     name: "Check for new versions",
-    sends: "A question to GitHub for the list of this app's versions, when the app starts and every 6 hours. GitHub sees your internet address, as any website does. Nothing is downloaded or installed.",
+    sends: "A question to GitHub for the list of this app's versions, when the app starts and every 6 hours. GitHub sees your internet address, as any website does. Nothing is downloaded or installed until you ask for it.",
   },
 };
 
@@ -87,6 +88,7 @@ export function OutsideSettings({ fail }: { fail: (e: unknown) => void }) {
             </span>
             <input type="checkbox" role="switch" className="switch" checked={on.includes(s)} onChange={(e) => allow(s, e.target.checked)} />
           </label>
+          {s === "github" && on.includes(s) && <ChannelChoice fail={fail} />}
         </section>
       ))}
     </>
