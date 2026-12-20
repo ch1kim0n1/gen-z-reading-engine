@@ -2,6 +2,14 @@
 
 Date: 2026-12-19. Phase: milestone 0.6 accepted, 0.7 in progress (P01, P02 and P05 accepted). Milestones 0.1 to 0.3, 0.5 and 0.6 signed off (gates #1, #2, #3, #5 and #6 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
 
+## 2026-12-19: should files on the disk be encrypted (Claude, branch agent/encrypt-files-adr, issue #181)
+
+- ADR 0018 is proposed and waits for the owner. It covers book files, recordings, pictures and covers. The app has not changed and no library was moved.
+- Do not build it before the owner approves. If the owner says no, the next release note should say "encrypted notes, lessons and backups".
+- Found on the way, true today: when the keychain entry is missing, the app makes a new key without a word and then can't open the library. Only a backup or Quit is offered, and backups need the lost key too. The ADR makes fixing this part of the build.
+- Also true today: the database version is written into every record, so raising it makes older apps refuse new library copies (`crates/desktop/src/portable.rs`, `Opened::data`).
+- Measurements and checks not run: docs/evidence/file-encryption.
+
 ## 2026-12-19: privacy, storage and accessibility (Claude, branch agent/p05-privacy, issue #49)
 
 - Every AI request goes through `generate` or `ask_ai` in `crates/desktop/src/main.rs` with the ids of the books it is about. Pass them all: a book in a kept collection is refused there. A prompt made from many books drops the kept ones first (`privacy::left_out`). A request with the learner profile in it goes through `ask_ai` with `profile` true.
