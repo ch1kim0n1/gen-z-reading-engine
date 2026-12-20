@@ -246,27 +246,28 @@ pub(crate) fn fetch(
 const MAX_PICTURE_BYTES: u64 = 2 * 1024 * 1024;
 
 /// A catalog's own cover or thumbnail. Kept on this computer only while an
-/// accepted source or an attached video shows it.
+/// accepted source or an attached video shows it. Gives its address.
 #[tauri::command]
 pub(crate) async fn outside_picture(
     state: State<'_, Shared>,
     service: Service,
     id: String,
-) -> CmdResult<tauri::ipc::Response> {
+) -> CmdResult<String> {
     let shared = Arc::clone(state.inner());
     tauri::async_runtime::spawn_blocking(move || {
         let url = picture_url(service, &id).ok_or("Unknown picture.")?;
         let place = picture_place(service, &id);
-        if let Ok(bytes) = shared.assets.read(&place) {
-            return Ok(tauri::ipc::Response::new(bytes));
+        if shared.assets.read(&place).is_ok() {
+            return Ok(shared.shown.place(&place));
         }
         let bytes = get(&shared, service, &url, "picture", MAX_PICTURE_BYTES)?;
         // Held while the file is written: a removal deletes what nothing shows.
         let storage = shared.storage()?;
         if shown_pictures(&storage)?.contains(&place) {
             shared.assets.put(&place, &bytes).map_err(err)?;
+            return Ok(shared.shown.place(&place));
         }
-        Ok(tauri::ipc::Response::new(bytes))
+        Ok(shared.shown.bytes(&place, bytes))
     })
     .await
     .map_err(err)?

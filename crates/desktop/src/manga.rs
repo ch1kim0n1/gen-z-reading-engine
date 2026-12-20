@@ -911,20 +911,17 @@ fn draw_page(
     Ok(())
 }
 
-/// A drawn page or sheet, by its digest.
+/// The address of a drawn page or sheet, by its digest.
 #[tauri::command]
-pub(crate) fn comic_image(
-    state: State<'_, Shared>,
-    digest: String,
-) -> CmdResult<tauri::ipc::Response> {
+pub(crate) fn comic_image(state: State<'_, Shared>, digest: String) -> CmdResult<String> {
     if !portable::is_hash(&digest) {
         return Err("Unknown image.".into());
     }
-    let bytes = state
-        .assets
-        .read(&art_place(&digest))
-        .map_err(|_| "This drawing's file is missing.".to_string())?;
-    Ok(tauri::ipc::Response::new(bytes))
+    let place = art_place(&digest);
+    if !state.assets.has(&place) {
+        return Err("This drawing's file is missing.".into());
+    }
+    Ok(state.shown.place(&place))
 }
 
 #[derive(Serialize)]

@@ -22,6 +22,7 @@ mod profile;
 mod provider;
 mod remind;
 mod research;
+mod shown;
 mod space;
 mod sync;
 mod translate;
@@ -96,6 +97,8 @@ struct AppState {
     embed: Mutex<gzre_inference::EmbeddingPool>,
     /// Wakes the search indexer (see `index_library`).
     index_tx: Mutex<Option<std::sync::mpsc::Sender<()>>>,
+    /// The addresses the window loads pictures and sound from.
+    shown: shown::Shown,
 }
 
 /// Holds a lesson key in `in_flight` until dropped (also on error or panic).
@@ -170,6 +173,7 @@ impl AppState {
             ocr: Mutex::new(HashMap::new()),
             embed: Mutex::new(gzre_inference::EmbeddingPool::new()),
             index_tx: Mutex::new(None),
+            shown: shown::Shown::default(),
         })
     }
 
@@ -1942,14 +1946,10 @@ fn edit_highlight(
     Ok(all)
 }
 
-/// One PDF page as the printed page looks (PNG bytes), 1-based.
+/// The address of one PDF page as the printed page looks, 1-based.
 // ponytail: reopens the PDF per page; cache the document if paging feels slow.
 #[tauri::command]
-async fn page_image(
-    state: State<'_, Shared>,
-    book_id: String,
-    page: usize,
-) -> CmdResult<tauri::ipc::Response> {
+async fn page_image(state: State<'_, Shared>, book_id: String, page: usize) -> CmdResult<String> {
     let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let engine = state
@@ -1969,6 +1969,10 @@ async fn page_image(
                     .to_string(),
             );
         }
+        let name = format!("page {page} of {}", record.asset_digest);
+        if let Some(address) = state.shown.again(&name) {
+            return Ok(address);
+        }
         let bytes = book_file(&state.assets, &record)?;
         let image =
             gzre_ingestion::rasterize_pdf_page(&engine, &bytes, page.saturating_sub(1), 1800)
@@ -1977,7 +1981,7 @@ async fn page_image(
         image
             .write_to(&mut png, image::ImageFormat::Png)
             .map_err(err)?;
-        Ok(tauri::ipc::Response::new(png.into_inner()))
+        Ok(state.shown.bytes(&name, png.into_inner()))
     })
     .await
     .map_err(err)?
@@ -2011,9 +2015,9 @@ fn keep_cover(
 }
 
 /// The book's cover: an EPUB's own cover image, or a PDF's first page,
-/// rendered once and kept next to the stored book.
+/// rendered once and kept next to the stored book. Gives its address.
 #[tauri::command]
-async fn book_cover(state: State<'_, Shared>, book_id: String) -> CmdResult<tauri::ipc::Response> {
+async fn book_cover(state: State<'_, Shared>, book_id: String) -> CmdResult<String> {
     let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let record = load(&*state.storage()?, &book_id)?;
@@ -2021,8 +2025,8 @@ async fn book_cover(state: State<'_, Shared>, book_id: String) -> CmdResult<taur
             return Err("No cover: the original file was removed.".to_string());
         }
         let cached = cover_place(&record.asset_digest);
-        if let Ok(bytes) = state.assets.read(&cached) {
-            return Ok(tauri::ipc::Response::new(bytes));
+        if state.assets.read(&cached).is_ok() {
+            return Ok(state.shown.place(&cached));
         }
         let book = book_file(&state.assets, &record)?;
         let cover = match record.format {
@@ -2045,7 +2049,11 @@ async fn book_cover(state: State<'_, Shared>, book_id: String) -> CmdResult<taur
         };
         let storage = state.storage()?;
         keep_cover(&storage, &state.assets, &book_id, &cached, &cover)?;
-        Ok(tauri::ipc::Response::new(cover))
+        Ok(if state.assets.has(&cached) {
+            state.shown.place(&cached)
+        } else {
+            state.shown.bytes(&cached, cover)
+        })
     })
     .await
     .map_err(err)?
@@ -3607,6 +3615,19 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .manage(state.clone())
+        .register_asynchronous_uri_scheme_protocol(shown::SCHEME, {
+            let state = state.clone();
+            move |from, request, responder| {
+                let ours = from.webview_label() == "main";
+                let state = state.clone();
+                tauri::async_runtime::spawn_blocking(move || {
+                    // No address is empty, so another window gets "not found".
+                    let path = if ours { request.uri().path() } else { "" };
+                    let headers = request.headers();
+                    responder.respond(shown::answer(&state.shown, &state.assets, path, headers));
+                });
+            }
+        })
         .setup(move |app| {
             remind::start(app.handle().clone(), state.clone());
             backup::start(app.handle().clone(), state);

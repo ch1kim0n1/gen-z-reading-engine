@@ -284,22 +284,20 @@ pub(crate) fn delete_narration(state: State<'_, Shared>, id: String) -> CmdResul
     forget(&mut *state.storage()?, &state.assets, |n| n.id == id)
 }
 
-/// One clip's WAV file.
+/// The address of one clip's WAV file.
 #[tauri::command]
-pub(crate) async fn narration_audio(
-    state: State<'_, Shared>,
-    digest: String,
-) -> CmdResult<tauri::ipc::Response> {
+pub(crate) async fn narration_audio(state: State<'_, Shared>, digest: String) -> CmdResult<String> {
     if !portable::is_hash(&digest) {
         return Err("Unknown audio.".into());
     }
     let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
+        let place = place(&digest);
         state
             .assets
-            .read(&place(&digest))
-            .map(tauri::ipc::Response::new)
-            .map_err(|_| "That audio file is missing. Make it again.".to_string())
+            .read(&place)
+            .map_err(|_| "That audio file is missing. Make it again.")?;
+        Ok(state.shown.place(&place))
     })
     .await
     .map_err(err)?

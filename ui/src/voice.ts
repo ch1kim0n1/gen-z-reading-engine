@@ -70,9 +70,7 @@ export function say(
   let wake = () => {};
   const audio = new Audio();
   const clip = (i: number): Promise<string> =>
-    i < texts.length && texts[i].trim()
-      ? api.speak(p.engine, texts[i], p.rate).then((b) => URL.createObjectURL(new Blob([b], { type: "audio/wav" })))
-      : Promise.resolve("");
+    i < texts.length && texts[i].trim() ? api.speak(p.engine, texts[i], p.rate) : Promise.resolve("");
   (async () => {
     // The next part is synthesized while the current one plays.
     let next = clip(0);
@@ -88,7 +86,6 @@ export function say(
         audio.onended = audio.onerror = () => done();
         audio.play().catch(() => done());
       });
-      URL.revokeObjectURL(url);
     }
     onEnd();
   })().catch(onEnd);

@@ -599,10 +599,7 @@ const covers = new Map<string, Promise<string | null>>();
 const coverUrl = (bookId: string) => {
   let hit = covers.get(bookId);
   if (!hit) {
-    hit = api.bookCover(bookId).then(
-      (bytes) => URL.createObjectURL(new Blob([bytes])),
-      () => null,
-    );
+    hit = api.bookCover(bookId).catch(() => null);
     covers.set(bookId, hit);
   }
   return hit;
@@ -626,6 +623,8 @@ export const coverColor = (bookId: string) => {
 };
 async function mainColor(url: string): Promise<CoverColor | null> {
   const img = new Image();
+  // Without this the canvas can't be read: the cover has another address than the page.
+  img.crossOrigin = "anonymous";
   img.src = url;
   await img.decode().catch(() => null);
   if (!img.naturalWidth) return null;

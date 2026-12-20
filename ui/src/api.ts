@@ -609,7 +609,7 @@ export const api = {
   modelsFolder: () => invoke<string>("models_folder"),
   memoryGb: () => invoke<number>("memory_gb"),
   /** A WAV file of `text` read by installed voice model `id`. */
-  speak: (id: string, text: string, speed: number) => invoke<ArrayBuffer>("speak", { id, text, speed }),
+  speak: (id: string, text: string, speed: number) => invoke<string>("speak", { id, text, speed }),
   /** Text from 16 kHz mono samples, by installed speech model `id`. */
   transcribe: (id: string, samples: number[]) => invoke<string>("transcribe", { id, samples }),
   books: () => invoke<BookCard[]>("books"),
@@ -694,7 +694,7 @@ export const api = {
   conceptPages: (bookId: string, chapter: number, concept: number) =>
     invoke<{ start: number; end: number }>("concept_pages", { bookId, chapter, concept }),
   /** The printed page as a PNG (PDF only). */
-  pageImage: (bookId: string, page: number) => invoke<ArrayBuffer>("page_image", { bookId, page }),
+  pageImage: (bookId: string, page: number) => invoke<string>("page_image", { bookId, page }),
   rewriteBlock: (bookId: string, chapter: number, concept: number, index: number, deeper: boolean, readFirst = false) =>
     invoke<Lesson>("rewrite_block", { bookId, chapter, concept, index, deeper, readFirst }),
   amendLesson: (bookId: string, chapter: number, concept: number, question: string, phrase: string | null, after: number, readFirst = false) =>
@@ -717,12 +717,12 @@ export const api = {
     invoke<ComicPage[]>("comic_pages", { bookId, chapter, concept }),
   drawComicPage: (bookId: string, chapter: number, concept: number, page: number) =>
     invoke<void>("draw_comic_page", { bookId, chapter, concept, page }),
-  comicImage: (digest: string) => invoke<ArrayBuffer>("comic_image", { digest }),
+  comicImage: (digest: string) => invoke<string>("comic_image", { digest }),
   narrations: (bookId: string, chapter: number, concept: number, readFirst = false) =>
     invoke<Narration[]>("narrations", { bookId, chapter, concept, readFirst }),
   narrate: (bookId: string, chapter: number, concept: number, readFirst: boolean, mode: NarrationMode, engine: string, voice: string) =>
     invoke<Narration>("narrate", { bookId, chapter, concept, readFirst, mode, engine, voice }),
-  narrationAudio: (digest: string) => invoke<ArrayBuffer>("narration_audio", { digest }),
+  narrationAudio: (digest: string) => invoke<string>("narration_audio", { digest }),
   audioLibrary: () => invoke<AudioLibrary>("audio_library"),
   saveAudioLimit: (limitMb: number) => invoke<void>("save_audio_limit", { limitMb }),
   deleteNarration: (id: string) => invoke<void>("delete_narration", { id }),
@@ -744,7 +744,7 @@ export const api = {
     invoke<OutsideService[]>("allow_outside", { service, allowed }),
   newerVersion: () => invoke<Newer | null>("newer_version"),
   openPage: (url: string) => invoke<void>("open_page", { url }),
-  outsidePicture: (service: OutsideService, id: string) => invoke<ArrayBuffer>("outside_picture", { service, id }),
+  outsidePicture: (service: OutsideService, id: string) => invoke<string>("outside_picture", { service, id }),
   findSources: (topic: string, why: string, words: string) =>
     invoke<{ sources: SuggestedSource[]; problems: string[] }>("find_sources", { topic, why, words }),
   acceptSource: (topic: string, suggested: SuggestedSource) => invoke<void>("accept_source", { topic, suggested }),
@@ -785,7 +785,7 @@ export const api = {
     invoke<(Lesson | null)[]>("chapter_lessons", { bookId, chapter }),
   pageConcepts: (bookId: string) => invoke<ConceptLink[]>("page_concepts", { bookId }),
   galaxy: () => invoke<Galaxy>("galaxy"),
-  bookCover: (bookId: string) => invoke<ArrayBuffer>("book_cover", { bookId }),
+  bookCover: (bookId: string) => invoke<string>("book_cover", { bookId }),
   pagePassages: (bookId: string, page: number) => invoke<Passage[]>("page_passages", { bookId, page }),
   highlights: (bookId: string) => invoke<Highlight[]>("highlights", { bookId }),
   addHighlight: (bookId: string, page: number, text: string) =>
