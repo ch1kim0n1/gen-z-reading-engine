@@ -4,8 +4,8 @@ Date: 2026-12-20. Phase: 0.8 started, A01 tester side and alpha stats built (#51
 
 ## 2026-12-20: alpha study protocol (Claude, branch agent/a02-study-adr, issue #52)
 
-- The owner accepted ADR 0022 on 2026-12-20 ("Approve with B"): written answers travel in the report and are scored blind by a person (option B); O06 is answered for the alpha. Still open: the owner's check that chapters I, II and IV are of similar difficulty, done with the study content.
-- Study content drafted in `crates/desktop/study/art-of-war.json` (status line says draft). Its "for_the_owner" list names what to check. `crates/desktop/src/study.rs` is compiled for tests only until study mode uses it. The EPUB (Project Gutenberg 132) is not in the repository: step 2 adds it with the Gutenberg licence and name removed.
+- The owner accepted ADR 0022 on 2026-12-20 ("Approve with B"): written answers travel in the report and are scored blind by a person (option B); O06 is answered for the alpha. The owner accepted the study content on 2026-12-20 ("Approve content"), including the chapter match.
+- Study content drafted in `crates/desktop/study/art-of-war.json` (accepted; its status line says so). Its "for_the_owner" list names what to check. `crates/desktop/src/study.rs` is compiled for tests only until study mode uses it. The EPUB (Project Gutenberg 132) is not in the repository: step 2 adds it with the Gutenberg licence and name removed.
 - The study has to be in the beta.2 build: the 7-day test runs on the tester's Mac. Build order after approval: study content (summaries, question sets, rubrics, for the owner to check), study mode, then the report section, the summary script and the A03 measurements.
 - Chapter lengths in the ADR are rough counts from the EPUB text, translator's notes included.
 
