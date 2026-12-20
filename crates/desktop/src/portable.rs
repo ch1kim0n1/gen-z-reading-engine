@@ -675,9 +675,12 @@ fn write(packed: &Packed, assets: &AssetStore, sharing: bool, path: &Path) -> Cm
         zip.start_file(MANIFEST, options).map_err(err)?;
         zip.write_all(&manifest).map_err(err)?;
         let file = zip.finish().map_err(err)?.into_inner().map_err(err)?;
-        file.sync_all().map_err(err)?;
+        crate::settle(&file).map_err(err)?;
+        let bytes = file.metadata().map_err(err)?.len();
+        // A network folder refuses to rename a file that is still open.
+        drop(file);
         std::fs::rename(&part, path).map_err(err)?;
-        Ok(file.metadata().map_err(err)?.len())
+        Ok(bytes)
     };
     work().map_err(|e| {
         let _ = std::fs::remove_file(&part);

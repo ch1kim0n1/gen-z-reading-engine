@@ -23,7 +23,7 @@ export function NoteSync() {
   const reset = () => { setVersions([]); setMessage(""); };
   return <>
     <h3>Note sync</h3>
-    <p className="sub">Sync one passage note at a time. Choose the same highlight and a dedicated shared folder on both computers.</p>
+    <p className="sub">Sync one passage note at a time. Choose the same highlight on both computers, and one shared folder for each passage.</p>
     <section className="setting">
       {!note ? <p>Highlight a passage in a book to get started.</p> : <>
         <label>Passage
@@ -35,11 +35,11 @@ export function NoteSync() {
         <p className="copy-path">{note.text || "(Empty note)"}</p>
         <p>Save the recovery key separately. Anyone with the key, matching passage and folder can read and add revisions. Closing this panel clears the key.</p>
         <label>Recovery key
-          <input type={show ? "text" : "password"} autoComplete="off" spellCheck={false} maxLength={64} value={secret} disabled={busy}
+          <input className="sync-key" type={show ? "text" : "password"} autoComplete="off" spellCheck={false} maxLength={64} value={secret} disabled={busy}
             onChange={e => {setSecret(e.target.value.trim()); reset();}} />
         </label>
         <div className="row">
-          <button className="btn ghost" disabled={busy || !!secret} onClick={() => run(async () => {
+          <button className="btn ghost" disabled={busy} aria-disabled={!!secret} onClick={() => secret || run(async () => {
             setSecret(await invoke<string>("sync_key")); setShow(true);
           })}>Create key</button>
           <button className="btn ghost" onClick={() => setShow(!show)}>{show ? "Hide key" : "Show key"}</button>

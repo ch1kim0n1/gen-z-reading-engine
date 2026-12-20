@@ -3034,6 +3034,7 @@ dependencies = [
  "gzre-teaching",
  "hex",
  "image",
+ "nix",
  "ring",
  "semver",
  "serde",

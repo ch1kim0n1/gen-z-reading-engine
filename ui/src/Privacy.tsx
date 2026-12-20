@@ -7,10 +7,11 @@ import { count } from "./Copy";
 import { OlderFilesSection } from "./OlderFiles";
 
 /** A button that asks once more before it acts. Focus follows the question. */
-export function AskFirst({ label, ask, yes, onYes }: {
+export function AskFirst({ label, ask, yes, disabled, onYes }: {
   label: ReactNode;
   ask: string;
   yes: string;
+  disabled?: boolean;
   onYes: () => void;
 }) {
   const [asking, setAsking] = useState(false);
@@ -22,7 +23,7 @@ export function AskFirst({ label, ask, yes, onYes }: {
   }, [asking]);
   if (!asking)
     return (
-      <button ref={opener} className="btn ghost danger" onClick={() => setAsking(true)}>
+      <button ref={opener} className="btn ghost danger" disabled={disabled} onClick={() => setAsking(true)}>
         {label}
       </button>
     );
@@ -33,7 +34,7 @@ export function AskFirst({ label, ask, yes, onYes }: {
         <button className="btn" autoFocus aria-describedby="ask-first" onClick={() => setAsking(false)}>
           Cancel
         </button>
-        <button className="btn ghost danger" onClick={() => (setAsking(false), onYes())}>
+        <button className="btn ghost danger" disabled={disabled} onClick={() => (setAsking(false), onYes())}>
           {yes}
         </button>
       </div>

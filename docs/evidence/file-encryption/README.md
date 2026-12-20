@@ -130,4 +130,4 @@ The new build was bundled as its own app (`Reading Sealed Smoke`, identifier `de
 
 ## Checks on this branch
 
-`cargo fmt --all -- --check` and `cargo clippy --offline --workspace --all-targets -- -D warnings` exit 0. `cargo test --offline --workspace` in three parts: 299 passed, 0 failed, 10 ignored. The ignored full-disk test and the system voice test pass when run alone. `npm run build` in `ui` passes.
+`cargo fmt --all -- --check` and `cargo clippy --offline --workspace --all-targets -- -D warnings` exit 0. `cargo test --offline --workspace` in three parts, after merging origin/main at 25ee7a7: 300 passed, 0 failed, 10 ignored. The ignored full-disk test and the system voice test pass when run alone. `npm run build` in `ui` passes.

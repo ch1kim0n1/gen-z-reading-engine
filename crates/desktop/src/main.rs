@@ -76,6 +76,25 @@ fn err(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
+/// Waits until a file is on the disk. macOS refuses the strongest form of that
+/// on many network folders, so those get the ordinary one. Any other error
+/// counts: asking again could hide a failed write.
+fn settle(file: &std::fs::File) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        use nix::errno::Errno;
+        file.sync_all()
+            .or_else(|e| match e.raw_os_error().map(Errno::from_raw) {
+                Some(Errno::ENOTTY | Errno::ENOTSUP | Errno::EINVAL | Errno::ENODEV) => {
+                    Ok(nix::unistd::fsync(file)?)
+                }
+                _ => Err(e),
+            })
+    }
+    #[cfg(not(unix))]
+    file.sync_all()
+}
+
 struct AppState {
     db_path: PathBuf,
     key: StorageKey,
@@ -3810,6 +3829,15 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    /// `/dev/null` refuses the strong form, as a network folder does.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_folder_without_the_strong_sync_still_saves() {
+        let file = std::fs::File::open("/dev/null").unwrap();
+        assert!(file.sync_all().is_err());
+        crate::settle(&file).unwrap();
+    }
+
     use super::*;
 
     fn place_of(digest: &str) -> String {
