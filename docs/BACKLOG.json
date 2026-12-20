@@ -1552,7 +1552,8 @@
       "title": "Compare learning outcomes against reading and summaries",
       "status": "in_progress",
       "evidence": [
-        "docs/adr/0022-alpha-study.md proposed 2026-12-20: reading, a standard summary and the app's lesson on three matched chapters of The Art of War, crossed in a Latin square, with tests before, right after and 7 days later, inside the beta.2 build. Also lists the A03 measurements. Accepted by the owner on 2026-12-20 (\"Approve with B\"): written answers travel in the report for blind scoring; answers O06. Chapter difficulty check waits for the study content. No code yet."
+        "docs/adr/0022-alpha-study.md proposed 2026-12-20: reading, a standard summary and the app's lesson on three matched chapters of The Art of War, crossed in a Latin square, with tests before, right after and 7 days later, inside the beta.2 build. Also lists the A03 measurements. Accepted by the owner on 2026-12-20 (\"Approve with B\"): written answers travel in the report for blind scoring; answers O06. Chapter difficulty check waits for the study content. No code yet.",
+        "Study content drafted 2026-12-20 in crates/desktop/study/art-of-war.json for the owner's check: three summaries (309 to 328 words), 15 questions per chapter (3 before, 6 right after, 6 later) with 0 to 2 point rubrics for written answers, and three orders crossing chapters and conditions. crates/desktop/src/study.rs tests its shape (test builds only). Not approved; the book file is not in the repository yet."
       ]
     },
     {
