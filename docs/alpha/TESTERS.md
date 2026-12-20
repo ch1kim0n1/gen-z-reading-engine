@@ -7,6 +7,7 @@ Thank you for testing. This is a test version for a small group the owner invite
 - You need a Mac with Apple silicon (M1 or later) and macOS 13.3 or later.
 - Use books you own or that are free to use. The app keeps them on your Mac.
 - The app sends nothing about how you use it. Nobody sees your books, notes or reports unless you send them yourself.
+- This test version counts how you use it, on your Mac only: see "Your test in numbers" below.
 - You can stop at any time. To leave the test, quit the app and move it to the Bin. Your library stays in `~/Library/Application Support/dev.GenZReadingEngine.Gen-Z-Reading-Engine/` until you delete that folder too.
 
 ## Install
@@ -30,6 +31,10 @@ Try each step once. On a test version, Settings, "Test and report" shows which o
 
 Set up the AI first: on this computer, or a cloud provider with your own key and spending limit. A cloud provider receives text from your book for each lesson or answer. Settings, Privacy shows what left your computer.
 
+## Your test in numbers
+
+Settings, "Test and report" shows what this test version counted on your Mac: days and minutes you used it, lessons opened and read to the end, cited places opened, questions asked, quiz answers right and wrong on the first try, how long each test step took from the first start, and how fast the AI answered and how much memory it used. It counts no book text, titles, questions, answers or notes. The counts go into a report only when you save one, and you can read or delete them there first.
+
 ## When something goes wrong
 
 1. Open Settings, "Test and report".
@@ -38,6 +43,6 @@ Set up the AI first: on this computer, or a cloud provider with your own key and
 4. Press "Save report" and pick where the file goes.
 5. Send the file to the person who invited you, the way the invitation says.
 
-What a report holds: the app and macOS version, the kind of processor, which versions you hear of, whether the AI runs on this computer, in the cloud or is not set up, how many books and lessons you have, the days you did each test step, where and when the app showed an error since the window opened (the last twenty, not their words), and what you wrote. It holds no book text, notes, keys or addresses unless you write them in. If an error message helps, copy it into what you write, after checking that it holds nothing private.
+What a report holds: the app and macOS version, the kind of processor, which versions you hear of, whether the AI runs on this computer, in the cloud or is not set up, how many books and lessons you have, the days you did each test step, the counts under "Your test in numbers", where and when the app showed an error since the window opened (the last twenty, not their words), and what you wrote. It holds no book text, notes, keys or addresses unless you write them in. If an error message helps, copy it into what you write, after checking that it holds nothing private.
 
 Stop testing and tell the owner at once if you lose data, a citation sends you to the wrong place, the app spends money you did not ask it to, or it does not start.

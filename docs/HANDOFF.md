@@ -1,6 +1,14 @@
 # Current agent handoff
 
-Date: 2026-12-20. Phase: 0.8 started, A01 tester side built (#51). Milestone 0.7 accepted on 2026-12-20 ("Accept 0.7"), open checks in #193. Milestones 0.1 to 0.3 and 0.5 to 0.7 signed off (gates #1, #2, #3, #5, #6 and #7 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
+Date: 2026-12-20. Phase: 0.8 started, A01 tester side and alpha stats built (#51). Milestone 0.7 accepted on 2026-12-20 ("Accept 0.7"), open checks in #193. Milestones 0.1 to 0.3 and 0.5 to 0.7 signed off (gates #1, #2, #3, #5, #6 and #7 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
+
+## 2026-12-20: alpha stats (Claude, branch agent/a01-stats, issue #51)
+
+- `crates/desktop/src/alpha_stats.rs` counts on test versions only: `tester-stats-v1` (first start, first time of each step, counts by the tester's day, 120 days) and `tester-ai-v1` (last 300 AI answers). The page sends events through `api.note` (`ui/src/api.ts`); `mark_tester_step` is gone, `tester_event` replaces it and still marks the path.
+- AI answers are timed in `ask_ai` (`main.rs`). Local memory is the engines' RSS from `ps`, read after the answer. A local model outside the app's list is "a model file"; a cloud model is "a cloud provider". New AI task kinds need a name in `task_label`, or they show as "Other (kind)".
+- Active minutes need the window in front (`useTesterClock` in `ui/src/Report.tsx`), so a background drill shows 0.
+- The report adds a "Stats" part and one JSON line after "Stats as data". `scripts/alpha-stats.py FOLDER OUT.html` merges the reports; it skips a file whose data line was edited away or broken.
+- The ADR 0021 amendment waits for the owner's approval. Evidence: docs/evidence/a01, "Alpha stats".
 
 ## 2026-12-20: invited alpha, tester side (Claude, branch agent/a01-alpha, issue #51)
 

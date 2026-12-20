@@ -1,7 +1,7 @@
 # ADR 0021: The invited alpha records its test path on the computer and reports problems as a file the tester sends
 
 Date: 2026-12-20
-Status: Accepted by the owner on 2026-12-20 ("Approve ADR 0021"). Built in PR #196, issue #51.
+Status: Accepted by the owner on 2026-12-20 ("Approve ADR 0021"). Built in PR #196, issue #51. Amended on 2026-12-20 with alpha stats (see "Amendment: alpha stats"), proposed and waiting for the owner's approval.
 Related: issue #51 (A01), decision 119, case A-01, ADR 0009, ADR 0016, ADR 0020
 
 ## Problem
@@ -39,9 +39,26 @@ What the report holds:
 
 - **Sending reports from the app.** It would be a new address, a new transmission and a server to run. A file the tester attaches to a message gives the owner the same text.
 - **Crash reporting services.** They send data the tester cannot read first.
-- **Timings in the report.** Case A-03 measures speed and memory on purpose, with its own consent.
+- **Timings in the report.** Case A-03 measures speed and memory on purpose, with its own consent. Reversed by the amendment below, at the owner's request.
+
+## Amendment: alpha stats (2026-12-20)
+
+The owner asked for detailed stats from the alpha, to review how testers used the app and how the AI ran. Asked how they should travel, the owner chose "In the report file": the app counts on the tester's computer, shows the counts on the "Test and report" page, and adds them to the report the tester reads and saves. Asked what to count, the owner chose journey timings, usage and AI performance, and not errors beyond the list above. Nothing new is sent, the gate in `outside.rs` is unchanged, and the limits above still hold.
+
+What the app counts, on test versions only, in the library on this computer:
+
+- **Journey timings:** the time of the first start of a test version, and the time each step of the test path was first done. The page and the report show minutes from the first start to each step.
+- **Usage, by the tester's day:** times the window opened, minutes with the window in front and the tester doing something in the last two minutes, lessons opened, lessons read to the end the first time, cited places opened, follow-up questions asked, books added, lessons continued from Home (on any day), and quiz answers right and wrong on the first try. The last 120 days are kept.
+- **AI performance, per answer:** what the answer was for (a lesson, a chapter map, a question and so on), local or cloud, the model's name from the app's list (any other local file is "a model file"; a cloud model is "a cloud provider"), seconds from asking to the answer, tokens written per second, and the memory the local engines used after the answer, read from the system's process list. The last 300 answers are kept.
+
+Never counted: prompts, answers, book text, titles, questions, notes, file paths, cloud addresses or cloud model names.
+
+The report gains a "Stats" part in plain lines, then the same counts once as one line of data, so `scripts/alpha-stats.py` can merge the files the testers send into one page for the owner. That page numbers testers by file order and holds no names. Finished versions keep the test path as before and count nothing else.
+
+This is a fact sheet, not a scoreboard: no points, streaks, badges or goals (UX19).
 
 ## What follows
 
 - The owner approves this ADR, makes the production update key and chooses the group.
 - The "Test and report" page and docs/alpha/TESTERS.md say what a report holds, in the same words as here.
+- The owner approves the amendment.

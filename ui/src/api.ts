@@ -19,10 +19,31 @@ const invoke = <T>(command: string, args?: Record<string, unknown>): Promise<T> 
   });
 export type TesterStep = "book" | "lesson" | "source" | "question" | "return";
 export type TesterPath = { testing: boolean; steps: { step: TesterStep; label: string; done: string | null }[] };
-/** A step of the test path was done. A failure to note it is not the learner's problem, so it is not shown. */
-const walked = <T>(step: TesterStep, result: T): T => {
+/** What the alpha stats count (crates/desktop/src/alpha_stats.rs): the steps, and these. */
+export type TesterEvent = TesterStep | "session" | "minute" | "finished" | "right" | "wrong";
+export type TesterDay = {
+  sessions: number;
+  minutes: number;
+  books: number;
+  lessons: number;
+  citations: number;
+  questions: number;
+  returns: number;
+  finished: number;
+  right: number;
+  wrong: number;
+};
+export type TesterStats = {
+  testing: boolean;
+  journey: { step: TesterStep; label: string; minutes: number | null }[];
+  days: [string, TesterDay][];
+  total: TesterDay;
+  ai: { task: string; label: string; local: boolean; model: string; runs: number; seconds: number; tokens_per_second: number | null; memory_mb: number | null }[];
+};
+/** Something the alpha counts happened. Kept on this computer; a failure to note it is not the learner's problem, so it is not shown. */
+const noted = <T>(event: TesterEvent, result: T): T => {
   // The learner's own date: "a later day" means theirs. en-CA writes it as 2026-12-20.
-  call("mark_tester_step", { step, day: new Date().toLocaleDateString("en-CA") }).catch(() => {});
+  call("tester_event", { event, day: new Date().toLocaleDateString("en-CA") }).catch(() => {});
   return result;
 };
 /** The learner may have left and opened the page again while the AI worked:
@@ -647,7 +668,7 @@ export const api = {
   deleteKeptLibrary: (name: string) => invoke<Backups>("delete_kept_library", { name }),
   openCopy: () => invoke<ComingCopy | null>("open_library_copy"),
   bringInCopy: (path: string) => invoke<{ books: number; here: string[] }>("bring_in_library_copy", { path }),
-  importBook: (path: string) => invoke<BookCard>("import_book_file", { path }).then((b) => (b.duplicate ? b : walked("book", b))),
+  importBook: (path: string) => invoke<BookCard>("import_book_file", { path }).then((b) => (b.duplicate ? b : noted("book", b))),
   organization: (bookId: string) => invoke<Organization>("organization", { bookId }),
   organize: (bookId: string, collections: string[], tags: string[]) =>
     invoke<void>("organize", { bookId, collections, tags }),
@@ -674,9 +695,10 @@ export const api = {
   questions: (bookId: string, chapter: number, concept: number | null) =>
     invoke<QaRecord[]>("questions", { bookId, chapter, concept }),
   ask: (bookId: string, chapter: number, concept: number | null, question: string, parent: string | null = null, anchor: string | null = null) =>
-    invoke<QaRecord>("ask", { bookId, chapter, concept, question, parent, anchor }).then((q) => walked("question", q)),
+    invoke<QaRecord>("ask", { bookId, chapter, concept, question, parent, anchor }).then((q) => noted("question", q)),
   testerPath: () => invoke<TesterPath>("tester_path"),
-  markStep: (step: TesterStep) => void walked(step, null),
+  note: (event: TesterEvent) => void noted(event, null),
+  testerStats: () => invoke<TesterStats>("tester_stats"),
   problemReport: (told: string) => invoke<string>("problem_report", { failures, told }),
   /** Where it was saved; null when the learner cancelled. */
   saveProblemReport: (text: string) =>

@@ -3,7 +3,29 @@
 // The app sends neither.
 import { useEffect, useRef, useState } from "react";
 import { Check } from "lucide-react";
-import { api, errorText, type TesterPath } from "./api";
+import { api, errorText, type TesterPath, type TesterStats } from "./api";
+import { Bars, Columns, Waffle } from "./Charts";
+
+let opened = false;
+/** Counts the window opening once, then each minute it is in front while the
+ * learner does something (alpha stats, kept on this computer). */
+export function useTesterClock() {
+  useEffect(() => {
+    if (!opened) api.note("session");
+    opened = true;
+    let last = Date.now();
+    const seen = () => (last = Date.now());
+    const kinds = ["pointerdown", "keydown", "wheel", "scroll"] as const;
+    for (const k of kinds) window.addEventListener(k, seen, { capture: true, passive: true });
+    const tick = setInterval(() => {
+      if (document.visibilityState === "visible" && document.hasFocus() && Date.now() - last < 120_000) api.note("minute");
+    }, 60_000);
+    return () => {
+      clearInterval(tick);
+      for (const k of kinds) window.removeEventListener(k, seen, { capture: true });
+    };
+  }, []);
+}
 
 /** A YYYY-MM-DD date the app kept, read as a day here, not as midnight UTC. */
 const day = (at: string) => new Date(`${at}T00:00`).toLocaleDateString(undefined, { dateStyle: "medium" });
@@ -68,6 +90,7 @@ export function ReportSettings() {
           </ol>
         </section>
       )}
+      {path?.testing && <StatsSection />}
 
       <section className="setting">
         <h4>Report a problem</h4>
@@ -83,7 +106,7 @@ export function ReportSettings() {
             </label>
             <p className="muted">
               The report adds the app and macOS version, the kind of processor, which versions you hear of, whether the AI runs on this
-              computer or in the cloud, how many books and lessons you have, your test path, and where and when the app showed its last twenty
+              computer or in the cloud, how many books and lessons you have, your test path, the stats above, and where and when the app showed its last twenty
               errors in this window. Not the words of those errors, book text, notes, keys or addresses. If an error message helps, copy it
               into what you write.
             </p>
@@ -114,5 +137,105 @@ export function ReportSettings() {
         </p>
       </section>
     </>
+  );
+}
+
+const minutes = (m: number) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`);
+
+/** Alpha stats: plain counts of what the tester did, and how the AI ran. No scores or streaks (UX19). */
+function StatsSection() {
+  const [s, setS] = useState<TesterStats | null>(null);
+  useEffect(() => void api.testerStats().then(setS, () => {}), []);
+  if (!s) return null;
+  const t = s.total;
+  const answered = t.right + t.wrong;
+  const recent = s.days.slice(-14);
+  const reached = s.journey.filter((j) => j.minutes !== null);
+  const longest = Math.max(1, ...reached.map((j) => j.minutes ?? 0));
+  const counts: [string, number][] = [
+    ["Days used", s.days.length],
+    ["Sessions", t.sessions],
+    ["Active time", t.minutes],
+    ["Lessons opened", t.lessons],
+    ["Read to the end", t.finished],
+    ["Citations opened", t.citations],
+    ["Questions asked", t.questions],
+  ];
+  return (
+    <section className="setting tester-stats">
+      <h4>Your test in numbers</h4>
+      <p className="muted">Counted on this computer while you test. They go into a report only when you save one.</p>
+      <dl className="tester-counts">
+        {counts.map(([label, n]) => (
+          <div key={label}>
+            <dt className="muted">{label}</dt>
+            <dd>{label === "Active time" ? minutes(n) : n}</dd>
+          </div>
+        ))}
+      </dl>
+
+      {recent.some(([, day]) => day.minutes > 0) && (
+        <>
+          <h5>Active minutes by day</h5>
+          <Columns height={72} items={recent.map(([d, day]) => ({ label: d.slice(5), value: day.minutes, tone: "chart" as const }))} />
+        </>
+      )}
+
+      {reached.length > 0 && (
+        <>
+          <h5>Time from the first start</h5>
+          <Bars
+            rows={s.journey.map((j) => ({
+              label: j.label,
+              share: j.minutes === null ? null : Math.max(0.01, j.minutes / longest),
+              note: j.minutes === null ? "Not yet" : minutes(j.minutes),
+              tone: "chart" as const,
+            }))}
+          />
+        </>
+      )}
+
+      {answered > 0 && (
+        <>
+          <h5>Quiz answers on the first try</h5>
+          <div className="hero-body">
+            <Waffle share={t.right / answered} label={`${t.right} of ${answered} right on the first try`} />
+            <p className="muted">
+              {t.right} right, {t.wrong} wrong. Each square is 1%.
+            </p>
+          </div>
+        </>
+      )}
+
+      <h5>AI</h5>
+      {s.ai.length === 0 ? (
+        <p className="muted">Nothing built yet.</p>
+      ) : (
+        <table className="tester-ai">
+          <thead>
+            <tr>
+              <th scope="col">Work</th>
+              <th scope="col">Model</th>
+              <th scope="col">Runs</th>
+              <th scope="col">Typical time</th>
+              <th scope="col">Tokens a second</th>
+              <th scope="col">Memory</th>
+            </tr>
+          </thead>
+          <tbody>
+            {s.ai.map((a) => (
+              <tr key={`${a.task}/${a.model}/${a.local}`}>
+                <td>{a.label}</td>
+                <td>{a.local ? `${a.model}, on this computer` : a.model}</td>
+                <td>{a.runs}</td>
+                <td>{a.seconds.toFixed(1)} s</td>
+                <td>{a.tokens_per_second === null ? "Not known" : a.tokens_per_second.toFixed(1)}</td>
+                <td>{a.memory_mb === null ? "Not known" : `${(a.memory_mb / 1024).toFixed(1)} GB`}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
   );
 }

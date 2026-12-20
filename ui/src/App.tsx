@@ -104,7 +104,7 @@ import { OlderFilesNotice } from "./OlderFiles";
 import { size, StorageSettings } from "./StorageSettings";
 import { Plugins } from "./Plugins";
 import { BackupSettings } from "./Backup";
-import { ReportSettings } from "./Report";
+import { ReportSettings, useTesterClock } from "./Report";
 import { CopySettings } from "./Copy";
 import { FindPapers, Research } from "./Research";
 import { LessonView } from "./Lesson";
@@ -183,6 +183,7 @@ function routeKey(r: Route): string {
 }
 
 export default function App() {
+  useTesterClock();
   const reducedMotion = useMotionSetting();
   const [route, setRoute] = useState<Route>({ view: "library" });
   const page = useRef<HTMLElement>(null);
@@ -363,7 +364,7 @@ export default function App() {
                 onGuideDone={() => setGuide(false)}
                 onSetUpAi={(local) => (setSettingsLocal(local), setSettingsTab("ai"), setSettingsReason(""))}
                 onResume={(c) => {
-                  api.markStep("return");
+                  api.note("return");
                   touchBook(c.book_id);
                   setHue(bookHue(c.title));
                   setRoute({ view: "lesson", id: c.book_id, chapter: c.chapter, concept: c.concept, format: c.format });
