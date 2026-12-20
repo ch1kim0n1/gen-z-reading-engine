@@ -1,6 +1,13 @@
 # Current agent handoff
 
-Date: 2026-12-19. Phase: milestone 0.6 accepted, 0.7 in progress (P01, P02 and P05 accepted). Milestones 0.1 to 0.3, 0.5 and 0.6 signed off (gates #1, #2, #3, #5 and #6 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
+Date: 2026-12-19. Phase: milestone 0.6 accepted, 0.7 in progress (P01 to P05 accepted, P06 open). Milestones 0.1 to 0.3, 0.5 and 0.6 signed off (gates #1, #2, #3, #5 and #6 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
+
+## 2026-12-19: desktop checks for note sync and plugins (Claude, branch agent/p03-p04-checks, issues #47 and #48)
+
+- Cases P-03 and P-04 passed in the desktop app. The owner accepted both on 2026-12-19 ("Accept P-03 and P-04") with the checks under "Not run" open.
+- A file that the app writes to a folder the reader picked must use `crate::settle` instead of `sync_all`, and must be closed before it is renamed. Network folders refuse both otherwise.
+- The Settings panel gives the keyboard its place back after a button turns off or goes away (`SettingsModal` in `ui/src/App.tsx`). A button that stays off after its work needs `aria-disabled` instead of `disabled`, as "Create key" in `ui/src/NoteSync.tsx`.
+- Evidence and checks not run: docs/evidence/p03 and docs/evidence/p04.
 
 ## 2026-12-19: a missing library key (Claude, branches agent/missing-key and agent/wrong-key, issues #184 and #186)
 
@@ -92,13 +99,13 @@ The codex/p05-cleanup branch adds confirmed removal of generated cover thumbnail
 
 Codex on codex/p05-controls, issue #49. A book-file limit and usage panel is implemented and the isolated Mac desktop save/reopen check passed. Independent review found and rechecked the library-copy transaction fix. See docs/evidence/p05. Remaining P05 privacy, accessible navigation and cleanup work is not complete. P06 remains open.
 
-## P04 plugin work in progress
+## P04 plugins (finished, see the top entry for 2026-12-19)
 
 PR #160 contains the plugin runtime. The desktop install, run, disable and uninstall flow passed. See docs/evidence/p04/README.md. P05 and P06 remain open.
 
-## 2026-12-18 P03, PR #159
+## 2026-12-18 P03, PR #159 (finished, see the top entry for 2026-12-19)
 
-Two isolated clients retained both offline edits. Remote mount and desktop checks remain. See docs/evidence/p03.
+Two isolated clients retained both offline edits. The remote mount and desktop checks were done on 2026-12-19. See docs/evidence/p03.
 
 ## 2026-12-18 P02 (#46, PR #158)
 

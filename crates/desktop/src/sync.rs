@@ -80,36 +80,49 @@ pub(crate) fn sync_key() -> CmdResult<String> {
 const BAD: &str =
     "Check the recovery key, selected passage and folder. A revision could not be verified.";
 const LIMIT: u64 = 20_028;
+fn unread(e: std::io::Error) -> String {
+    format!("Your note was not shared. Couldn't read the folder: {e}")
+}
 fn exchange(dir: &Path, secret: &str, note: &Note) -> CmdResult<Vec<String>> {
     if note.text.chars().count() > MAX_NOTE_CHARS {
         return Err("Shorten the note to 5,000 characters before syncing.".into());
     }
-    if secret.len() != 64 || !dir.symlink_metadata().map_err(err)?.is_dir() {
+    if secret.len() != 64 || !dir.symlink_metadata().map_err(unread)?.is_dir() {
         return Err(BAD.into());
     }
     let bytes = hex::decode(secret).map_err(|_| BAD)?;
     let key = LessSafeKey::new(UnboundKey::new(&AES_256_GCM, &bytes).map_err(|_| BAD)?);
     let mut versions = vec![];
     let mut count = 0;
-    for (i, item) in fs::read_dir(dir).map_err(err)?.enumerate() {
+    for (i, item) in fs::read_dir(dir).map_err(unread)?.enumerate() {
         if i >= 1024 {
             return Err("Use a dedicated folder with fewer files.".into());
         }
-        let file = item.map_err(err)?;
-        if file.path().extension().is_none_or(|e| e != "gzrenote") {
+        let file = item.map_err(unread)?;
+        // macOS keeps `._name` beside a file on a network folder. It holds no note.
+        if file.path().extension().is_none_or(|e| e != "gzrenote")
+            || file.file_name().as_encoded_bytes().starts_with(b".")
+        {
             continue;
         }
         count += 1;
-        if count > 256 || !file.file_type().map_err(err)?.is_file() {
+        if count > 256 || !file.file_type().map_err(unread)?.is_file() {
             return Err(BAD.into());
         }
         let mut data = vec![];
         File::open(file.path())
-            .map_err(err)?
+            .map_err(unread)?
             .take(LIMIT + 1)
             .read_to_end(&mut data)
-            .map_err(err)?;
-        if !(28..=LIMIT).contains(&(data.len() as u64)) {
+            .map_err(unread)?;
+        // Too short to hold a note: the server stopped while it was saved.
+        if data.len() < 28 {
+            return Err(format!(
+                "Your note was not shared. {} in this folder is cut short. Try again later. If it stays short on both computers, delete that file.",
+                file.file_name().display()
+            ));
+        }
+        if data.len() as u64 > LIMIT {
             return Err(BAD.into());
         }
         let (iv, body) = data.split_at_mut(12);
@@ -142,13 +155,18 @@ fn exchange(dir: &Path, secret: &str, note: &Note) -> CmdResult<Vec<String>> {
         .map_err(|_| BAD)?;
         let name = hex::encode(iv);
         let part = dir.join(format!("{name}.part"));
-        let mut out = File::create_new(&part).map_err(err)?;
-        out.write_all(&iv)
-            .and_then(|_| out.write_all(&body))
-            .and_then(|_| out.sync_all())
-            .map_err(err)?;
-        drop(out);
-        fs::rename(&part, dir.join(format!("{name}.gzrenote"))).map_err(err)?;
+        let write = || {
+            let mut out = File::create_new(&part)?;
+            out.write_all(&iv)?;
+            out.write_all(&body)?;
+            crate::settle(&out)?;
+            drop(out);
+            fs::rename(&part, dir.join(format!("{name}.gzrenote")))
+        };
+        write().map_err(|e: std::io::Error| {
+            let _ = fs::remove_file(&part);
+            format!("Your note was not shared. Couldn't write to the folder: {e}")
+        })?;
     }
     versions.retain(|v| *v != note.text);
     versions.sort();
@@ -174,7 +192,7 @@ pub(crate) async fn exchange_note(
             .into_path()
             .map_err(err)?
             .canonicalize()
-            .map_err(err)?;
+            .map_err(unread)?;
         if dir.starts_with(
             state
                 .db_path
@@ -279,10 +297,18 @@ mod tests {
         };
         assert!(exchange(&dir, &key, &large).is_err());
         assert!(sync(&a).is_empty());
+        // What macOS leaves beside a file on a network folder is not a revision.
+        fs::write(dir.join("._ab.gzrenote"), b"not a note").unwrap();
+        assert!(sync(&a).is_empty());
+        fs::remove_file(dir.join("._ab.gzrenote")).unwrap();
+        fs::write(dir.join("ab.gzrenote"), b"").unwrap();
+        assert!(send(&a, &key, [1; 32]).unwrap_err().contains("ab.gzrenote"));
+        fs::remove_file(dir.join("ab.gzrenote")).unwrap();
         fs::rename(&dir, root.join("offline")).unwrap();
         apply(&mut a, "a", "n", "start", "first secret").unwrap();
         apply(&mut b, "a", "n", "start", "other secret").unwrap();
-        assert!(send(&a, &key, [1; 32]).is_err());
+        let offline = send(&a, &key, [1; 32]).unwrap_err();
+        assert!(offline.starts_with("Your note was not shared."));
         fs::rename(root.join("offline"), &dir).unwrap();
         sync(&a);
         assert!(sync(&b).contains(&"first secret".to_string()));

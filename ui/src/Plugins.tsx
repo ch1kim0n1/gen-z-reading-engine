@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { errorText } from "./api";
+import { AskFirst } from "./Privacy";
 
 type Plugin = { id: string; name: string; enabled: boolean };
 
@@ -10,11 +11,9 @@ export function Plugins() {
   const [problem, setProblem] = useState("");
   const [text, setText] = useState("");
   const [result, setResult] = useState("");
-  const [removing, setRemoving] = useState("");
   useEffect(() => { invoke<Plugin[]>("installed_plugins").then(setList, e => setProblem(errorText(e))); }, []);
   async function act(command: string, args = {}) {
     setBusy(true);
-    setRemoving("");
     setProblem("");
     setResult("");
     try {
@@ -40,10 +39,13 @@ export function Plugins() {
       <div className="row">
         <button className="btn ghost" disabled={busy} onClick={() => act("change_plugin", {id:p.id, enabled:!p.enabled})}>{p.enabled ? "Disable" : "Enable"}</button>
         {p.enabled && <button className="btn primary" disabled={busy || !text} onClick={() => act("run_plugin", {id:p.id, text, allow:true})}>Share text and run once</button>}
-        {removing === p.id ? <>
-          <button className="btn ghost danger" disabled={busy} onClick={() => act("change_plugin", {id:p.id, enabled:null})}>Confirm uninstall</button>
-          <button className="btn ghost" onClick={() => setRemoving("")}>Cancel</button>
-        </> : <button className="btn ghost" disabled={busy} onClick={() => setRemoving(p.id)}>Uninstall</button>}
+        <AskFirst
+          label="Uninstall"
+          ask="This removes the plugin from this computer."
+          yes="Confirm uninstall"
+          disabled={busy}
+          onYes={() => act("change_plugin", {id:p.id, enabled:null})}
+        />
       </div>
     </section>)}
   </>;
