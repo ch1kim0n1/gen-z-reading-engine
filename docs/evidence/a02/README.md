@@ -24,7 +24,7 @@ Three fresh libraries, testers 1, 3 and 2, one for each way as the first chapter
 
 1. Settings, "Test and report" shows the "Learning study" part. "Open the study" opens the consent page (`01-consent.jpg`).
 2. Tester 1, agreed, "Start the study": the book was added to the library, and Chapter I "Read the chapter" showed the three questions before (`02-before-questions.jpg`). Chapters II and IV said "Opens the day after the chapter before it."
-3. After saving, the chapter's text appeared. It was one block of text. Fixed, see below.
+3. After saving, the chapter's text appeared. In the first build it was one block of text. Fixed, see below (`03-reading-way.jpg` is the rebuilt app).
 4. "I'm done" showed the six questions right after, with three written answers (`06-after-questions.jpg` is the same step for tester 3).
 5. After saving: "Done for now. The 7-day questions open on Sunday, December 27." Chapter II: "Opens on Monday, December 21." (`04-waiting-and-locked.jpg`).
 6. Tester 3 (order 3): Chapter IV "Read a summary" showed the five summary paragraphs after the questions before (`05-summary-way.jpg`). "I'm done" led to the right-after questions.
@@ -36,7 +36,7 @@ Days 7 to 10, the notification and "missed" were not waited for in the app: the 
 
 An independent review agent read the diff. Its one blocker, and what the drill found:
 
-- The reading way showed the whole chapter as one paragraph: the EPUB text keeps one line break between paragraphs. The page now splits on each line break and drops the page markers. Checked again in the rebuilt app (see below).
+- The reading way showed the whole chapter as one paragraph: the EPUB text keeps one line break between paragraphs. The page now splits on each line break, drops the page markers and shows the chapter heading once. Checked in the rebuilt app with tester 1 in a new library: Chapter I in numbered paragraphs (`03-reading-way.jpg`). After quitting and reopening that app, the chapter was still open at the same step.
 
 Its smaller findings, fixed on this branch:
 
@@ -73,6 +73,7 @@ The six tests in `crates/desktop/src/study.rs` cover: the orders cross chapters 
 
 ## Not run
 
+- Active minutes in the app: they need the window in front with the pointer or keys in use, and the drill drove the app in the background. The counting rules are covered by the unit test.
 - The 7-day notification shown by macOS, and the later questions on a real day 7. Covered by the unit test with set dates.
 - A whole lesson in the lesson way: it needs an AI provider, and the drill used none.
 - VoiceOver by ear on the study page.

@@ -223,7 +223,9 @@ function ChapterText({ index }: { index: number }) {
         // The translator's page numbers, as "[p. 32]", are not part of the reading.
         .replace(/\[p\. ?\d+\]\s*/g, "")
         .split(/\n+/)
-        .filter((p) => p.trim())
+        .map((p) => p.trim())
+        // The page's heading repeats as the first line of its text.
+        .filter((p, i, all) => p && p !== all[i - 1])
         .map((p, i) => (
           <p key={i}>{p}</p>
         ))}
