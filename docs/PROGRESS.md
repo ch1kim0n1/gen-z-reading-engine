@@ -1,4 +1,4 @@
-# Progress dashboard (updated 2026-12-19)
+# Progress dashboard (updated 2026-12-20)
 
 **Implementation: 35/53 verified work packages merged (66.0%). Milestone gates: 5/10 owner-accepted. Owner decisions: 2/5 resolved.**
 
@@ -33,7 +33,7 @@
 
 - P05 (#49): merged in [PR #179](https://github.com/ch1kim0n1/gen-z-reading-engine/pull/179), P-05 owner-accepted on 2026-12-19. A Privacy page (collections that stay on this computer, a yes for the profile, a list of what left, delete the learning history), storage sizes with cleanup, a plain message at the book limit, and an accessibility check of every screen. Earlier parts: #161, #162 and #166. ADR 0017 is accepted. Not run: VoiceOver by ear, a full disk, Windows. Evidence: docs/evidence/p05.
 - A missing library key ([#184](https://github.com/ch1kim0n1/gen-z-reading-engine/issues/184)): the app makes no new key for a library that is already there, and offers to start an empty one. It offers that too when the key no longer fits ([#186](https://github.com/ch1kim0n1/gen-z-reading-engine/issues/186)). ADR 0019 was accepted by the owner on 2026-12-19. It changes no package or gate count. Evidence: docs/evidence/missing-key and docs/evidence/wrong-key.
-- Encrypting the files on the disk ([#181](https://github.com/ch1kim0n1/gen-z-reading-engine/issues/181)): ADR 0018 is measured and was accepted by the owner on 2026-12-19. Nothing is built yet: the first check found that WebKit writes pictures and sound from memory to a temporary file, so the owner chose an address of the app's own for them. It changes no package or gate count. Evidence: docs/evidence/file-encryption.
+- Encrypting the files on the disk ([#181](https://github.com/ch1kim0n1/gen-z-reading-engine/issues/181)): ADR 0018 was accepted by the owner on 2026-12-19. Built on 2026-12-20: book files, recordings and pictures are kept encrypted, the window loads them from an address of the app's own, and an older library is moved after one notice. Checked in the real app with a beta 1 library. The pull request waits for the owner. It changes no package or gate count. Evidence: docs/evidence/file-encryption.
 - P03 [PR #159](https://github.com/ch1kim0n1/gen-z-reading-engine/pull/159). Two isolated clients retained both offline edits. Remote mount and desktop checks remain.
 
 ## Current focus

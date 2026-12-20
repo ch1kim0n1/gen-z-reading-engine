@@ -1,7 +1,7 @@
 # ADR 0018: Book files, recordings and pictures are encrypted on the disk with a key made from the library's key
 
 Date: 2026-12-19
-Status: Accepted by the owner on 2026-12-19 ("Approve ADR 0018"), amended the same day after the WebKit check ("Use own address"). Not built yet.
+Status: Accepted by the owner on 2026-12-19 ("Approve ADR 0018"), amended the same day after the WebKit check ("Use own address"). Built on 2026-12-20, issue #181; the merge waits for the owner.
 Related: issue #181, decisions 90 and 92, ADR 0001, ADR 0010, ADR 0011, ADR 0017
 
 ## Problem

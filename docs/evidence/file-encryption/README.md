@@ -90,9 +90,44 @@ Not run: the real app with a library; other macOS versions and Windows; a machin
 - Slower Macs and Windows.
 - A move that is stopped in the middle, and a full disk. The prototype only runs the order once.
 - Peak memory. Decrypting works inside the buffer the file was read into, which is read from the code and not measured. The prototype's move holds two copies of a file while it compares them.
-- Tink's own test files.
-- The desktop app. It has not changed.
+- Tink's own test files. The build below checks them.
+- The desktop app. It had not changed then.
+
+## The build (2026-12-20)
+
+Branch `claude/interesting-cartwright-193262`. Apple M6, 32 GB, macOS 27.2.1 (26B7131), debug builds. Every run used a temporary data folder and the keychain service `dev.gen-z-reading-engine.smoke.sealed`, made for these runs and deleted after. No real library was opened. The test books are made-up PDFs with noise pictures, a noise drawing, a noise web picture and a 12 second noise WAV, so any piece of them found on the disk can only come from the app.
+
+### Tests in the code
+
+- The format: Tink's eight published AES-GCM-HKDF streaming test vectors open and are made again byte for byte (`crates/assets`).
+- Wrong key, a changed byte, a cut file, two swapped files and a file under another name are refused.
+- The move: a stop after each single step and a start again; the child process killed again and again while it moves 80 files (at least 3 kills, nothing lost); a damaged plain file stays plain and is named; a removal and a page read during the move; covers left by a stopped move go at the next start.
+- A full disk on a 24 MB APFS disk image: the move stops, keeps every file and says so (`cargo test -p gzre-desktop -- --ignored a_full_disk`).
+- Backup, repair and restore before, during and after the move; a kept library before the update; a library copy with a half-moved library.
+- The own address: an unknown name and a path in the name get "not found".
+- Database step 2 and the record version: a beta 1 library opens and gets the step; a library copy keeps record version 1.
+
+### The real app
+
+The new build was bundled as its own app (`Reading Sealed Smoke`, identifier `dev.gen-z-reading-engine.smoke.sealed`). Beta 1 was built from its tag `v1.0.0-beta.1` in a temporary worktree, with a temporary test that makes a beta 1 library and library copy the way beta 1 does.
+
+| Case | Result |
+|---|---|
+| A beta 1 library opened in the new build | The notice came up once, naming 5 files. "Later" left a button on the Privacy page; the button moved all of them. In a second run "Continue" moved all of them. Afterwards no plain file was left, and beta 1 refused the library with "A newer version of the app made this library. Update the app to open it." |
+| Every reader after the move | Covers on the library page and the book page (also after the move deleted the old covers), the book's main color, printed pages 1 to 4 of both books, the manga page, the web picture of an accepted source, and the player: the old recording played to its end, a new recording made with the system voice played too. The voice's temporary folder was gone afterwards, and the old recording was deleted |
+| Search for plain bytes | 160 pieces of the known files, of their decoded pixels in RGBA and BGRA, searched in all files changed since the start under `~/Library/Caches`, `~/Library/WebKit`, `~/Library/HTTPStorages` and the account's `T`, `C` and `0` folders: 933 files, 42 MB, no hit. A file event log covered the same folders: no `BlobRegistryFiles` file was made. `WebKit/MediaCache/CachedMedia-*` were 8 KB of zeros each, as in the WebKit check |
+| A beta 1 copy brought into the new build | 2 books, 2 lessons, 1 recording, 1 drawing; the recording and the drawing come back byte for byte, and no file in the library is plain |
+| New copies opened in beta 1 | A copy of that library and a copy of the moved library both open in beta 1 and bring in 2 books |
+| An old beta 1 window open during the move | The new build moved all files while beta 1 had the library open. In beta 1 the player then says "That audio file is missing. Make it again." Nothing was lost |
+| A removed keychain entry | The app does not open the library and waits in its "Start an empty library" alert (sampled at `backup.rs:1244`). Started in the background, macOS kept the alert hidden until the app comes to the front, so the buttons were not clicked. A copy brought into a fresh library with another key passed in the test above |
+
+### Not run
+
+- Clicking through the lost-key alert in the real app (see above); restore and repair from the Backups page in the real app (the tests cover them).
+- Reading aloud with a downloaded voice model, which needs a download.
+- Removing or adding something in the old beta 1 window during the move.
+- Windows, other macOS versions, a real power cut, a search of the raw disk for deleted files.
 
 ## Checks on this branch
 
-`cargo fmt --all -- --check` and `cargo clippy --locked -p gzre-desktop --all-targets -- -D warnings` exit 0. `cargo test --workspace --locked`: 278 passed, 0 failed, 8 ignored.
+`cargo fmt --all -- --check` and `cargo clippy --offline --workspace --all-targets -- -D warnings` exit 0. `cargo test --offline --workspace` in three parts: 299 passed, 0 failed, 10 ignored. The ignored full-disk test and the system voice test pass when run alone. `npm run build` in `ui` passes.

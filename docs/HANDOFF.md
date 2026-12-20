@@ -1,6 +1,6 @@
 # Current agent handoff
 
-Date: 2026-12-19. Phase: milestone 0.6 accepted, 0.7 in progress (P01, P02 and P05 accepted). Milestones 0.1 to 0.3, 0.5 and 0.6 signed off (gates #1, #2, #3, #5 and #6 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
+Date: 2026-12-20. Phase: milestone 0.6 accepted, 0.7 in progress (P01, P02 and P05 accepted). Milestones 0.1 to 0.3, 0.5 and 0.6 signed off (gates #1, #2, #3, #5 and #6 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
 
 ## 2026-12-19: a missing library key (Claude, branches agent/missing-key and agent/wrong-key, issues #184 and #186)
 
@@ -11,10 +11,19 @@ Date: 2026-12-19. Phase: milestone 0.6 accepted, 0.7 in progress (P01, P02 and P
 - agent/wrong-key is on top of agent/missing-key. Merge that one first.
 - Evidence and checks not run: docs/evidence/missing-key and docs/evidence/wrong-key.
 
+## 2026-12-20: encrypting the files on the disk, built (Claude, branch claude/interesting-cartwright-193262, issue #181)
+
+- Book files, recordings, drawings, web pictures and covers are kept encrypted under `assets/sealed/<kind>/`, with names made from the key (`crates/assets/src/lib.rs`). AI models stay plain. Every place that reads or writes a library file goes through `AssetStore`. Add new ones there too.
+- The window gets pictures and sound from `sealed://localhost/<random id>` (`crates/desktop/src/shown.rs`). The commands hand out an address per file. Never use a `Blob` for a library file: WebKit writes each one to disk.
+- The database has its own version (`SCHEMA_VERSION` 2) apart from the records and library copies (`RECORD_VERSION` 1). Step 2 is empty and leaves `foundation.before-v2`, which the Storage button deletes after a day.
+- An older library is moved after one notice (`crates/desktop/src/moving.rs`): each file is checked, encrypted, read back, then the plain one goes.
+- Leftover temporary files of the app are cleared at start and every hour (`crates/desktop/src/space.rs`).
+- Evidence and checks not run: docs/evidence/file-encryption.
+
 ## 2026-12-19: encrypting the files on the disk, design only (Claude, branch agent/encrypt-files-adr, issue #181)
 
 - The owner approved ADR 0018 on 2026-12-19 ("Approve ADR 0018"). It covers book files, recordings, pictures and covers. The app has not changed and no library was moved.
-- Not built. The check of WebKit came first: it writes every `Blob` unencrypted to a temporary file and deletes the name at once, so the owner chose an address of the app's own, answered by Rust ("Use own address"). It left nothing behind in the same test. No `Blob` for library files. Code: `crates/desktop/examples/webkit_cache`. Until the build ships, release notes should say "encrypted notes, lessons and backups".
+- Built on 2026-12-20, see above. The check of WebKit came first: it writes every `Blob` unencrypted to a temporary file and deletes the name at once, so the owner chose an address of the app's own, answered by Rust ("Use own address"). It left nothing behind in the same test. No `Blob` for library files. Code: `crates/desktop/examples/webkit_cache`. Until the build ships, release notes should say "encrypted notes, lessons and backups".
 - Found on the way, true today: when the keychain entry is missing, the app makes a new key without a word and then can't open the library. Only a backup or Quit is offered, and backups need the lost key too. The ADR makes fixing this part of the build.
 - Also true today: the database version is written into every record, so raising it makes older apps refuse new library copies (`crates/desktop/src/portable.rs`, `Opened::data`).
 - Measurements and checks not run: docs/evidence/file-encryption.
@@ -26,7 +35,7 @@ Date: 2026-12-19. Phase: milestone 0.6 accepted, 0.7 in progress (P01, P02 and P
 - New stored learning data must be added to `forget_learning` in `crates/desktop/src/privacy.rs`, or deleting the history misses it. A page that keeps progress in memory must listen for `history-deleted`.
 - A new folder in the data folder belongs in `uses` in `crates/desktop/src/space.rs`, or it counts as "Other".
 - An error that names "Settings, Privacy" or "Settings, Storage" opens that page (`failOrSetup` in `ui/src/App.tsx`).
-- The owner accepted P-05 on 2026-12-19 ("Accept P-05") with the checks under "Not run" open. ADR 0017 was accepted the same day. Waiting for the owner: the VD01 signoff, and whether book files, recordings and pictures should be encrypted. They are ordinary files, and the beta 1 release note says "An encrypted library".
+- The owner accepted P-05 on 2026-12-19 ("Accept P-05") with the checks under "Not run" open. ADR 0017 was accepted the same day. Waiting for the owner: the VD01 signoff. Book files, recordings and pictures were ordinary files then; issue #181 encrypts them.
 - Evidence and checks not run: docs/evidence/p05.
 
 ## 2026-12-19: UI upgrade, one set of sizes (Claude, branch agent/ui-sizes, issue #169)
