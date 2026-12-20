@@ -202,7 +202,7 @@ export function PrivacySettings({ reason, onStorage }: { reason?: string; onStor
       <section className="setting">
         <h4>What is stored here</h4>
         <p>
-          Your library is encrypted on this disk: books, recordings, drawings and pictures, and the database with your lessons, notes, answers
+          The app encrypts your library on this disk: books, recordings, drawings and pictures, and the database with your lessons, notes, answers
           and profile. Backups are encrypted too. The key is in your system keychain. Without it nobody can open the library, and neither can you.
         </p>
         <OlderFilesSection />
