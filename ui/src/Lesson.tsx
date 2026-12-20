@@ -2317,9 +2317,9 @@ function Steps({
         animate={{ opacity: 1, y: 0 }}
         transition={{ type: "spring", stiffness: 260, damping: 26 }}
       >
-        <h4>
+        <h3>
           {i + 1}. {step.title}
-        </h4>
+        </h3>
         <p>{m(step.detail)}</p>
       </motion.div>
       </div>

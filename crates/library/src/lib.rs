@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 pub enum LibraryError {
     #[error("ingestion error: {0}")]
     Ingestion(#[from] IngestionError),
-    #[error("asset error: {0}")]
+    #[error(transparent)]
     Asset(#[from] gzre_assets::AssetError),
     #[error("storage error: {0}")]
     Storage(#[from] gzre_storage::StorageError),

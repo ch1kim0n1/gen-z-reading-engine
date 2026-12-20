@@ -1209,7 +1209,7 @@ fn add_settings(storage: &mut Storage, data: &Data, new: &HashSet<String>) -> Cm
 }
 
 /// Lets a database write and the app's own messages end in one error.
-struct Trouble(String);
+pub(crate) struct Trouble(String);
 
 impl From<StorageError> for Trouble {
     fn from(e: StorageError) -> Self {

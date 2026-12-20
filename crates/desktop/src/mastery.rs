@@ -206,10 +206,16 @@ pub(crate) async fn start_assessment(
         &target,
         &focused,
     );
-    let shared = Arc::clone(state.inner());
+    let (shared, book) = (Arc::clone(state.inner()), book_id.clone());
     tauri::async_runtime::spawn_blocking(move || {
         retry_once(|| {
-            let output = generate(&shared, "assessment", prompt.clone(), ASSESS_MAX_TOKENS)?;
+            let output = generate(
+                &shared,
+                &[&book],
+                "assessment",
+                prompt.clone(),
+                ASSESS_MAX_TOKENS,
+            )?;
             gzre_teaching::parse_assessment(&output, &source).map_err(err)
         })
     })
@@ -261,7 +267,7 @@ pub(crate) async fn grade_assessment(
         return Err("This assessment doesn't match the chapter. Start a new one.".to_string());
     }
     let focused = gzre_teaching::focus_source(&source, &target, MAX_SOURCE_CHARS);
-    let shared = Arc::clone(state.inner());
+    let (shared, book) = (Arc::clone(state.inner()), book_id.clone());
     let (qs, ans) = (questions.clone(), answers.clone());
     let judgements = tauri::async_runtime::spawn_blocking(move || {
         qs.iter()
@@ -279,7 +285,8 @@ pub(crate) async fn grade_assessment(
                 }
                 let prompt = gzre_teaching::grade_prompt(q, a.trim(), &focused);
                 retry_once(|| {
-                    let output = generate(&shared, "grade", prompt.clone(), GRADE_MAX_TOKENS)?;
+                    let output =
+                        generate(&shared, &[&book], "grade", prompt.clone(), GRADE_MAX_TOKENS)?;
                     gzre_teaching::parse_grade(&output, q.rubric.len()).map_err(err)
                 })
             })

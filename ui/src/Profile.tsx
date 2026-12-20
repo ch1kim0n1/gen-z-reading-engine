@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Trash2, X } from "lucide-react";
-import { api, errorText, type Profile } from "./api";
+import { api, errorText, type PrivacyView, type Profile } from "./api";
+import { AskFirst } from "./Privacy";
 
 const LEVELS = [
   ["", "No preference"],
@@ -48,11 +49,13 @@ function Choice({
 }
 
 /** Settings > You: everything the app keeps about the learner, editable and deletable. */
-export function ProfileSettings() {
+export function ProfileSettings({ onPrivacy }: { onPrivacy: () => void }) {
   const [p, setP] = useState<Profile | null>(null);
   const [collections, setCollections] = useState<string[]>([]);
   const [status, setStatus] = useState<string | null>(null);
+  const [privacy, setPrivacy] = useState<PrivacyView | null>(null);
   useEffect(() => {
+    api.privacy().then(setPrivacy, () => {});
     api.getProfile().then(setP, (e) => setStatus(errorText(e)));
     api.books().then((bs) => setCollections([...new Set(bs.flatMap((b) => b.collections ?? []))].sort()), () => {});
   }, []);
@@ -76,8 +79,18 @@ export function ProfileSettings() {
     <>
       <h3>You and learning</h3>
       <p className="sub">
-        All optional. Lessons adapt how they teach to this, never what the author says. It stays on this computer.
+        All optional. Lessons adapt how they teach to this, never what the author says.
+        {privacy && !privacy.cloud && " It stays on this computer."}
+        {privacy?.cloud && privacy.profile_to_cloud && ` It is sent to ${privacy.cloud} with each lesson request, as you allowed in Privacy.`}
       </p>
+      {privacy?.cloud && !privacy.profile_to_cloud && (
+        <div className="note profile-kept">
+          <p>
+            Your AI runs at {privacy.cloud}, and this profile isn't sent there. New lessons are written without it until you allow that.
+          </p>
+          <button className="btn" onClick={onPrivacy}>Open Privacy</button>
+        </div>
+      )}
       <section className="setting">
         <label className="field">
           <span>What do you want from your reading?</span>
@@ -160,7 +173,7 @@ export function ProfileSettings() {
             <strong>Learn from what I do</strong>
             <span className="muted">
               Counts when you ask for simpler or deeper parts, ask questions or correct a claim, and keeps what a wrong quiz
-              answer showed you misunderstood. Used only to adapt your lessons, on this computer. Off forgets it all.
+              answer showed you misunderstood. Used only to adapt your lessons. Off forgets it all.
             </span>
           </span>
           <input type="checkbox" role="switch" className="switch" checked={p.observe} onChange={(e) => save({ ...p, observe: e.target.checked })} />
@@ -210,6 +223,7 @@ export function ProfileSettings() {
             <span className="muted">
               About half of the concepts you start from now get the lesson anyone would get, without your profile, marked on
               the lesson. Checks written from the book then show which kind teaches you better, in Stats. Off by default.
+              {privacy?.cloud && !privacy.profile_to_cloud && " It waits while your profile isn't sent to your AI."}
             </span>
           </span>
           <input type="checkbox" role="switch" className="switch" checked={p.compare} onChange={(e) => save({ ...p, compare: e.target.checked })} />
@@ -220,12 +234,12 @@ export function ProfileSettings() {
         <button className="btn primary" onClick={() => save()}>
           Save
         </button>
-        <button
-          className="btn ghost danger"
-          onClick={() => api.deleteProfile().then((fresh) => (setP(fresh), setStatus("Your profile was deleted.")), (e) => setStatus(errorText(e)))}
-        >
-          <Trash2 size={13} /> Delete my profile
-        </button>
+        <AskFirst
+          label={<><Trash2 size={13} aria-hidden /> Delete my profile</>}
+          ask="This deletes everything on this page. Quiz answers and checks stay: delete those in Privacy."
+          yes="Delete profile"
+          onYes={() => api.deleteProfile().then((fresh) => (setP(fresh), setStatus("Your profile was deleted.")), (e) => setStatus(errorText(e)))}
+        />
         {status && (
           <span className="muted" role="status">
             {status}

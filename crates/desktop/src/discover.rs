@@ -196,13 +196,23 @@ pub(crate) async fn find_sources(
         }
         let items: Vec<String> = found.iter().map(describe).collect();
         let prompt = gzre_teaching::pick_prompt("books or papers", &topic, &why, &items, PICKS);
+        // A topic a path found missing was written from that path's books.
+        let behind = crate::path::books_behind(&*shared.storage()?, &topic)?;
+        let books: Vec<&str> = behind.iter().map(String::as_str).collect();
         let picks = retry_once(|| {
-            let out = generate(&shared, "source-picks", prompt.clone(), PICK_MAX_TOKENS)?;
+            let out = generate(
+                &shared,
+                &books,
+                "source-picks",
+                prompt.clone(),
+                PICK_MAX_TOKENS,
+            )?;
             gzre_teaching::parse_picks(&out, items.len(), PICKS).map_err(err)
         })
         .unwrap_or_else(|e| {
             problems.push(format!(
-                "Your AI could not choose among them, so these are the catalog's first results. {e}"
+                "Your AI did not choose among them, so these are the catalog's first results. {}",
+                e.replace("Nothing was sent.", "The AI was not asked.")
             ));
             vec![]
         });

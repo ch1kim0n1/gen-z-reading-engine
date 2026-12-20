@@ -2371,6 +2371,7 @@ fn dispatch_inference(
         max_tokens: payload.max_tokens,
         temperature: 0.0,
         json_mode: false,
+        books: vec![],
     };
     let response = {
         let mut service = InferenceService::new(&mut storage, &secrets, pool);

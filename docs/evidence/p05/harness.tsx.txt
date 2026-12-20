@@ -1,0 +1,194 @@
+// Local test page, not shipped. Runs the real app on made-up books. ?n=books &state=fresh|due|empty
+if (new URLSearchParams(location.search).has("paper")) setInterval(() => document.documentElement.classList.add("paper"), 300);
+localStorage.removeItem("askOpen");
+import "./src/tokens.css";
+const PROGRESS: any = { last: null, done: ["6/0", "6/1", "0/0", "0/1", "3/0"], passed: ["0/0"], quiz: { "0/0/Old question?": [1, 2] } };
+const SAVES: any[] = ((window as any).SAVES = []);
+const q = new URLSearchParams(location.search);
+const state = q.get("state") ?? "";
+const n = state === "empty" ? 0 : Number(q.get("n") ?? 12);
+const B: [string, string, string, string][] = [
+  ["The Art of War", "Sun Tzu", "#7d0d0d", "#e8c98a"],
+  ["The Souls of Black Folk", "W. E. B. Du Bois", "#5d9bd0", "#10202c"],
+  ["Walden", "Henry David Thoreau", "#2f4d34", "#e9e2c6"],
+  ["On the Origin of Species", "Charles Darwin", "#d9c9a0", "#33240f"],
+  ["Meditations", "Marcus Aurelius", "#e9e6df", "#24221e"],
+  ["The Wealth of Nations", "Adam Smith", "#b5762a", "#1d1206"],
+  ["Relativity: The Special and the General Theory", "Albert Einstein", "#14171f", "#d8dde8"],
+  ["The Prince", "Niccolo Machiavelli", "#4b2a5e", "#eddcf5"],
+  ["A Vindication of the Rights of Woman", "Mary Wollstonecraft", "#c7486a", "#fff1f4"],
+  ["The Problems of Philosophy", "Bertrand Russell", "#1f6f78", "#e6f7f8"],
+  ["Experimental Researches in Electricity", "Michael Faraday", "#e0b31c", "#211a02"],
+  ["No cover on this one: a longer title that has to wrap", "Unknown", "", ""],
+];
+const all = Array.from({ length: n }, (_, i) => {
+  const [title, author] = B[i % 12];
+  const passed = state === "fresh" ? 0 : [9, 4, 0, 22, 0, 0, 1, 0, 0, 0, 0, 0][i % 12];
+  return { id: "b" + i, title: i < 12 ? title : `${title} ${Math.floor(i / 12) + 1}`, creators: [author], pages: [130, 210, 380, 502, 190, 1120, 168, 140, 320, 170, 610, 90][i % 12], format: i % 3 ? "pdf" : "epub", started: passed > 0, finished: false, progress: passed / 40, passed, concepts: i % 5 === 4 ? 0 : 40, estimated: i % 2 === 0, collections: i % 4 === 0 ? ["Strategy"] : i % 4 === 1 ? ["Science"] : [], tags: i % 6 === 0 ? ["reread"] : [], editions: i === 3 ? 1 : 0, source_removed: i === 7, scanning: state === "due" && i === 2 ? [41, 380] : null };
+});
+const cover = async (i: number) => {
+  const [title, author, bg, ink] = B[i % 12];
+  if (!bg) throw "no cover";
+  const c = Object.assign(document.createElement("canvas"), { width: 400, height: 600 });
+  const x = c.getContext("2d")!;
+  x.fillStyle = bg; x.fillRect(0, 0, 400, 600);
+  x.strokeStyle = ink; x.globalAlpha = 0.5; x.lineWidth = 3;
+  for (let k = 0; k < 7; k++) { x.beginPath(); i % 3 === 0 ? x.arc(200, 400, 24 + k * 22, 0, 7) : i % 3 === 1 ? x.rect(60 + k * 20, 280 + k * 18, 280 - k * 40, 250 - k * 36) : (x.moveTo(40, 300 + k * 36), x.bezierCurveTo(140, 240 + k * 36, 240, 380 + k * 36, 360, 300 + k * 36)); x.stroke(); }
+  x.globalAlpha = 1; x.fillStyle = ink; x.textAlign = "center"; x.font = "bold 42px Georgia";
+  let y = 80, line = "";
+  for (const w of title.split(":")[0].split(" ")) { if (x.measureText(line + w).width > 330) { x.fillText(line, 200, y); y += 48; line = ""; } line += w + " "; }
+  x.fillText(line, 200, y); x.font = "24px Georgia"; x.fillText(author, 200, 570);
+  return (await new Promise<Blob>((r) => c.toBlob((b) => r(b!), "image/png"))).arrayBuffer();
+};
+const cont = state === "fresh" || !n ? [] : [
+  { book_id: "b0", title: B[0][0], format: "epub", chapter: 6, chapter_title: "VII. Maneuvering", concept: 2, concept_title: "Harmony before action", done: 2, total: 7, at: "2026-12-18" },
+  { book_id: "b1", title: B[1][0], format: "pdf", chapter: 0, chapter_title: "Of Our Spiritual Strivings", concept: 0, concept_title: "Seeing yourself through the eyes of others", done: 1, total: 7, at: "2026-12-17" },
+  { book_id: "b3", title: B[3][0], format: "pdf", chapter: 3, chapter_title: "Struggle for existence", concept: 3, concept_title: "Why most seedlings never grow up", done: 11, total: 24, at: "2026-12-16" },
+].slice(Number(q.get("skip") ?? 0), Number(q.get("c") ?? 3));
+const ev = (text: string, page: number) => ({ text, page });
+const titles = ["Why maneuvering is hard", "The artifice of deviation", "Harmony before action", "Signals for a large army", "Studying moods", "Conserving strength", "When not to press"];
+const lesson = {
+  concept: titles[2],
+  hook: "An army that disagrees with itself loses before it meets anyone.",
+  shape: ["process", "argument"],
+  basis: [{ shape: "process", evidence: ev("Having collected an army and concentrated his forces, he must blend and harmonize the different elements thereof", 41) }],
+  prerequisites: [titles[0], titles[1]],
+  objectives: [
+    { text: "The learner will be able to explain why harmony comes before maneuvering", evidence: [ev("he must blend and harmonize the different elements thereof", 41)] },
+    { text: "You can put the three steps of raising an army in order", evidence: [ev("Having collected an army and concentrated his forces", 41)] },
+  ],
+  blocks: [
+    { type: "explain", title: "Collect, concentrate, then blend", paragraphs: ["Sun Tzu puts harmony between two other jobs. First the general collects an army. Then the forces are brought together. Only when the parts work as one does he pitch camp.", "The order matters. A large force that pulls in different directions is slower than a small one that agrees, and every later plan depends on people moving when the signal comes."], evidence: [ev("Having collected an army and concentrated his forces", 41)] },
+    { type: "key_idea", text: "Agreement inside the army is a condition for maneuvering, not a result of it.", evidence: [ev("he must blend and harmonize the different elements thereof", 41)] },
+    { type: "steps", title: "From command to camp", steps: [{ title: "Collect", detail: "The general receives his orders and raises the army." }, { title: "Blend", detail: "The different parts learn to act together." }, { title: "Pitch camp", detail: "Only now does the army take the field." }] },
+    { type: "quiz", question: "What does Sun Tzu ask for before pitching camp?", options: ["A larger force", "Harmony between the parts", "A treaty with the neighbors"], answer: 1, explanation: "The parts must be blended and harmonized first." },
+  ],
+};
+// ?rich: one of every lesson part.
+if (q.has("rich")) lesson.blocks = [
+  { type: "analogy", text: "A rowing crew with one strong rower who keeps a different beat goes slower than eight average ones in time." },
+  { type: "diagram", title: "What holds maneuvering up", nodes: [{ id: "a", label: "Harmony", detail: "The parts act as one." }, { id: "b", label: "Supplies", detail: "The army can wait." }, { id: "c", label: "Maneuver", detail: "Turning the long way into the short one." }], edges: [{ from: "a", to: "c", label: "allows" }, { from: "b", to: "c", label: "sustains" }] },
+  { type: "balance", title: "Forced march or steady pace", left: "Forced march", right: "Steady pace", factors: [{ label: "Arrives first", side: "left" }, { label: "Keeps its supplies", side: "right" }, { label: "Surprise", side: "left" }, { label: "Whole army arrives", side: "right" }] },
+  { type: "dial", title: "How far to march", input: "Distance", low: "Short", high: "Long", stages: [{ label: "Whole army arrives", detail: "Nobody is left behind." }, { label: "Two thirds arrive", detail: "The slow ones trail." }, { label: "One in ten arrives", detail: "The leaders fall to the enemy." }] },
+  { type: "scene", title: "Marching load", caption: "Move the sliders.", controls: [{ id: "d", label: "Distance", min: 0, max: 100, value: 40, unit: "li" }, { id: "w", label: "Load", min: 1, max: 5, value: 2 }], values: [{ id: "t", label: "Days", expr: "d * w / 20", unit: "days" }], marks: [{ kind: "meter", value: "t", label: "Days on the road", max: 25 }, { kind: "count", value: "w", label: "Carts", glyph: "person", max: 5 }], notes: [{ value: "t", below: 6, text: "The army arrives together." }, { value: "t", above: 6, text: "The tail falls behind." }] },
+  { type: "plot", title: "Distance and losses", caption: "Made-up numbers.", x: { id: "x", label: "Distance", min: 0, max: 100, value: 50, unit: "li" }, params: [{ id: "k", label: "Haste", min: 1, max: 5, value: 2 }], curves: [{ id: "y", label: "Lost", expr: "x * k / 5", unit: "%" }] },
+  { type: "equation", title: "Days of food", caption: "Food divided by mouths.", inputs: [{ id: "f", label: "Food", min: 10, max: 100, value: 60 }, { id: "m", label: "Mouths", min: 1, max: 10, value: 4 }], result: { id: "r", label: "Days", expr: "f / m", unit: "days" } },
+  { type: "compare", title: "Two armies", columns: ["Disciplined", "Crowd"], rows: [{ label: "Moves", cells: ["Together", "One by one"] }, { label: "Signals", cells: ["Drums and banners", "Shouting"] }] },
+  { type: "timeline", title: "A campaign", events: [{ when: "Spring", what: "The orders arrive.", period: "Before" }, { when: "Summer", what: "The army is blended.", period: "Before" }, { when: "Autumn", what: "It takes the field.", period: "After" }] },
+  { type: "quote", text: "Having collected an army and concentrated his forces", page: 41, verified: true },
+  { type: "flashcards", cards: [{ front: "What comes before pitching camp?", back: "Blending the parts into one." }, { front: "Why carry supplies?", back: "Without them the army is lost." }] },
+  { type: "scenario", situation: "Your team is split between two plans and the launch is in a week.", choices: [{ label: "Launch the stronger plan", outcome: "Half the team pulls the other way.", best: false }, { label: "Settle the plan first", outcome: "You lose a day and keep the team.", best: true }] },
+  { type: "counterpoint", claim: "Harmony always comes first.", page: 41, counter: "A small force can win by surprise before it agrees on anything." },
+] as any;
+const plan = { summary: "", concepts: titles.map((title) => ({ title, why: "Because the chapter builds on it.", difficulty: 2 })) };
+const calls: [string, unknown][] = ((window as any).calls = []);
+let on = ["github"];
+const reply: Record<string, (a: any) => unknown> = {
+  "plugin:app|version": () => "1.0.0-beta.1",
+  // ?new=1: a newer version is out. ?new=fail: no connection.
+  newer_version: () => { if (q.get("new") === "fail") throw "GitHub can't be reached."; return q.get("new") && on.includes("github") ? { version: "1.0.0-beta.2", url: "https://github.com/ch1kim0n1/gen-z-reading-engine/releases/tag/v1.0.0-beta.2" } : null; },
+  outside_access: () => on,
+  allow_outside: (a) => (on = a.allowed ? [...on, a.service] : on.filter((s) => s !== a.service)),
+  last_narration: () => (q.has("player") ? { book_id: "b0", book_title: B[0][0], chapter: 6, concept: 2, id: "n1", title: titles[2], read_first: false, mode: "exact", stale: false, at: "2026-12-18", clip: 0, seconds: 0, clips: [{ part: null, speaker: "narrator", text: "Harmony comes first.", digest: "x", ms: 4000 }] } : null),
+  books: () => all, list_books: () => all, continue_learning: () => cont,
+  review_due: () => ({ due: state === "due" ? 2 : 0, cards: state === "due" ? [0, 1].map((i) => ({ book_id: "b0", book_title: B[0][0], chapter: 6, concept: i, concept_title: titles[i], question: "What does Sun Tzu ask for before pitching camp?", options: ["A larger force", "Harmony between the parts", "A treaty"], answer: 1, explanation: "The parts must be blended first." })) : [] }),
+  get_profile: () => ({ onboarded: state !== "fresh", goals: "Lead a small team", level: "", depth: "", minutes: 20, interests: ["history"], formats: [], style: "", subjects: {}, observe: true, observed: { simpler: 0, deeper: 1, questions: 2, corrections: 0, confusions: [] }, remind: false, compare: false }),
+  manga_settings: () => ({ engine: "openai", has_key: false, model: "gpt-image", quality: "medium", budget_usd: 5, spent_usd: 0 }),
+  codex_status: () => ({ installed: false, signed_in: false }),
+  backups_view: () => ({ folder: "/Volumes/Backup/Books", there: true, last: 1797700000, problem: null, damaged: [], backups: [{ path: "/b/1", name: "Backup 2026-12-18", made_at: "2026-12-18T10:00:00Z", books: 6 }], kept: [] }),
+  installed_plugins: () => [{ id: "p1", name: "Word count", enabled: true }],
+  sync_notes: () => [{ anchor: [0, 1, 2], book: B[0][0], id: "b0", label: "Having collected an army", text: "Ask the team first." }],
+  asset_usage: () => ({ used: 210 * 1048576, limit: 2048 * 1048576 }),
+  models_folder: () => "/Users/someone/Models", memory_gb: () => 16,
+  book_cover: (a) => cover(Number(a.bookId.slice(1)) + Number(q.get("ci") ?? 0)),
+  manga_library: () => (q.has("manga") ? [{ book_id: "b0", volumes: [{ number: 1, first_chapter: 0, last_chapter: 1, pages: [1, 2, 3, 4].map((page) => ({ chapter: 0, concept: 0, page, title: titles[0], digest: `d${page}`, earlier: [] })) }] }] : []),
+  removal_preview: () => ({ lessons: 2, highlights: 1, questions: 0, passed: 2, drawings: 0, recordings: 0, editions: 1 }),
+  remove_book: (a) => { const i = all.findIndex((b: any) => b.id === a.bookId); if (i >= 0) all.splice(i, 1); },
+  search: () => ({ results: [{ book_id: "b0", book_title: B[0][0], page: 41, kind: "page", snippet: "Having collected an army" }], meaning: false }),
+  organization: () => ({ collections: ["Strategy"], tags: ["reread"], all_collections: ["Strategy", "Science"], all_tags: ["reread"], editions: [{ id: "b0", format: "epub", pages: 130 }] }),
+  get_settings: () => ({ base_url: "", model: "", input_price: 0, output_price: 0, budget_usd: null, spent_usd: 0, revision: 1, local_model: (window as any).localModel ?? null }),
+  provider_key: () => ({ saved: false, old: false }),
+  voice_models: () => [{ id: "m1", kind: "llm", name: "Test model 4B", by: "someone", languages: "", blurb: "Made-up model for this page.", quality: 3, speed: 3, size: 2500000000, installed: true }],
+  outline: (a) => ({ id: a.bookId, title: B[0][0], creators: [B[0][1]], format: a.bookId === "b0" ? "epub" : "pdf", text_gone: false, chapters: Array.from({ length: 8 }, (_, i) => ({ index: i, title: "Chapter " + (i + 1), start_page: 1 + i * 10, end_page: 10 + i * 10, concepts: 7, pages: [1 + i * 10, 10 + i * 10], readable: true, teachable: true, mapped: true })) }),
+  concept_pages: () => ({ start: 41, end: 42 }),
+  read_pages: (a: any) => [{ page: a.start ?? 41, text: "Having collected an army and concentrated his forces, he must blend and harmonize the different elements thereof before pitching his camp.\n\nAfter that, comes tactical maneuvering, than which there is nothing more difficult." }, { page: 42, text: "The difficulty of tactical maneuvering consists in turning the devious into the direct, and misfortune into gain." }],
+  lesson: () => lesson, chapter_plan: () => plan,
+  get_progress: () => structuredClone(PROGRESS),
+  save_progress: (a) => void (Object.assign(PROGRESS, a.progress), SAVES.push(structuredClone(a.progress))),
+  delete_learning_history: () => ((PROGRESS.quiz = {}), (PROGRESS.passed = []), 1),
+  concept_mastery: () => ({ state: "developing", evidence: { read: false, quizzes: 1, first_try: 1, assessments: [], teach_backs: [], reviews: [], misconceptions: [] } }),
+  chapter_coverage: () => ({ pages: [], cited: [] }),
+  chapter_source: () => [{ page: 41, text: "Having collected an army and concentrated his forces, he must blend and harmonize the different elements thereof before pitching his camp." }],
+  ...Object.fromEntries(["highlights", "questions", "lesson_history", "lesson_videos", "comics", "gaps", "corrections", "reading_notes", "explanations", "chapters", "paths", "illustrations", "narrations", "videos", "comic_pages", "comic_history", "page_concepts", "page_passages"].map((k) => [k, () => []])),
+};
+// Pages outside a book: paths, knowledge, stats, across.
+const M = ["demonstrated", "developing", "explored", "review_suggested", "unseen"];
+const concept = (b: number, ch: number, i: number, title: string, m: number) => ({ id: `b${b}/${ch}/${i}`, book_id: "b" + b, book_title: B[b][0], chapter: ch, index: i, title, mastery: M[m] });
+const known = [
+  ...titles.map((t, i) => concept(0, 6, i, t, [0, 0, 1, 2, 3, 4, 4][i])),
+  ...["Knowing the enemy", "Winning without fighting", "Numbers and divisions", "Five faults of a general"].map((t, i) => concept(0, 2, i, t, [0, 0, 2, 1][i])),
+  ...["Seeing yourself through the eyes of others", "The veil", "Two kinds of striving", "Work, culture and liberty", "What a school can do"].map((t, i) => concept(1, 0, i, t, [0, 2, 2, 4, 4][i])),
+  ...["Struggle for existence", "Why most seedlings never grow up", "Checks on increase", "Geometrical ratio", "Divergence of character", "Sexual selection"].map((t, i) => concept(3, 3, i, t, [0, 1, 0, 2, 4, 4][i])),
+  ...["Variation under domestication", "Inheritance", "Pigeons"].map((t, i) => concept(3, 0, i, t, [0, 0, 0][i])),
+];
+const none = state === "empty" || state === "fresh";
+const steps = [known[0], known[1], known[8], known[2], known[16], known[4], known[14], known[5]].map((c, i) => ({ ...c, concept: c.id, skipped: i === 6, gone: false, reason: ["It names the cost of moving an army.", "It turns a detour into an advantage.", "It is the aim the whole path serves.", "Later steps assume the army acts as one.", "It shows the same pressure outside war.", "You need to read the other side.", "A wider view of effort under limits.", "It decides how long you can press."][i] }));
+const path = { id: "p1", name: "Negotiate without giving up what matters", objective: "Negotiate without giving up what matters", parent: null, at: "2026-12-18", steps, problems: q.has("problem") ? [[titles[2], titles[0]]] : [], next: steps[3].concept, done: 3, active: 7, missing: [{ topic: "Reading a contract", why: "", books: [{ title: "Getting to Yes", author: "Roger Fisher" }] }], gaps: [
+  { kind: "weakness", subject: steps[3].concept, why: "You missed one quiz question on the first try.", benefit: "Three later steps use it." },
+  { kind: "weakness", subject: steps[5].concept, why: "A review answer went wrong on 12 December.", benefit: "It is the last thing before the final step." },
+  { kind: "prerequisite", subject: steps[4].concept, why: "Two steps build on it and it is not demonstrated yet.", benefit: "It unlocks When not to press." },
+  { kind: "missing_source", subject: "Reading a contract", why: "No book in your library covers it.", benefit: "The objective needs it at the end." },
+] };
+const ref = (c: any, pages: [number, number]) => ({ id: c.id, book_id: c.book_id, book_title: c.book_title, chapter: c.chapter, concept: c.index, chapter_title: "Chapter " + (c.chapter + 1), title: c.title, why: "", pages });
+const planet = (c: any, i: number) => ({ id: c.id, chapter: c.chapter, concept: c.index, chapter_title: c.book_id === "b0" ? (c.chapter === 6 ? "VII. Maneuvering" : "III. Attack by stratagem") : c.book_id === "b1" ? "Of Our Spiritual Strivings" : c.chapter ? "Struggle for existence" : "Variation under domestication", title: c.title, why: "", difficulty: 1 + (i % 3), quizzes: 4, first_try: 4 - (i % 3), notes: i % 2, questions: i === 2 ? 5 : i % 2, additions: 0 });
+const shown = known.filter((c) => c.mastery === "demonstrated");
+const arm = (concepts: number, read: number, checked: number, check_share: number | null, reviews: [number, number]) => ({ concepts, read, checked, check_share, reviews });
+Object.assign(reply, {
+  edit_path: (a: any) => (reply.learning_paths(a) as any[]).filter((p) => a.edit.kind !== "delete" || p.id !== a.id),
+  learning_paths: () => (none ? [] : q.has("onepath") ? [path] : [path, { ...path, id: "p2", name: "Understand natural selection", parent: "p1", gaps: [], steps: steps.slice(0, 3), next: null, done: 3, active: 3 }]),
+  knowledge_profile: () => (none ? { concepts: [], missing: [], next: [] } : { concepts: known, missing: [{ topic: "Reading a contract", why: "The objective needs it at the end.", path: path.name }, { topic: "Genetics after Darwin", why: "Inheritance is only described, not explained.", path: "Understand natural selection" }], next: [{ concept: known[2], reasons: ["You missed a quiz question on it.", "Three later ideas build on it."] }, { concept: known[4], reasons: ["A review answer went wrong."] }, { concept: known[5], reasons: [] }] }),
+  accepted_sources: () => (none ? [] : [{ record_id: "r1", topic: "Reading a contract", accepted_at: "2026-12-18", source: { title: "Getting to Yes", by: "Roger Fisher" } }]),
+  galaxy: () => ({ books: none ? [] : [0, 1, 3].map((b) => ({ id: "b" + b, title: B[b][0], planets: shown.filter((c) => c.book_id === "b" + b).map(planet) })), links: none ? [] : shown.slice(1, 5).map((c) => ({ from: shown[0].id, to: c.id })), bridges: [] }),
+  lesson_evaluation: () => ({ on: q.has("compare"), evaluation: { adaptive: arm(6, 5, 4, 0.82, [7, 9]), standard: arm(5, 4, 3, 0.7, [4, 7]), difference: 0.12, margin: 0.2, verdict: "Too close to call yet. The gap is smaller than the spread between lessons." } }),
+  graph_view: () => none ? { books: [], ideas: [], links: [], concepts: [], history: [] } : { books: [["b0", B[0][0]], ["b1", B[1][0]], ["b3", B[3][0]]], ideas: [
+    { id: "i1", name: "Strength in agreement", members: [[ref(known[2], [41, 42]), "An army has to act as one before it can maneuver."], [ref(known[12], [9, 14]), "A divided self spends its strength holding together."]] },
+    { id: "i2", name: "Limits shape behavior", members: [[ref(known[5], [43, 44]), "Supplies decide how long an army can press."], [ref(known[16], [60, 66]), "More are born than can live, so small differences count."], [ref(known[14], [15, 18]), "Closed doors steer where effort goes."]] },
+  ], links: [
+    { id: "l1", from: ref(known[8], [17, 20]), to: ref(known[16], [60, 66]), kind: "disagrees", why: "Sun Tzu calls fighting avoidable. Darwin describes a contest no one can leave.", by: "ai", at: "2026-12-17" },
+    { id: "l2", from: ref(known[2], [41, 42]), to: ref(known[12], [9, 14]), kind: "agrees", why: "Both treat inner division as lost strength.", by: "you", at: "2026-12-18" },
+    { id: "l3", from: ref(known[5], [43, 44]), to: ref(known[18], [62, 63]), kind: "example_of", why: "Running out of supplies is one check on growth.", by: "ai", at: "2026-12-17" },
+  ], concepts: known.map((c) => ref(c, [1, 9])), history: [{ at: "2026-12-18T10:00:00Z", by: "you", what: 'Linked "Harmony before action" and "The veil"' }, { at: "2026-12-17T10:00:00Z", by: "ai", what: "Found 2 shared ideas" }] },
+});
+
+// P05: privacy, storage and the sent list. ?cloud: the AI is a cloud one. ?full=0.95: how full the book limit is.
+let choices = { cloud: q.has("cloud") ? "api.example.com" : null, profile_to_cloud: false, collections: [{ name: "Strategy", books: 2, kept_here: true }, { name: "Diaries and letters I would rather not send anywhere at all", books: 1, kept_here: false }], sent: [
+  ...Array.from({ length: 3 }, () => ({ at: "2026-12-19T10:21:00Z", to: "api.example.com", what: "lesson-block", books: ["b1"], chars: 4120, titles: [B[1][0]] })),
+  { at: "2026-12-19T10:02:00Z", to: "api.example.com", what: "ask", books: ["b0"], chars: 2210, titles: [B[0][0]] },
+  { at: "2026-12-19T09:40:00Z", to: "OpenAI", what: "drawing", books: ["b3"], chars: 910, titles: [B[3][0]] },
+  { at: "2026-12-19T09:00:00Z", to: "GitHub", what: "new version", books: [], chars: 0, titles: [] },
+] as any[] };
+Object.assign(reply, {
+  privacy: () => choices,
+  share_profile: (a: any) => (choices = { ...choices, profile_to_cloud: a.allowed }),
+  keep_here: (a: any) => (choices = { ...choices, collections: choices.collections.map((c) => (c.name === a.collection ? { ...c, kept_here: a.keep } : c)) }),
+  clear_sent: () => (choices = { ...choices, sent: [] }),
+  kept_back: () => (q.has("cloud") ? [B[0][0]] : []),
+  asset_usage: () => ({ used: Number(q.get("full") ?? 0.1) * 2048 * 1048576, limit: 2048 * 1048576 }),
+  space_used: () => [["books", 214e6], ["pictures", 88e6], ["recordings", 41e6], ["models", 5.1e9], ["library", 12e6], ["before_restore", 230e6], ["covers", 310e3], ["leftovers", 0], ["other", 900]].map(([kind, bytes]) => ({ kind, bytes })),
+  delete_profile: () => ({ ...(reply.get_profile({}) as any), goals: "", interests: [] }),
+});
+localStorage.setItem("recentBooks", JSON.stringify(["b0", "b1", "b3"]));
+(window as any).__TAURI_INTERNALS__ = {
+  metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main", windowLabel: "main" } },
+  transformCallback: () => 0,
+  invoke: async (cmd: string, a: any) => { calls.push([cmd, a]); return reply[cmd] ? reply[cmd](a) : null; },
+};
+await import("./src/main");
+if (q.has("open")) {
+  const t = setInterval(() => {
+    const b = document.querySelector<HTMLElement>(".resume-main .btn");
+    if (b) (clearInterval(t), b.click());
+  }, 50);
+  const scroll = Number(q.get("y") ?? 0);
+  if (scroll) setTimeout(() => document.querySelector(".lesson-scroll")?.scrollTo(0, scroll), 2500);
+}

@@ -1,5 +1,6 @@
 import { BookOpen, Pencil, Scissors, Sparkles, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { KeptBack } from "./Privacy";
 import { api, type ConceptRef, type GraphEdit, type GraphView, type LinkKind } from "./api";
 import { BookWorld, Cover, Thinking } from "./App";
 
@@ -113,6 +114,7 @@ export default function Across({
           </button>
         </div>
       </div>
+      <KeptBack />
       {collections.length > 0 && (
         <div className="chips" role="group" aria-label="Books to include">
           <button className={`chip${scope === null ? " on" : ""}`} aria-pressed={scope === null} onClick={() => setScope(null)}>

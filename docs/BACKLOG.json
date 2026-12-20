@@ -1460,8 +1460,8 @@
         "V06"
       ],
       "title": "Accessibility, privacy and storage controls",
-      "status": "backlog",
-      "evidence": [],
+      "status": "testing",
+      "evidence": ["docs/evidence/p05/README.md. Case P-05 run on macOS except VoiceOver by ear, a full disk and Windows. ADR 0017 proposed. Waiting for the owner to accept P-05."],
       "visual_direction": [
         "VD01"
       ]

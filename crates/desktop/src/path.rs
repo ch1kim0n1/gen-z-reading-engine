@@ -355,6 +355,33 @@ pub(crate) fn edit_path(
     views(&storage)
 }
 
+/// `library` without the books that stay here, when the AI is a cloud one.
+pub(crate) fn offered(storage: &Storage) -> CmdResult<(BTreeMap<String, LibraryConcept>, Needs)> {
+    let (mut concepts, needs) = library(storage)?;
+    let kept = crate::privacy::left_out(storage)?;
+    concepts.retain(|_, c| !kept.contains_key(&c.book_id));
+    if concepts.is_empty() && !kept.is_empty() {
+        return Err("Nothing was sent. Every mapped book stays on this computer. Use an AI model on this computer, or change it in Settings, Privacy.".into());
+    }
+    Ok((concepts, needs))
+}
+
+/// The books a path's missing topic was worked out from, if it came from one.
+pub(crate) fn books_behind(storage: &Storage, topic: &str) -> CmdResult<Vec<String>> {
+    let steps: Vec<String> = load_paths(storage)?
+        .into_iter()
+        .filter(|p| p.missing.iter().any(|m| m.topic == topic))
+        .flat_map(|p| p.steps.into_iter().chain(p.suggested).map(|s| s.concept))
+        .collect();
+    let mut books: Vec<String> = list_books(storage)
+        .map_err(err)?
+        .into_iter()
+        .map(|b| b.record_id)
+        .collect();
+    books.retain(|b| steps.iter().any(|s| crate::graph::of_book(s, b)));
+    Ok(books)
+}
+
 /// Ask the AI which mapped concepts serve the objective, then order them with
 /// their prerequisites first.
 #[tauri::command]
@@ -366,7 +393,7 @@ pub(crate) async fn create_path(
     if objective.is_empty() || objective.chars().count() > MAX_OBJECTIVE_CHARS {
         return Err("Describe your objective in under 300 characters.".into());
     }
-    let (concepts, needs) = library(&*state.storage()?)?;
+    let (concepts, needs) = offered(&*state.storage()?)?;
     if concepts.is_empty() {
         return Err("Map at least one chapter first: paths are built from mapped concepts.".into());
     }
@@ -381,11 +408,16 @@ pub(crate) async fn create_path(
         })
         .collect();
     let ids: Vec<String> = listed.iter().map(|(id, _)| id.clone()).collect();
+    let books: std::collections::BTreeSet<String> = ids
+        .iter()
+        .filter_map(|id| concepts.get(id).map(|c| c.book_id.clone()))
+        .collect();
     let prompt = gzre_teaching::path_prompt(&objective, &listed);
     let shared = Arc::clone(state.inner());
     let (chosen, missing) = tauri::async_runtime::spawn_blocking(move || {
+        let about: Vec<&str> = books.iter().map(String::as_str).collect();
         retry_once(|| {
-            let output = generate(&shared, "path", prompt.clone(), PATH_MAX_TOKENS)?;
+            let output = generate(&shared, &about, "path", prompt.clone(), PATH_MAX_TOKENS)?;
             gzre_teaching::parse_path(&output, &ids).map_err(err)
         })
     })

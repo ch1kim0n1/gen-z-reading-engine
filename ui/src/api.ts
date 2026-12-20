@@ -371,6 +371,17 @@ export interface PaperView {
   references: { text: string; arxiv: string | null }[];
 }
 /** Services outside this computer, each off until turned on. Only "github", the check for new versions, starts on. */
+/** One request that left this computer, without its words. */
+export type SentRequest = { at: string; to: string; what: string; books: string[]; chars: number; titles: string[] };
+export type PrivacyView = {
+  /** Where AI requests go, or null while they stay on this computer. */
+  cloud: string | null;
+  profile_to_cloud: boolean;
+  collections: { name: string; books: number; kept_here: boolean }[];
+  sent: SentRequest[];
+};
+export type SpaceKind = "books" | "pictures" | "recordings" | "models" | "library" | "before_restore" | "covers" | "leftovers" | "other";
+
 export type OutsideService = "arxiv" | "open_library" | "youtube" | "github";
 /** A newer version of the app, and its page. */
 export type Newer = { version: string; url: string };
@@ -650,6 +661,17 @@ export const api = {
   getProfile: () => invoke<Profile>("get_profile"),
   saveProfile: (profile: Profile) => invoke<Profile>("save_profile", { profile }),
   deleteProfile: () => invoke<Profile>("delete_profile"),
+  privacy: () => invoke<PrivacyView>("privacy"),
+  shareProfile: (allowed: boolean) => invoke<PrivacyView>("share_profile", { allowed }),
+  keepHere: (collection: string, keep: boolean) => invoke<PrivacyView>("keep_here", { collection, keep }),
+  /** Titles of the books that comparisons and paths leave out now. */
+  keptBack: () => invoke<string[]>("kept_back"),
+  clearSent: () => invoke<PrivacyView>("clear_sent"),
+  deleteLearningHistory: () => invoke<void>("delete_learning_history"),
+  spaceUsed: () => invoke<{ kind: SpaceKind; bytes: number }[]>("space_used"),
+  clearRemade: () => invoke<number>("clear_remade"),
+  assetUsage: () => invoke<{ used: number; limit: number }>("asset_usage"),
+  setAssetQuota: (limit: number) => invoke<{ used: number; limit: number }>("set_asset_quota", { limit }),
   editLessonBlock: (bookId: string, chapter: number, concept: number, index: number, op: "up" | "down" | "remove", readFirst = false) =>
     invoke<Lesson>("edit_lesson_block", { bookId, chapter, concept, index, op, readFirst }),
   hideLessonPart: (bookId: string, chapter: number, concept: number, index: number, readFirst = false) =>
@@ -831,6 +853,17 @@ export function useProgress(bookId: string): [Progress | null, (change: (p: Prog
   const latest = useRef<Progress | null>(null);
   const pending = useRef<((p: Progress) => Progress)[]>([]);
   const writable = useRef(false);
+  const [looks, setLooks] = useState(0);
+  // Deleted quiz answers must not come back with the next save from this page.
+  useEffect(() => {
+    const again = () => {
+      latest.current = null;
+      pending.current = [];
+      setLooks((n) => n + 1);
+    };
+    window.addEventListener("history-deleted", again);
+    return () => window.removeEventListener("history-deleted", again);
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -853,7 +886,7 @@ export function useProgress(bookId: string): [Progress | null, (change: (p: Prog
     return () => {
       live = false;
     };
-  }, [bookId]);
+  }, [bookId, looks]);
 
   const update = useCallback(
     (change: (p: Progress) => Progress) => {

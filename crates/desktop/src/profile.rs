@@ -116,6 +116,15 @@ pub(crate) fn record(storage: &mut Storage, event: Event) {
     let _ = storage.set_setting(PROFILE_KEY, &p);
 }
 
+/// Forget what was noticed. What the learner wrote about themselves stays.
+pub(crate) fn forget_observed(storage: &mut Storage) -> gzre_storage::StorageResult<()> {
+    if let Some(mut p) = storage.setting::<Profile>(PROFILE_KEY)? {
+        p.observed = Observed::default();
+        storage.set_setting(PROFILE_KEY, &p)?;
+    }
+    Ok(())
+}
+
 /// The profile as a lesson for this book should see it: the first of the
 /// book's collections with an override wins, field by field.
 pub(crate) fn learner_for(storage: &Storage, book_id: &str) -> Learner {

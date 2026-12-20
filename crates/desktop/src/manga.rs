@@ -739,7 +739,7 @@ enum Engine {
 }
 
 /// The engine set in Settings, allowed to draw: permission, key and budget checked.
-struct Pen {
+pub(crate) struct Pen {
     settings: MangaSettings,
     engine: Engine,
 }
@@ -759,7 +759,9 @@ pub(crate) fn one_drawing() -> CmdResult<std::sync::MutexGuard<'static, ()>> {
 }
 
 impl Pen {
-    fn ready(state: &AppState) -> CmdResult<Pen> {
+    pub(crate) fn ready(state: &AppState, book_id: &str) -> CmdResult<Pen> {
+        // Codex sends to OpenAI too, so both engines ask.
+        crate::privacy::may_leave(&*state.storage()?, &[book_id])?;
         let settings: MangaSettings = state
             .storage()?
             .setting(SETTINGS_KEY)
@@ -794,10 +796,24 @@ impl Pen {
     /// One image. Codex reports no usage: it bills the learner's ChatGPT plan.
     fn draw(
         &self,
+        state: &AppState,
+        book_id: &str,
         prompt: &str,
         size: &str,
         reference: Option<&[u8]>,
     ) -> CmdResult<(Vec<u8>, Option<Usage>)> {
+        let to = match &self.engine {
+            Engine::Api(_) => "OpenAI",
+            Engine::Codex(_) => "OpenAI, through Codex",
+        };
+        let chars = prompt.chars().count() as u64;
+        // Asked for each image: the cast sheet before a page can take minutes.
+        let mut storage = state.storage()?;
+        crate::privacy::may_leave(&storage, &[book_id])?;
+        storage
+            .log_sent(to, "drawing", &[book_id.to_string()], chars)
+            .map_err(err)?;
+        drop(storage);
         match &self.engine {
             Engine::Api(key) => {
                 draw(key, &self.settings, prompt, size, reference).map(|(b, u)| (b, Some(u)))
@@ -833,7 +849,7 @@ fn draw_page(
 ) -> CmdResult<()> {
     let _one = one_drawing()?;
     let comic = approved(&*state.storage()?, book_id, chapter, concept)?.comic;
-    let pen = Pen::ready(state)?;
+    let pen = Pen::ready(state, book_id)?;
     let split = pages(comic.panels.len());
     let range = split
         .get(page.wrapping_sub(1))
@@ -845,7 +861,7 @@ fn draw_page(
     let sheet = match existing {
         Some(s) => s,
         None => {
-            let (bytes, usage) = pen.draw(&cast_text, "1536x1024", None)?;
+            let (bytes, usage) = pen.draw(state, book_id, &cast_text, "1536x1024", None)?;
             let record = ArtRecord {
                 book_id: book_id.to_string(),
                 chapter,
@@ -873,7 +889,7 @@ fn draw_page(
     let reference = std::fs::read(art_dir(&state.assets).join(format!("{}.img", sheet.digest)))
         .map_err(|_| "The cast sheet's image file is missing.".to_string())?;
     let prompt = page_prompt(&comic, page, split.len(), &comic.panels[range]);
-    let (bytes, usage) = pen.draw(&prompt, "1024x1536", Some(&reference))?;
+    let (bytes, usage) = pen.draw(state, book_id, &prompt, "1024x1536", Some(&reference))?;
     let record = ArtRecord {
         book_id: book_id.to_string(),
         chapter,
@@ -982,6 +998,10 @@ pub(crate) async fn save_manga_settings(
     // At a limit of zero nothing is sent, not even the key to check it.
     if budget > 0 && !key.is_empty() {
         let check = key.clone();
+        state
+            .storage()?
+            .log_sent("OpenAI", "key check", &[], 0)
+            .map_err(err)?;
         tauri::async_runtime::spawn_blocking(move || gzre_inference::check_cloud_key(API, &check))
             .await
             .map_err(err)?
@@ -1017,6 +1037,21 @@ pub(crate) async fn save_manga_settings(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_hold_made_between_two_images_stops_the_second() {
+        let (dir, state, id) = crate::privacy::tests::library("pen");
+        // Ready before the hold, as it is while a cast sheet is drawn.
+        let pen = Pen {
+            settings: MangaSettings::default(),
+            engine: Engine::Api("made up".into()),
+        };
+        crate::privacy::tests::keep(&state, "Diaries", true);
+        let refused = pen.draw(&state, &id, "a page", "1024x1536", None);
+        assert!(refused.unwrap_err().contains("Nothing was sent"));
+        assert!(state.storage().unwrap().sent().unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     fn drawn(book: &str, chapter: usize, concept: usize, slot: &str, digest: &str) -> ArtRecord {
         ArtRecord {
@@ -1345,8 +1380,8 @@ mod tests {
             ))
             .unwrap();
             let drawn = illustration::draw_scene(&state, "b".into(), 0, 0, scene, "", &agreed);
-            assert_eq!(drawn.err(), Pen::ready(&state).err());
-            Pen::ready(&state).err().unwrap()
+            assert_eq!(drawn.err(), Pen::ready(&state, "book").err());
+            Pen::ready(&state, "book").err().unwrap()
         };
         assert!(refused(0).contains("image budget in Settings"));
         assert!(refused(CALL_MARGIN - 1).contains("could go over your image budget"));

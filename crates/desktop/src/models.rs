@@ -171,7 +171,7 @@ pub(crate) fn find(id: &str) -> CmdResult<&'static Model> {
         .ok_or_else(|| format!("Unknown model {id}"))
 }
 
-fn folder_size(path: &Path) -> u64 {
+pub(crate) fn folder_size(path: &Path) -> u64 {
     std::fs::read_dir(path)
         .map(|entries| {
             entries
@@ -232,12 +232,21 @@ pub async fn download_model(app: AppHandle, state: State<'_, Shared>, id: String
     }
     let shared = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
+        let list = |m: &Model| -> CmdResult<()> {
+            let url = tauri::Url::parse(m.url).map_err(err)?;
+            shared
+                .storage()?
+                .log_sent(url.host_str().unwrap_or_default(), "model download", &[], 0)
+                .map_err(err)
+        };
         let emit = |p: Progress| {
             let _ = app.emit("model-progress", p);
         };
         if matches!(model.kind, "llm" | "embed") && !dir.join(ENGINE.id).is_dir() {
+            list(&ENGINE)?;
             install_clean(&emit, &ENGINE, model.id, &dir)?;
         }
+        list(model)?;
         install_clean(&emit, model, model.id, &dir)?;
         if model.kind == "embed" {
             // Index every book for search by meaning.
@@ -253,6 +262,7 @@ pub async fn download_model(app: AppHandle, state: State<'_, Shared>, id: String
 /// Downloads report progress through `emit`.
 type Emit<'a> = dyn Fn(Progress) + 'a;
 
+/// The caller adds the download to the list of what was sent.
 pub(crate) fn install_clean(emit: &Emit, model: &Model, report: &str, dir: &Path) -> CmdResult<()> {
     let staging = dir.join(".staging");
     let result = install(emit, model, report, dir, &staging);

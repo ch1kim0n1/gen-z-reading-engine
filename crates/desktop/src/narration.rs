@@ -562,7 +562,13 @@ pub(crate) async fn narrate(
         } else {
             let prompt = gzre_teaching::script_prompt(&title.0, &lesson, mode);
             retry_once(|| {
-                let output = generate(&state, "narration", prompt.clone(), SCRIPT_MAX_TOKENS)?;
+                let output = generate(
+                    &state,
+                    &[&book_id],
+                    "narration",
+                    prompt.clone(),
+                    SCRIPT_MAX_TOKENS,
+                )?;
                 gzre_teaching::parse_script(&output, &lesson, mode).map_err(err)
             })?
         };

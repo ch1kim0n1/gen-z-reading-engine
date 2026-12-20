@@ -10,7 +10,7 @@ use tauri_plugin_notification::NotificationExt;
 use crate::{CmdResult, Shared, err, list_books, now_secs, profile, review_items};
 
 /// When the last reminder was shown, in seconds since the epoch.
-const REMINDED_KEY: &str = "review.reminded_at";
+pub(crate) const REMINDED_KEY: &str = "review.reminded_at";
 const CHECK_EVERY: Duration = Duration::from_secs(60 * 60);
 /// At most one reminder in this many seconds.
 const MIN_GAP: u64 = 20 * 60 * 60;

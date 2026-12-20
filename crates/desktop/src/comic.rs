@@ -94,10 +94,10 @@ pub(crate) async fn plan_comic(
         &known,
         &focused,
     );
-    let shared = Arc::clone(state.inner());
+    let (shared, book) = (Arc::clone(state.inner()), book_id.clone());
     let comic = tauri::async_runtime::spawn_blocking(move || {
         retry_once(|| {
-            let output = generate(&shared, "comic", prompt.clone(), COMIC_MAX_TOKENS)?;
+            let output = generate(&shared, &[&book], "comic", prompt.clone(), COMIC_MAX_TOKENS)?;
             gzre_teaching::parse_comic(&output, &source, &known).map_err(err)
         })
     })

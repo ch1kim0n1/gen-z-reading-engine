@@ -1,38 +1,119 @@
-import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useState } from "react";
-import { errorText } from "./api";
+import { useCallback, useEffect, useState } from "react";
+import { api, errorText, type SpaceKind } from "./api";
+import { AskFirst } from "./Privacy";
 
-type Usage = { used: number; limit: number };
 const mib = 1024 * 1024;
 
-export function StorageSettings() {
-  const [usage, setUsage] = useState<Usage | null>(null);
+export const size = (bytes: number) =>
+  bytes >= 1024 * mib ? `${(bytes / 1024 / mib).toFixed(1)} GB` : bytes >= mib || !bytes ? `${Math.round(bytes / mib)} MB` : `${Math.ceil(bytes / 1024)} KB`;
+
+const KINDS: Record<SpaceKind, [string, string]> = {
+  books: ["Book files", "Protected. Only removing a book deletes its file."],
+  pictures: ["Comics and pictures", "Protected. Delete one where it is shown."],
+  recordings: ["Recordings", "Protected. Delete them in Voice and sound."],
+  library: ["Library database", "Protected. Lessons, notes, highlights and progress."],
+  models: ["Models and voices", "Remove one in Models. It can be downloaded again."],
+  before_restore: ["Libraries from a restore", "Remove them in Backups. A backup you checked but didn't restore goes when the app next starts."],
+  covers: ["Book covers", "Made again from your books when needed."],
+  leftovers: ["Unfinished files", "Left by an import or download that was cut off."],
+  other: ["Other", "Small files the app needs."],
+};
+
+export function StorageSettings({ reason, onGo }: { reason?: string; onGo: (tab: "voice" | "models" | "backups") => void }) {
+  const [usage, setUsage] = useState<{ used: number; limit: number } | null>(null);
+  const [space, setSpace] = useState<{ kind: SpaceKind; bytes: number }[]>([]);
   const [limit, setLimit] = useState(2048);
   const [message, setMessage] = useState("");
-  const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { invoke<Usage>("asset_usage").then(u => {setUsage(u); setLimit(u.limit / mib);}, e => setMessage(errorText(e))); }, []);
-  async function save() {
+  const load = useCallback(() => api.spaceUsed().then(setSpace, (e) => setMessage(errorText(e))), []);
+  useEffect(() => {
+    void load();
+    api.assetUsage().then((u) => (setUsage(u), setLimit(u.limit / mib)), (e) => setMessage(errorText(e)));
+  }, [load]);
+  const run = async (what: () => Promise<string>) => {
     setBusy(true);
     try {
-      const u = await invoke<Usage>("set_asset_quota", {limit: Math.round(limit * mib)});
-      setUsage(u);
-      setMessage("Storage limit saved.");
-    } catch (e) { setMessage(errorText(e)); }
-    finally { setBusy(false); }
-  }
-  return <><h3>Storage</h3><section className="setting">
-    <p>The limit applies to imported book files. Recordings, drawings, models and backups use additional space.</p>
-    {usage && <p>{(usage.used / mib).toFixed(1)} MiB used of {(usage.limit / mib).toFixed(1)} MiB.</p>}
-    {usage && usage.used >= usage.limit && <p role="alert">Your books have reached the limit. They stay in place. Raise the limit or remove a book to import more.</p>}
-    <label>Book file limit in MiB <input type="number" min={1} max={102400} step={1} value={limit} onChange={e => setLimit(Number(e.target.value))} /></label>
-    <button className="btn primary" disabled={busy || !Number.isInteger(limit) || limit < 1 || limit > 102400} onClick={save}>Save limit</button>
-    <p role="status">{message}</p>
-    <h4>Cached book covers</h4>
-    <p>Remove generated cover thumbnails to free space. They are made again from available book files.</p>
-    {!confirm ? <button className="btn ghost" disabled={busy} onClick={() => setConfirm(true)}>Clear cached covers</button> : <div className="row">
-      <button className="btn ghost" disabled={busy} onClick={() => { setBusy(true); invoke<number>("clear_cached_covers").then(n => setMessage(`Removed ${n} cached covers.`), e => setMessage(errorText(e))).finally(() => {setBusy(false); setConfirm(false);}); }}>Confirm clear</button>
-      <button className="btn ghost" disabled={busy} onClick={() => setConfirm(false)}>Cancel</button>
-    </div>}
-  </section></>;
+      setMessage(await what());
+    } catch (e) {
+      setMessage(errorText(e));
+    }
+    setBusy(false);
+  };
+  const total = space.reduce((n, s) => n + s.bytes, 0);
+  const of = (kind: SpaceKind) => space.find((s) => s.kind === kind)?.bytes ?? 0;
+  const go = { recordings: "voice", models: "models", before_restore: "backups" } as const;
+  const full = usage ? usage.used / usage.limit : 0;
+  return (
+    <>
+      <h3>Storage</h3>
+      {reason && <p className="problem" role="alert">{reason}</p>}
+      <p className="sub">{total ? `${size(total)} in use on this disk. Nothing here is deleted on its own.` : "Counting…"}</p>
+      <section className="setting">
+        <ul className="space-list">
+          {space
+            .filter((s) => s.bytes > 0)
+            .sort((a, b) => b.bytes - a.bytes)
+            .map(({ kind, bytes }) => (
+              <li key={kind}>
+                <span>
+                  <strong>{KINDS[kind][0]}</strong>
+                  <span className="muted">{KINDS[kind][1]}</span>
+                </span>
+                {kind in go && (
+                  <button
+                    className="btn ghost"
+                    aria-label={`Manage ${KINDS[kind][0].toLowerCase()}`}
+                    onClick={() => onGo(go[kind as keyof typeof go])}
+                  >
+                    Manage
+                  </button>
+                )}
+                <span className="space-size">{size(bytes)}</span>
+                <span className="space-bar" aria-hidden>
+                  <span style={{ width: `${Math.max(1, (100 * bytes) / total)}%` }} />
+                </span>
+              </li>
+            ))}
+        </ul>
+      </section>
+      <section className="setting">
+        <h4>Clear what can be made again</h4>
+        <p className="muted">Book covers, and unfinished files older than a day. Nothing you made or imported is touched.</p>
+        <AskFirst
+          label="Clear covers and unfinished files"
+          ask={`This frees up to ${size(of("covers") + of("leftovers"))}. Covers are drawn again from your books.`}
+          yes="Clear"
+          onYes={() => run(async () => {
+            await api.clearRemade();
+            await load();
+            return "Cleared.";
+          })}
+        />
+      </section>
+      <section className="setting">
+        <h4>Limit for book files</h4>
+        {usage && <p>{size(usage.used)} of {size(usage.limit)} used. Recordings have their own limit in Voice and sound.</p>}
+        {full >= 1 ? (
+          <p className="problem" role="alert">Your books have reached the limit. They stay in place. Raise the limit or remove a book to import more.</p>
+        ) : full >= 0.9 ? (
+          <p className="problem" role="alert">Your books are close to the limit. An import that doesn't fit will be refused. Raise the limit or remove a book.</p>
+        ) : null}
+        <label>
+          Limit in MB
+          <input type="number" min={1} max={102400} step={1} value={limit} onChange={(e) => setLimit(Number(e.target.value))} />
+        </label>
+        <button
+          className="btn primary"
+          disabled={busy || !Number.isInteger(limit) || limit < 1 || limit > 102400}
+          onClick={() => run(async () => {
+            setUsage(await api.setAssetQuota(limit * mib));
+            return "Limit saved.";
+          })}
+        >
+          Save limit
+        </button>
+      </section>
+      <p role="status">{message}</p>
+    </>
+  );
 }

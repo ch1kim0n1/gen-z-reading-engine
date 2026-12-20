@@ -285,6 +285,10 @@ pub(crate) async fn find_videos(
             .ok_or("Add a YouTube key first, or paste a link.")?;
         let (target, seen) = {
             let storage = shared.storage()?;
+            // Your AI picks among what is found, so ask before searching.
+            if crate::privacy::cloud(&storage)?.is_some() {
+                crate::privacy::may_leave(&storage, &[&book_id])?;
+            }
             let (_, _, target, _) = concept_context(&storage, &book_id, chapter, concept, false)?;
             let seen: Vec<(String, u32)> = records(&storage, &book_id, chapter, concept)?
                 .into_iter()
@@ -341,7 +345,13 @@ pub(crate) async fn find_videos(
             PICKS,
         );
         let picks = retry_once(|| {
-            let out = generate(&shared, "video-picks", prompt.clone(), PICK_MAX_TOKENS)?;
+            let out = generate(
+                &shared,
+                &[&book_id],
+                "video-picks",
+                prompt.clone(),
+                PICK_MAX_TOKENS,
+            )?;
             gzre_teaching::parse_picks(&out, items.len(), PICKS).map_err(err)
         })?;
         Ok(picks
@@ -601,9 +611,18 @@ fn player_port() -> CmdResult<u16> {
 
 /// The address of the player for one part of a video.
 #[tauri::command]
-pub(crate) fn video_player(video: String, start: u32, end: Option<u32>) -> CmdResult<String> {
+pub(crate) fn video_player(
+    state: State<'_, Shared>,
+    video: String,
+    start: u32,
+    end: Option<u32>,
+) -> CmdResult<String> {
     let path = format!("/{video}/{start}/{}", end.unwrap_or(0));
     player_page(&path).ok_or("Unknown video.")?;
+    state
+        .storage()?
+        .log_sent("YouTube", "video player", &[], 0)
+        .map_err(err)?;
     Ok(format!("http://127.0.0.1:{}{path}", player_port()?))
 }
 
@@ -635,7 +654,7 @@ mod tests {
         ] {
             assert!(get(bad).starts_with("HTTP/1.1 404"), "{bad}");
         }
-        assert!(video_player("../x".into(), 0, None).is_err());
+        assert!(player_page("/../x/0/0").is_none());
     }
 
     #[test]

@@ -33,8 +33,8 @@ const KEEP_DAYS: usize = 7;
 const DB: &str = "foundation.sqlite";
 /// Names in the data folder. Only the app makes them.
 const WORK: &str = "backup-work";
-const STAGED: &str = "restore-";
-const KEPT: &str = "before-restore-";
+pub(crate) const STAGED: &str = "restore-";
+pub(crate) const KEPT: &str = "before-restore-";
 const MARKER: &str = "restore.json";
 
 const HOUR: u64 = 60 * 60;
@@ -554,9 +554,13 @@ fn refresh_permissions(storage: &mut Storage, live: Option<&Storage>) -> CmdResu
     // Permission and spending are about now. An old copy must not give back
     // what the learner turned off since.
     storage.take_permissions(live).map_err(err)?;
+    // Only unwrapped when today has no choice: a damaged one in the copy must
+    // not stop a restore that replaces it.
+    let kept = crate::privacy::choices(storage);
     let keys = [
         crate::outside::ACCESS_KEY,
         crate::outside::UPDATES_OFF,
+        crate::privacy::KEY,
         crate::plugins::KEY,
         "asset-quota-bytes",
         crate::INFERENCE_SETTINGS_KEY,
@@ -578,6 +582,20 @@ fn refresh_permissions(storage: &mut Storage, live: Option<&Storage>) -> CmdResu
         // The learner may have turned it off in the library that can't be read.
         storage
             .set_setting(crate::outside::UPDATES_OFF, &true)
+            .map_err(err)?;
+    }
+    // With no choice of today to go by, books the copy keeps here still stay.
+    if storage
+        .setting::<Value>(crate::privacy::KEY)
+        .map_err(err)?
+        .is_none()
+    {
+        let choices = crate::privacy::Choices {
+            kept_here: kept?.kept_here,
+            ..Default::default()
+        };
+        storage
+            .set_setting(crate::privacy::KEY, &choices)
             .map_err(err)?;
     }
     let mut status = load_status(storage)?;
@@ -1352,13 +1370,47 @@ mod tests {
         };
         let allowed = |s: &Storage| s.provider_policy(&cloud).unwrap().unwrap().cloud_allowed;
         live.upsert_provider_policy(&cloud_policy(true)).unwrap();
+        let choices = |name: &str, profile_to_cloud| crate::privacy::Choices {
+            profile_to_cloud,
+            kept_here: [name.to_string()].into(),
+        };
+        let privacy = |s: &Storage| crate::privacy::choices(s).unwrap();
+        live.set_setting(crate::privacy::KEY, &choices("Then", true))
+            .unwrap();
+        live.log_sent("ai.example.com", "then", &[], 1).unwrap();
         h.back_up().unwrap();
+        // A library that can't be read: what the copy keeps here still stays,
+        // and the profile needs a new yes.
+        let alone = h.dir.join("alone");
+        fs::create_dir_all(&alone).unwrap();
+        let ready = prepare(&alone, &h.key, &h.newest(), None).unwrap();
+        let copy = Storage::open(alone.join(ready.stage).join(DB), &h.key).unwrap();
+        assert_eq!(privacy(&copy), choices("Then", false));
+        drop(copy);
         let ready = prepare(&h.lib(), &h.key, &h.newest(), Some(&live)).unwrap();
         live.delete_setting(crate::outside::ACCESS_KEY).unwrap();
         live.delete_setting(PLAN_KEY).unwrap();
         live.set_setting(crate::outside::UPDATES_OFF, &true)
             .unwrap();
         live.upsert_provider_policy(&cloud_policy(false)).unwrap();
+        // A new library that never made the choice changes nothing about it.
+        let mut fresh = Storage::open(h.dir.join("fresh.sqlite"), &h.key).unwrap();
+        let mut copy = Storage::open(h.lib().join(&ready.stage).join(DB), &h.key).unwrap();
+        copy.set_setting(crate::privacy::KEY, &choices("Then", true))
+            .unwrap();
+        refresh_permissions(&mut copy, Some(&fresh)).unwrap();
+        assert_eq!(privacy(&copy), choices("Then", false));
+        // A damaged choice in the copy gives way to one made since.
+        fresh
+            .set_setting(crate::privacy::KEY, &choices("Now", false))
+            .unwrap();
+        copy.set_setting(crate::privacy::KEY, &"damaged").unwrap();
+        refresh_permissions(&mut copy, Some(&fresh)).unwrap();
+        assert_eq!(privacy(&copy), choices("Now", false));
+        drop(copy);
+        live.set_setting(crate::privacy::KEY, &choices("Now", false))
+            .unwrap();
+        live.log_sent("ai.example.com", "now", &[], 1).unwrap();
         drop(live);
         let stage = h.lib().join(&ready.stage);
         confirm(&h.lib(), &stage, &h.key).unwrap();
@@ -1371,6 +1423,9 @@ mod tests {
         );
         assert_eq!(live.setting::<i32>("reader.scale").unwrap(), Some(125));
         assert!(!allowed(&live));
+        assert_eq!(privacy(&live), choices("Now", false));
+        assert_eq!(live.sent().unwrap()[0].what, "now");
+        assert_eq!(live.sent().unwrap().len(), 2);
         assert!(
             live.setting::<Value>(crate::outside::ACCESS_KEY)
                 .unwrap()

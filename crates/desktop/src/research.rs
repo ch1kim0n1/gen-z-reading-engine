@@ -277,13 +277,13 @@ pub(crate) async fn read_paper(state: State<'_, Shared>, book_id: String) -> Cmd
         let prompt = gzre_teaching::paper_prompt(&title, &excerpt);
         let read = || {
             let mut report = retry_once(|| {
-                let out = generate(&shared, "paper-report", prompt.clone(), REPORT_MAX_TOKENS)?;
+                let out = generate(&shared, &[&book_id], "paper-report", prompt.clone(), REPORT_MAX_TOKENS)?;
                 gzre_teaching::parse_paper(&out, &marked).map_err(err)
             })?;
             let check = gzre_teaching::claims_check_prompt(&mut report, &marked);
             // A check that fails twice leaves `checked` false, and the page says so.
             let _ = retry_once(|| {
-                let out = generate(&shared, "paper-check", check.clone(), REPORT_MAX_TOKENS)?;
+                let out = generate(&shared, &[&book_id], "paper-check", check.clone(), REPORT_MAX_TOKENS)?;
                 gzre_teaching::apply_claims_check(&mut report, &out).map_err(err)
             });
             CmdResult::Ok(report)

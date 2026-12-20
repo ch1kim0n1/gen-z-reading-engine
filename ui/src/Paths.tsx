@@ -16,6 +16,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { KeptBack } from "./Privacy";
 import { api, type GapKind, type LearningPath, type PathEdit, type PathStepView } from "./api";
 import { BookWorld, Cover } from "./App";
 import { Constellation } from "./Charts";
@@ -144,6 +145,7 @@ export function Paths({
         </button>
       </form>
 
+      <KeptBack />
       {!path && <p className="muted">No paths yet. Map a few chapters, then build one from an objective.</p>}
 
       <div className={`path-layout${paths.length > 1 ? "" : " alone"}`}>

@@ -2,6 +2,16 @@
 
 Date: 2026-12-19. Phase: milestone 0.6 accepted, 0.7 in progress (P01 and P02 accepted). Milestones 0.1 to 0.3, 0.5 and 0.6 signed off (gates #1, #2, #3, #5 and #6 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
 
+## 2026-12-19: privacy, storage and accessibility (Claude, branch agent/p05-privacy, issue #49)
+
+- Every AI request goes through `generate` or `ask_ai` in `crates/desktop/src/main.rs` with the ids of the books it is about. Pass them all: a book in a kept collection is refused there. A prompt made from many books drops the kept ones first (`privacy::left_out`). A request with the learner profile in it goes through `ask_ai` with `profile` true.
+- A new request to any outside address calls `log_sent` before it is sent, and needs a line in `SENT` in `ui/src/Privacy.tsx`.
+- New stored learning data must be added to `forget_learning` in `crates/desktop/src/privacy.rs`, or deleting the history misses it. A page that keeps progress in memory must listen for `history-deleted`.
+- A new folder in the data folder belongs in `uses` in `crates/desktop/src/space.rs`, or it counts as "Other".
+- An error that names "Settings, Privacy" or "Settings, Storage" opens that page (`failOrSetup` in `ui/src/App.tsx`).
+- Waiting for the owner: ADR 0017, case P-05, and whether book files, recordings and pictures should be encrypted. They are ordinary files, and the beta 1 release note says "An encrypted library".
+- Evidence and checks not run: docs/evidence/p05.
+
 ## 2026-12-19: UI upgrade, one set of sizes (Claude, branch agent/ui-sizes, issue #169)
 
 - `npm run build` runs `ui/check-styles.mjs` first. It stops on a raw text size or gap in `ui/src/styles.css`: use a token from `ui/src/tokens.css`.

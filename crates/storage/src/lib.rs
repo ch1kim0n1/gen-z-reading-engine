@@ -5,8 +5,8 @@ mod store;
 pub use backup::Sealer;
 pub use secrets::{KeyringSecretStore, MemorySecretStore, SecretStore, StorageKey};
 pub use store::{
-    AssetReference, ProviderPolicy, Record, Storage, StorageError, StorageResult, StoredAsset,
-    UsageRecord, redact_sensitive,
+    AssetReference, ProviderPolicy, Record, Sent, Storage, StorageError, StorageResult,
+    StoredAsset, UsageRecord, redact_sensitive,
 };
 
 pub fn default_data_dir() -> Result<std::path::PathBuf, StorageError> {
