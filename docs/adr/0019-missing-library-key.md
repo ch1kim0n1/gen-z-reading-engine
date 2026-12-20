@@ -2,7 +2,7 @@
 
 Date: 2026-12-19
 Status: Proposed. Waiting for the owner.
-Related: issue #184, ADR 0001 (the key is in the keychain), ADR 0010 (library copy), ADR 0011 (backups and "When the library does not open"), ADR 0018
+Related: issues #184 and #186, ADR 0001 (the key is in the keychain), ADR 0010 (library copy), ADR 0011 (backups and "When the library does not open"), ADR 0018
 
 ## Problem
 
@@ -17,11 +17,17 @@ A new key is made only when there is no library yet. A restore that was cut off 
 When there is a library and no key, the app changes nothing and shows an alert with two buttons:
 
 - **Quit.** The learner can bring the old keychain back and open the app again.
-- **Start an empty library…** A second question says what happens. After a yes the app moves the database and its files to a folder of their own (`before-restore-<time>`, the same kind a restore uses), restarts, and makes a key for a new, empty library. A library copy can be brought in there.
+- **Start an empty library…** A second question says what happens. After a yes the app moves the database and its files to a folder of their own (`before-restore-<time>`, the same kind a restore uses), restarts, and makes a key for a new, empty library, if the keychain has none. A library copy can be brought in there.
 
 Nothing is deleted. The move uses the same note on disk as a restore, so a move that was cut off is finished at the next start. The old library is listed in Settings, Backups, under Libraries set aside. It takes space until the learner deletes it.
 
 This changes one part of ADR 0011: no backup is offered when the key is missing. A damaged library with its key in place still gets the backup offer.
+
+### A key that doesn't fit (#186)
+
+Before this change the app replaced a lost key with a new one. That library can't be opened, and neither can backups made with the old key. The app can't tell this from a damaged file. So when the file can't be read with the key, the alert names both causes and has three buttons: Choose a backup, Start an empty library…, and Quit. The second question and the move are the same as above. The key in the keychain stays, and the empty library uses it.
+
+A library from a newer version, an update that failed, and a file that is in use or not allowed don't get this offer. An empty library is no answer to those.
 
 ## Alternatives
 
@@ -35,7 +41,7 @@ This changes one part of ADR 0011: no backup is offered when the key is missing.
 - The empty library has the settings of a first start. Outside services are off. The check for new versions is on (ADR 0016), even if it was off in the old library, whose settings can't be read. The second question says so.
 - The egui shell doesn't start while a move is not finished.
 - "Go back and restart" on such a library is refused with a message while the key in the keychain doesn't fit. Nothing is moved.
-- A learner whose key was lost before this change already has a new key that doesn't fit. The app can't tell that from a damaged file, so it still offers a backup or Quit there. This ADR does not change that.
+- A learner with a damaged file sees the empty library beside the backups. The alert says to try a backup first.
 
 ## Security, cost and rollback
 

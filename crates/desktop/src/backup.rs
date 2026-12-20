@@ -492,7 +492,7 @@ fn unpack(
     backup: &Path,
     live: Option<&Storage>,
 ) -> CmdResult<(Manifest, Vec<String>)> {
-    const UNREADABLE: &str = "This backup can't be opened. It is damaged, or it was made on another Mac. A backup only opens on the Mac that made it.";
+    const UNREADABLE: &str = "This backup can't be opened. It is damaged, or it was made with another key. A backup opens only on the Mac that made it, with the key it was made with.";
     let newer = "A newer version of the app made this backup. Update the app first.";
     let quota = crate::ASSET_QUOTA_BYTES;
     if !regular(backup) {
@@ -1252,9 +1252,12 @@ fn offer(app: &AppHandle, reason: &str, way: Way) {
     let mut text = format!(
         "{reason}\n\nNothing was deleted. You can restore a backup. The library that can't be opened is kept beside it."
     );
-    if unreadable {
-        text += "\n\nIf you can bring an older keychain back, quit and do that first. If no backup opens either, you can start with an empty library. A library copy can be brought in there, if you saved one.";
-    }
+    let hint = if unreadable {
+        "\n\nIf you can bring an older keychain back, quit and do that first. If no backup opens either, you can start with an empty library. A library copy can be brought in there, if you saved one."
+    } else {
+        ""
+    };
+    text += hint;
     loop {
         let restore = if unreadable {
             // Quit is last: an alert that is dismissed counts as the last button.
@@ -1305,7 +1308,7 @@ fn offer(app: &AppHandle, reason: &str, way: Way) {
         match restored {
             Ok(Some(())) => app.restart(),
             Ok(None) => {}
-            Err(e) => text = e,
+            Err(e) => text = e + hint,
         }
     }
     app.exit(1);
@@ -1856,6 +1859,17 @@ mod tests {
         assert!(!unreadable && reason.starts_with("A newer version"));
         fs::write(lib.join(DB), [7; 8192]).unwrap();
         assert!(open(&wrong).unwrap_err().1);
+        // So does a file that was cut short, with the right key.
+        let cut = fs::OpenOptions::new()
+            .write(true)
+            .open(keep.join(DB))
+            .unwrap();
+        cut.set_len(cut.metadata().unwrap().len() / 2).unwrap();
+        fs::copy(keep.join(DB), lib.join(DB)).unwrap();
+        for side in ["-wal", "-shm"] {
+            let _ = fs::remove_file(lib.join(format!("{DB}{side}")));
+        }
+        assert!(open(&h.key).unwrap_err().1);
     }
 
     #[cfg(unix)]

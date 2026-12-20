@@ -56,7 +56,8 @@ impl StorageError {
     /// look the same here. Not for a file that is in use, newer or not allowed.
     pub fn unreadable(&self) -> bool {
         matches!(self, Self::Sqlite(e)
-            if e.sqlite_error_code() == Some(rusqlite::ErrorCode::NotADatabase))
+            if matches!(e.sqlite_error_code(), Some(
+                rusqlite::ErrorCode::NotADatabase | rusqlite::ErrorCode::DatabaseCorrupt)))
     }
 }
 
