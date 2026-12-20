@@ -413,9 +413,14 @@ export function LessonView({
   const shown = lesson !== null && learnt !== null ? lesson : null;
   // Test path (ADR 0021): a lesson on screen, and the cited place in the book open.
   const onScreen = shown !== null;
+  // Once per concept this page shows, not again after a rebuild or reload.
+  const noted = useRef("");
   useEffect(() => {
-    if (onScreen) api.markStep("lesson");
-  }, [onScreen]);
+    if (onScreen && noted.current !== doneKey) {
+      noted.current = doneKey;
+      api.note("lesson");
+    }
+  }, [onScreen, doneKey]);
 
   const load = (regenerate: boolean) => {
     setLesson(null);
@@ -448,16 +453,25 @@ export function LessonView({
   }, [lesson, nextConcept, bookId, chapter]);
 
   // Reaching the end of the lesson marks the concept done.
+  const learntNow = useRef(learnt);
+  learntNow.current = learnt;
+  const counted = useRef(new Set<string>());
   useEffect(() => {
     const el = finish.current;
     const root = scroller.current;
     if (!el || !root || !shown) return;
     const io = new IntersectionObserver(
       ([e]) => {
-        if (e.isIntersecting)
-          updateProgress((p) =>
-            p.done.includes(doneKey) ? p : { ...p, done: [...p.done, doneKey] },
-          );
+        if (!e.isIntersecting) return;
+        // Counted once, the first time it is read to the end.
+        const before = learntNow.current;
+        if (before && !before.done.includes(doneKey) && !counted.current.has(doneKey)) {
+          counted.current.add(doneKey);
+          api.note("finished");
+        }
+        updateProgress((p) =>
+          p.done.includes(doneKey) ? p : { ...p, done: [...p.done, doneKey] },
+        );
       },
       { root, threshold: 0.4 },
     );
@@ -510,6 +524,7 @@ export function LessonView({
       pick: (q: string, option: number, answer: number) => {
         // A miss on the first try comes back later in review.
         const first = (learnt?.quiz[`${doneKey}/${q}`] ?? []).length === 0;
+        if (first) api.note(option === answer ? "right" : "wrong");
         if (first && option !== answer)
           api.reviewMissed(bookId, chapter, concept, q).catch(() => {});
         updateProgress((p) => {
@@ -537,7 +552,7 @@ export function LessonView({
   const spoken = useSpokenPart(bookId, chapter, concept, !!readFirst, shown);
 
   useEffect(() => {
-    if (showSource && source && (focusPage !== null || focusText)) api.markStep("source");
+    if (showSource && source && (focusPage !== null || focusText)) api.note("source");
   }, [showSource, source, focusPage, focusText]);
   const openSource = (page?: number | null, find?: string) => {
     setShowSource(true);

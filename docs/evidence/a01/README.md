@@ -43,6 +43,51 @@ Two things found in the drill and fixed on this branch:
 
 The three unit tests in `crates/desktop/src/alpha.rs` cover: only the first day of a step is kept; coming back counts only on a day after the first lesson, and a value that is not a date is refused; the report holds what ADR 0021 lists and leaves out a cloud provider's address and model name.
 
+## Alpha stats (amendment to ADR 0021, 2026-12-20)
+
+The owner asked for detailed stats from the alpha, kept on the tester's Mac and sent only inside a saved report. Built on branch agent/a01-stats.
+
+Desktop drill, same setup as above, with a new library (the earlier drill library was moved aside by the app once its test keychain entry was gone):
+
+1. Set the AI to Qwen3 4B Instruct on this Mac, added the Art of War EPUB, mapped Chapter I, opened the lesson "Five Constant Factors", opened the citation "Section 36", asked "Why does Moral Law come first among the five factors?", scrolled to the end of the lesson and answered its quiz right.
+2. Settings, "Test and report", "Your test in numbers": 1 day, 1 session, 1 lesson opened, 1 read to the end, 1 citation, 1 question. Minutes from the first start: book 0, lesson 4, citation 4, question 6, return not yet. Quiz: 1 right, 0 wrong (picture `stats-journey.jpg`).
+3. The AI table listed each kind of work with Qwen3 4B Instruct on this computer: answering a question 88.4 s, mapping a chapter 20.1 s, building a lesson 108.7 s (two runs, one built in the background), 15 to 29 tokens a second, 4.5 to 4.6 GB memory (picture `stats-ai.jpg`, after the fix below). The question waited behind the next lesson, which the app builds in the background, so its 88.4 s includes that wait.
+4. The saved report held the "Stats" lines and the data line, and no path, address or book text (`grep` for `/Users`, `http`, the title and a concept name: 0 lines).
+5. `python3 scripts/alpha-stats.py` on that report and on a file with no stats wrote the cohort page from one report and said one file was left out. The page showed the usage, journey and AI tables.
+6. After a restart the counts stayed.
+
+Found in the drill and fixed on this branch:
+
+- Two kinds of AI work showed as "Other (lesson-block)" and "Other (lesson-shape)". They now read "Building one part of a lesson" and "Planning a lesson's parts", with names for five more kinds.
+- The day chart showed one empty bar at 0 minutes. It now shows only once a day has active minutes.
+- The report said "1 runs" and the cohort page "1 reports". Both now use the singular for one.
+
+An independent review agent read the change. Fixed after it:
+
+- The cohort script crashed on a report whose data line was edited into another shape. It now leaves such a file out, and says so.
+- A provider that gives no token count made the speed the token limit divided by the time. Such an answer now has no speed.
+- A lesson rebuilt or reloaded on the same page counted as opened twice. It now counts once per concept shown.
+- Memory is read while the engine lock is held, with `/bin/ps`, so it belongs to the engine that answered.
+
+Checks on the final code of this branch:
+
+| Command | Result |
+|---|---|
+| `cargo fmt --all -- --check` | Pass |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Pass |
+| `cargo test --workspace` | Pass: 316 passed, 0 failed, 10 ignored (4 new in `alpha_stats.rs`) |
+| `npm --prefix ui run build` | Pass |
+| `node ui/src/formula.ts`, `node ui/src/palette.ts` | Pass |
+| `python3 scripts/alpha-stats.py --check` | Pass |
+
+The drill ran before the review fixes; they were checked by the tests and the self-check, not in a second drill.
+
+Not run for the stats:
+
+- Active minutes above 0. The drill drove the window in the background, and the app counts a minute only while its window is in front and used. Covered by reading the code only.
+- A cloud provider. The cloud row says "a cloud provider" and has no memory figure; covered by the unit test of the model name only.
+- More than one day, and five real reports in the cohort page. The self-check (`python3 scripts/alpha-stats.py --check`) covers two reports and an edited data line.
+
 ## Cohort log (template)
 
 Fill one row per tester. Use a number, not a name. Keep names and contact details out of this repository.

@@ -1535,7 +1535,7 @@
       "title": "Invited alpha onboarding and distribution",
       "status": "in_progress",
       "evidence": [
-        "docs/evidence/a01/README.md. Tester side built: test path and problem report in Settings, tester guide and pause steps in docs/alpha, ADR 0021 approved by the owner on 2026-12-20 (\"Approve ADR 0021\"). Desktop drill on macOS with a local model: four of five steps recorded, report saved without paths or addresses. The cohort, the beta.2 build (owner production key) and Apple signing are not run."
+        "docs/evidence/a01/README.md. Tester side built: test path and problem report in Settings, tester guide and pause steps in docs/alpha, ADR 0021 approved by the owner on 2026-12-20 (\"Approve ADR 0021\"). Desktop drill on macOS with a local model: four of five steps recorded, report saved without paths or addresses. Alpha stats (journey times, usage counts, AI speed and memory) kept on the tester's Mac and added to the saved report, merged by scripts/alpha-stats.py; ADR 0021 amendment waits for owner approval. The cohort, the beta.2 build (owner production key) and Apple signing are not run."
       ],
       "visual_direction": [
         "VD01"

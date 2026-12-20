@@ -4,6 +4,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod alpha;
+mod alpha_stats;
 mod backup;
 mod comic;
 mod discover;
@@ -2213,13 +2214,19 @@ fn ask_ai(
         json_mode: task != "chapter-notes",
         books: books.iter().map(|b| b.to_string()).collect(),
     };
+    let started = std::time::Instant::now();
+    let mut memory = None;
     // One local model runs at a time, so local requests take turns; cloud ones don't wait.
     let response = if local {
         let mut pool = state
             .local
             .lock()
             .map_err(|_| "local model lock poisoned".to_string())?;
-        InferenceService::new(&mut storage, &state.secrets, &mut pool).execute(&request, &settings)
+        let answer = InferenceService::new(&mut storage, &state.secrets, &mut pool)
+            .execute(&request, &settings);
+        // Read while the lock holds, so the engines are the ones that answered.
+        memory = alpha_stats::memory_mb(&pool.engine_pids());
+        answer
     } else {
         let mut pool = LocalBackendPool::new();
         InferenceService::new(&mut storage, &state.secrets, &mut pool).execute(&request, &settings)
@@ -2235,6 +2242,19 @@ fn ask_ai(
         ),
         e => err(e),
     })?;
+    alpha_stats::note_run(
+        &mut storage,
+        task,
+        local.then_some(request.model.as_str()),
+        started,
+        if response.tokens_counted {
+            response.completion_tokens
+        } else {
+            0
+        },
+        response.wall_ms,
+        memory,
+    );
     Ok(response.output_text)
 }
 
@@ -3780,7 +3800,8 @@ fn main() {
             updates::update_view,
             updates::set_update_channel,
             alpha::tester_path,
-            alpha::mark_tester_step,
+            alpha_stats::tester_event,
+            alpha_stats::tester_stats,
             alpha::problem_report,
             alpha::save_problem_report,
             install::install_update,

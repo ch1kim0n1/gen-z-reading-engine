@@ -25,7 +25,7 @@ pub(crate) enum Step {
     Return,
 }
 
-const STEPS: [(Step, &str); 5] = [
+pub(crate) const STEPS: [(Step, &str); 5] = [
     (Step::Book, "Added a book"),
     (Step::Lesson, "Opened a lesson"),
     (Step::Source, "Opened the place in the book a lesson cites"),
@@ -35,23 +35,27 @@ const STEPS: [(Step, &str); 5] = [
 
 type Walked = BTreeMap<Step, String>;
 
-fn walked(storage: &Storage) -> CmdResult<Walked> {
+pub(crate) fn walked(storage: &Storage) -> CmdResult<Walked> {
     Ok(storage.setting(PATH).map_err(err)?.unwrap_or_default())
 }
 
-/// Keeps the first day only. `day` is the tester's own date, as the page
-/// wrote it, since "a later day" means theirs. Coming back counts on a later
-/// day than the first lesson.
-fn mark(storage: &mut Storage, step: Step, day: String) -> CmdResult<()> {
-    let is_day = day.len() == 10
+/// YYYY-MM-DD.
+pub(crate) fn is_day(day: &str) -> bool {
+    day.len() == 10
         && day.char_indices().all(|(i, c)| {
             if i == 4 || i == 7 {
                 c == '-'
             } else {
                 c.is_ascii_digit()
             }
-        });
-    if !is_day {
+        })
+}
+
+/// Keeps the first day only. `day` is the tester's own date, as the page
+/// wrote it, since "a later day" means theirs. Coming back counts on a later
+/// day than the first lesson.
+pub(crate) fn mark(storage: &mut Storage, step: Step, day: String) -> CmdResult<()> {
+    if !is_day(&day) {
         return Err("That is not a date.".into());
     }
     let mut path = walked(storage)?;
@@ -102,11 +106,6 @@ fn path_view(storage: &Storage) -> CmdResult<TesterPath> {
 #[tauri::command]
 pub(crate) fn tester_path(state: State<'_, Shared>) -> CmdResult<TesterPath> {
     path_view(&*state.storage()?)
-}
-
-#[tauri::command]
-pub(crate) fn mark_tester_step(state: State<'_, Shared>, step: Step, day: String) -> CmdResult<()> {
-    mark(&mut *state.storage()?, step, day)
 }
 
 /// An error a command answered, as the page kept it. Its words stay out: a
@@ -181,7 +180,7 @@ fn line(text: &str) -> String {
     text.chars().take(80).collect()
 }
 
-fn report(facts: &Facts, failures: &[Failure], told: &str) -> String {
+fn report(facts: &Facts, failures: &[Failure], stats: &str, told: &str) -> String {
     let mut out = String::from("Reading Engine problem report\n\n");
     out += &format!("Version: {}\n", facts.version);
     out += &format!("System: {}\n", facts.system);
@@ -209,6 +208,8 @@ fn report(facts: &Facts, failures: &[Failure], told: &str) -> String {
     for f in &failures[start..] {
         out += &format!("- {} {}\n", line(&f.at), line(&f.command));
     }
+    out.push('\n');
+    out += stats;
     out += "\nWhat happened:\n";
     out += if told.trim().is_empty() {
         "(nothing written)"
@@ -226,8 +227,10 @@ pub(crate) fn problem_report(
     failures: Vec<Failure>,
     told: String,
 ) -> CmdResult<String> {
-    let facts = facts(&*state.storage()?)?;
-    Ok(report(&facts, &failures, &told))
+    let storage = state.storage()?;
+    let facts = facts(&storage)?;
+    let stats = alpha_stats::report_section(&storage)?;
+    Ok(report(&facts, &failures, &stats, &told))
 }
 
 /// Writes the text the tester read to a file they pick. The dialog opens
@@ -332,7 +335,7 @@ mod tests {
                 at: format!("10:{i:02}"),
             })
             .collect();
-        let text = report(&facts, &failures, "  It stopped.  ");
+        let text = report(&facts, &failures, "Stats:\n", "  It stopped.  ");
         assert!(text.contains("AI: a cloud provider\n"));
         assert!(text.contains("computer):\n- Added a book: 2026-12-20\n"));
         assert!(text.contains("- Asked a follow-up question: not yet\n"));
@@ -344,7 +347,7 @@ mod tests {
         for hidden in ["private.example", "secret-model"] {
             assert!(!text.contains(hidden), "{hidden} is in the report");
         }
-        let empty = report(&facts, &[], "");
+        let empty = report(&facts, &[], "", "");
         assert!(empty.contains("- none\n") && empty.ends_with("(nothing written)\n"));
     }
 }

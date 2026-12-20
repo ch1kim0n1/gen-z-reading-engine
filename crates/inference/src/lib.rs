@@ -310,6 +310,9 @@ pub struct InferenceResponse {
     pub cost_microusd: i64,
     pub wall_ms: f64,
     pub request_hash: String,
+    /// The provider counted `completion_tokens`; otherwise it is the limit asked for.
+    #[serde(default)]
+    pub tokens_counted: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -421,6 +424,7 @@ impl<'a> InferenceService<'a> {
                 request.max_tokens,
                 request.json_mode,
             )?;
+            let tokens_counted = backend.usage.is_some();
             let usage = backend.usage.unwrap_or(TokenUsage {
                 prompt_tokens: estimate_prompt_tokens(&request.prompt),
                 completion_tokens: i64::from(request.max_tokens),
@@ -435,6 +439,7 @@ impl<'a> InferenceService<'a> {
                 cost_microusd: 0,
                 wall_ms: backend.wall_ms,
                 request_hash: request_hash.clone(),
+                tokens_counted,
             };
             self.record_usage(&response, &request_hash)?;
             return Ok(response);
@@ -454,6 +459,7 @@ impl<'a> InferenceService<'a> {
             )?;
         }
         let backend = execute_cloud(request, cloud_settings, &secret)?;
+        let tokens_counted = backend.usage.is_some();
         let usage = backend.usage.unwrap_or(TokenUsage {
             prompt_tokens: estimate_prompt_tokens_upper_bound(&request.prompt),
             completion_tokens: i64::from(request.max_tokens),
@@ -474,6 +480,7 @@ impl<'a> InferenceService<'a> {
             cost_microusd: cost,
             wall_ms: backend.wall_ms,
             request_hash: request_hash.clone(),
+            tokens_counted,
         };
         self.record_usage(&response, &request_hash)?;
         Ok(response)
@@ -763,6 +770,11 @@ pub struct LocalBackendPool {
 impl LocalBackendPool {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Process ids of the running engines, to measure their memory.
+    pub fn engine_pids(&self) -> Vec<u32> {
+        self.servers.values().map(|s| s.child.id()).collect()
     }
 
     pub fn execute(

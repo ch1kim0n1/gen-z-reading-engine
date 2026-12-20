@@ -164,6 +164,14 @@ pub fn is_llm(id: &str) -> bool {
     CATALOG.iter().any(|m| m.id == id && m.kind == "llm")
 }
 
+/// The shown name of a catalog AI model.
+pub(crate) fn llm_name(id: &str) -> Option<&'static str> {
+    CATALOG
+        .iter()
+        .find(|m| m.id == id && m.kind == "llm")
+        .map(|m| m.name)
+}
+
 pub(crate) fn find(id: &str) -> CmdResult<&'static Model> {
     CATALOG
         .iter()
