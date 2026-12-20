@@ -1038,6 +1038,21 @@ pub(crate) async fn save_manga_settings(
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_hold_made_between_two_images_stops_the_second() {
+        let (dir, state, id) = crate::privacy::tests::library("pen");
+        // Ready before the hold, as it is while a cast sheet is drawn.
+        let pen = Pen {
+            settings: MangaSettings::default(),
+            engine: Engine::Api("made up".into()),
+        };
+        crate::privacy::tests::keep(&state, "Diaries", true);
+        let refused = pen.draw(&state, &id, "a page", "1024x1536", None);
+        assert!(refused.unwrap_err().contains("Nothing was sent"));
+        assert!(state.storage().unwrap().sent().unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     fn drawn(book: &str, chapter: usize, concept: usize, slot: &str, digest: &str) -> ArtRecord {
         ArtRecord {
             book_id: book.into(),

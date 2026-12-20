@@ -554,7 +554,9 @@ fn refresh_permissions(storage: &mut Storage, live: Option<&Storage>) -> CmdResu
     // Permission and spending are about now. An old copy must not give back
     // what the learner turned off since.
     storage.take_permissions(live).map_err(err)?;
-    let kept = crate::privacy::choices(storage)?.kept_here;
+    // Only unwrapped when today has no choice: a damaged one in the copy must
+    // not stop a restore that replaces it.
+    let kept = crate::privacy::choices(storage);
     let keys = [
         crate::outside::ACCESS_KEY,
         crate::outside::UPDATES_OFF,
@@ -589,7 +591,7 @@ fn refresh_permissions(storage: &mut Storage, live: Option<&Storage>) -> CmdResu
         .is_none()
     {
         let choices = crate::privacy::Choices {
-            kept_here: kept,
+            kept_here: kept?.kept_here,
             ..Default::default()
         };
         storage
@@ -1392,12 +1394,19 @@ mod tests {
             .unwrap();
         live.upsert_provider_policy(&cloud_policy(false)).unwrap();
         // A new library that never made the choice changes nothing about it.
-        let fresh = Storage::open(h.dir.join("fresh.sqlite"), &h.key).unwrap();
+        let mut fresh = Storage::open(h.dir.join("fresh.sqlite"), &h.key).unwrap();
         let mut copy = Storage::open(h.lib().join(&ready.stage).join(DB), &h.key).unwrap();
         copy.set_setting(crate::privacy::KEY, &choices("Then", true))
             .unwrap();
         refresh_permissions(&mut copy, Some(&fresh)).unwrap();
         assert_eq!(privacy(&copy), choices("Then", false));
+        // A damaged choice in the copy gives way to one made since.
+        fresh
+            .set_setting(crate::privacy::KEY, &choices("Now", false))
+            .unwrap();
+        copy.set_setting(crate::privacy::KEY, &"damaged").unwrap();
+        refresh_permissions(&mut copy, Some(&fresh)).unwrap();
+        assert_eq!(privacy(&copy), choices("Now", false));
         drop(copy);
         live.set_setting(crate::privacy::KEY, &choices("Now", false))
             .unwrap();

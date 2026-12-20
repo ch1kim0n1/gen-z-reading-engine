@@ -31,11 +31,11 @@ The run also showed the limit message following the learner to other settings pa
 
 ### Tests and checks
 
-On the final code: `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `npm --prefix ui run build` exit 0. `cargo test --workspace`, run in two parts, reports 277 passed, 0 failed, 8 ignored. The five node checks in ui/src pass.
+On the final code: `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `npm --prefix ui run build` exit 0. `cargo test --workspace`, run in two parts, reports 278 passed, 0 failed, 8 ignored. The five node checks in ui/src pass.
 
 | Requirement | Tests |
 |---|---|
-| A kept book is refused before anything is sent | `a_book_that_stays_here_is_refused_before_anything_is_sent`, `a_kept_book_is_left_out_of_everything_made_from_many_books`, `choices_that_cannot_be_read_allow_nothing` |
+| A kept book is refused before anything is sent | `a_hold_made_between_two_images_stops_the_second`, `a_book_that_stays_here_is_refused_before_anything_is_sent`, `a_kept_book_is_left_out_of_everything_made_from_many_books`, `choices_that_cannot_be_read_allow_nothing` |
 | The profile needs a yes | `the_profile_goes_to_a_cloud_ai_only_after_a_yes`, `a_lesson_request_carries_the_profile_only_after_a_yes` |
 | Requests are listed, refused ones are not | `a_request_that_fails_on_the_way_is_listed_and_a_refused_one_is_not`, `the_list_names_books_that_are_still_here` |
 | Deleting history keeps what it says | `deleting_learning_history_keeps_the_book_and_notes` |
@@ -59,7 +59,7 @@ Deleted quiz answers: with a lesson open behind Settings, the next save after a 
 
 ### Independent review
 
-A review agent read the whole change and found one blocker: an open lesson wrote deleted quiz answers back. It also found that a restore into a new library dropped the kept collections, that a drawing asked the hold only once for two requests, that an AI at this computer's own address was listed as having left it, and a size that could go below zero. All are fixed, most with a test. Left as they are, and written down in ADR 0017: a repeated request is one line, catalog searches list no book, and a lesson already written with the profile can hold an example from it.
+A review agent read the whole change and found one blocker: an open lesson wrote deleted quiz answers back. It also found that a restore into a new library dropped the kept collections, that a drawing asked the hold only once for two requests, that an AI at this computer's own address was listed as having left it, and a size that could go below zero. All are fixed, most with a test. It then read the fixes, found no blocker, and named five small points: a damaged choice in a backup could stop a restore, a topic could come from a step removed from its path, two texts, and a missing test for the hold between two images. Those are fixed too. Left as they are, and written down in ADR 0017: a repeated request is one line, catalog searches list no book, and a lesson already written with the profile can hold an example from it.
 
 ### Not run
 

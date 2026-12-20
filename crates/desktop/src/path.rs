@@ -371,7 +371,7 @@ pub(crate) fn books_behind(storage: &Storage, topic: &str) -> CmdResult<Vec<Stri
     let steps: Vec<String> = load_paths(storage)?
         .into_iter()
         .filter(|p| p.missing.iter().any(|m| m.topic == topic))
-        .flat_map(|p| p.steps.into_iter().map(|s| s.concept))
+        .flat_map(|p| p.steps.into_iter().chain(p.suggested).map(|s| s.concept))
         .collect();
     let mut books: Vec<String> = list_books(storage)
         .map_err(err)?

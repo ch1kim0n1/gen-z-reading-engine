@@ -244,13 +244,13 @@ pub(crate) fn delete_learning_history(state: State<'_, Shared>) -> CmdResult<()>
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     const AI: &str = "https://ai.example.com/v1";
 
     /// A library with one book in two collections and a cloud AI with permission.
-    fn library(name: &str) -> (PathBuf, AppState, String) {
+    pub(crate) fn library(name: &str) -> (PathBuf, AppState, String) {
         let dir = std::env::temp_dir().join(format!("gzre-privacy-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -298,7 +298,7 @@ mod tests {
             .unwrap();
     }
 
-    fn keep(state: &AppState, name: &str, keep: bool) {
+    pub(crate) fn keep(state: &AppState, name: &str, keep: bool) {
         change(&mut state.storage().unwrap(), |c| {
             if keep {
                 c.kept_here.insert(name.into());

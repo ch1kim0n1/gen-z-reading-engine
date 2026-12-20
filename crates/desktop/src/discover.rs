@@ -211,7 +211,8 @@ pub(crate) async fn find_sources(
         })
         .unwrap_or_else(|e| {
             problems.push(format!(
-                "Your AI could not choose among them, so these are the catalog's first results. {e}"
+                "Your AI did not choose among them, so these are the catalog's first results. {}",
+                e.replace("Nothing was sent.", "The AI was not asked.")
             ));
             vec![]
         });
