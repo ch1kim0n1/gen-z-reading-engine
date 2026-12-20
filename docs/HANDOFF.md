@@ -8,7 +8,7 @@ Date: 2026-12-19. Phase: milestone 0.6 accepted, 0.7 in progress (P01, P02 and P
 - Setting the old library aside uses the restore's own move (`Swap` without `from`), so a move that was cut off is finished at the next start.
 - The owner approved ADR 0019 on 2026-12-19 ("Approve ADR 0019"). It changes one part of ADR 0011, because a backup can't help when the key is lost.
 - A library that can't be read with its key (`StorageError::unreadable`: a key replaced by an older version, or a damaged file) gets the empty library beside the backups. Quit must stay the last button: an alert that is dismissed counts as that one.
-- agent/wrong-key is on top of agent/missing-key. Merge that one first.
+- Merged on 2026-12-19 in [#185](https://github.com/ch1kim0n1/gen-z-reading-engine/pull/185) and [#187](https://github.com/ch1kim0n1/gen-z-reading-engine/pull/187). Not in a release yet.
 - Evidence and checks not run: docs/evidence/missing-key and docs/evidence/wrong-key.
 
 ## 2026-12-19: encrypting the files on the disk, design only (Claude, branch agent/encrypt-files-adr, issue #181)
