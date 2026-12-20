@@ -35,7 +35,7 @@ Date: 2026-12-20. Phase: milestone 0.7 accepted on 2026-12-20 ("Accept 0.7"), op
 - The database has its own version (`SCHEMA_VERSION` 2) apart from the records and library copies (`RECORD_VERSION` 1). Step 2 is empty and leaves `foundation.before-v2`, which the Storage button deletes after a day.
 - An older library is moved after one notice (`crates/desktop/src/moving.rs`): each file is checked, encrypted, read back, then the plain one goes.
 - Leftover temporary files of the app are cleared at start and every hour (`crates/desktop/src/space.rs`).
-- Evidence and checks not run: docs/evidence/file-encryption.
+- Merged on 2026-12-20 in PR #190 at the owner's request ("merge PR 190"). The owner approved ADR 0018 again after the merge ("Approve ADR 0018"). Checks not run moved to #193. Evidence: docs/evidence/file-encryption.
 
 ## 2026-12-19: encrypting the files on the disk, design only (Claude, branch agent/encrypt-files-adr, issue #181)
 
