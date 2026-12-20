@@ -2,7 +2,7 @@
 
 Date: 2026-12-18
 Status: Accepted (owner approved 2026-12-18, "Approve ADR 0009")
-Related: issues #41 (D02), #43 (D04), #44 (D05), ADR 0003, ADR 0008
+Related: issues #41 (D02), #43 (D04), #44 (D05), ADR 0003, ADR 0008. ADR 0016 adds one check that starts on.
 
 ## Problem
 

@@ -87,6 +87,7 @@ import { Reader } from "./Reader";
 import { Recap } from "./Recap";
 import { Review } from "./Review";
 import { Tip } from "./Tip";
+import { UpdateNotice, VersionMark } from "./Updates";
 import { MangaSettingsPane } from "./Comic";
 import { MangaShelf } from "./Manga";
 import { Discover } from "./Discover";
@@ -266,6 +267,7 @@ export default function App() {
         </button>
         <div className="spacer" data-tauri-drag-region />
         <nav className="topnav" aria-label="Main">
+          <UpdateNotice fail={fail} />
           <button className="btn ghost" aria-label="Search (Ctrl+K)" onClick={() => setSearching(true)}>
             <SearchIcon size={15} />
             <span className="nav-label">Search</span>
@@ -478,6 +480,7 @@ export default function App() {
           </motion.div>
         </AnimatePresence>
       </main>
+      <VersionMark />
       <MiniPlayer
         onOpen={(n) => {
           touchBook(n.book_id);

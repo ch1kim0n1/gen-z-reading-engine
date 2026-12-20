@@ -23,6 +23,7 @@ mod remind;
 mod research;
 mod sync;
 mod translate;
+mod updates;
 mod videos;
 mod voice;
 
@@ -3595,6 +3596,7 @@ fn main() {
             outside::allow_outside,
             outside::open_page,
             outside::outside_picture,
+            updates::newer_version,
             discover::find_sources,
             discover::accept_source,
             discover::accepted_sources,

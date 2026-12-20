@@ -84,6 +84,11 @@ h1 { letter-spacing: -0.02em; }
 .brand-mark svg { display: block; width: 100%; height: 100%; }
 .app.on-light .brand-mark { --brand-amber: #E08A0B; }
 .topnav { display: flex; align-items: center; gap: var(--size-4); }
+.topnav .btn.update-notice { color: var(--accent-ink); }
+.update-notice .turning { animation: spin 3s linear infinite; }
+/* Takes no room: it sits over the bottom left corner, above the player. Its own background keeps it readable over a list or a page. */
+.version-mark { position: relative; flex: none; height: 0; z-index: 1; pointer-events: none; }
+.version-mark > span { position: absolute; left: 6px; bottom: 4px; padding: 4px 6px; border-radius: var(--radius-xs); background: var(--bg); font-size: 11px; line-height: 1; color: var(--muted); }
 .spacer { flex: 1; }
 .scroll { flex: 1; overflow-y: auto; min-height: 0; }
 .page { max-width: 1120px; margin: 0 auto; padding: 36px 32px 80px; }
@@ -629,7 +634,7 @@ button.review-card:hover { background: var(--surface-hover); }
 @media print {
   @page { margin: 16mm; }
   html, body, #root, .app { background: #fff !important; color: #111 !important; height: auto !important; overflow: visible !important; }
-  .cosmos, .topbar, .no-print, .toast, .chat-fab { display: none !important; }
+  .cosmos, .topbar, .version-mark, .no-print, .toast, .chat-fab { display: none !important; }
   .recap-page { overflow: visible; height: auto; padding: 0; }
   .recap { border: 0; padding: 0; background: none !important; box-shadow: none !important; backdrop-filter: none !important; max-width: none; }
   .recap, .recap * { color: #111 !important; }
@@ -919,6 +924,7 @@ button.review-card:hover { background: var(--surface-hover); }
 }
 /* Back, the words and the Windows window buttons together need about 950px. */
 @media (max-width: 980px) { .topbar .nav-label { display: none; } }
+@media (max-width: 1120px) { .update-notice .nav-label { display: none; } }
 @media (max-width: 600px) {
   .topbar { gap: 2px; padding: 0 8px; }
   .resume-main { grid-template-columns: minmax(0, 1fr); gap: var(--size-16); }
@@ -1428,7 +1434,7 @@ a.gap-tile:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px;
 .step-nav .play-controls { margin: 0 auto 0 8px; }
 /* V02: focus mode keeps only the lesson text. */
 /* The bar keeps its space: it is the window drag region and clears the traffic lights. */
-.focus-mode .topbar > * { visibility: hidden; }
+.focus-mode :is(.topbar, .version-mark) > * { visibility: hidden; }
 .focus-mode .chat-fab { display: none; }
 .keys-pop { position: fixed; right: 24px; bottom: 24px; z-index: 40; width: min(380px, calc(100vw - 48px)); padding: 16px 18px; border-radius: var(--radius-md); }
 .keys-pop h3 { margin: 0 0 10px; font-size: var(--text-md, 15px); }

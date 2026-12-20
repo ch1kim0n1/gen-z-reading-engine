@@ -370,13 +370,15 @@ export interface PaperView {
   reported_at: string | null;
   references: { text: string; arxiv: string | null }[];
 }
-/** Services outside this computer, each off until turned on. */
-export type OutsideService = "arxiv" | "open_library" | "youtube";
+/** Services outside this computer, each off until turned on. Only "github", the check for new versions, starts on. */
+export type OutsideService = "arxiv" | "open_library" | "youtube" | "github";
+/** A newer version of the app, and its page. */
+export type Newer = { version: string; url: string };
 /** D05: a book or paper as a catalog lists it, and why it was suggested. */
 export interface SuggestedSource {
   source: {
     id: string;
-    catalog: OutsideService;
+    catalog: Exclude<OutsideService, "github">;
     title: string;
     by: string;
     year: number | null;
@@ -718,6 +720,7 @@ export const api = {
   outsideAccess: () => invoke<OutsideService[]>("outside_access"),
   allowOutside: (service: OutsideService, allowed: boolean) =>
     invoke<OutsideService[]>("allow_outside", { service, allowed }),
+  newerVersion: () => invoke<Newer | null>("newer_version"),
   openPage: (url: string) => invoke<void>("open_page", { url }),
   outsidePicture: (service: OutsideService, id: string) => invoke<ArrayBuffer>("outside_picture", { service, id }),
   findSources: (topic: string, why: string, words: string) =>
