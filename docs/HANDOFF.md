@@ -1,6 +1,12 @@
 # Current agent handoff
 
-Date: 2026-12-20. Phase: 0.8 started, A01 tester side and alpha stats built (#51). Milestone 0.7 accepted on 2026-12-20 ("Accept 0.7"), open checks in #193. Milestones 0.1 to 0.3 and 0.5 to 0.7 signed off (gates #1, #2, #3, #5, #6 and #7 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
+Date: 2026-12-20. Phase: 0.8 started, A01 tester side and alpha stats built (#51), A02 study protocol proposed (#52). Milestone 0.7 accepted on 2026-12-20 ("Accept 0.7"), open checks in #193. Milestones 0.1 to 0.3 and 0.5 to 0.7 signed off (gates #1, #2, #3, #5, #6 and #7 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
+
+## 2026-12-20: alpha study protocol (Claude, branch agent/a02-study-adr, issue #52)
+
+- ADR 0022 is proposed, not approved. Build nothing from it until the owner approves; the owner also picks option A or B for written answers, the O06 targets proposal and whether chapters I, II and IV are matched.
+- The study has to be in the beta.2 build: the 7-day test runs on the tester's Mac. Build order after approval: study content (summaries, question sets, rubrics, for the owner to check), study mode, then the report section, the summary script and the A03 measurements.
+- Chapter lengths in the ADR are rough counts from the EPUB text, translator's notes included.
 
 ## 2026-12-20: alpha stats (Claude, branch agent/a01-stats, issue #51)
 
