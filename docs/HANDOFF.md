@@ -6,7 +6,7 @@ Date: 2026-12-19. Phase: milestone 0.6 accepted, 0.7 in progress (P01, P02 and P
 
 - The app makes a key only when there is no library yet (`key_for` in `crates/storage/src/secrets.rs`). With a library and no key it changes nothing, says so, and offers Quit or an empty library (`find_key` and `offer` in `crates/desktop/src/backup.rs`).
 - Setting the old library aside uses the restore's own move (`Swap` without `from`), so a move that was cut off is finished at the next start.
-- Waiting for the owner: ADR 0019. It changes one part of ADR 0011, because a backup can't help when the key is lost.
+- The owner approved ADR 0019 on 2026-12-19 ("Approve ADR 0019"). It changes one part of ADR 0011, because a backup can't help when the key is lost.
 - A library that can't be read with its key (`StorageError::unreadable`: a key replaced by an older version, or a damaged file) gets the empty library beside the backups. Quit must stay the last button: an alert that is dismissed counts as that one.
 - agent/wrong-key is on top of agent/missing-key. Merge that one first.
 - Evidence and checks not run: docs/evidence/missing-key and docs/evidence/wrong-key.
