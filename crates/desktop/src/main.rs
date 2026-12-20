@@ -3800,6 +3800,7 @@ fn main() {
             updates::newer_version,
             updates::update_view,
             updates::set_update_channel,
+            updates::whats_new,
             alpha::tester_path,
             alpha_stats::tester_event,
             alpha_stats::tester_stats,

@@ -449,7 +449,9 @@ export type SpaceKind = "books" | "pictures" | "recordings" | "models" | "librar
 
 export type OutsideService = "arxiv" | "open_library" | "youtube" | "github";
 /** A newer version of the app, and its page. */
-export type Newer = { version: string; url: string; installs: boolean };
+export type Newer = { version: string; url: string; installs: boolean; notes: string[] };
+/** The changes of the version that runs, once. `first`: no version was shown before. */
+export type WhatsNew = { version: string; notes: string[]; first: boolean };
 /** Which versions the learner hears of, and the version an update replaced. */
 export type UpdateView = { channel: "finished" | "test"; before: string | null; brings_library: boolean; library_gone: boolean };
 /** D05: a book or paper as a catalog lists it, and why it was suggested. */
@@ -834,6 +836,7 @@ export const api = {
   installUpdate: (version: string) => invoke<void>("install_update", { version }),
   undoUpdate: () => invoke<void>("undo_update"),
   updateView: () => invoke<UpdateView>("update_view"),
+  whatsNew: () => invoke<WhatsNew | null>("whats_new"),
   setUpdateChannel: (channel: UpdateView["channel"]) => invoke<UpdateView>("set_update_channel", { channel }),
   openPage: (url: string) => invoke<void>("open_page", { url }),
   outsidePicture: (service: OutsideService, id: string) => invoke<string>("outside_picture", { service, id }),

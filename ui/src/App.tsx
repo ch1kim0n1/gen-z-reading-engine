@@ -93,7 +93,7 @@ import { Reader } from "./Reader";
 import { Recap } from "./Recap";
 import { Review } from "./Review";
 import { Tip } from "./Tip";
-import { UpdateNotice, VersionMark } from "./Updates";
+import { UpdateNotice, VersionMark, WhatsNewDialog } from "./Updates";
 import { MangaSettingsPane } from "./Comic";
 import { MangaShelf } from "./Manga";
 import { Discover } from "./Discover";
@@ -548,6 +548,7 @@ export default function App() {
         </AnimatePresence>
       </main>
       <VersionMark />
+      <WhatsNewDialog />
       {studying !== null && route.view !== "study" && (
         <button className="btn primary study-back" onClick={() => setRoute({ view: "study" })}>
           Back to the study

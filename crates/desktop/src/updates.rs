@@ -41,6 +41,41 @@ pub(crate) fn places() -> &'static [&'static str; 2] {
 }
 
 const CHANNEL: &str = "update-channel-v1";
+/// The last version whose changes the learner was shown.
+const SEEN: &str = "seen-version-v1";
+/// What changed in each version, built into the app.
+const CHANGELOG: &str = include_str!("../../../CHANGELOG.md");
+const MAX_NOTES: usize = 12;
+const MAX_NOTE: usize = 300;
+
+/// The points of the list under a "## heading" line, up to the next heading.
+fn notes(text: &str, heading: &str) -> Vec<String> {
+    let here = |line: &str| {
+        line.strip_prefix("## ").is_some_and(|h| {
+            h.trim()
+                .replace('\u{2019}', "'")
+                .eq_ignore_ascii_case(heading)
+        })
+    };
+    text.lines()
+        .skip_while(|l| !here(l))
+        .skip(1)
+        .take_while(|l| !l.starts_with('#'))
+        .filter_map(|l| {
+            let l = l.trim();
+            l.strip_prefix("- ").or_else(|| l.strip_prefix("* "))
+        })
+        .map(|l| {
+            let l = l.trim();
+            match l.char_indices().nth(MAX_NOTE) {
+                Some((end, _)) => format!("{}…", &l[..end]),
+                None => l.to_string(),
+            }
+        })
+        .filter(|l| !l.is_empty())
+        .take(MAX_NOTES)
+        .collect()
+}
 
 /// Which versions the learner hears of.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
@@ -75,6 +110,9 @@ struct Release {
     draft: bool,
     prerelease: bool,
     assets: Vec<Asset>,
+    /// The release notes. Their "What's new" list is shown before updating.
+    #[serde(default)]
+    body: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -88,6 +126,8 @@ pub(crate) struct Newer {
     url: String,
     /// The app can put this version in its own place.
     installs: bool,
+    /// What changes, from the release notes.
+    notes: Vec<String>,
 }
 
 /// The newest release above `current` in the channel.
@@ -113,6 +153,7 @@ fn newest(current: &Version, channel: Channel, json: &[u8]) -> CmdResult<Option<
                 url: format!("{PAGE}v{v}"),
                 version: v.to_string(),
                 installs: has(&file) && has(&format!("{file}.sig")),
+                notes: notes(r.body.as_deref().unwrap_or(""), "what's new"),
             }
         }))
 }
@@ -155,6 +196,39 @@ pub(crate) async fn newer_version(
     })
     .await
     .map_err(err)?
+}
+
+/// The changes of the version that runs, shown once.
+#[derive(Serialize, PartialEq, Debug)]
+pub(crate) struct WhatsNew {
+    version: String,
+    notes: Vec<String>,
+    /// No version was shown before: a new library, or one from before this list.
+    first: bool,
+}
+
+fn shown_once(
+    storage: &mut Storage,
+    version: &str,
+    changelog: &str,
+) -> CmdResult<Option<WhatsNew>> {
+    let seen: Option<String> = storage.setting(SEEN).map_err(err)?;
+    if seen.as_deref() == Some(version) {
+        return Ok(None);
+    }
+    storage.set_setting(SEEN, &version).map_err(err)?;
+    let notes = notes(changelog, version);
+    Ok((!notes.is_empty()).then(|| WhatsNew {
+        version: version.to_string(),
+        notes,
+        first: seen.is_none(),
+    }))
+}
+
+/// None when this version's changes were shown, or are not written down.
+#[tauri::command]
+pub(crate) fn whats_new(state: State<'_, Shared>) -> CmdResult<Option<WhatsNew>> {
+    shown_once(&mut *state.storage()?, install::VERSION, CHANGELOG)
 }
 
 #[derive(Serialize)]
@@ -218,6 +292,48 @@ mod tests {
             Storage::open(std::path::Path::new(":memory:"), &StorageKey::generate()).unwrap();
         let channel = channel(&storage, &Version::parse(current).unwrap()).unwrap();
         found_in(channel, current, releases)
+    }
+
+    #[test]
+    fn notes_are_the_list_under_their_heading() {
+        let text = "intro\r\n## What\u{2019}s new\r\n\r\n- One\r\n* Two \r\nnot a point\r\n-\r\n## Install\r\n- Three\n";
+        assert_eq!(notes(text, "what's new"), ["One", "Two"]);
+        assert!(notes(text, "known limits").is_empty());
+        let long = format!("## 1.0.0\n{}", "- x\n".repeat(40));
+        assert_eq!(notes(&long, "1.0.0").len(), MAX_NOTES);
+        let cut = notes(&format!("## a\n- {}", "é".repeat(400)), "a");
+        assert_eq!(cut[0].chars().count(), MAX_NOTE + 1);
+        assert!(cut[0].ends_with('…'));
+        // The release notes come with the list of new versions.
+        let json = serde_json::json!([{ "tag_name": "v2.0.0", "prerelease": false, "draft": false,
+            "assets": [{ "name": format!("x{}", INSTALLERS[0]) }], "body": "## What's new\n- Faster" }]);
+        let newer = newest(
+            &Version::new(1, 0, 0),
+            Channel::Finished,
+            &serde_json::to_vec(&json).unwrap(),
+        );
+        assert_eq!(newer.unwrap().unwrap().notes, ["Faster"]);
+    }
+
+    #[test]
+    fn each_version_shows_its_changes_once() {
+        let mut storage =
+            Storage::open(std::path::Path::new(":memory:"), &StorageKey::generate()).unwrap();
+        let log = "## 1.1.0\n- New\n## 1.0.0\n- Old\n";
+        let first = shown_once(&mut storage, "1.0.0", log).unwrap().unwrap();
+        assert!(first.first && first.notes == ["Old"]);
+        assert_eq!(shown_once(&mut storage, "1.0.0", log).unwrap(), None);
+        let next = shown_once(&mut storage, "1.1.0", log).unwrap().unwrap();
+        assert!(!next.first && next.notes == ["New"]);
+        // A version with nothing written down shows nothing, and still counts as seen.
+        assert_eq!(shown_once(&mut storage, "1.2.0", log).unwrap(), None);
+        assert_eq!(shown_once(&mut storage, "1.2.0", log).unwrap(), None);
+        // Each released version says what changed: add its part to CHANGELOG.md.
+        assert!(
+            !notes(CHANGELOG, install::VERSION).is_empty(),
+            "CHANGELOG.md has no points under ## {}",
+            install::VERSION
+        );
     }
 
     #[test]

@@ -5,8 +5,9 @@ import { getVersion } from "@tauri-apps/api/app";
 import { RefreshCw } from "lucide-react";
 import { useReducedMotionConfig } from "motion/react";
 import { useEffect, useState } from "react";
-import { api, errorText, type Newer, type UpdateView } from "./api";
+import { api, errorText, type Newer, type UpdateView, type WhatsNew } from "./api";
 import { useFocusBack } from "./Comfort";
+import { guideSeen } from "./Guide";
 import { AskFirst } from "./Privacy";
 import { Tip } from "./Tip";
 
@@ -105,6 +106,7 @@ function InstallDialog({ newer, onPage, onClose }: { newer: Newer; onPage: () =>
               The app downloads the new version from GitHub, checks that it is really from this project, and starts again with it. GitHub
               sees your internet address, as any website does.
             </Dialog.Description>
+            {newer.notes.length > 0 && <Notes notes={newer.notes} />}
             <p>
               A copy of your library is set aside first, and this version stays on your Mac. You can go back in Settings, Backups. macOS
               may ask for your password once, so the new version can open your library.
@@ -128,6 +130,49 @@ function InstallDialog({ newer, onPage, onClose }: { newer: Newer; onPage: () =>
               <button className="btn ghost" disabled={busy} onClick={onClose}>
                 Not now
               </button>
+            </div>
+          </Dialog.Content>
+        </Dialog.Overlay>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+function Notes({ notes }: { notes: string[] }) {
+  return (
+    <section className="whats-new" aria-label="What's new">
+      <h3>What's new</h3>
+      <ul tabIndex={0} aria-label="Changes">
+        {notes.map((n, i) => (
+          <li key={i}>{n}</li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Once after the app changed version: what is new in it. Not on a new library, where the guide shows. */
+export function WhatsNewDialog() {
+  const focusBack = useFocusBack();
+  const [news, setNews] = useState<WhatsNew | null>(null);
+  useEffect(() => {
+    api.whatsNew().then((n) => n && (!n.first || guideSeen()) && setNews(n), () => {});
+  }, []);
+  if (!news) return null;
+  return (
+    <Dialog.Root open onOpenChange={(o) => !o && setNews(null)}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="overlay">
+          <Dialog.Content onCloseAutoFocus={focusBack} className="modal update-dialog">
+            <Dialog.Title>What's new in version {news.version}</Dialog.Title>
+            <Dialog.Description className="sr-only">The changes in this version.</Dialog.Description>
+            <ul className="whats-new" tabIndex={0} aria-label="Changes">
+              {news.notes.map((n, i) => (
+                <li key={i}>{n}</li>
+              ))}
+            </ul>
+            <div className="row">
+              <Dialog.Close className="btn primary">Got it</Dialog.Close>
             </div>
           </Dialog.Content>
         </Dialog.Overlay>

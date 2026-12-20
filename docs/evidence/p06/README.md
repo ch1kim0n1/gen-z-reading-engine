@@ -47,6 +47,17 @@ On 2026-12-20, on main at 72132af, two test versions were built with the script 
 
 macOS asked no question in this run.
 
+### Round 4, what's new before and after an update
+
+On 2026-12-20, on branch agent/update-notes (commit 5cb8990), versions 20 and 21 were built again. In the test copy, CHANGELOG.md's "Unreleased" heading took each version's number. The release of version 21 on the server had notes with CRLF line ends, a "## What's new" list and an "## Install" list after it. New library, new keychain entry.
+
+1. Version 20 opened with "What's new in version 1.0.0-beta.20", because the guide had been seen in this test app before.
+2. The update dialog for 1.0.0-beta.21 listed the "What's new" points and left out the "Install" list (`notes-before-update.jpg`).
+3. One press of "Update and restart": the app started as version 21 and showed "What's new in version 1.0.0-beta.21" (`notes-after-update.jpg`). The update record says from 20 to 21, started and working.
+4. Closed with "Got it" and started again on the same library: no list.
+
+The cut with an ellipsis, the keyboard scrolling of the list and the test that each version has its points came after this build, in commit bf55137. They are covered by tests and the UI build, not by this run.
+
 The questions in steps 5 and 8 are alerts drawn by macOS, so there are no pictures of them. What each press did was read from the version and the files on the disk, and from the app that started.
 
 ## Tests
