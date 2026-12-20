@@ -890,6 +890,7 @@ button.review-card:hover { background: var(--surface-hover); }
 .setting select { width: 100%; }
 .setting > label:not(.field):has(> :is(select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"]))) { display: grid; gap: var(--size-4); margin-bottom: var(--size-16); }
 .setting > label:not(.field) > input { max-width: 320px; }
+.setting > label:not(.field) > input.sync-key { max-width: none; }
 :where(.setting) textarea { width: 100%; }
 /* height, not min-height: WebKit ignores min-height on a menu. */
 :where(.setting) :where(select, input:not([type="checkbox"], [type="radio"], [type="range"])) { height: 30px; }

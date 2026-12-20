@@ -40,6 +40,10 @@ zip = { version = "=9.8.1", default-features = false, features = ["deflate"] }
 # 1.13 is the last line with espeak built in; the published voice models need it (2.x wants a lexicon).
 sherpa-onnx = "=1.13.8"
 
+[target.'cfg(unix)'.dependencies]
+# Already here through `zip`. Only for `fsync`, see `settle` in src/main.rs.
+nix = { version = "=0.32.0", default-features = false, features = ["fs"] }
+
 [features]
 # Serve the built `ui/dist` from inside the binary. Disable for hot reload
 # against the Vite dev server: `cargo run -p gzre-desktop --no-default-features`.

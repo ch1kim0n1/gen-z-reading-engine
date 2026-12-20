@@ -183,7 +183,7 @@ fn put(from: &Path, to: &Path) -> CmdResult<()> {
     let mut out = File::create_new(&part).map_err(err)?;
     let work = || -> std::io::Result<()> {
         std::io::copy(&mut File::open(from)?, &mut out)?;
-        out.sync_all()?;
+        crate::settle(&out)?;
         drop(out);
         fs::rename(&part, to)
     };
