@@ -448,6 +448,7 @@ h1 { letter-spacing: -0.02em; }
 .modal-actions { display: flex; justify-content: flex-end; gap: var(--size-8); margin-top: var(--size-8); }
 .toast {
   position: fixed; bottom: 20px; left: 0; right: 0; margin: 0 auto; width: fit-content; max-width: min(600px, calc(100vw - 40px)); z-index: 30;
+  pointer-events: auto; /* a dialog turns the pointer off outside itself */
   display: flex; gap: var(--size-12); align-items: flex-start; padding: var(--size-12) var(--size-16) var(--size-12) var(--size-16); border-radius: var(--radius-md); font-size: var(--text-md); line-height: var(--leading-md);
   background: var(--bad-wash); border: 1px solid color-mix(in oklab, var(--bad-ink) 50%, transparent); box-shadow: var(--float-shadow); animation: pop var(--dur-slow) var(--ease-out);
 }

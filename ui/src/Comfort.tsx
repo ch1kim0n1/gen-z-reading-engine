@@ -41,9 +41,10 @@ export function useFocusBack() {
     // Settings opens the guide: the new dialog has the focus by now and keeps it.
     const open = [...document.querySelectorAll('[role="dialog"][data-state="open"]')];
     if (!from || from === document.body || open.some((d) => !d.contains(from))) return;
-    from.focus();
+    const home = document.querySelector<HTMLElement>(".brand");
+    (from.isConnected ? from : home)?.focus();
     // shortcut: one look after the page change and the list reload, watch the element if those get slower.
-    setTimeout(() => document.activeElement === document.body && document.querySelector<HTMLElement>(".brand")?.focus(), 700);
+    setTimeout(() => document.activeElement === document.body && home?.focus(), 700);
   };
 }
 

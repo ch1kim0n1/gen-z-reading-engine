@@ -12,7 +12,7 @@
 The picture tool draws flashcards mirrored, because it leaves out 3D. They are right in the real window.
 
 ## What changed
-- Text sizes and gaps in `styles.css` now come from `tokens.css`. `npm run build` stops when a raw one is added (`ui/check-styles.mjs`). Left out on purpose: titles drawn on a cover, which scale with it, nudges up to 3 px, and gaps over 96 px. Lesson figures set two sizes of their own, because they are drawn larger than shown.
+- Text sizes and gaps in `styles.css` now come from `tokens.css`. `npm run build` stops when a raw one is added (`ui/check-styles.mjs`). Left out on purpose: titles drawn on a cover, which scale with it, nudges up to 3 px, gaps over 96 px, and sizes inside `calc`, `min`, `max` or `clamp`. Lesson figures set two sizes of their own, because they are drawn larger than shown.
 - A book with a light cover, and the paper theme: table cells, figure labels, dial text and values were white or pale on a pale page, at a contrast of 1.1 to 2.3. They are dark now. Figure colors have a darker set for light pages.
 - Text inside lesson figures was drawn at 9 px. It is 11 and 12 px now.
 - Secondary text and accents on book colors aim a little higher, so they also hold on cards and selected chips (`ui/src/palette.ts`).
@@ -39,7 +39,7 @@ The picture tool draws flashcards mirrored, because it leaves out 3D. They are r
 | Cover color, 112 page loads | PASS. The fault struck twice and the app recovered both times |
 | Desktop app window, debug build, empty library: Home, Paths, Knowledge, Stats, Settings and the guide open by click, Escape closes Settings | PASS |
 | Desktop app window: Tab and focus, and books in it | NOT RUN. Keys sent to a window in the background do not move its focus. The browser and WebKit checks cover the same code |
-| Independent review | One round. No blocker, ten findings, all fixed |
+| Independent review | Two rounds. No blocker in either. Ten findings in the first and one in the second, all fixed |
 | Screen reader by ear, Windows | NOT RUN. Names and roles were read from the page, not heard |
 
 The Mac app can't be made narrower than 900 px. At 340 px the Settings section list scrolls sideways by design.

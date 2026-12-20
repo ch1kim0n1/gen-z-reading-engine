@@ -78,7 +78,8 @@ export function PresentView({ lesson, render, onClose }: { lesson: Lesson; rende
     <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
       {/* Inside the app element, so the book's colors apply. */}
       <Dialog.Portal container={document.querySelector<HTMLElement>(".app") ?? undefined}>
-        <Dialog.Content onCloseAutoFocus={focusBack} className="present" aria-describedby={undefined} onKeyDown={onKey}>
+        {/* It fills the window: only a message can be "outside", and closing that must not close this. */}
+        <Dialog.Content onCloseAutoFocus={focusBack} onInteractOutside={(e) => e.preventDefault()} className="present" aria-describedby={undefined} onKeyDown={onKey}>
           <div className="present-bar">
             <Dialog.Title className="present-title">{lesson.concept}</Dialog.Title>
             <div className="present-depth" role="group" aria-label="Depth">
