@@ -1,7 +1,7 @@
 # ADR 0018: Book files, recordings and pictures are encrypted on the disk with a key made from the library's key
 
 Date: 2026-12-19
-Status: Proposed. The owner has not approved it yet. Nothing in the app has changed.
+Status: Accepted by the owner on 2026-12-19 ("Approve ADR 0018"). Not built yet.
 Related: issue #181, decisions 90 and 92, ADR 0001, ADR 0010, ADR 0011, ADR 0017
 
 ## Problem
@@ -105,7 +105,7 @@ Deleting a plain file does not wipe it from the disk. Time Machine and disk snap
 
 ## Alternatives
 
-- **Leave the files as they are and correct the words.** No risk in a move and nothing new to lose. The next release note would say "encrypted notes, lessons and backups". FileVault covers a stolen Mac when it is on. This is the fallback if the owner says no.
+- **Leave the files as they are and correct the words.** No risk in a move and nothing new to lose. The next release note would say "encrypted notes, lessons and backups". FileVault covers a stolen Mac when it is on.
 - **The SQLCipher files that backups use.** No code of our own for the format, and a backup could be a plain file copy. It is five to seven times slower than the choice: about 0.6 to 0.7 s more for each page of a 500 MB PDF.
 - **Files inside the database.** One thing to protect, but every daily backup would copy gigabytes.
 - **An encrypted disk image.** While it is mounted, other programs read it like any folder.
@@ -126,4 +126,4 @@ Stop the move after each single step and start again; a damaged plain file; a fu
 
 ## Owner approval evidence
 
-None yet.
+On 2026-12-19 the owner was asked to approve this ADR, knowing that a lost keychain then also loses the files in the app. Answer: "Approve ADR 0018". This approves the design. If WebKit turns out to keep plain copies, the ADR goes back to the owner.
