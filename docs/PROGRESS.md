@@ -33,6 +33,7 @@
 
 - P05 (#49): merged in [PR #179](https://github.com/ch1kim0n1/gen-z-reading-engine/pull/179), P-05 owner-accepted on 2026-12-19. A Privacy page (collections that stay on this computer, a yes for the profile, a list of what left, delete the learning history), storage sizes with cleanup, a plain message at the book limit, and an accessibility check of every screen. Earlier parts: #161, #162 and #166. ADR 0017 is accepted. Not run: VoiceOver by ear, a full disk, Windows. Evidence: docs/evidence/p05.
 - A missing library key ([#184](https://github.com/ch1kim0n1/gen-z-reading-engine/issues/184)): the app makes no new key for a library that is already there, and offers to start an empty one. ADR 0019 waits for the owner. It changes no package or gate count. Evidence: docs/evidence/missing-key.
+- Encrypting the files on the disk ([#181](https://github.com/ch1kim0n1/gen-z-reading-engine/issues/181)): ADR 0018 is measured and was accepted by the owner on 2026-12-19. Nothing is built yet. It changes no package or gate count. Evidence: docs/evidence/file-encryption.
 - P03 [PR #159](https://github.com/ch1kim0n1/gen-z-reading-engine/pull/159). Two isolated clients retained both offline edits. Remote mount and desktop checks remain.
 
 ## Current focus

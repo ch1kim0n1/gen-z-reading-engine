@@ -10,6 +10,14 @@ Date: 2026-12-19. Phase: milestone 0.6 accepted, 0.7 in progress (P01, P02 and P
 - Not covered: a learner whose key was lost before this change already has a new key that doesn't fit, and still gets only a backup or Quit.
 - Evidence and checks not run: docs/evidence/missing-key.
 
+## 2026-12-19: encrypting the files on the disk, design only (Claude, branch agent/encrypt-files-adr, issue #181)
+
+- The owner approved ADR 0018 on 2026-12-19 ("Approve ADR 0018"). It covers book files, recordings, pictures and covers. The app has not changed and no library was moved.
+- Not built. Start with the check of WebKit's cache: if it keeps plain copies, the ADR goes back to the owner. Until the build ships, release notes should say "encrypted notes, lessons and backups".
+- Found on the way, true today: when the keychain entry is missing, the app makes a new key without a word and then can't open the library. Only a backup or Quit is offered, and backups need the lost key too. The ADR makes fixing this part of the build.
+- Also true today: the database version is written into every record, so raising it makes older apps refuse new library copies (`crates/desktop/src/portable.rs`, `Opened::data`).
+- Measurements and checks not run: docs/evidence/file-encryption.
+
 ## 2026-12-19: privacy, storage and accessibility (Claude, branch agent/p05-privacy, issue #49)
 
 - Every AI request goes through `generate` or `ask_ai` in `crates/desktop/src/main.rs` with the ids of the books it is about. Pass them all: a book in a kept collection is refused there. A prompt made from many books drops the kept ones first (`privacy::left_out`). A request with the learner profile in it goes through `ask_ai` with `profile` true.
