@@ -10,7 +10,7 @@ The 134 selections in DECISIONS.md are approved. Items below are proposals/engin
 | O03 | Public release boundary | All initial features before public macOS 1.0; explicitly eventual Windows/hosted/mobile/publisher partnerships/educator and marketplace ecosystem separate; needs approval. Decided 2026-12-19: v1.0.0-beta.1 for macOS as a pre-release first. Mobile decided 2026-12-16: post-MVP companion with desktop sync (X01, #122) |
 | O04 | TOC absent/unreadable | Authoritative original TOC; AI suggests boundaries only with user correction/approval |
 | O05 | UI/storage/inference libraries | Benchmark candidates before committing |
-| O06 | Educational targets | Approve benchmark methodology and thresholds in EVALUATION |
+| O06 | Educational targets | Approve benchmark methodology and thresholds in EVALUATION. Decided for the alpha 2026-12-20 ("Approve with B"): [ADR 0022](adr/0022-alpha-study.md). Gate 0.8 needs the study run and reported with its ranges; the targets in EVALUATION stay proposals until a larger study. |
 | O07 | Additional essential requirements | Approve proposed list below, assign milestones |
 | O08 | Sync/key recovery/plugin trust | Threat model, recovery and conflict rules before implementation |
 | O09 | Commercial content/integration contracts | Verify provider terms and publisher agreements; do not assume subscription/image access or distribution rights |

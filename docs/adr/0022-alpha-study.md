@@ -1,7 +1,7 @@
 # ADR 0022: The invited alpha compares reading, a summary and a lesson on three matched chapters, inside the app
 
 Date: 2026-12-20
-Status: Proposed, waiting for the owner's approval. Issue #52 (A02), with the measurements of issue #53 (A03).
+Status: Accepted by the owner on 2026-12-20 ("Approve with B"), with option B for written answers. Proposed in PR #200. Issue #52 (A02), with the measurements of issue #53 (A03).
 Related: decisions 48, 120 and 132 (learning outcomes), 85, 99, 105 and 118 (performance, cost, usability), open decisions O06 and O09 (issue #68, DEC05), ADR 0021 and its stats amendment, M05 (adaptive against standard lessons), docs/EVALUATION.md "Educational study"
 
 ## Problem
@@ -41,7 +41,7 @@ Milestone 0.8 has to show whether the app's lessons help people learn, compared 
 
 - Multiple choice is scored by the app.
 - Written answers are scored against a fixed rubric per question: 0, 1 or 2 points, with the criteria written before the build.
-- **Open choice for the owner:**
+- **Written answers, option B chosen by the owner on 2026-12-20.** The two options were:
   - Option A: the local AI scores written answers, and only scores travel.
   - Option B, recommended: the report also carries the written answers. The summary script hides which condition each answer came from, so the owner, or someone the owner picks, scores them blind against the rubric. The app's own score stays as a second opinion.
 
@@ -92,13 +92,8 @@ If approved, the build comes in this order, each step in its own PR:
 
 1. Study content: the shipped book, three summaries, three question sets with rubrics, for the owner to check.
 2. Study mode on test versions: consent, assignment, the three conditions, the tests and the day-7 notification.
-3. Report and summary script: the study section, blind scoring support if option B, and the A03 measurements.
+3. Report and summary script: the study section, blind scoring support, and the A03 measurements.
 
 Then the beta.2 build, which still waits for the owner's production update key (ADR 0020), and the cohort with the owner's choice of testers and their consent.
 
-The owner decides:
-
-- this protocol;
-- option A or B for written answers;
-- the targets proposal for O06;
-- whether chapters I, II and IV are matched well enough.
+The owner accepted this protocol on 2026-12-20, with option B and the targets proposal for O06 as written. Still with the owner: checking that chapters I, II and IV are of similar difficulty, which happens when the owner checks the study content in step 1.
