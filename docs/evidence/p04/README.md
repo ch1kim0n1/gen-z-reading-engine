@@ -34,4 +34,4 @@ Not run: VoiceOver by ear, Windows, a security audit.
 
 ## Checks for both cases
 
-On the branch agent/p03-p04-checks with main at 335e833: cargo fmt --all -- --check, cargo clippy --workspace --all-targets -- -D warnings, cargo test --workspace (284 passed, 8 ignored), cargo build --workspace, npm --prefix ui run build and the five UI script tests exited 0.
+On the branch agent/p03-p04-checks with main at 8f50de4: cargo fmt --all -- --check, cargo clippy --workspace --all-targets -- -D warnings, cargo test --workspace (284 passed, 8 ignored), cargo build --workspace, npm --prefix ui run build and the five UI script tests exited 0.

@@ -118,7 +118,7 @@ fn exchange(dir: &Path, secret: &str, note: &Note) -> CmdResult<Vec<String>> {
         // Too short to hold a note: the server stopped while it was saved.
         if data.len() < 28 {
             return Err(format!(
-                "Your note was not shared. {} in this folder is cut short. Try again later. If it stays, delete that file.",
+                "Your note was not shared. {} in this folder is cut short. Try again later. If it stays short on both computers, delete that file.",
                 file.file_name().display()
             ));
         }

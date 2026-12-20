@@ -989,7 +989,6 @@ button.review-card:hover { background: var(--surface-hover); }
 .dots i.on { background: var(--accent); }
 .model-size { font-size: var(--text-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
 .model-actions { flex: none; display: flex; flex-direction: column; gap: var(--size-8); align-items: stretch; }
-.btn.danger:hover { color: var(--bad); }
 .model-progress { position: relative; height: 18px; margin-top: var(--size-8); border-radius: 5px; background: var(--glass-2); overflow: hidden; }
 .model-progress > div { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--accent) 45%, transparent); transition: width 0.2s; }
 .model-progress span { position: relative; display: block; padding: 0 var(--size-8); font-size: var(--text-xs); line-height: 18px; font-variant-numeric: tabular-nums; }
@@ -1044,7 +1043,7 @@ button.review-card:hover { background: var(--surface-hover); }
 .chip-add input { height: 28px; width: 150px; padding: 0 var(--size-12); border-radius: 7px; border: 0.5px solid var(--hairline-strong); background: var(--glass); color: var(--text); font-size: var(--text-md); }
 .editions h3, .remove-confirm h3 { font-size: var(--text-lg); margin: 0 0 var(--size-8); }
 .sheet-foot { display: flex; justify-content: flex-end; }
-.btn.danger, .btn.ghost.danger { color: var(--bad); }
+.btn.danger:not(:disabled) { color: var(--bad); }
 .remove-options { display: grid; gap: var(--size-8); margin: var(--size-12) 0; }
 .remove-options .btn { height: auto; padding: var(--size-8) var(--size-16); flex-direction: column; align-items: flex-start; text-align: left; gap: 2px; }
 .remove-options .muted { font-size: var(--text-sm); font-weight: 400; }

@@ -99,13 +99,13 @@ The codex/p05-cleanup branch adds confirmed removal of generated cover thumbnail
 
 Codex on codex/p05-controls, issue #49. A book-file limit and usage panel is implemented and the isolated Mac desktop save/reopen check passed. Independent review found and rechecked the library-copy transaction fix. See docs/evidence/p05. Remaining P05 privacy, accessible navigation and cleanup work is not complete. P06 remains open.
 
-## P04 plugin work in progress
+## P04 plugins (finished, see the top entry for 2026-12-19)
 
 PR #160 contains the plugin runtime. The desktop install, run, disable and uninstall flow passed. See docs/evidence/p04/README.md. P05 and P06 remain open.
 
-## 2026-12-18 P03, PR #159
+## 2026-12-18 P03, PR #159 (finished, see the top entry for 2026-12-19)
 
-Two isolated clients retained both offline edits. Remote mount and desktop checks remain. See docs/evidence/p03.
+Two isolated clients retained both offline edits. The remote mount and desktop checks were done on 2026-12-19. See docs/evidence/p03.
 
 ## 2026-12-18 P02 (#46, PR #158)
 
