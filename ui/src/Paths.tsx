@@ -79,6 +79,7 @@ export function Paths({
       const [all, leftOut] = await api.createPath(objective);
       setPaths(all);
       setSelected(all[0]?.id ?? null);
+      setEditing(false);
       setObjective("");
       if (leftOut) fail("Your learning path was saved. It leaves out a book removed while the AI worked.");
     } catch (e) {
@@ -92,7 +93,12 @@ export function Paths({
     api.editPath(id, e).then((all) => {
       setPaths(all);
       if (e.kind === "branch") setSelected(all[all.findIndex((p) => p.id === id) + 1]?.id ?? id);
-      if (e.kind === "delete") setSelected(null), setEditing(false);
+      if (e.kind === "delete") {
+        setSelected(null);
+        setEditing(false);
+        // The button that had the focus is gone.
+        document.getElementById("path-objective")?.focus();
+      }
       // Another path takes the place of the one shown: ask again before deleting it.
       if (e.kind === "branch" || e.kind === "delete") setDeleting(false);
     }, fail);
@@ -184,7 +190,14 @@ export function Paths({
                 <RotateCcw size={14} /> Reset to suggested order
               </button>
               {deleting ? (
-                <button key="delete" className="btn danger" autoFocus onClick={() => edit(path.id, { kind: "delete" })}>
+                // This button appears under the pointer: the second click of a double click, or a held key, must not delete.
+                <button
+                  key="delete"
+                  className="btn danger"
+                  autoFocus
+                  onKeyDown={(e) => e.repeat && e.preventDefault()}
+                  onClick={(e) => e.detail < 2 && edit(path.id, { kind: "delete" })}
+                >
                   <Trash2 size={14} /> Delete this path
                 </button>
               ) : (

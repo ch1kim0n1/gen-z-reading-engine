@@ -1333,7 +1333,7 @@ mark.cited { background: hsl(var(--hue) 100% 64% / 0.28); color: inherit; border
 .sky-head h3 { font-size: var(--text-lg); line-height: var(--leading-lg); }
 .sky-head p { margin: 0; height: 20px; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sky-head .phase { vertical-align: -2px; }
-.sky-head p strong { margin-right: var(--size-8); color: var(--fg); }
+.sky-head p strong { margin-left: var(--size-4); color: var(--fg); }
 .sky-chapters { display: flex; flex-wrap: wrap; gap: var(--size-16) var(--size-32); }
 .sky-chapter { max-width: 100%; }
 .sky-ch { color: var(--fg-3); font-size: var(--text-xs); line-height: var(--leading-xs); padding-left: var(--size-4); }

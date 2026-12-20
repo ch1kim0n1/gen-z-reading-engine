@@ -127,9 +127,12 @@ export function Knowledge({
               <div className="next-rest">
                 {rest.map((s) => (
                   <button key={s.concept.id} className="continue-card" onClick={() => onOpen(s.concept)}>
-                    <Cover bookId={s.concept.book_id} title={s.concept.book_title} />
+                    <span aria-hidden>
+                      <Cover bookId={s.concept.book_id} title={s.concept.book_title} />
+                    </span>
                     <span className="continue-text">
                       <strong>{s.concept.title}</strong>
+                      <span className="sr-only">{s.concept.book_title}</span>
                       <span className="muted why">{why(s.reasons)}</span>
                       <Phase mastery={s.concept.mastery} />
                     </span>
@@ -259,7 +262,7 @@ function SkyBook({
           <p className="muted" aria-hidden={!!over}>
             {over ? (
               <>
-                <strong>{over.title}</strong> <Phase mastery={over.mastery} />
+                <Phase mastery={over.mastery} /> <strong>{over.title}</strong>
               </>
             ) : (
               `${all.filter((c) => c.mastery === "demonstrated").length} of ${all.length} demonstrated`

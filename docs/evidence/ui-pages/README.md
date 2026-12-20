@@ -32,7 +32,7 @@
 | The same pages in WebKit at 1280 x 820 and 900 x 600 | PASS |
 | Deleting a path: the next path shows without its delete button armed, and one more click deletes nothing | PASS in WebKit |
 | Tab to each of 25 stars: no star moves when the words above change | PASS in WebKit |
-| Independent review | One blocker (a Stats style also changed the lesson figures) and 13 smaller findings, all fixed |
+| Independent review | Two rounds. One blocker in the first (a Stats style also changed the lesson figures), none in the second. All findings fixed except one that is older than this part: a link the AI makes can point the wrong way, because its instructions do not say which concept comes first |
 | Desktop app window, debug build, new empty library: Paths, Knowledge, Stats and six Settings sections open by click | PASS |
 | Desktop app window with books in it, Across books in that window | NOT RUN. The WebKit pictures above cover the drawing, not the real data |
 | Windows, screen reader | NOT RUN |
