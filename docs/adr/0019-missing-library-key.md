@@ -1,7 +1,7 @@
 # ADR 0019: When the library's key is missing, the app makes no new key and offers an empty library
 
 Date: 2026-12-19
-Status: Proposed. Waiting for the owner.
+Status: Accepted by the owner on 2026-12-19 ("Approve ADR 0019").
 Related: issue #184, ADR 0001 (the key is in the keychain), ADR 0010 (library copy), ADR 0011 (backups and "When the library does not open"), ADR 0018
 
 ## Problem
