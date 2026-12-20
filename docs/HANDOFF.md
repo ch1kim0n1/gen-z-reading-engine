@@ -8,7 +8,7 @@ Date: 2026-12-20. Phase: 0.8 started, A01 tester side and alpha stats built (#51
 - AI answers are timed in `ask_ai` (`main.rs`). Local memory is the engines' RSS from `ps`, read after the answer. A local model outside the app's list is "a model file"; a cloud model is "a cloud provider". New AI task kinds need a name in `task_label`, or they show as "Other (kind)".
 - Active minutes need the window in front (`useTesterClock` in `ui/src/Report.tsx`), so a background drill shows 0.
 - The report adds a "Stats" part and one JSON line after "Stats as data". `scripts/alpha-stats.py FOLDER OUT.html` merges the reports; it skips a file whose data line was edited away or broken.
-- The ADR 0021 amendment waits for the owner's approval. Evidence: docs/evidence/a01, "Alpha stats".
+- Merged in PR #198. The owner accepted the ADR 0021 amendment on 2026-12-20 ("Approve amendment"). Evidence: docs/evidence/a01, "Alpha stats".
 
 ## 2026-12-20: invited alpha, tester side (Claude, branch agent/a01-alpha, issue #51)
 
