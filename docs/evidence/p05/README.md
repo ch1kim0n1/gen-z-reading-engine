@@ -6,6 +6,8 @@ macOS 27.2 arm64, branch agent/p05-privacy. `privacy.jpg` and `storage.jpg` come
 
 ### Acceptance case P-05
 
+The owner accepted P-05 on 2026-12-19 ("Accept P-05"), with the checks under "Not run" open.
+
 | Step | Result |
 |---|---|
 | Inspect and edit the learner profile | Tests and browser page: pass. The profile, what the app noticed and the learning history can each be deleted. |
