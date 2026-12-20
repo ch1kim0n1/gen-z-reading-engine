@@ -1475,8 +1475,8 @@
         "F01"
       ],
       "title": "Signed updater and release channels",
-      "status": "backlog",
-      "evidence": []
+      "status": "in_review",
+      "evidence": ["docs/evidence/p06/README.md. Case P-06 run on macOS with a test key and a test server: valid, changed and older signed files, going back with the same and a newer library layout, a failed library step and a version that stops before its window. Off in release builds until the owner makes a key. Waiting for owner acceptance and ADR 0020."]
     },
     {
       "id": "A01",

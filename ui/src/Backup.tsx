@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { DatabaseBackup, FolderOpen, History, Trash2, Wrench } from "lucide-react";
 import { api, errorText, type Backups, type CheckedBackup } from "./api";
 import { count, size } from "./Copy";
+import { VersionBefore } from "./Updates";
 
 const when = (date: string | number) => new Date(date).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
@@ -173,10 +174,15 @@ export function BackupSettings({ fail }: { fail: (e: unknown) => void }) {
         )}
       </section>
 
+      <VersionBefore fail={fail} />
+
       {view.kept.length > 0 && (
         <section className="setting">
           <strong>Libraries set aside</strong>
-          <p className="muted">Each restore keeps the library it replaced. A library whose key was lost is kept here too, and opens only with that key.</p>
+          <p className="muted">
+            Each restore keeps the library it replaced. An update keeps a copy from before it, until the next update. A library whose key was
+            lost is kept here too, and opens only with that key.
+          </p>
           <ul className="backup-list">
             {view.kept.map((k) => (
               <li key={k.name}>

@@ -7,6 +7,7 @@ mod backup;
 mod comic;
 mod discover;
 mod graph;
+mod install;
 mod knowledge;
 mod manga;
 mod mastery;
@@ -3628,18 +3629,59 @@ fn context() -> tauri::Context {
 
 fn main() {
     use backup::Way;
+    // The version before asks this, before it puts this one in its place.
+    if std::env::args().nth(1).as_deref() == Some("--version") {
+        println!("{}", install::VERSION);
+        return;
+    }
     let (data_dir, secrets) = match AppState::find() {
         Ok(found) => found,
-        Err(error) => backup::rescue(error, Way::Quit),
+        Err(error) => backup::rescue(error, Way::Quit, None),
     };
+    // After an update that does not work, the first offer is the version before.
+    let back = |key: Option<&StorageKey>| {
+        let layout = key.and_then(|k| Storage::layout(&data_dir.join(backup::DB), k).ok());
+        let before = install::Before::find(&data_dir).filter(install::Before::unproven)?;
+        Some((before, layout))
+    };
+    if let Err(error) = install::before_library(&data_dir, install::VERSION) {
+        backup::rescue(error, Way::Quit, None)
+    }
     let key = match backup::find_key(&data_dir, &secrets) {
         Ok(Some(key)) => key,
-        Ok(None) => backup::rescue(backup::KEY_LOST.into(), Way::StartEmpty(data_dir)),
-        Err(error) => backup::rescue(error, Way::Quit),
+        Ok(None) => {
+            let back = back(None);
+            backup::rescue(backup::KEY_LOST.into(), Way::StartEmpty(data_dir), back)
+        }
+        Err(error) => backup::rescue(error, Way::Quit, back(None)),
     };
-    let state = match AppState::open(&data_dir, secrets, key.clone()) {
+    // After the key: a refused keychain question says nothing about the version.
+    match install::stopped_early(&data_dir, install::VERSION) {
+        Ok(false) => {}
+        Ok(true) => {
+            let reason = "The last start of this version stopped before its window was ready.";
+            let back = back(Some(&key));
+            backup::rescue(reason.into(), Way::TryAgain(data_dir), back)
+        }
+        Err(error) => backup::rescue(error, Way::Quit, back(Some(&key))),
+    }
+    let state = AppState::open(&data_dir, secrets, key.clone()).and_then(|state| {
+        install::library_open(
+            &data_dir,
+            &mut *state.storage().map_err(|e| (e, false))?,
+            install::VERSION,
+        )
+        .map_err(|e| (e, false))?;
+        Ok(state)
+    });
+    let state = match state {
         Ok(state) => Arc::new(state),
-        Err((error, unreadable)) => backup::rescue(error, Way::Restore(data_dir, key, unreadable)),
+        Err((error, unreadable)) => {
+            let back = back(Some(&key));
+            // The reason is known and shown, so the next start may show it again.
+            let _ = install::try_again(&data_dir);
+            backup::rescue(error, Way::Restore(data_dir, key, unreadable), back)
+        }
     };
     state.start_indexer();
     tauri::Builder::default()
@@ -3727,6 +3769,10 @@ fn main() {
             outside::open_page,
             outside::outside_picture,
             updates::newer_version,
+            updates::update_view,
+            updates::set_update_channel,
+            install::install_update,
+            install::undo_update,
             discover::find_sources,
             discover::accept_source,
             discover::accepted_sources,

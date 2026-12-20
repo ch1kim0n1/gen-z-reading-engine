@@ -1,6 +1,16 @@
 # Current agent handoff
 
-Date: 2026-12-19. Phase: milestone 0.6 accepted, 0.7 in progress (P01 to P05 accepted, P06 open). Milestones 0.1 to 0.3, 0.5 and 0.6 signed off (gates #1, #2, #3, #5 and #6 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
+Date: 2026-12-19. Phase: milestone 0.6 accepted, 0.7 in progress (P01 to P05 accepted, P06 waits for the owner). Milestones 0.1 to 0.3, 0.5 and 0.6 signed off (gates #1, #2, #3, #5 and #6 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
+
+## 2026-12-19: signed updates and release channels (Claude, branch agent/p06-updates, issue #50)
+
+- `crates/desktop/src/install.rs` checks, unpacks and swaps. It is off unless the build has `GZRE_UPDATE_KEY` (the public key). No release build has it. Never put the private key in the repository, in CI or on GitHub.
+- A release needs `Reading-Engine-<version>-mac-arm64.app.tar.gz` and its `.sig` beside the installer. `scripts/release-macos.sh` makes both when `GZRE_UPDATE_KEY` and `GZRE_UPDATE_SIGNING_KEY` are set. The signed name must not be changed afterwards.
+- Raising the library layout is what makes going back need the older library. The app handles both cases; test going back when `SCHEMA_VERSION` changes.
+- `gzre-desktop --version` must answer without opening a window or the library. An update is refused when it does not.
+- Work that has to happen before the library opens goes after `install::before_library` in `main.rs`.
+- Debug builds take `GZRE_UPDATE_SERVER=http://127.0.0.1:<port>` for drills. How the test versions were built: docs/evidence/p06/build-test-versions.sh.txt.
+- Waiting for the owner: P-06, ADR 0020, and the production key. Evidence and checks not run: docs/evidence/p06.
 
 ## 2026-12-19: desktop checks for note sync and plugins (Claude, branch agent/p03-p04-checks, issues #47 and #48)
 

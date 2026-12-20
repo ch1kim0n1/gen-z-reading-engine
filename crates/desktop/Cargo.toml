@@ -25,6 +25,7 @@ gzre-retrieval = { path = "../retrieval" }
 gzre-teaching = { path = "../teaching" }
 base64 = "=0.22.1"
 hex.workspace = true
+minisign-verify = "=0.2.5"
 ring = "=0.17.14"
 semver = "=1.0.28"
 wasmi = { version = "=2.0.6", default-features = false, features = ["stable", "std", "validate", "portable-dispatch"] }
@@ -43,6 +44,10 @@ sherpa-onnx = "=1.13.8"
 [target.'cfg(unix)'.dependencies]
 # Already here through `zip`. Only for `fsync`, see `settle` in src/main.rs.
 nix = { version = "=0.32.0", default-features = false, features = ["fs"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Already here through other libraries. Only to swap two versions of the app in one step, see src/install.rs.
+rustix = { version = "=1.1.6", default-features = false, features = ["std", "fs"] }
 
 [features]
 # Serve the built `ui/dist` from inside the binary. Disable for hot reload

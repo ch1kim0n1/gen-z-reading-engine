@@ -53,6 +53,10 @@ fn uses(data_dir: &Path) -> Vec<Use> {
         ),
         ("library", files("foundation.sqlite")),
         ("before_restore", before_restore),
+        (
+            "version_before",
+            folder_size(&data_dir.join(install::FOLDER)),
+        ),
         ("covers", folder_size(&assets.join("covers"))),
         ("leftovers", folder_size(&assets.join("tmp")) + staging),
     ];
@@ -134,6 +138,7 @@ mod tests {
         put("foundation.sqlite-wal", 5);
         put("before-restore-1/foundation.sqlite", 9);
         put("restore-1/foundation.sqlite", 2);
+        put("updates/2.0.0/app/program", 6);
         put("something.else", 1);
         let uses = uses(&dir);
         let of = |kind| uses.iter().find(|u| u.kind == kind).unwrap().bytes;
@@ -143,6 +148,7 @@ mod tests {
         );
         assert_eq!([of("library"), of("leftovers")], [55, 10]);
         assert_eq!([of("before_restore"), of("other")], [11, 1]);
+        assert_eq!(of("version_before"), 6);
         assert_eq!(uses.iter().map(|u| u.bytes).sum::<u64>(), folder_size(&dir));
 
         // A file an import is writing now stays.

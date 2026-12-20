@@ -1,0 +1,34 @@
+# How the five test versions were built. Set S to an empty folder and R to the repository.
+# S/keys/test.key comes from: tauri signer generate -p '' -w $S/keys/test.key
+# Test versions of the app, each with one planned fault. Disposable key, own bundle id.
+set -e
+: "${S:?}" "${R:?}"
+export CARGO_TARGET_DIR=$S/target GZRE_UPDATE_KEY="$(cat $S/keys/test.key.pub)" GZRE_UPDATE_SIGNING_KEY=$S/keys/test.key TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
+for spec in ${1:-8:good 9:good 10:fails 11:layout 12:crash}; do
+  n=${spec%%:*}; kind=${spec##*:}; v=1.0.0-beta.$n
+  rsync -a --delete --exclude target --exclude .git --exclude release --exclude ui/node_modules --exclude vendor "$R/" $S/src/
+  ln -sfn "$R/ui/node_modules" $S/src/ui/node_modules; ln -sfn "$(cd $R/vendor && pwd -P)" $S/src/vendor
+  cd $S/src
+  sed -i '' "s/^version = \"1.0.0-beta.1\"/version = \"$v\"/" Cargo.toml
+  python3 - $kind <<'PY'
+import sys
+k=sys.argv[1]
+if k in('fails','layout'):
+    p='crates/domain/src/lib.rs'; s=open(p).read(); s=s.replace('SCHEMA_VERSION: i64 = 1','SCHEMA_VERSION: i64 = 2'); open(p,'w').write(s)
+    p='crates/storage/src/store.rs'; s=open(p).read()
+    sql='ALTER TABLE records ADD COLUMN extra TEXT;' + (' INSERT INTO no_such_table VALUES (1);' if k=='fails' else '')
+    a='&[(1, first_layout)]'; assert a in s
+    s=s.replace(a,'&[(1, first_layout), (2, |tx| tx.execute_batch("%s"))]'%sql); open(p,'w').write(s)
+if k=='crash':
+    p='crates/desktop/src/main.rs'; s=open(p).read()
+    a='    state.start_indexer();\n    tauri::Builder'; assert a in s
+    s=s.replace(a,'    std::process::exit(7);\n    #[allow(unreachable_code)]\n'+a); open(p,'w').write(s)
+PY
+  (cd crates/desktop && ../../ui/node_modules/.bin/tauri build --debug --bundles app --config '{"identifier":"dev.gen-z-reading-engine.updatetest","productName":"Reading Update Test"}')
+  mkdir -p $S/apps/$n $S/server/download/v$v
+  rm -rf "$S/apps/$n/Reading Update Test.app"; cp -Rc "$CARGO_TARGET_DIR/debug/bundle/macos/Reading Update Test.app" $S/apps/$n/
+  "$R/scripts/pack-update.sh" "$S/apps/$n/Reading Update Test.app" $v $S/server/download/v$v
+  echo "BUILT $v $kind"
+done
+
+# The test server: python3 -m http.server 8750 --bind 127.0.0.1 in $S/server, with a releases.json in GitHub's format.
