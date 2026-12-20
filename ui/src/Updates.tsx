@@ -27,7 +27,6 @@ export function VersionMark() {
 
 /** In the top bar, only while a newer version is out. */
 export function UpdateNotice({ fail }: { fail: (e: unknown) => void }) {
-  const still = useReducedMotionConfig();
   const [newer, setNewer] = useState<Newer | null>(null);
   useEffect(() => {
     let asked = 0;
@@ -45,7 +44,19 @@ export function UpdateNotice({ fail }: { fail: (e: unknown) => void }) {
       window.removeEventListener("updates-changed", check);
     };
   }, []);
-  if (!newer) return null;
+  return (
+    <>
+      {/* Always there, so a screen reader says it when the answer comes later. */}
+      <span role="status" className="sr-only">
+        {newer ? `Version ${newer.version} is available.` : ""}
+      </span>
+      {newer && <NoticeButton newer={newer} fail={fail} />}
+    </>
+  );
+}
+
+function NoticeButton({ newer, fail }: { newer: Newer; fail: (e: unknown) => void }) {
+  const still = useReducedMotionConfig();
   return (
     <Tip text={`Version ${newer.version}. Opens the download page.`}>
       <button

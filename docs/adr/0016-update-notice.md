@@ -38,4 +38,6 @@ After a restore the switch stays as it is now. If the library could not be read,
 - With no internet the app says nothing and asks again later.
 - A release must be tagged `v<version>`. It shows up once its installer is uploaded.
 - GitHub allows 60 such requests an hour from one address. People who share an address may miss a check.
+- Keep the repository name. After a rename GitHub answers with a redirect to an address the gate refuses, and installed apps would silently stop hearing of new versions.
+- The icon keeps turning while the notice is up, as the owner asked. Reading settings, Motion and the system setting for reduced motion stop it.
 - To go back: turn the switch off, or remove `updates.rs` and `Updates.tsx`.

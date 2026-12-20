@@ -370,7 +370,7 @@ export interface PaperView {
   reported_at: string | null;
   references: { text: string; arxiv: string | null }[];
 }
-/** Services outside this computer, each off until turned on. */
+/** Services outside this computer, each off until turned on. Only "github", the check for new versions, starts on. */
 export type OutsideService = "arxiv" | "open_library" | "youtube" | "github";
 /** A newer version of the app, and its page. */
 export type Newer = { version: string; url: string };

@@ -86,9 +86,9 @@ h1 { letter-spacing: -0.02em; }
 .topnav { display: flex; align-items: center; gap: var(--size-4); }
 .topnav .btn.update-notice { color: var(--accent-ink); }
 .update-notice .turning { animation: spin 3s linear infinite; }
-/* Takes no room: it sits over the bottom left corner, above the player. */
+/* Takes no room: it sits over the bottom left corner, above the player. Its own background keeps it readable over a list or a page. */
 .version-mark { position: relative; flex: none; height: 0; z-index: 1; pointer-events: none; }
-.version-mark > span { position: absolute; left: 12px; bottom: 8px; font-size: 11px; line-height: 1; color: var(--muted); }
+.version-mark > span { position: absolute; left: 6px; bottom: 4px; padding: 4px 6px; border-radius: var(--radius-xs); background: var(--bg); font-size: 11px; line-height: 1; color: var(--muted); }
 .spacer { flex: 1; }
 .scroll { flex: 1; overflow-y: auto; min-height: 0; }
 .page { max-width: 1120px; margin: 0 auto; padding: 36px 32px 80px; }

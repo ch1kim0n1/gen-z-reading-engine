@@ -1,5 +1,5 @@
 //! Services outside this computer (ADR 0009). Each one is off until the
-//! learner turns it on. Only the words the learner sees in the search box, or
+//! learner turns it on, except the check for new versions (ADR 0016). Only the words the learner sees in the search box, or
 //! a public id, are sent: never book text, notes, names or file names.
 
 use std::io::Read;

@@ -1454,6 +1454,8 @@ mod tests {
         // Permission to use the internet does not come back by itself.
         let access: Option<Value> = storage.setting(crate::outside::ACCESS_KEY).unwrap();
         assert!(access.is_none());
+        let updates_off: Option<bool> = storage.setting(crate::outside::UPDATES_OFF).unwrap();
+        assert_eq!(updates_off, Some(true));
         assert!(load_plan(&storage).unwrap().is_none());
         let manifest: Option<Value> = storage.setting(MANIFEST_KEY).unwrap();
         assert!(manifest.is_none());

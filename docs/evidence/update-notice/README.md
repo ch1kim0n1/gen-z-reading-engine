@@ -17,7 +17,8 @@
 | Desktop window: a build that calls itself 1.0.0-beta.1 shows its version and no notice | PASS |
 | `npx tsc --noEmit`, node self-checks (steps, formula, palette, slides, clips) | PASS |
 | Contrast on the dark shell | PASS: notice 11.5:1, version 11.3:1 |
-| Independent review | NOT RUN: started and stopped before it reported |
+| Independent review | No blockers. Fixed: the mark had no background over book lists and the paper theme, only 10 releases were read, a screen reader was not told, one restore case had no check |
+| Mark over a long chapter list and on the paper theme | PASS in the browser |
 | Contrast inside book colors measured, light book, paper theme | NOT RUN |
 | Desktop: the button opening a browser, the 6 hour repeat | NOT RUN |
 | Windows, screen reader | NOT RUN |

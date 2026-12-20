@@ -6,8 +6,9 @@ use semver::Version;
 use super::outside::{Service, get, is_on};
 use super::*;
 
+// shortcut: one page of 100; a finished version behind 100 newer betas would be missed.
 pub(crate) const RELEASES: &str =
-    "https://api.github.com/repos/ch1kim0n1/gen-z-reading-engine/releases?per_page=10";
+    "https://api.github.com/repos/ch1kim0n1/gen-z-reading-engine/releases?per_page=100";
 const PAGE: &str = "https://github.com/ch1kim0n1/gen-z-reading-engine/releases/tag/";
 const MAX_BYTES: u64 = 2 * 1024 * 1024;
 /// A release counts once the installer for this system is uploaded.
