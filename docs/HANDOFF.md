@@ -7,7 +7,7 @@ Date: 2026-12-19. Phase: milestone 0.6 accepted, 0.7 in progress (P01 and P02 ac
 - `npm run build` runs `ui/check-styles.mjs` first. It stops on a raw text size or gap in `ui/src/styles.css`: use a token from `ui/src/tokens.css`.
 - Light pages (a light cover, or the paper theme) have their own figure colors. Use `--text`, `--field` and `color-mix` with `--text` for lines and fills, never a fixed white.
 - A new dialog that is opened without a Radix trigger needs `onCloseAutoFocus={useFocusBack()}` (`ui/src/Comfort.tsx`), or the focus is lost when it closes.
-- `.route` is its own layer, so a page's `z-index` never reaches over a dialog.
+- `.route` is its own layer, so a page's `z-index` never reaches over a dialog. A full-window view opened from a page must be a portal into `.app`, as in `ui/src/Manga.tsx`.
 - All four parts of #169 are built. Left for the owner: the VD01 signoff. Not run: a screen reader by ear, Windows, the desktop window with books in it.
 - Evidence and checks not run: docs/evidence/ui-sizes.
 

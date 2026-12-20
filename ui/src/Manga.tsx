@@ -1,6 +1,7 @@
 // The comic library: every drawn manga page, kept and bound into volumes of
 // about 180 pages that break between chapters. Older drawings of a page stay
 // with it, so a redraw never loses a page.
+import { createPortal } from "react-dom";
 import { History, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, type BookManga, type MangaVolume, type ShelfPage } from "./api";
@@ -78,7 +79,8 @@ function VolumeReader({ title, volume, onClose }: { title: string; volume: Manga
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [onClose]);
-  return (
+  // In the app element, not in the page: the page is its own layer.
+  return createPortal(
     <div
       className="overlay volume-overlay"
       role="dialog"
@@ -114,7 +116,8 @@ function VolumeReader({ title, volume, onClose }: { title: string; volume: Manga
           <VolumePage key={`${p.chapter}/${p.concept}/${p.page}`} p={p} n={i + 1} of={volume.pages.length} />
         ))}
       </div>
-    </div>
+    </div>,
+    document.querySelector(".app") ?? document.body,
   );
 }
 
