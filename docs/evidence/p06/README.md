@@ -4,6 +4,8 @@ macOS 27.2 arm64, 2026-12-19, branch agent/p06-updates. Debug builds of a separa
 
 ## Acceptance case P-06
 
+The owner accepted P-06 and approved ADR 0020 on 2026-12-20 ("Accept both"), with the checks under "Not run" open.
+
 | Step | Result |
 |---|---|
 | Apply a valid signed update | Desktop: pass |

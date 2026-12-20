@@ -1,7 +1,7 @@
 # ADR 0020: The app installs signed updates itself and can go back to the version before
 
 Date: 2026-12-19
-Status: Proposed
+Status: Accepted by the owner on 2026-12-20 ("Accept both", answering whether to accept case P-06 and approve ADR 0020).
 Related: issue #50 (P06), decisions 103 and 121, ADR 0009, ADR 0011, ADR 0016, ADR 0018
 
 ## Problem
