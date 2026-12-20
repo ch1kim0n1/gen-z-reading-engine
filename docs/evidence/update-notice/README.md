@@ -14,10 +14,11 @@
 | The button asks to open the page of the new release | PASS in the browser |
 | Switch off and on, no internet, already up to date | PASS in the browser: the notice goes, comes back, and stays away without a message |
 | Reduced motion stops the icon; the button takes focus and has a name | PASS in the browser |
+| Desktop window: a build that calls itself 1.0.0-beta.1 shows its version and no notice | PASS |
+| `npx tsc --noEmit`, node self-checks (steps, formula, palette, slides, clips) | PASS |
 | Contrast on the dark shell | PASS: notice 11.5:1, version 11.3:1 |
 | Independent review | NOT RUN: started and stopped before it reported |
 | Contrast inside book colors measured, light book, paper theme | NOT RUN |
-| Desktop: the button opening a browser, a build with the current version showing no notice, the 6 hour repeat | NOT RUN |
-| Node self-checks of `ui/src` | NOT RUN |
+| Desktop: the button opening a browser, the 6 hour repeat | NOT RUN |
 | Windows, screen reader | NOT RUN |
 | VD01 signoff | Owner's, open |
