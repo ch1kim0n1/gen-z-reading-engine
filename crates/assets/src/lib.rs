@@ -323,7 +323,7 @@ mod tests {
 
     fn fixture(temp: &TempDir) -> (Storage, AssetStore) {
         let secrets = MemorySecretStore::new();
-        let key = secrets.get_or_create_database_key().expect("key");
+        let key = secrets.create_database_key().expect("key");
         let storage = Storage::open(temp.path().join("db.sqlite"), &key).expect("db");
         let store = AssetStore::new(temp.path().join("assets"), 1024 * 1024).expect("assets");
         (storage, store)
@@ -404,7 +404,7 @@ mod tests {
     fn quota_rejects_new_asset_before_copy() {
         let temp = TempDir::new().expect("temp");
         let secrets = MemorySecretStore::new();
-        let key = secrets.get_or_create_database_key().expect("key");
+        let key = secrets.create_database_key().expect("key");
         let mut storage = Storage::open(temp.path().join("db.sqlite"), &key).expect("db");
         let store = AssetStore::new(temp.path().join("assets"), 4).expect("assets");
         let source = write_source(&temp, b"12345");

@@ -15,7 +15,7 @@ fn open_storage(path: &std::path::Path) -> Storage {
 }
 
 fn open_storage_with(path: &std::path::Path, secrets: &MemorySecretStore) -> Storage {
-    let key = secrets.get_or_create_database_key().expect("key");
+    let key = secrets.key_for(path).expect("key");
     Storage::open(path, &key).expect("storage")
 }
 
