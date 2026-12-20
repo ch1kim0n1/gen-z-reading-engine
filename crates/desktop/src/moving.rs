@@ -85,7 +85,7 @@ fn replace(
             if still && assets.is_plain(place) {
                 written = match staged {
                     Some(staged) => assets.keep(staged),
-                    None => assets.remove_plain(place),
+                    None => assets.finish(place),
                 };
             }
             Ok::<_, gzre_storage::StorageError>(())
@@ -140,7 +140,8 @@ fn go(state: &Shared) {
     }
     let state = state.clone();
     std::thread::spawn(move || {
-        let done = pass(&state);
+        let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| pass(&state)))
+            .unwrap_or_else(|_| Err("Encrypting stopped. Open the app again.".into()));
         let mut now = state.moving.now();
         now.running = false;
         match done {
@@ -157,7 +158,7 @@ fn answer(storage: &Storage) -> CmdResult<Option<Answer>> {
 /// Goes on where a stopped app left off.
 pub(crate) fn start(state: &Shared) {
     let agreed = state.storage().and_then(|s| answer(&s));
-    if agreed == Ok(Some(Answer::Agreed)) && !state.assets.plain_places().is_empty() {
+    if agreed == Ok(Some(Answer::Agreed)) {
         go(state);
     }
 }
@@ -170,6 +171,8 @@ pub(crate) struct View {
     left: usize,
     /// Plain files that no record names.
     unused: usize,
+    /// A record can't be read, and may be the one that names those.
+    unread: bool,
     running: bool,
     problem: Option<String>,
     damaged: Vec<String>,
@@ -177,14 +180,15 @@ pub(crate) struct View {
 
 fn view(state: &AppState) -> CmdResult<View> {
     let plain = state.assets.plain_places();
-    let (answer, named) = {
+    let (answer, named, unread) = {
         let storage = state.storage()?;
-        let named = if plain.is_empty() {
-            BTreeMap::new()
+        let (named, unread) = if plain.is_empty() {
+            (BTreeMap::new(), false)
         } else {
-            backup::places(&storage)?
+            let unread = backup::all_named(&storage)?.is_none();
+            (backup::places(&storage)?, unread)
         };
-        (answer(&storage)?, named)
+        (answer(&storage)?, named, unread)
     };
     let left = plain.iter().filter(|p| named.contains_key(*p)).count();
     let now = state.moving.now().clone();
@@ -192,6 +196,7 @@ fn view(state: &AppState) -> CmdResult<View> {
         ask: answer.is_none() && left > 0,
         left,
         unused: plain.len() - left,
+        unread,
         running: now.running,
         problem: now.problem,
         damaged: if left > 0 { now.damaged } else { vec![] },
@@ -310,6 +315,30 @@ pub(crate) mod tests {
         assert!(pass(&state).unwrap().is_empty());
         let record = load(&state.storage().unwrap(), &book).unwrap();
         assert!(book_file(&state.assets, &record).is_ok());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// The app was stopped between the last file and the covers.
+    #[test]
+    fn covers_left_by_a_stopped_move_go_at_the_next_start() {
+        let (dir, state, _, _) = old_library("move-covers", 0);
+        pass(&state).unwrap();
+        let cover = format!("covers/{}.img", "a".repeat(64));
+        make_plain(&dir, &state.assets, &cover, b"cover");
+        let state = Arc::new(state);
+        let wait = || {
+            (0..200).any(|_| {
+                std::thread::sleep(Duration::from_millis(10));
+                !state.assets.has(&cover)
+            })
+        };
+        start(&state);
+        assert!(!wait(), "nothing is deleted before the learner agreed");
+        let mut storage = state.storage().unwrap();
+        storage.set_setting(KEY, &Answer::Agreed).unwrap();
+        drop(storage);
+        start(&state);
+        assert!(wait());
         std::fs::remove_dir_all(dir).unwrap();
     }
 

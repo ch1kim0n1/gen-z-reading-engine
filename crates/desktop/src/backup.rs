@@ -30,8 +30,10 @@ const VERSION: u32 = 1;
 /// Backups stay for this many different days.
 const KEEP_DAYS: usize = 7;
 pub(crate) const DB: &str = "foundation.sqlite";
-/// What a swap moves: the database and the files beside it.
-const PARTS: [&str; 4] = [
+/// What a swap moves: the database and the files beside it. The copy from
+/// before an update belongs to its own library, so it goes along.
+const PARTS: [&str; 5] = [
+    "foundation.before-v2",
     "foundation.sqlite-wal",
     "foundation.sqlite-shm",
     DB,
@@ -1781,9 +1783,13 @@ mod tests {
         assert!(aside() == before, "the one set aside is not touched");
 
         confirm(&h.lib(), &h.lib().join(&name), &h.key).unwrap();
+        // What opening a library of beta 1 leaves beside it.
+        fs::write(h.lib().join(&name).join("foundation.before-v2"), "copy").unwrap();
         plan_swap(&h.lib(), Some(&name)).unwrap();
         at_start(&h.lib()).unwrap();
         assert_eq!(h.assets().plain_places().len(), 2);
+        assert!(h.lib().join("foundation.before-v2").exists());
+        assert!(!h.lib().join(&name).exists(), "no empty library is listed");
         let answer: Option<String> = h.storage().setting(crate::moving::KEY).unwrap();
         assert_eq!(answer.as_deref(), Some("agreed"));
         encrypt_all(&h);

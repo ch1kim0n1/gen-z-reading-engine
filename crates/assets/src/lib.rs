@@ -288,11 +288,21 @@ impl AssetStore {
             return Err(io::Error::other("A file is not what its name says."));
         }
         let to = self.sealed(&staged.place);
-        let folder = to.parent().unwrap_or(&self.root);
-        fs::create_dir_all(folder)?;
+        let folder = self.root.join(SEALED).join(kind_of(&staged.place));
+        if !folder.is_dir() {
+            fs::create_dir_all(&folder)?;
+            sync_folder(&self.root)?;
+            sync_folder(&self.root.join(SEALED))?;
+        }
         fs::rename(&staged.temp, &to)?;
-        sync_folder(folder)?;
-        self.remove_plain(&staged.place)
+        self.finish(&staged.place)
+    }
+
+    /// Deletes the plain form once the encrypted one is in its place for good.
+    /// Only for a file that was read back.
+    pub fn finish(&self, place: &str) -> io::Result<()> {
+        sync_folder(&self.root.join(SEALED).join(kind_of(place)))?;
+        self.remove_plain(place)
     }
 
     /// Encrypts the plain file of an older version. Nothing is in use yet.

@@ -67,7 +67,7 @@ export function OlderFilesSection() {
     return () => clearInterval(t);
   }, [running, load]);
   if (!files) return said ? <p className="problem" role="alert">{said}</p> : null;
-  const { left, damaged, problem, unused } = files;
+  const { left, damaged, problem, unused, unread } = files;
   const waiting = left - damaged.length;
   return (
     <>
@@ -97,14 +97,17 @@ export function OlderFilesSection() {
           )}
         </div>
       )}
-      {unused > 0 && (
+      {unused > 0 && unread && (
+        <p>{count(unused, "older file")} on this disk {unused === 1 ? "is" : "are"} not encrypted. The app can't tell what {unused === 1 ? "it belongs" : "they belong"} to, because an entry in your library can't be read.</p>
+      )}
+      {unused > 0 && !unread && (
         <p>{count(unused, "older file")} on this disk {unused === 1 ? "belongs" : "belong"} to nothing in your library and {unused === 1 ? "is" : "are"} not encrypted. You can clear {unused === 1 ? "it" : "them"} in Storage.</p>
       )}
       {kept.map((k) => (
         <div key={k.name} className="older-files">
           <p>
             The library set aside on {new Date(k.at * 1000).toLocaleDateString(undefined, { dateStyle: "medium" })} ({size(k.bytes)}) has files that are not
-            encrypted. If you go back to it in Backups, the app encrypts them.
+            encrypted. They can be encrypted after you go back to it in Backups.
           </p>
           <AskFirst
             label="Delete this library"

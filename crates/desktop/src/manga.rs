@@ -446,11 +446,17 @@ pub(crate) fn forget(
         }
     }
     for (id, digest) in gone {
-        // The file first: without its record nothing could find it again.
-        if portable::is_hash(&digest) && !shown.contains(&digest) {
-            assets.remove(&art_place(&digest)).map_err(err)?;
-        }
-        storage.delete_record(&id).map_err(err)?;
+        // Both or neither: without its record nothing could find the file again,
+        // and another window must not put it back in between.
+        storage
+            .all_or_nothing(|storage| {
+                storage.delete_record(&id)?;
+                if portable::is_hash(&digest) && !shown.contains(&digest) {
+                    assets.remove(&art_place(&digest))?;
+                }
+                Ok::<_, gzre_assets::AssetError>(())
+            })
+            .map_err(err)?;
     }
     Ok(())
 }

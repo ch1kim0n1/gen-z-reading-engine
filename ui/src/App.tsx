@@ -607,6 +607,13 @@ const coverUrl = (bookId: string) => {
   return hit;
 };
 
+/** Covers are cleared in Storage, and when older files are encrypted. Then the app makes the cover again. */
+const coverAgain = (bookId: string) => {
+  const hit = api.bookCover(bookId).then((u) => `${u}?${Date.now()}`, () => null);
+  covers.set(bookId, hit);
+  return hit;
+};
+
 /**
  * From the cover's main color (the most common one after coarse quantizing,
  * averaged over its pixels): its hue, and the softened reading palette.
@@ -618,7 +625,12 @@ export const coverHue = (bookId: string) => coverColor(bookId).then((c) => c?.hu
 export const coverColor = (bookId: string) => {
   let hit = colors.get(bookId);
   if (!hit) {
-    hit = coverUrl(bookId).then((url) => (url ? mainColor(url) : null));
+    hit = coverUrl(bookId).then(async (url) => {
+      if (!url) return null;
+      const found = await mainColor(url);
+      const again = found ? null : await coverAgain(bookId);
+      return again ? mainColor(again) : found;
+    });
     colors.set(bookId, hit);
   }
   return hit;
@@ -686,8 +698,10 @@ export function BookWorld({ bookId, className = "", children }: { bookId: string
 /** The book's real cover when it has one, else a generated one with its title. */
 export function Cover({ bookId, title, author, style }: { bookId?: string; title: string; author?: string; style?: CSSProperties }) {
   const [url, setUrl] = useState<string | null>(null);
+  const retried = useRef(false);
   useEffect(() => {
     let live = true;
+    retried.current = false;
     if (bookId) coverUrl(bookId).then((u) => live && setUrl(u));
     return () => {
       live = false;
@@ -696,7 +710,17 @@ export function Cover({ bookId, title, author, style }: { bookId?: string; title
   return (
     <div className={`cover ${url ? "real" : ""}`} style={{ "--h": bookHue(title), ...style } as CSSProperties}>
       {url ? (
-        <img src={url} alt={`Cover of ${title}`} draggable={false} />
+        <img
+          src={url}
+          alt={`Cover of ${title}`}
+          draggable={false}
+          onError={() => {
+            setUrl(null);
+            if (!bookId || retried.current) return;
+            retried.current = true;
+            void coverAgain(bookId).then(setUrl);
+          }}
+        />
       ) : (
         <>
           <div className="cover-title">{title}</div>

@@ -208,7 +208,8 @@ export function PrivacySettings({ reason, onStorage }: { reason?: string; onStor
         <OlderFilesSection />
         <p className="muted">
           Not encrypted: downloaded AI models, and a library copy or a part of a lesson you save as a file. While the system's
-          voice records a lesson or Codex draws, their working files are in your temporary folder, and the app deletes them after. A deleted file can stay
+          voice records a lesson or Codex draws, working files are in your temporary folder, and the app deletes them after. Codex also keeps its own
+          copy of each drawing in its folder, and the app leaves that one alone. A deleted file can stay
           readable in free space, in Time Machine and in disk snapshots. FileVault covers the whole disk.
         </p>
         <p>The app has no account and sends no usage statistics or crash reports.</p>

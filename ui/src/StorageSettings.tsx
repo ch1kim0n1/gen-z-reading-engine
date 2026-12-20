@@ -47,7 +47,7 @@ export function StorageSettings({ reason, onGo }: { reason?: string; onGo: (tab:
     <>
       <h3>Storage</h3>
       {reason && <p className="problem" role="alert">{reason}</p>}
-      <p className="sub">{total ? `${size(total)} in use on this disk. Nothing here is deleted on its own.` : "Counting…"}</p>
+      <p className="sub">{total ? `${size(total)} in use on this disk. Nothing you made or added is deleted on its own.` : "Counting…"}</p>
       <section className="setting">
         <ul className="space-list">
           {space

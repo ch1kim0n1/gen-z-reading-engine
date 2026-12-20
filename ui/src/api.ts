@@ -589,7 +589,7 @@ export type Backups = {
 /** `plain`: its files are still unencrypted, from an older version. */
 export type KeptLibrary = { name: string; at: number; bytes: number; plain: boolean };
 /** What an older version left unencrypted. `left` counts the damaged ones too. */
-export type OlderFiles = { ask: boolean; left: number; unused: number; running: boolean; problem: string | null; damaged: string[] };
+export type OlderFiles = { ask: boolean; left: number; unused: number; unread: boolean; running: boolean; problem: string | null; damaged: string[] };
 export type CheckedBackup = { stage: string; made_at: string; books: string[]; lost: string[] };
 /** Something a library copy does not hold, and the reason. */
 export type LeftOut = { what: string; why: string };
