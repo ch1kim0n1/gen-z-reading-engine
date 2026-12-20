@@ -1210,7 +1210,8 @@ pub(crate) enum Way {
 }
 
 /// The version before the last update, and the layout the library has now.
-pub(crate) type Back = Option<(Before, Option<i64>)>;
+/// The version before, the layout of the library of now, and its key.
+pub(crate) type Back = Option<(Before, Option<i64>, Option<StorageKey>)>;
 
 /// Shown instead of the app when the library can't be opened, or when an
 /// update does not work.
@@ -1254,7 +1255,7 @@ fn offer(app: &AppHandle, reason: &str, way: Way, back: Back) {
             .blocking_show()
     };
     let again = matches!(way, Way::TryAgain(_));
-    if let Some((before, layout)) = back {
+    if let Some((before, layout, key)) = back {
         let other = if again {
             "Start it again"
         } else {
@@ -1278,7 +1279,7 @@ fn offer(app: &AppHandle, reason: &str, way: Way, back: Back) {
             before.version()
         );
         while ask(text, &format!("Go back to {}", before.version()), other) {
-            match before.go_back(layout) {
+            match before.go_back(layout, key.as_ref()) {
                 Ok(()) => app.restart(),
                 Err(e) => text = e,
             }

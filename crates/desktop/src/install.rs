@@ -393,12 +393,22 @@ impl Before {
     }
 
     /// Swaps the two versions again. The caller starts the app.
-    pub(crate) fn go_back(&self, layout_now: Option<i64>) -> CmdResult<()> {
+    pub(crate) fn go_back(
+        &self,
+        layout_now: Option<i64>,
+        key: Option<&StorageKey>,
+    ) -> CmdResult<()> {
         let app = this_app(&self.data_dir).ok_or("This copy of the app can't be replaced.")?;
-        self.swap_back(&app, layout_now)
+        self.swap_back(&app, layout_now, key)
     }
 
-    fn swap_back(&self, app: &Path, layout_now: Option<i64>) -> CmdResult<()> {
+    /// Without the key the copy's layout can't be read, so it is not checked.
+    fn swap_back(
+        &self,
+        app: &Path,
+        layout_now: Option<i64>,
+        key: Option<&StorageKey>,
+    ) -> CmdResult<()> {
         let mut update = self.update.clone();
         update.bring_copy = self.needs_copy(layout_now);
         if update.bring_copy {
@@ -406,6 +416,12 @@ impl Before {
                 return Err("The library from before the update isn't there any more, and the version before can't read the one of now.".into());
             }
             backup::no_links(&self.data_dir)?;
+            backup::no_links(&self.data_dir.join(&update.copy))?;
+            // Restoring it from "Libraries set aside" may have changed its layout.
+            let db = self.data_dir.join(&update.copy).join(backup::DB);
+            if key.is_some_and(|k| Storage::layout(&db, k).map_or(true, |l| l > update.layout)) {
+                return Err("The library from before the update was changed since, so the version before can't read it either. Nothing was changed.".into());
+            }
         }
         save(&self.data_dir, &update)?;
         swap(app, &other_app(&self.data_dir, &update))
@@ -499,7 +515,9 @@ pub(crate) async fn undo_update(app: tauri::AppHandle, state: State<'_, Shared>)
     let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let before = Before::find(state.data_dir()).ok_or("There is no version to go back to.")?;
-        backup::then_restart(&app, &state, |_| before.go_back(Some(SCHEMA_VERSION)))
+        backup::then_restart(&app, &state, |_| {
+            before.go_back(Some(SCHEMA_VERSION), Some(&state.key))
+        })
     })
     .await
     .map_err(err)?
@@ -671,7 +689,9 @@ mod tests {
         assert!(stopped_early(&h.data(), "2.0.0").unwrap() && h.before().unproven());
         let layout = Some(h.layout());
         assert!(!h.before().needs_copy(layout));
-        h.before().swap_back(&h.app(), layout).unwrap();
+        h.before()
+            .swap_back(&h.app(), layout, Some(&h.key))
+            .unwrap();
         assert_eq!(h.running(), "1.0.0");
 
         // The start of the version before.
@@ -705,7 +725,9 @@ mod tests {
         assert!(Storage::open(h.data().join(backup::DB), &h.key).is_err());
 
         assert!(h.before().needs_copy(Some(h.layout())));
-        h.before().swap_back(&h.app(), Some(h.layout())).unwrap();
+        h.before()
+            .swap_back(&h.app(), Some(h.layout()), Some(&h.key))
+            .unwrap();
         assert_eq!(h.running(), "1.0.0");
         // Planning twice, after a start that was cut off, changes nothing.
         before_library(&h.data(), "1.0.0").unwrap();
@@ -749,7 +771,7 @@ mod tests {
         update.layout = SCHEMA_VERSION - 1;
         save(&h.data(), &update).unwrap();
         assert!(h.before().needs_copy(None) && !h.before().needs_copy(Some(update.layout)));
-        h.before().swap_back(&h.app(), None).unwrap();
+        h.before().swap_back(&h.app(), None, None).unwrap();
         assert!(load(&h.data()).unwrap().bring_copy);
 
         // The move is done, but the start was cut off and left the folder.
@@ -774,12 +796,28 @@ mod tests {
         assert!(put_in_place(&h.data(), &h.library(), &gone, "2.0.0", &version).is_err());
         assert_eq!((h.running().as_str(), h.kept()), ("2.0.0", 1));
         assert_eq!(h.before().update, was);
+        // A copy that a newer layout reached since is not brought back.
+        let copy = Storage::open(h.data().join(&was.copy).join(backup::DB), &h.key).unwrap();
+        let newer = format!("PRAGMA user_version = {};", SCHEMA_VERSION + 1);
+        copy.raw_connection().execute_batch(&newer).unwrap();
+        drop(copy);
+        let e = h
+            .before()
+            .swap_back(&h.app(), Some(SCHEMA_VERSION + 1), Some(&h.key));
+        assert!(e.unwrap_err().contains("changed since"));
+        assert_eq!(h.running(), "2.0.0");
         // Without its copy the version before can't come back over a new layout.
         fs::remove_dir_all(h.data().join(&was.copy)).unwrap();
-        let e = h.before().swap_back(&h.app(), Some(SCHEMA_VERSION + 1));
+        let e = h
+            .before()
+            .swap_back(&h.app(), Some(SCHEMA_VERSION + 1), Some(&h.key));
         assert!(e.unwrap_err().contains("isn't there"));
         assert_eq!(h.running(), "2.0.0");
-        assert!(h.before().swap_back(&h.app(), Some(SCHEMA_VERSION)).is_ok());
+        assert!(
+            h.before()
+                .swap_back(&h.app(), Some(SCHEMA_VERSION), Some(&h.key))
+                .is_ok()
+        );
     }
 
     #[test]

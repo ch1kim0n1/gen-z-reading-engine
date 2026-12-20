@@ -25,6 +25,16 @@ Five test versions: 8 and 9 are normal, the library step of 10 always fails, 11 
 8. Version 12 stopped before its window. At the next start the app asked, the owner pressed "Go back to 1.0.0-beta.8", and version 8 opened its library.
 9. The same app in /Applications, started through macOS: updated from 8 to 9 without a question or refusal from macOS.
 
+### Round 2, on the code with the review fixes
+
+On 2026-12-20, with all five versions built again, one install went through the drills in a row with a new library:
+
+1. 8 to 9: the signed file was checked and the signature of the app was whole. macOS asked once for the keychain entry, for the new program, and the owner allowed it. Until then the update was not counted as started. arXiv, turned on in 8, was still on.
+2. Back to 8 from Settings: arXiv from 8 and Open Library from 9 were both on.
+3. 8 to 11 and back: the page named the backups and the AI settings that start over (picture `go-back-older-library.jpg`). Version 8 opened the library from before the update, the newer one was set aside, all internet access was off and no request went out.
+4. 8 to 10: the library step failed and the app asked. The owner pressed "Go back to 1.0.0-beta.8". Version 8 opened with arXiv on.
+5. 8 to 12: version 12 stopped before its window. At the next start the app asked, the owner pressed "Go back to 1.0.0-beta.8", and version 8 opened its library with arXiv on.
+
 The questions in steps 5 and 8 are alerts drawn by macOS, so there are no pictures of them. What each press did was read from the version and the files on the disk, and from the app that started.
 
 ## Tests
@@ -57,14 +67,14 @@ A review agent read the whole change. It found no way to install an unsigned or 
 - Refusing the keychain question made a healthy version look broken.
 - A failed update left its unpacked app behind, listed as "The version before".
 - The page offered to go back when the older library had been deleted.
+- Going back did not check that the version before can still read the set-aside library, for example after it was restored and changed. It now checks that, and that no library file is a link, before anything is swapped.
 
-All are fixed. Tests cover the blocker, the start that was cut off and the clearing of leftovers. The two texts were opened in the interface with made-up data. Two fixes have no test: the flush, because a power cut was not tried, and the refused keychain question.
+All are fixed. Tests cover the blocker, the start that was cut off, the changed copy and the clearing of leftovers. The two texts were opened in the interface with made-up data. Two fixes have no test: the flush, because a power cut was not tried, and the refused keychain question.
 
 ## Not run
 
-- The desktop runs above used the build from before the review fixes. The tests and the interface checks ran on the fixed code, the desktop runs have not been repeated on it yet.
 - A release build with a key, and a download from GitHub. Both need the owner's key and a published release.
 - An app that a browser downloaded and the learner moved to Applications.
-- The keychain question after an update. The test entry lets every program read it. Earlier test builds showed that macOS asks again for a program it has not seen.
+- Refusing the keychain question after an update. In round 2 macOS asked for versions 9 and 10 and the owner allowed both. It did not ask for 11 and 12.
 - A large library, a full disk during the update, a power cut between the steps.
 - VoiceOver by ear. Intel Macs, Windows and Linux keep the release page.

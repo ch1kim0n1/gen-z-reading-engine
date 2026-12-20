@@ -3642,7 +3642,7 @@ fn main() {
     let back = |key: Option<&StorageKey>| {
         let layout = key.and_then(|k| Storage::layout(&data_dir.join(backup::DB), k).ok());
         let before = install::Before::find(&data_dir).filter(install::Before::unproven)?;
-        Some((before, layout))
+        Some((before, layout, key.cloned()))
     };
     if let Err(error) = install::before_library(&data_dir, install::VERSION) {
         backup::rescue(error, Way::Quit, None)
