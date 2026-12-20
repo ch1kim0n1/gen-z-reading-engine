@@ -2,7 +2,8 @@ use std::fs;
 use std::path::Path;
 
 use gzre_domain::{
-    AssetDigest, BookVisualProfile, ProviderId, RecordId, SCHEMA_VERSION, utc_now_iso,
+    AssetDigest, BookVisualProfile, ProviderId, RECORD_VERSION, RecordId, SCHEMA_VERSION,
+    utc_now_iso,
 };
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
@@ -124,7 +125,12 @@ pub struct Storage {
 /// Never edit a step that was released; add a new one.
 type Step = (i64, fn(&Transaction<'_>) -> rusqlite::Result<()>);
 
-const STEPS: &[Step] = &[(1, first_layout)];
+const STEPS: &[Step] = &[
+    (1, first_layout),
+    // The tables stay. From here on the files beside the database are encrypted
+    // (ADR 0018), and an older app would show each of them as missing.
+    (2, |_| Ok(())),
+];
 const _: () = assert!(STEPS[STEPS.len() - 1].0 == SCHEMA_VERSION);
 
 /// The key as text that is safe inside a SQL statement.
@@ -274,7 +280,7 @@ impl Storage {
         let now = utc_now_iso();
         self.conn.execute(
             "INSERT INTO records(id, kind, schema_version, payload_json, created_at, updated_at) VALUES (?1,?2,?3,?4,?5,?6)",
-            params![id.as_str(), kind, SCHEMA_VERSION, serde_json::to_string(payload)?, now, now],
+            params![id.as_str(), kind, RECORD_VERSION, serde_json::to_string(payload)?, now, now],
         )?;
         Ok(id)
     }
@@ -994,7 +1000,7 @@ mod tests {
             .expect("record");
         let record = storage.record(&id).expect("read").expect("exists");
         assert_eq!(record.kind, "foundation-test");
-        assert_eq!(record.schema_version, SCHEMA_VERSION);
+        assert_eq!(record.schema_version, RECORD_VERSION);
     }
 
     #[test]
@@ -1253,10 +1259,10 @@ mod tests {
 
     #[test]
     fn a_failed_update_changes_nothing_and_leaves_a_copy() {
-        const ADD: Step = (2, |tx| {
+        const ADD: Step = (3, |tx| {
             tx.execute_batch("ALTER TABLE records ADD COLUMN extra TEXT; DELETE FROM settings;")
         });
-        const FAIL: Step = (3, |tx| {
+        const FAIL: Step = (4, |tx| {
             tx.execute_batch("INSERT INTO no_such_table VALUES (1)")
         });
         let dir = TempDir::new().unwrap();
@@ -1267,29 +1273,57 @@ mod tests {
         let id = storage.put_record("note", &"mine").unwrap();
         drop(storage);
 
-        let failed = Storage::open_with(&path, &key, &[STEPS[0], ADD, FAIL]);
+        let failed = Storage::open_with(&path, &key, &[STEPS[0], STEPS[1], ADD, FAIL]);
         let failed = failed.err().unwrap();
         assert!(matches!(failed, StorageError::UpgradeFailed(_)) && !failed.unreadable());
         // Another copy of the app has the file.
         let busy = rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_BUSY);
         assert!(!StorageError::from(rusqlite::Error::SqliteFailure(busy, None)).unreadable());
         let storage = Storage::open(&path, &key).unwrap();
-        assert_eq!(storage.schema_version().unwrap(), 1);
+        assert_eq!(storage.schema_version().unwrap(), 2);
         assert_eq!(storage.setting::<String>("kept").unwrap().unwrap(), "yes");
         assert!(storage.record(&id).unwrap().is_some());
         storage.check().unwrap();
-        let copy = Storage::open_copy(&path.with_extension("before-v3"), &key).unwrap();
+        let copy = Storage::open_copy(&path.with_extension("before-v4"), &key).unwrap();
         assert!(copy.record(&id).unwrap().is_some());
         drop((storage, copy));
 
         // The same steps without the failing one go through.
-        let storage = Storage::open_with(&path, &key, &[STEPS[0], ADD]).unwrap();
-        assert_eq!(storage.schema_version().unwrap(), 2);
+        let storage = Storage::open_with(&path, &key, &[STEPS[0], STEPS[1], ADD]).unwrap();
+        assert_eq!(storage.schema_version().unwrap(), 3);
         assert!(storage.record(&id).unwrap().is_some());
         drop(storage);
         assert!(matches!(
             Storage::open(&path, &key),
+            Err(StorageError::SchemaMismatch { found: 3, .. })
+        ));
+    }
+
+    /// Beta 1 wrote version 1 and opens nothing higher.
+    #[test]
+    fn a_library_of_beta_1_is_updated_and_then_refused_by_beta_1() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("library.sqlite");
+        let key = StorageKey::generate();
+        let beta_1 = &STEPS[..1];
+        let mut storage = Storage::open_with(&path, &key, beta_1).unwrap();
+        let id = storage.put_record("note", &"mine").unwrap();
+        let before = storage.records().unwrap();
+        drop(storage);
+        let storage = Storage::open(&path, &key).unwrap();
+        assert_eq!(storage.schema_version().unwrap(), 2);
+        assert_eq!(
+            storage.records().unwrap(),
+            before,
+            "records are as they were"
+        );
+        assert!(storage.record(&id).unwrap().is_some());
+        drop(storage);
+        assert!(matches!(
+            Storage::open_with(&path, &key, beta_1),
             Err(StorageError::SchemaMismatch { found: 2, .. })
         ));
+        let copy = path.with_extension("before-v2");
+        Storage::open_with(&copy, &key, beta_1).unwrap();
     }
 }

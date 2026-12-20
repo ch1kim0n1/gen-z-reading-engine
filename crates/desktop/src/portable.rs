@@ -10,7 +10,7 @@
 //! here are never touched.
 
 use super::*;
-use gzre_domain::{AssetDigest, BookVisualProfile, RecordId, SCHEMA_VERSION};
+use gzre_domain::{AssetDigest, BookVisualProfile, RECORD_VERSION, RecordId};
 use gzre_storage::{Record, StorageError, StoredAsset};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -750,7 +750,7 @@ impl Opened {
         let data: Data = serde_json::from_slice(&self.bytes(DATA)?).map_err(|_| DAMAGED)?;
         for r in &data.records {
             let known = readable(r);
-            if r.schema_version > SCHEMA_VERSION || known.is_none() {
+            if r.schema_version > RECORD_VERSION || known.is_none() {
                 return Err(
                     "A newer version of the app made this file. Update the app first.".into(),
                 );

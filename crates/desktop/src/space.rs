@@ -59,6 +59,8 @@ fn uses(data_dir: &Path, strays: &[PathBuf]) -> Vec<Use> {
         })
         .map(|e| folder_size(&e.path()))
         .sum();
+    // A copy of the database that the last update left beside it.
+    let before_update = files("foundation.before-");
     let staging = folder_size(&data_dir.join("models/.staging"));
     let mut out = vec![
         ("books", stored("objects")),
@@ -73,7 +75,10 @@ fn uses(data_dir: &Path, strays: &[PathBuf]) -> Vec<Use> {
         ("covers", stored("covers")),
         (
             "leftovers",
-            folder_size(&assets.join("tmp")) + staging + strays.iter().map(size).sum::<u64>(),
+            folder_size(&assets.join("tmp"))
+                + staging
+                + before_update
+                + strays.iter().map(size).sum::<u64>(),
         ),
     ];
     let known: u64 = out.iter().map(|(_, b)| b).sum();
@@ -113,6 +118,16 @@ fn clear_leftovers(data_dir: &Path, now: SystemTime) -> CmdResult<usize> {
             } else {
                 std::fs::remove_file(entry.path()).map_err(err)?;
             }
+            gone += 1;
+        }
+    }
+    // The library opened since, so this copy is no longer needed. It still
+    // holds what was removed after the update.
+    for entry in std::fs::read_dir(data_dir).map_err(err)?.flatten() {
+        let name = entry.file_name();
+        let copy = name.to_string_lossy().starts_with("foundation.before-v");
+        if copy && is_older(&entry.path(), now, STALE) {
+            std::fs::remove_file(entry.path()).map_err(err)?;
             gone += 1;
         }
     }
@@ -160,23 +175,31 @@ mod tests {
         put("assets/tmp/copy", 3);
         put("foundation.sqlite", 50);
         put("foundation.sqlite-wal", 5);
+        put("foundation.before-v2", 8);
+        put("assets/sealed/objects/one", 1000);
+        put("assets/sealed/covers/two", 2000);
+        put("assets/covers/three.img", 4000);
+        put("assets/sealed/narration/stray", 16);
         put("before-restore-1/foundation.sqlite", 9);
         put("restore-1/foundation.sqlite", 2);
         put("something.else", 1);
-        let uses = uses(&dir, &[]);
+        let stray = dir.join("assets/sealed/narration/stray");
+        let uses = uses(&dir, std::slice::from_ref(&stray));
         let of = |kind| uses.iter().find(|u| u.kind == kind).unwrap().bytes;
         assert_eq!(
             [of("books"), of("pictures"), of("recordings"), of("models")],
-            [100, 20, 30, 400]
+            [1100, 20, 30, 400]
         );
-        assert_eq!([of("library"), of("leftovers")], [55, 10]);
+        assert_eq!([of("library"), of("leftovers")], [55, 10 + 8 + 16]);
+        assert_eq!(of("covers"), 6000);
         assert_eq!([of("before_restore"), of("other")], [11, 1]);
         assert_eq!(uses.iter().map(|u| u.bytes).sum::<u64>(), folder_size(&dir));
 
         // A file an import is writing now stays.
         assert_eq!(clear_leftovers(&dir, SystemTime::now()).unwrap(), 0);
         let later = SystemTime::now() + STALE * 2;
-        assert_eq!(clear_leftovers(&dir, later).unwrap(), 2);
+        assert_eq!(clear_leftovers(&dir, later).unwrap(), 3);
+        assert!(dir.join("foundation.sqlite-wal").exists());
         assert!(dir.join("assets/objects/ab/book").exists());
         assert!(dir.join("models/m/model.gguf").exists());
         let _ = std::fs::remove_dir_all(&dir);
