@@ -118,6 +118,7 @@ const planet = (c: any, i: number) => ({ id: c.id, chapter: c.chapter, concept: 
 const shown = known.filter((c) => c.mastery === "demonstrated");
 const arm = (concepts: number, read: number, checked: number, check_share: number | null, reviews: [number, number]) => ({ concepts, read, checked, check_share, reviews });
 Object.assign(reply, {
+  edit_path: (a: any) => (reply.learning_paths(a) as any[]).filter((p) => a.edit.kind !== "delete" || p.id !== a.id),
   learning_paths: () => (none ? [] : q.has("onepath") ? [path] : [path, { ...path, id: "p2", name: "Understand natural selection", parent: "p1", gaps: [], steps: steps.slice(0, 3), next: null, done: 3, active: 3 }]),
   knowledge_profile: () => (none ? { concepts: [], missing: [], next: [] } : { concepts: known, missing: [{ topic: "Reading a contract", why: "The objective needs it at the end.", path: path.name }, { topic: "Genetics after Darwin", why: "Inheritance is only described, not explained.", path: "Understand natural selection" }], next: [{ concept: known[2], reasons: ["You missed a quiz question on it.", "Three later ideas build on it."] }, { concept: known[4], reasons: ["A review answer went wrong."] }, { concept: known[5], reasons: [] }] }),
   accepted_sources: () => (none ? [] : [{ record_id: "r1", topic: "Reading a contract", accepted_at: "2026-12-18", source: { title: "Getting to Yes", by: "Roger Fisher" } }]),

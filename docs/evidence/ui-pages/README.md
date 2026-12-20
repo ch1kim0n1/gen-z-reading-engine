@@ -11,11 +11,12 @@
 | before-settings.jpg | after-settings.jpg |
 
 ## What changed
-- All five share Home's page width, title and panel. The number cards, colored tiles and boxes around every section are gone.
-- Paths: the next step stands in its book's own colors. Each path shows its steps as a constellation. The tools to reorder, skip, branch and delete appear after "Edit path".
-- Knowledge: one suggestion to study next, then every book as a line of stars, one per concept, with the moon phase for its state. Pointing at a star or reaching it with Tab names it.
-- Stats: one sentence and one bar for the whole library, then each book on the same scale.
+- The four pages share Home's page width and title. Paths and Knowledge also use its panel. The number cards, colored tiles and boxes around every section are gone.
+- Paths: the next step stands in its book's own colors. With two or more paths, the list draws each one's steps as a constellation, up to 14 steps. The tools to reorder, skip, branch and delete appear after "Edit path".
+- Knowledge: what to study next, with the first suggestion in its book's colors, then a line of stars for every chapter, one star per concept, with the moon phase for its state. Pointing at a star or reaching it with Tab names it.
+- Stats: one sentence and one bar for the whole library, then each book on the same scale. Questions asked and notes are now a sentence under "Worth knowing", and it is left out when both are zero.
 - Across books: each book's take on a shared idea sits side by side in that book's colors, and links show both covers with the relation between them.
+- Gone from Paths: the percentage ring (the count in words stays), the zero counts per kind of gap, and the links that jumped to each kind.
 - Settings: sections in groups (AI, Reading, Library, Connections, Help). Fields in Note sync, Storage and Plugins have the same look as the others. A section that can't be drawn shows a message and no longer empties the window.
 - Across books could not be scrolled before. All pages now scroll and open at their top.
 
@@ -29,6 +30,9 @@
 | Tab through Knowledge, Paths and Stats | PASS in the browser: reading order, a visible ring on every stop |
 | Empty library | PASS in the browser |
 | The same pages in WebKit at 1280 x 820 and 900 x 600 | PASS |
+| Deleting a path: the next path shows without its delete button armed, and one more click deletes nothing | PASS in WebKit |
+| Tab to each of 25 stars: no star moves when the words above change | PASS in WebKit |
+| Independent review | One blocker (a Stats style also changed the lesson figures) and 13 smaller findings, all fixed |
 | Desktop app window, debug build, new empty library: Paths, Knowledge, Stats and six Settings sections open by click | PASS |
 | Desktop app window with books in it, Across books in that window | NOT RUN. The WebKit pictures above cover the drawing, not the real data |
 | Windows, screen reader | NOT RUN |

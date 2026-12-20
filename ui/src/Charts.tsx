@@ -17,6 +17,8 @@ export function wave(seed: string) {
 
 /** Steps in order as a constellation: one node each, filled once done. The words stand beside it. */
 export function Constellation({ filled, seed }: { filled: boolean[]; seed: string }) {
+  // shortcut: past 14 steps the nodes shrink to specks in a narrow column, so only the count stays. Wrap the line if long paths become common.
+  if (filled.length > 14) return null;
   const y = wave(seed);
   const at = (i: number): [number, number] => [8 + i * 26, 7 + Math.round(y(i) * 14)];
   const width = 16 + Math.max(0, filled.length - 1) * 26;
@@ -30,13 +32,14 @@ export function Constellation({ filled, seed }: { filled: boolean[]; seed: strin
   );
 }
 
-/** One bar split into parts. `share` is its length against the longest bar of a list. */
-export function Stack({ parts, label, share = 1 }: { parts: Part[]; label: string; share?: number }) {
+/** One bar split into parts. `share` is its length against the longest bar of a list. Leave out `label` only where the words beside it say the same. */
+export function Stack({ parts, label, share = 1 }: { parts: Part[]; label?: string; share?: number }) {
   return (
     <span
       className="stack"
-      role="img"
-      aria-label={[label, ...parts.map((p) => `${p.label} ${p.value}`)].join(", ")}
+      role={label && "img"}
+      aria-hidden={!label}
+      aria-label={label && [label, ...parts.map((p) => `${p.label} ${p.value}`)].join(", ")}
       style={{ width: `${Math.max(2, share * 100)}%` }}
     >
       {parts.map((p) =>

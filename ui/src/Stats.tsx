@@ -66,6 +66,7 @@ export function Stats({ onBook, fail }: { onBook: (id: string, title: string) =>
   // A few plain facts, only when there is enough behind them.
   const facts: string[] = [];
   if (d.due) facts.push(`${count(d.due, "question")} you missed ${d.due === 1 ? "is" : "are"} due for review.`);
+  else if (completed) facts.push("Nothing is due for review.");
   if (questions || notes)
     facts.push(`In the concepts you completed, you asked ${count(questions, "question")} and wrote ${count(notes, "note")}.`);
   const degree = new Map<string, number>();
@@ -108,7 +109,7 @@ export function Stats({ onBook, fail }: { onBook: (id: string, title: string) =>
       </div>
 
       <section>
-        <p className="figure">
+        <p className="amount">
           {total ? `${completed} of ${about}${count(total, "concept")} completed` : "No concepts completed yet"}
         </p>
         {total > 0 && <Stack parts={coverage} label={`${completed} of ${about}${total} concepts completed`} />}
@@ -126,11 +127,12 @@ export function Stats({ onBook, fail }: { onBook: (id: string, title: string) =>
           const all = Math.max(b.concepts, done, b.passed);
           return (
             <button key={b.id} className="stats-book" onClick={() => onBook(b.id, b.title)}>
-              <Cover bookId={b.id} title={b.title} />
+              <span aria-hidden>
+                <Cover bookId={b.id} title={b.title} />
+              </span>
               <span className="stats-book-title">
                 <strong>{b.title}</strong>
                 <Stack
-                  label={b.title}
                   share={all / longest}
                   parts={[
                     { value: b.passed, tone: "good", label: "Completed" },
@@ -159,7 +161,7 @@ export function Stats({ onBook, fail }: { onBook: (id: string, title: string) =>
               label={quizzes ? `${firstTry} of ${quizzes} quiz questions right on the first try` : "No quiz answers yet"}
             />
             <div>
-              <p className="figure">{quizzes ? `${pct(firstTry, quizzes)}%` : "None yet"}</p>
+              <p className="amount">{quizzes ? `${pct(firstTry, quizzes)}%` : "None yet"}</p>
               <p className="muted">
                 {quizzes
                   ? `${firstTry} of ${quizzes} questions, in completed concepts. Each square is 1%.`

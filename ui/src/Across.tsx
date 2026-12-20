@@ -198,6 +198,7 @@ export default function Across({
                       </option>
                     ))}
                   </select>
+                  {(l.kind === "builds_on" || l.kind === "example_of") && <i aria-hidden />}
                 </span>
                 <Concept c={l.to} onRead={read} />
                 <p className="take">

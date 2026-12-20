@@ -92,7 +92,9 @@ export function Paths({
     api.editPath(id, e).then((all) => {
       setPaths(all);
       if (e.kind === "branch") setSelected(all[all.findIndex((p) => p.id === id) + 1]?.id ?? id);
-      if (e.kind === "delete") setSelected(null);
+      if (e.kind === "delete") setSelected(null), setEditing(false);
+      // Another path takes the place of the one shown: ask again before deleting it.
+      if (e.kind === "branch" || e.kind === "delete") setDeleting(false);
     }, fail);
 
   if (!paths) return <div className="reader-loading">Loading paths…</div>;
@@ -168,7 +170,7 @@ export function Paths({
                 {path.parent ? `, branched from ${paths.find((p) => p.id === path.parent)?.name ?? "a deleted path"}` : ""}
               </p>
             </div>
-            <button className={`btn${editing ? " on" : ""}`} aria-expanded={editing} onClick={() => (setEditing(!editing), setDeleting(false))}>
+            <button className="btn" aria-expanded={editing} onClick={() => (setEditing(!editing), setDeleting(false))}>
               {editing ? "Done" : <><Pencil size={13} /> Edit path</>}
             </button>
           </div>
@@ -182,11 +184,11 @@ export function Paths({
                 <RotateCcw size={14} /> Reset to suggested order
               </button>
               {deleting ? (
-                <button className="btn danger" autoFocus onClick={() => edit(path.id, { kind: "delete" })}>
+                <button key="delete" className="btn danger" autoFocus onClick={() => edit(path.id, { kind: "delete" })}>
                   <Trash2 size={14} /> Delete this path
                 </button>
               ) : (
-                <button className="btn ghost" onClick={() => setDeleting(true)}>
+                <button key="ask" className="btn ghost" onClick={() => setDeleting(true)}>
                   <Trash2 size={14} /> Delete path…
                 </button>
               )}
@@ -194,7 +196,7 @@ export function Paths({
           )}
 
           {next && !editing && (
-            <BookWorld bookId={next.book_id} className="resume-main next-step">
+            <BookWorld key={next.book_id} bookId={next.book_id} className="resume-main next-step">
               <Cover bookId={next.book_id} title={next.book_title} />
               <div className="resume-text">
                 <p className="resume-book">Next, from {next.book_title}</p>

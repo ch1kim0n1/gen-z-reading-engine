@@ -4,7 +4,7 @@ Date: 2026-12-19. Phase: milestone 0.6 accepted, 0.7 in progress (P01 and P02 ac
 
 ## 2026-12-19: UI upgrade, Paths, Knowledge, Stats, Across and Settings (Claude, branch agent/ui-pages, issue #169)
 
-- The five pages share Home's page (`.page`, `.hero`). `BookWorld` in `ui/src/App.tsx` draws a panel in one book's colors. `Constellation` and `Stack` in `ui/src/Charts.tsx` replace the ring and the number cards.
+- Paths, Knowledge, Stats and Across books share Home's page (`.page`, `.hero`). Settings stays a window. `BookWorld` in `ui/src/App.tsx` draws a panel in one book's colors. `Constellation` and `Stack` in `ui/src/Charts.tsx` replace the ring and the number cards.
 - `.route:has(> .page)` is what lets a page scroll. A new page needs the class `page` on its outer element.
 - Settings sections are grouped in `SETTINGS` in `ui/src/App.tsx`. Each section has its own error guard (`Broken`).
 - Next part: one set of text sizes and spacing, then the keyboard, screen reader and contrast checks for the rest of the app.

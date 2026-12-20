@@ -1206,6 +1206,7 @@ mark.cited { background: hsl(var(--hue) 100% 64% / 0.28); color: inherit; border
 /* ---------- component library (Settings > Component library) ---------- */
 .kit { max-width: 980px; }
 .kit-lead { max-width: 640px; font-size: var(--text-lg); line-height: var(--leading-lg); margin: 8px 0 8px; }
+.kit .kit-h { font-size: var(--display-sm); margin: var(--size-48) 0 var(--size-16); }
 .kit-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 16px 12px; margin-bottom: 20px; }
 .kit-swatch { display: flex; flex-direction: column; gap: 2px; font-size: var(--text-sm); }
 .kit-swatch i { height: 44px; border-radius: var(--radius-sm); box-shadow: inset 0 0 0 1px var(--line); margin-bottom: 6px; }
@@ -1248,7 +1249,7 @@ mark.cited { background: hsl(var(--hue) 100% 64% / 0.28); color: inherit; border
 /* ---------- global pages: Paths, Knowledge, Stats, Across books ----------
    They share Home's page, title and "next" panel. Sections stand on the chart itself;
    only a book's own panel has a surface, in that book's colors. */
-.page > section, .stats-pair > section, .path-layout > section > section { margin-top: var(--size-48); }
+:is(.paths, .knowledge, .stats-page, .across) > section, .stats-pair > section, .path-layout > section > section { margin-top: var(--size-48); }
 .page > .hero + section { margin-top: 0; }
 .lead { max-width: var(--measure); margin: 0 0 var(--size-16); }
 .shelf-name + .lead { margin-top: calc(-1 * var(--size-12)); }
@@ -1327,9 +1328,10 @@ mark.cited { background: hsl(var(--hue) 100% 64% / 0.28); color: inherit; border
 .sky-book > .cover { align-self: start; padding: 6px; }
 .sky-book .cover-title { font-size: 8px; }
 .sky-book .cover-author { display: none; }
-.sky-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--size-12); margin-bottom: var(--size-12); }
+/* The words under the pointer change; they keep one line, so the stars never move. */
+.sky-head { margin-bottom: var(--size-12); }
 .sky-head h3 { font-size: var(--text-lg); line-height: var(--leading-lg); }
-.sky-head p { margin: 0; }
+.sky-head p { margin: 0; height: 20px; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sky-head .phase { vertical-align: -2px; }
 .sky-head p strong { margin-right: var(--size-8); color: var(--fg); }
 .sky-chapters { display: flex; flex-wrap: wrap; gap: var(--size-16) var(--size-32); }
@@ -1354,7 +1356,7 @@ mark.cited { background: hsl(var(--hue) 100% 64% / 0.28); color: inherit; border
 
 /* Stats: what was read and shown, as amounts. */
 .t-chart { --tone: var(--link-line-strong); }
-.figure { margin: 0 0 var(--size-12); font-family: var(--font-serif); font-size: var(--display-md); line-height: 32px; font-weight: 700; letter-spacing: -0.012em; font-variant-numeric: tabular-nums; }
+.amount { margin: 0 0 var(--size-12); font-family: var(--font-serif); font-size: var(--display-md); line-height: 32px; font-weight: 700; letter-spacing: -0.012em; font-variant-numeric: tabular-nums; }
 .stack { display: flex; gap: 2px; height: 12px; border-radius: var(--radius-xs); overflow: hidden; }
 .stack > span { min-width: 3px; background: var(--tone); }
 .legend { display: flex; flex-wrap: wrap; gap: var(--size-4) var(--size-24); list-style: none; margin: var(--size-12) 0 0; padding: 0; color: var(--fg-2); }
@@ -1384,7 +1386,7 @@ mark.cited { background: hsl(var(--hue) 100% 64% / 0.28); color: inherit; border
 .hbar-track { height: 12px; border-radius: var(--radius-xs); background: var(--line); overflow: hidden; }
 .hbar-fill { display: block; height: 100%; border-radius: var(--radius-xs); background: var(--tone); }
 .hbar-note { color: var(--fg-2); font-variant-numeric: tabular-nums; }
-summary { min-height: 24px; line-height: 24px; }
+.page summary { min-height: 24px; line-height: 24px; }
 .as-table summary { color: var(--fg-2); margin: 0 0 var(--size-8); }
 .compare-table { width: 100%; max-width: 760px; border-collapse: collapse; margin-bottom: var(--size-12); }
 .compare-table th, .compare-table td { padding: var(--size-8) var(--size-12) var(--size-8) 0; text-align: left; border-bottom: 1px solid var(--line); }
@@ -1419,6 +1421,9 @@ summary { min-height: 24px; line-height: 24px; }
 .across-link > .btn { grid-column: 4; grid-row: 1; }
 .across-kind { display: flex; align-items: center; }
 .across-kind::before, .across-kind::after { content: ""; flex: 1; border-top: 1px solid var(--link-line-strong); }
+/* Only these two kinds have a direction: the line ends in an arrowhead at the second concept. */
+.across-kind::after { order: 1; }
+.across-kind > i { order: 2; width: 7px; height: 7px; margin-left: -8px; border: solid var(--link-line-strong); border-width: 1px 1px 0 0; transform: rotate(45deg); }
 .kind-disagrees .across-kind::before, .kind-disagrees .across-kind::after { border-top: 1px dashed var(--bad-ink); }
 .across select, .across input { height: 32px; padding: 0 var(--size-8); border-radius: var(--radius-sm); border: 1px solid var(--line-control); background: var(--surface); color: var(--fg); font: inherit; }
 .add-link, .history { margin-top: var(--size-32); }

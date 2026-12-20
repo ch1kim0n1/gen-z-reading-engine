@@ -109,7 +109,7 @@ export function Knowledge({
           </p>
         ) : (
           <>
-            <BookWorld bookId={first.concept.book_id} className="resume-main next-step">
+            <BookWorld key={first.concept.book_id} bookId={first.concept.book_id} className="resume-main next-step">
               <Cover bookId={first.concept.book_id} title={first.concept.book_title} />
               <div className="resume-text">
                 <p className="resume-book">{first.concept.book_title}</p>
@@ -197,9 +197,8 @@ export function Knowledge({
                 <CircleDashed size={20} aria-hidden />
                 <span>
                   <strong>{m.topic}</strong>
-                  <span className="muted">
-                    {m.why} For the path "{m.path}".
-                  </span>
+                  <span className="muted">{m.why}</span>
+                  <span className="muted">For the path "{m.path}".</span>
                 </span>
                 <button className="btn" onClick={() => onDiscover(m.topic, m.why)}>
                   <Search size={13} /> Find sources
@@ -234,7 +233,7 @@ export function Knowledge({
   );
 }
 
-/** One book's chapters as constellations. The line beside the title names the star under the pointer or the focus. */
+/** One book's chapters as constellations. The line under the title names the star under the pointer or the focus. */
 function SkyBook({
   id,
   title,

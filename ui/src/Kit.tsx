@@ -30,11 +30,13 @@ const WORLDS = [
 export function Kit() {
   return (
     <section className="page kit">
-      <h1>Component library</h1>
+      <div className="hero">
+        <h1>Component library</h1>
       <p className="muted kit-lead">
         Night Chart, the design system for Reading Engine. Outside a book the app is a star chart at night; inside a book it takes
         that book's colors. Every part below reads the same tokens, so it works in both. This is a proposal waiting for review.
       </p>
+      </div>
 
       <h2 className="kit-h">Color</h2>
       <div className="kit-swatches">
