@@ -65,7 +65,13 @@ fn notes(text: &str, heading: &str) -> Vec<String> {
             let l = l.trim();
             l.strip_prefix("- ").or_else(|| l.strip_prefix("* "))
         })
-        .map(|l| l.trim().chars().take(MAX_NOTE).collect::<String>())
+        .map(|l| {
+            let l = l.trim();
+            match l.char_indices().nth(MAX_NOTE) {
+                Some((end, _)) => format!("{}…", &l[..end]),
+                None => l.to_string(),
+            }
+        })
         .filter(|l| !l.is_empty())
         .take(MAX_NOTES)
         .collect()
@@ -295,6 +301,9 @@ mod tests {
         assert!(notes(text, "known limits").is_empty());
         let long = format!("## 1.0.0\n{}", "- x\n".repeat(40));
         assert_eq!(notes(&long, "1.0.0").len(), MAX_NOTES);
+        let cut = notes(&format!("## a\n- {}", "é".repeat(400)), "a");
+        assert_eq!(cut[0].chars().count(), MAX_NOTE + 1);
+        assert!(cut[0].ends_with('…'));
         // The release notes come with the list of new versions.
         let json = serde_json::json!([{ "tag_name": "v2.0.0", "prerelease": false, "draft": false,
             "assets": [{ "name": format!("x{}", INSTALLERS[0]) }], "body": "## What's new\n- Faster" }]);
@@ -319,8 +328,12 @@ mod tests {
         // A version with nothing written down shows nothing, and still counts as seen.
         assert_eq!(shown_once(&mut storage, "1.2.0", log).unwrap(), None);
         assert_eq!(shown_once(&mut storage, "1.2.0", log).unwrap(), None);
-        // The changelog built into the app reads.
-        let _ = notes(CHANGELOG, install::VERSION);
+        // Each released version says what changed: add its part to CHANGELOG.md.
+        assert!(
+            !notes(CHANGELOG, install::VERSION).is_empty(),
+            "CHANGELOG.md has no points under ## {}",
+            install::VERSION
+        );
     }
 
     #[test]

@@ -142,7 +142,7 @@ function Notes({ notes }: { notes: string[] }) {
   return (
     <section className="whats-new" aria-label="What's new">
       <h3>What's new</h3>
-      <ul>
+      <ul tabIndex={0} aria-label="Changes">
         {notes.map((n, i) => (
           <li key={i}>{n}</li>
         ))}
@@ -166,7 +166,7 @@ export function WhatsNewDialog() {
           <Dialog.Content onCloseAutoFocus={focusBack} className="modal update-dialog">
             <Dialog.Title>What's new in version {news.version}</Dialog.Title>
             <Dialog.Description className="sr-only">The changes in this version.</Dialog.Description>
-            <ul className="whats-new">
+            <ul className="whats-new" tabIndex={0} aria-label="Changes">
               {news.notes.map((n, i) => (
                 <li key={i}>{n}</li>
               ))}
