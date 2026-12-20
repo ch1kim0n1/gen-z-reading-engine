@@ -16,12 +16,26 @@ const day = (at: string) => new Date(`${at}T00:00`).toLocaleDateString(undefined
 
 type OnLesson = (bookId: string, chapter: number, index: number) => void;
 
-export function StudyPage({ onLesson, onEnd }: { onLesson: OnLesson; onEnd: () => void }) {
+export function StudyPage({
+  onLesson,
+  onLearning,
+  onEnd,
+}: {
+  onLesson: OnLesson;
+  /** The chapter being learnt through lessons, found again after a restart. */
+  onLearning: (bookId: string, index: number | null) => void;
+  onEnd: () => void;
+}) {
   const [v, setV] = useState<StudyView | null>(null);
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const load = useCallback(() => api.study().then(setV, (e) => setStatus(errorText(e))), []);
   useEffect(() => void load(), [load]);
+  useEffect(() => {
+    if (!v?.book_id) return;
+    const i = v.runs.findIndex((r) => r.phase === "studying" && r.condition === "lesson");
+    onLearning(v.book_id, i < 0 ? null : i);
+  }, [v, onLearning]);
   const run = (p: () => Promise<unknown>) => {
     if (busy) return;
     setBusy(true);

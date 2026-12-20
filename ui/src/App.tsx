@@ -190,12 +190,13 @@ export default function App() {
   useTesterClock();
   const reducedMotion = useMotionSetting();
   const [route, setRoute] = useState<Route>({ view: "library" });
-  // A study chapter is being learnt with the app's lesson: a way back stays on screen.
-  // The study chapter being learnt through the app's lessons, if any.
-  const [studying, setStudying] = useState<number | null>(null);
+  // The study chapter being learnt through the app's lessons, if any: a way back
+  // stays on screen, and its minutes count only on the study book's own pages.
+  const [studying, setStudying] = useState<{ index: number; bookId: string } | null>(null);
   useEffect(() => {
-    studyOnScreen.lesson = studying !== null && route.view !== "study" ? studying : null;
-  }, [studying, route.view]);
+    const onBook = ["book", "map", "recap", "lesson", "reader"].includes(route.view) && "id" in route && route.id === studying?.bookId;
+    studyOnScreen.lesson = studying && onBook ? studying.index : null;
+  }, [studying, route]);
   const page = useRef<HTMLElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -411,7 +412,11 @@ export default function App() {
             )}
             {route.view === "study" && (
               <StudyPage
-                onLesson={(id, chapter, index) => (setStudying(index), touchBook(id), setRoute({ view: "book", id, chapter }))}
+                onLesson={(id, chapter, index) => (setStudying({ index, bookId: id }), touchBook(id), setRoute({ view: "book", id, chapter }))}
+                onLearning={(bookId, index) =>
+                  // Keeps the same object when nothing changed, so the page does not loop.
+                  setStudying((old) => (index === null ? null : old?.index === index && old.bookId === bookId ? old : { index, bookId }))
+                }
                 onEnd={() => setStudying(null)}
               />
             )}

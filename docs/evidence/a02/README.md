@@ -51,6 +51,14 @@ Its smaller findings, fixed on this branch:
 - "Delete my learning history" did not delete study answers. It does now.
 - The book file kept the eBook's note about its cover in Chapter XIII. The script removes it and checks for it.
 
+A second review of the fix commits found no blockers and three small bugs, also fixed:
+
+- Lesson minutes counted on any page after "Open the chapter's lessons". They now count only on the study book's own pages (book, map, recap, lesson, reader).
+- After a restart the app forgot that a lesson chapter was open, so its minutes and the "Back to the study" bar were lost. The study page finds it again. Checked in the rebuilt app: tester 2, lesson chapter open, app restarted, study page opened, then Library showed "Back to the study".
+- Two reminder checks at the same moment could both show the notification. The chapters are now marked under one hold of the library before it is shown.
+
+Checks after these fixes: the same table below, all pass, 322 tests.
+
 Left as is, and why:
 
 - The book is a normal library book, so in the summary or lesson way a tester could still open the chapter's text in the reader. The study asks testers to keep to one way; the report (step 3) can't show whether they did.

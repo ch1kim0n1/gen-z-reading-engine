@@ -645,12 +645,20 @@ pub(crate) fn remind(app: &AppHandle, state: &Shared) -> CmdResult<()> {
     if !alpha_stats::testing() {
         return Ok(());
     }
-    let due = match progress(&*state.storage()?)? {
-        Some(p) => due(&p, now_secs()),
-        None => return Ok(()),
-    };
-    if due.is_empty() {
-        return Ok(());
+    // Marked under one hold of the lock, so two checks can't both send it.
+    {
+        let mut storage = state.storage()?;
+        let Some(mut p) = progress(&storage)? else {
+            return Ok(());
+        };
+        let due = due(&p, now_secs());
+        if due.is_empty() {
+            return Ok(());
+        }
+        for i in due {
+            p.runs[i].reminded = true;
+        }
+        save(&mut storage, &p)?;
     }
     // The lock is not held while macOS shows the notification.
     app.notification()
@@ -658,17 +666,7 @@ pub(crate) fn remind(app: &AppHandle, state: &Shared) -> CmdResult<()> {
         .title("Your 7-day study questions are ready")
         .body("Open Settings, then Test and report, to answer them.")
         .show()
-        .map_err(err)?;
-    let mut storage = state.storage()?;
-    let Some(mut p) = progress(&storage)? else {
-        return Ok(());
-    };
-    for i in due {
-        if let Some(r) = p.runs.get_mut(i) {
-            r.reminded = true;
-        }
-    }
-    save(&mut storage, &p)
+        .map_err(err)
 }
 
 #[cfg(test)]
