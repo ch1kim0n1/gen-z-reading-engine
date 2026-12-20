@@ -10,6 +10,7 @@ Date: 2026-12-20. Phase: 0.8 started, A01 tester side and alpha stats built (#51
 - The reading way shows the chapter's text on the study page, not in the reader, to keep lesson links and "Ask the book" out. The owner kept this on 2026-12-20 ("Keep study page"), recorded in ADR 0022.
 - The book is a Tauri resource (`study/art-of-war.epub` in `tauri.conf.json`). Opening the study page adds it again if the tester removed it. Rebuild it with `python3 -I scripts/study-book.py SOURCE.epub crates/desktop/study/art-of-war.epub`; the script checks for the Project's name and the transcriber's note.
 - No copy says the answers go into the report yet. Step 3 adds the report section, then the copy.
+- Remaining work is in issues: #206 (report section and blind scoring), #207 (A03 measurements), #208 (study checks not run before merge).
 - Checks and the drill: docs/evidence/a02.
 
 ## 2026-12-20: alpha study protocol (Claude, branch agent/a02-study-adr, issue #52)
