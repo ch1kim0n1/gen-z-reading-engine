@@ -1,13 +1,13 @@
 import {
   ArrowDown,
   ArrowUp,
-  ArrowRight,
   BookX,
   CircleHelp,
   Eye,
   EyeOff,
   GitBranch,
   Lock,
+  Pencil,
   RotateCcw,
   Sparkles,
   Trash2,
@@ -17,7 +17,9 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, type GapKind, type LearningPath, type PathEdit, type PathStepView } from "./api";
-import { Ring } from "./Charts";
+import { BookWorld, Cover } from "./App";
+import { Constellation } from "./Charts";
+import { count } from "./Copy";
 import { MASTERY_LABEL } from "./Lesson";
 import { Phase } from "./Phase";
 
@@ -59,6 +61,7 @@ export function Paths({
   const [objective, setObjective] = useState("");
   const [building, setBuilding] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [editing, setEditing] = useState(false);
 
   useEffect(() => {
     onHue();
@@ -76,6 +79,7 @@ export function Paths({
       const [all, leftOut] = await api.createPath(objective);
       setPaths(all);
       setSelected(all[0]?.id ?? null);
+      setEditing(false);
       setObjective("");
       if (leftOut) fail("Your learning path was saved. It leaves out a book removed while the AI worked.");
     } catch (e) {
@@ -89,7 +93,14 @@ export function Paths({
     api.editPath(id, e).then((all) => {
       setPaths(all);
       if (e.kind === "branch") setSelected(all[all.findIndex((p) => p.id === id) + 1]?.id ?? id);
-      if (e.kind === "delete") setSelected(null);
+      if (e.kind === "delete") {
+        setSelected(null);
+        setEditing(false);
+        // The button that had the focus is gone.
+        document.getElementById("path-objective")?.focus();
+      }
+      // Another path takes the place of the one shown: ask again before deleting it.
+      if (e.kind === "branch" || e.kind === "delete") setDeleting(false);
     }, fail);
 
   if (!paths) return <div className="reader-loading">Loading paths…</div>;
@@ -101,12 +112,14 @@ export function Paths({
     edit(p.id, { kind: "order", concepts: order });
   };
 
+  const next = path?.steps.find((s) => s.concept === path.next);
+
   return (
-    <section className="stats paths">
-      <h1>Learning paths</h1>
-      <p className="muted">
-        Say what you want to be able to do. The path picks concepts from your mapped chapters and puts what each one needs first.
-      </p>
+    <div className="page paths">
+      <div className="hero">
+        <h1>Learning paths</h1>
+        <p>Say what you want to be able to do. The path picks concepts from your mapped chapters and puts what each one needs first.</p>
+      </div>
 
       <form
         className="path-new"
@@ -131,58 +144,45 @@ export function Paths({
         </button>
       </form>
 
-      {paths.length > 1 && (
-        <div className="chips" role="group" aria-label="Your paths">
-          {paths.map((p) => (
-            <button
-              key={p.id}
-              className={`chip${p.id === path?.id ? " on" : ""}`}
-              aria-pressed={p.id === path?.id}
-              onClick={() => (setSelected(p.id), setDeleting(false))}
-            >
-              {p.parent && <GitBranch size={12} />} {p.name}
-            </button>
-          ))}
-        </div>
-      )}
-
       {!path && <p className="muted">No paths yet. Map a few chapters, then build one from an objective.</p>}
 
+      <div className={`path-layout${paths.length > 1 ? "" : " alone"}`}>
+        {paths.length > 1 && (
+          <div className="path-list" role="group" aria-label="Your paths">
+            {paths.map((p) => (
+              <button
+                key={p.id}
+                className={p.id === path?.id ? "on" : ""}
+                aria-pressed={p.id === path?.id}
+                onClick={() => (setSelected(p.id), setDeleting(false), setEditing(false))}
+              >
+                <strong>{p.name}</strong>
+                <Constellation filled={p.steps.filter((s) => !s.skipped && !s.gone).map((s) => s.mastery === "demonstrated")} seed={p.id} />
+                <span className="muted">
+                  {p.parent && <GitBranch size={12} aria-label="Branch," />} {p.done} of {count(p.active, "step")}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+
       {path && (
-        <section className="stats-block" aria-labelledby="path-title">
+        <section aria-labelledby="path-title">
           <div className="path-head">
-            <Ring
-              label={`${path.done} of ${path.active} steps demonstrated`}
-              size={72}
-              stroke={7}
-              parts={[
-                { value: path.done, tone: "good", label: "Demonstrated" },
-                { value: Math.max(0, path.active - path.done), tone: "faint", label: "Still to go" },
-              ]}
-            >
-              <strong className="ring-small">{path.active ? `${Math.round((path.done / path.active) * 100)}%` : "0%"}</strong>
-            </Ring>
-            <div className="path-title">
+            <div>
               <h2 id="path-title">{path.name}</h2>
               <p className="muted">
-                {path.active ? `${path.done} of ${path.active} steps demonstrated` : "No steps on this path"}
-                {path.parent ? ` · branched from ${paths.find((p) => p.id === path.parent)?.name ?? "a deleted path"}` : ""}
+                {path.active ? `${path.done} of ${count(path.active, "step")} demonstrated` : "No steps on this path"}
+                {path.parent ? `, branched from ${paths.find((p) => p.id === path.parent)?.name ?? "a deleted path"}` : ""}
               </p>
             </div>
+            <button className="btn" aria-expanded={editing} onClick={() => (setEditing(!editing), setDeleting(false))}>
+              {editing ? "Done" : <><Pencil size={13} /> Edit path</>}
+            </button>
+          </div>
+
+          {editing && (
             <div className="path-actions">
-              {path.next && (
-                <button
-                  className="btn primary"
-                  onClick={() =>
-                    openStep(
-                      path,
-                      path.steps.find((s) => s.concept === path.next)!,
-                    )
-                  }
-                >
-                  Continue <ArrowRight size={14} />
-                </button>
-              )}
               <button className="btn ghost" onClick={() => edit(path.id, { kind: "branch" })}>
                 <GitBranch size={14} /> Branch
               </button>
@@ -190,24 +190,48 @@ export function Paths({
                 <RotateCcw size={14} /> Reset to suggested order
               </button>
               {deleting ? (
-                <button className="btn danger" onClick={() => edit(path.id, { kind: "delete" })}>
+                // This button appears under the pointer: the second click of a double click, or a held key, must not delete.
+                <button
+                  key="delete"
+                  className="btn danger"
+                  autoFocus
+                  onKeyDown={(e) => e.repeat && e.preventDefault()}
+                  onClick={(e) => e.detail < 2 && edit(path.id, { kind: "delete" })}
+                >
                   <Trash2 size={14} /> Delete this path
                 </button>
               ) : (
-                <button className="btn ghost" aria-label="Delete path" onClick={() => setDeleting(true)}>
-                  <Trash2 size={14} />
+                <button key="ask" className="btn ghost" onClick={() => setDeleting(true)}>
+                  <Trash2 size={14} /> Delete path…
                 </button>
               )}
             </div>
-          </div>
+          )}
+
+          {next && !editing && (
+            <BookWorld key={next.book_id} bookId={next.book_id} className="resume-main next-step">
+              <Cover bookId={next.book_id} title={next.book_title} />
+              <div className="resume-text">
+                <p className="resume-book">Next, from {next.book_title}</p>
+                <h3>{next.title}</h3>
+                <p className="resume-chapter">{next.reason}</p>
+                <button className="btn primary" onClick={() => openStep(path, next)}>
+                  Continue
+                </button>
+              </div>
+            </BookWorld>
+          )}
 
           {path.problems.length > 0 && (
             <div className="path-warn" role="status">
+              <TriangleAlert size={16} aria-hidden />
+              <div>
               {path.problems.map(([step, pre]) => (
                 <p key={step + pre}>
                   "{step}" now comes before "{pre}", which it needs.
                 </p>
               ))}
+              </div>
             </div>
           )}
 
@@ -215,17 +239,17 @@ export function Paths({
             {path.steps.map((s, i) => (
               <li
                 key={s.concept}
-                className={`path-step${s.skipped || s.gone ? " off" : ""}${s.concept === path.next ? " next" : ""}`}
+                className={`path-step ${s.mastery}${s.skipped || s.gone ? " off" : ""}${s.concept === path.next ? " next" : ""}`}
               >
                 <span className="path-node">
                   <Phase mastery={s.mastery} size={22} label={false} />
                 </span>
                 <button className="path-open" disabled={s.gone || s.skipped} onClick={() => openStep(path, s)}>
                   <strong>{s.title}</strong>
-                  <span className="muted">{s.gone ? "No longer in your library" : `${s.book_title} · ${s.reason}`}</span>
+                  <span className="muted">{s.gone ? "No longer in your library" : `${s.book_title}: ${s.reason}`}</span>
                 </button>
                 <span className="path-state">{s.skipped ? "Skipped" : MASTERY_LABEL[s.mastery]}</span>
-                <span className="path-tools">
+                {editing && <span className="path-tools">
                   <button
                     className="btn ghost icon-btn"
                     aria-label={`Move "${s.title}" up`}
@@ -256,7 +280,7 @@ export function Paths({
                   >
                     <X size={14} />
                   </button>
-                </span>
+                </span>}
               </li>
             ))}
           </ol>
@@ -265,29 +289,6 @@ export function Paths({
             <section className="path-gaps" aria-labelledby="gaps-title">
               <h2 id="gaps-title">Gaps</h2>
               <p className="muted">What stands between you and this objective, from what you have read, answered and checked.</p>
-              <div className="gap-summary">
-                {GAP_ORDER.map((kind) => {
-                  const n = path.gaps.filter((g) => g.kind === kind).length;
-                  const Icon = GAP_ICON[kind];
-                  const inner = (
-                    <>
-                      <Icon size={20} aria-hidden />
-                      <strong>{n}</strong>
-                      <span>{GAP_LABEL[kind][0]}</span>
-                    </>
-                  );
-                  // Only a tile with gaps links to its list; an empty kind has no list to jump to.
-                  return n ? (
-                    <a key={kind} href={`#gap-${kind}`} className={`gap-tile g-${kind}`}>
-                      {inner}
-                    </a>
-                  ) : (
-                    <div key={kind} className={`gap-tile g-${kind} none`}>
-                      {inner}
-                    </div>
-                  );
-                })}
-              </div>
               {GAP_ORDER.map((kind) => {
                 const gaps = path.gaps.filter((g) => g.kind === kind);
                 if (!gaps.length) return null;
@@ -296,7 +297,7 @@ export function Paths({
                   <div key={kind} id={`gap-${kind}`} className={`gap-group g-${kind}`}>
                     <h3>
                       <GapIcon size={16} className="gap-icon" aria-hidden />
-                      {GAP_LABEL[kind][0]}
+                      {GAP_LABEL[kind][0]} <span className="count">{gaps.length}</span>
                     </h3>
                     <p className="muted">{GAP_LABEL[kind][1]}</p>
                     <ul>
@@ -332,7 +333,8 @@ export function Paths({
           )}
         </section>
       )}
-    </section>
+      </div>
+    </div>
   );
 
   function openStep(p: LearningPath, s: PathStepView) {

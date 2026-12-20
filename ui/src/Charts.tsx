@@ -5,75 +5,51 @@
  * an aria-label, so nothing is color alone.
  */
 
-import type { ReactNode } from "react";
-
 export type Part = { value: number; tone: Tone; label: string };
-/** good = demonstrated, gold = worth a review / accent, dim = read, faint = not started. */
-export type Tone = "good" | "gold" | "dim" | "faint" | "warn";
+/** good = demonstrated, gold = worth a review, dim = read, faint = not started, chart = a plain amount. */
+export type Tone = "good" | "gold" | "dim" | "faint" | "chart";
 
-const sum = (ps: Part[]) => ps.reduce((n, p) => n + p.value, 0);
+/** Heights of a constellation's nodes, 0 to 1: the same seed always draws the same shape. */
+export function wave(seed: string) {
+  const start = [...seed].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+  return (i: number) => (Math.sin(start + i * 2.1) + 1) / 2;
+}
 
-/** A ring split into parts, with a headline in the middle. */
-export function Ring({
-  parts,
-  size = 132,
-  stroke = 10,
-  label,
-  children,
-}: {
-  parts: Part[];
-  size?: number;
-  stroke?: number;
-  /** The headline in the middle, in words, for screen readers. */
-  label?: string;
-  children?: ReactNode;
-}) {
-  const total = sum(parts);
-  const r = (size - stroke) / 2;
-  const c = 2 * Math.PI * r;
-  const gap = parts.filter((p) => p.value > 0).length > 1 ? 3 : 0;
-  let at = 0;
+/** Steps in order as a constellation: one node each, filled once done. The words stand beside it. */
+export function Constellation({ filled, seed }: { filled: boolean[]; seed: string }) {
+  // shortcut: past 14 steps the nodes shrink to specks in a narrow column, so only the count stays. Wrap the line if long paths become common.
+  if (filled.length > 14) return null;
+  const y = wave(seed);
+  const at = (i: number): [number, number] => [8 + i * 26, 7 + Math.round(y(i) * 14)];
+  const width = 16 + Math.max(0, filled.length - 1) * 26;
   return (
-    <div
-      className="ring"
-      style={{ width: size, height: size }}
-      role="img"
-      aria-label={[label, ...parts.map((p) => `${p.label} ${p.value}`)].filter(Boolean).join(", ")}
-    >
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-        <circle cx={size / 2} cy={size / 2} r={r} className="ring-track" strokeWidth={stroke} />
-        {total > 0 &&
-          parts.map((p) => {
-            if (!p.value) return null;
-            // A small part still shows as a sliver instead of vanishing into the gap.
-            const len = Math.max(1.5, (p.value / total) * c - gap);
-            const arc = (
-              <circle
-                key={p.label}
-                cx={size / 2}
-                cy={size / 2}
-                r={r}
-                className={`ring-arc t-${p.tone}`}
-                strokeWidth={stroke}
-                strokeDasharray={`${len} ${c - len}`}
-                strokeDashoffset={-at}
-                transform={`rotate(-90 ${size / 2} ${size / 2})`}
-              >
-                <title>{`${p.label}: ${p.value}`}</title>
-              </circle>
-            );
-            at += (p.value / total) * c;
-            return arc;
-          })}
-      </svg>
-      <div className="ring-center" aria-hidden>
-        {children}
-      </div>
-    </div>
+    <svg className="constellation" viewBox={`0 0 ${width} 28`} width={width} aria-hidden>
+      <polyline points={filled.map((_, i) => at(i).join(",")).join(" ")} />
+      {filled.map((on, i) => (
+        <circle key={i} cx={at(i)[0]} cy={at(i)[1]} r={on ? 5 : 4} className={on ? "read" : ""} />
+      ))}
+    </svg>
   );
 }
 
-/** Legend for a Ring: a swatch, the word and the count. */
+/** One bar split into parts. `share` is its length against the longest bar of a list. Leave out `label` only where the words beside it say the same. */
+export function Stack({ parts, label, share = 1 }: { parts: Part[]; label?: string; share?: number }) {
+  return (
+    <span
+      className="stack"
+      role={label && "img"}
+      aria-hidden={!label}
+      aria-label={label && [label, ...parts.map((p) => `${p.label} ${p.value}`)].join(", ")}
+      style={{ width: `${Math.max(2, share * 100)}%` }}
+    >
+      {parts.map((p) =>
+        p.value > 0 ? <span key={p.label} className={`t-${p.tone}`} style={{ flexGrow: p.value }} title={`${p.label}: ${p.value}`} /> : null,
+      )}
+    </span>
+  );
+}
+
+/** Legend for a Stack: a swatch, the word and the count. */
 export function Legend({ parts }: { parts: Part[] }) {
   return (
     <ul className="legend">

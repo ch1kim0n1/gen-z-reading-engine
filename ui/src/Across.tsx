@@ -1,7 +1,7 @@
-import { ArrowRight, BookOpen, Pencil, Scissors, Sparkles, Trash2 } from "lucide-react";
+import { BookOpen, Pencil, Scissors, Sparkles, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api, type ConceptRef, type GraphEdit, type GraphView, type LinkKind } from "./api";
-import { Thinking } from "./App";
+import { BookWorld, Cover, Thinking } from "./App";
 
 const KINDS: { kind: LinkKind; label: string }[] = [
   { kind: "disagrees", label: "Disagrees" },
@@ -10,15 +10,24 @@ const KINDS: { kind: LinkKind; label: string }[] = [
   { kind: "example_of", label: "Example of" },
 ];
 
+function Pages({ c, onRead }: { c: ConceptRef; onRead: (c: ConceptRef) => void }) {
+  return (
+    <button className="badge link" onClick={() => onRead(c)} aria-label={`Read pages ${c.pages[0]} to ${c.pages[1]} of ${c.book_title}`}>
+      <BookOpen size={11} /> pages {c.pages[0]}–{c.pages[1]}
+    </button>
+  );
+}
+
 function Concept({ c, onRead }: { c: ConceptRef; onRead: (c: ConceptRef) => void }) {
   return (
     <span className="across-concept">
-      <strong>{c.title}</strong>
-      <span className="muted">
-        {c.book_title} · {c.chapter_title}{" "}
-        <button className="badge link" onClick={() => onRead(c)} aria-label={`Read pages ${c.pages[0]} to ${c.pages[1]} of ${c.book_title}`}>
-          <BookOpen size={11} /> pages {c.pages[0]}–{c.pages[1]}
-        </button>
+      <Cover bookId={c.book_id} title={c.book_title} />
+      <span>
+        <strong>{c.title}</strong>
+        <span className="muted">
+          {c.book_title}, {c.chapter_title}
+        </span>
+        <Pages c={c} onRead={onRead} />
       </span>
     </span>
   );
@@ -127,10 +136,10 @@ export default function Across({
             <h2 className="shelf-name">Shared ideas</h2>
             {view.ideas.length === 0 && <p className="muted">None yet. Press "Find shared ideas".</p>}
             {view.ideas.map((i) => (
-              <article key={i.id} className="card glass idea">
+              <article key={i.id} className="idea">
                 {renaming === i.id ? (
                   <form
-                    className="hero-row"
+                    className="idea-head"
                     onSubmit={(e) => {
                       e.preventDefault();
                       const name = new FormData(e.currentTarget).get("name") as string;
@@ -142,26 +151,24 @@ export default function Across({
                     <button className="btn">Save</button>
                   </form>
                 ) : (
-                  <div className="hero-row">
+                  <div className="idea-head">
                     <h3>{i.name}</h3>
                     <button className="btn ghost icon-btn" aria-label={`Rename ${i.name}`} onClick={() => setRenaming(i.id)}>
                       <Pencil size={13} />
                     </button>
                   </div>
                 )}
-                {i.members.map(([c, take]) => (
-                  <div key={c.id} className="idea-member">
-                    <Concept c={c} onRead={read} />
-                    {take && <p className="take">{take}</p>}
-                    <button
-                      className="btn ghost small"
-                      onClick={() => edit({ op: "split", idea: i.id, concept: c.id })}
-                      title="This concept isn't the same idea"
-                    >
-                      <Scissors size={12} /> Not the same idea
-                    </button>
-                  </div>
-                ))}
+                <div className="idea-takes">
+                  {i.members.map(([c, take]) => (
+                    <BookWorld key={c.id} bookId={c.book_id} className="idea-take">
+                      <Concept c={c} onRead={read} />
+                      {take && <p className="take">{take}</p>}
+                      <button className="btn ghost small" onClick={() => edit({ op: "split", idea: i.id, concept: c.id })}>
+                        <Scissors size={12} /> Not the same idea
+                      </button>
+                    </BookWorld>
+                  ))}
+                </div>
               </article>
             ))}
           </section>
@@ -177,10 +184,9 @@ export default function Across({
             </div>
             {links.length === 0 && <p className="muted">No links here.</p>}
             {links.map((l) => (
-              <div key={l.id} className={`card glass across-link kind-${l.kind}`}>
+              <div key={l.id} className={`across-link kind-${l.kind}`}>
                 <Concept c={l.from} onRead={read} />
                 <span className="across-kind">
-                  <ArrowRight size={14} aria-hidden />
                   <select
                     aria-label="How they relate"
                     value={l.kind}
@@ -192,6 +198,7 @@ export default function Across({
                       </option>
                     ))}
                   </select>
+                  {(l.kind === "builds_on" || l.kind === "example_of") && <i aria-hidden />}
                 </span>
                 <Concept c={l.to} onRead={read} />
                 <p className="take">
@@ -204,8 +211,9 @@ export default function Across({
             ))}
           </section>
 
-          <section className="card glass add-link">
-            <h3>Add your own link</h3>
+          <details className="add-link">
+            <summary>Add your own link</summary>
+            <div>
             {(["from", "to"] as const).map((end) => (
               <select
                 key={end}
@@ -246,7 +254,8 @@ export default function Across({
             >
               Add link
             </button>
-          </section>
+            </div>
+          </details>
 
           {view.history.length > 0 && (
             <details className="history">
