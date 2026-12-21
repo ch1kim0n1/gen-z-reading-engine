@@ -58,7 +58,12 @@ export default function SampleLesson({ onClose }: { onClose: () => void }) {
               <p>When able to attack, what does Sun Tzu say an army should seem?</p>
               <div className="sample-options">
                 {OPTIONS.map((option, i) => (
-                  <button key={option} className={`btn ${picked === i ? "primary" : ""}`} onClick={() => setPicked(i)}>
+                  <button
+                    key={option}
+                    className={`btn ${picked === i ? "primary" : ""}`}
+                    aria-pressed={picked === i}
+                    onClick={() => setPicked(i)}
+                  >
                     {option}
                   </button>
                 ))}

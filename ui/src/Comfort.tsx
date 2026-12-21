@@ -1,6 +1,6 @@
 import * as ToggleGroup from "@radix-ui/react-toggle-group";
 import { Type } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 /** Reading comfort: text size, line spacing, a warm paper theme and motion (V02). */
 type Comfort = { size: string; spacing: string; paper: boolean; motion?: string };
@@ -51,6 +51,7 @@ export function useFocusBack() {
 /** A button with a small panel under it. Escape closes the panel and gives the focus back; a click outside closes it too. */
 export function Pop({ name, label, children }: { name: string; label: ReactNode; children: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false);
+  const panelId = useId();
   const box = useRef<HTMLDivElement>(null);
   const close = () => {
     setOpen(false);
@@ -74,11 +75,18 @@ export function Pop({ name, label, children }: { name: string; label: ReactNode;
 
   return (
     <div className="comfort" ref={box}>
-      <button className={`btn ghost ${open ? "on" : ""}`} aria-expanded={open} aria-label={name} onClick={() => setOpen(!open)}>
+      <button
+        className={`btn ghost ${open ? "on" : ""}`}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        aria-controls={open ? panelId : undefined}
+        aria-label={name}
+        onClick={() => setOpen(!open)}
+      >
         {label}
       </button>
       {open && (
-        <div className="comfort-pop" role="dialog" tabIndex={-1} aria-label={name}>
+        <div id={panelId} className="comfort-pop" role="dialog" tabIndex={-1} aria-label={name}>
           {children(close)}
         </div>
       )}

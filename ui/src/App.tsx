@@ -301,6 +301,7 @@ export default function App() {
       className={`app ${IS_MAC ? "mac" : ""} ${tint ? "cover-tint" : ""} ${tint?.pal.light ? "on-light" : ""}`}
       style={{ "--hue": tint?.hue ?? hue, ...(tint && themeVars(tint.pal)) } as CSSProperties}
     >
+      <a className="skip-link" href="#main-content">Skip to main content</a>
       <div className="cosmos" aria-hidden>
         <Sky />
       </div>
@@ -355,6 +356,7 @@ export default function App() {
 
       <main
         ref={page}
+        id="main-content"
         tabIndex={-1}
         aria-label={PAGE_NAMES[route.view]}
         className="scroll"
