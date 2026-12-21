@@ -8,7 +8,7 @@ Date: 2026-12-20. Phase: 0.8 started, A01 tester side and alpha stats built (#51
 - README screenshots are new, taken from a debug build of main (1.0.0-beta.1.1) with a separate demo library and smoke keychain service: four public domain books, lessons written by the local Qwen3 4B model. The owner's library was not opened.
 - README now has an install section with a Claude Code prompt: the published beta, or a build of main. It backs up an existing library and leaves the Gatekeeper step to the person.
 - "What it will do" is now "What it does".
-- The download page (site/) keeps its old pictures, which match the published beta.1.
+- The download page (site/) pictures were replaced too, on the owner's choice (branch agent/site-pictures). A caption says they show a newer interface than the published beta.1.
 - Not run: the install prompt itself in a fresh Claude Code session.
 
 ## 2026-12-20: local build version 1.0.0-beta.1.1 (branch agent/version-1.0.0-beta.1.1)
