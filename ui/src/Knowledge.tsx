@@ -20,8 +20,8 @@ const FILTERS: { key: string; states: Mastery[]; phase?: Mastery; title: string;
     key: "shaky",
     states: ["review_suggested", "developing"],
     phase: "review_suggested",
-    title: "Not solid yet",
-    note: "Your answers or checks say these haven't settled.",
+    title: "Needs another look",
+    note: "Worth a review (was demonstrated, now shaky) or developing (not demonstrated yet).",
   },
   { key: "read", states: ["explored"],
     phase: "explored", title: "Read, not checked", note: "No evidence either way until you take a short check." },
@@ -147,6 +147,7 @@ export function Knowledge({
       {k.concepts.length > 0 && (
         <section>
           <h2 className="shelf-name">Your sky</h2>
+          <p className="muted">Each moon shows its state: Not started, Explored, Developing, Worth a review, or Demonstrated. The filters group these states.</p>
           <div className="chips" role="group" aria-label="Show concepts by state">
             {FILTERS.map((f) => (
               <button
@@ -213,10 +214,8 @@ export function Knowledge({
       )}
 
       {accepted.length > 0 && (
-        <section>
-          <h2 className="shelf-name">
-            Outside sources you accepted <span className="count">{accepted.length}</span>
-          </h2>
+        <details className="setting">
+          <summary>Outside sources you accepted ({accepted.length})</summary>
           <p className="muted lead">Books and papers from outside your library, kept apart from what your books say.</p>
           <ul className="audio-list">
             {accepted.map((a) => (
@@ -230,7 +229,7 @@ export function Knowledge({
               </li>
             ))}
           </ul>
-        </section>
+        </details>
       )}
     </div>
   );

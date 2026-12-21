@@ -1818,7 +1818,7 @@ function SettingsModal({
             )}
             {tab !== "ai" ? (
               <div className="modal-actions">
-                <Dialog.Close className="btn primary">Done</Dialog.Close>
+                <Dialog.Close className="btn ghost">Done</Dialog.Close>
               </div>
             ) : (
             <div className="modal-actions">
