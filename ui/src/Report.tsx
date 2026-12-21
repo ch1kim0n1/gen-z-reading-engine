@@ -127,8 +127,9 @@ export function ReportSettings({ onStudy }: { onStudy: () => void }) {
             <p className="muted">
               The report adds the app and macOS version, the kind of processor, which versions you hear of, whether the AI runs on this
               computer or in the cloud, how many books and lessons you have, your test path, the stats above, and where and when the app showed its last twenty
-              errors in this window. Not the words of those errors, book text, notes, keys or addresses. If an error message helps, copy it
-              into what you write.
+              errors in this window. Not the words of those errors, book text, notes, keys or addresses. If you took part in the learning
+              study, the report also includes your study answers, written answers and active minutes. If an error message helps, copy it into
+              what you write.
             </p>
             <div className="row">
               <button className="btn" onClick={prepare}>

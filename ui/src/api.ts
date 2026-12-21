@@ -738,7 +738,7 @@ export const api = {
   studyMinute: (index: number) => invoke<void>("study_minute", { index, day: today() }),
   studyText: (index: number) => invoke<string>("study_text", { index, day: today() }),
   studyPreference: (text: string) => invoke<void>("study_preference", { text }),
-  problemReport: (told: string) => invoke<string>("problem_report", { failures, told }),
+  problemReport: (told: string) => invoke<string>("problem_report", { failures, told, day: today() }),
   /** Where it was saved; null when the learner cancelled. */
   saveProblemReport: (text: string) =>
     invoke<string | null>("save_problem_report", { text, day: new Date().toLocaleDateString("en-CA") }),

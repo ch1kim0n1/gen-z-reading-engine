@@ -180,7 +180,7 @@ fn line(text: &str) -> String {
     text.chars().take(80).collect()
 }
 
-fn report(facts: &Facts, failures: &[Failure], stats: &str, told: &str) -> String {
+fn report(facts: &Facts, failures: &[Failure], stats: &str, study: &str, told: &str) -> String {
     let mut out = String::from("Reading Engine problem report\n\n");
     out += &format!("Version: {}\n", facts.version);
     out += &format!("System: {}\n", facts.system);
@@ -210,6 +210,8 @@ fn report(facts: &Facts, failures: &[Failure], stats: &str, told: &str) -> Strin
     }
     out.push('\n');
     out += stats;
+    out.push('\n');
+    out += study;
     out += "\nWhat happened:\n";
     out += if told.trim().is_empty() {
         "(nothing written)"
@@ -226,11 +228,13 @@ pub(crate) fn problem_report(
     state: State<'_, Shared>,
     failures: Vec<Failure>,
     told: String,
+    day: String,
 ) -> CmdResult<String> {
     let storage = state.storage()?;
     let facts = facts(&storage)?;
     let stats = alpha_stats::report_section(&storage)?;
-    Ok(report(&facts, &failures, &stats, &told))
+    let study = study::report_section(&storage, &day)?;
+    Ok(report(&facts, &failures, &stats, &study, &told))
 }
 
 /// Writes the text the tester read to a file they pick. The dialog opens
@@ -335,7 +339,7 @@ mod tests {
                 at: format!("10:{i:02}"),
             })
             .collect();
-        let text = report(&facts, &failures, "Stats:\n", "  It stopped.  ");
+        let text = report(&facts, &failures, "Stats:\n", "Study:\n", "  It stopped.  ");
         assert!(text.contains("AI: a cloud provider\n"));
         assert!(text.contains("computer):\n- Added a book: 2026-12-20\n"));
         assert!(text.contains("- Asked a follow-up question: not yet\n"));
@@ -347,7 +351,7 @@ mod tests {
         for hidden in ["private.example", "secret-model"] {
             assert!(!text.contains(hidden), "{hidden} is in the report");
         }
-        let empty = report(&facts, &[], "", "");
+        let empty = report(&facts, &[], "", "", "");
         assert!(empty.contains("- none\n") && empty.ends_with("(nothing written)\n"));
     }
 }

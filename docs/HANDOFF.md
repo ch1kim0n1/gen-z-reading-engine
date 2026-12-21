@@ -15,6 +15,14 @@ Date: 2026-12-20. Phase: 0.8 started, A01 tester side and alpha stats built (#51
 - Checks: UI build; browser harness with failing `get_settings` and `open_page`; accessibility tree showed the alert and buttons; Escape closed the guide with no toast.
 - Not run: desktop retest at 900 x 600, VoiceOver by ear, full Tab loop in the desktop app.
 - Evidence: docs/evidence/guide-errors/README.md.
+## 2026-12-20: study report and blind scoring (Devin, branch agent/206-study-report, issue #206)
+
+- `study::report_section` adds the study section and JSON data line to the tester report: condition, order, dates, active minutes, item scores, written answers, app score as a second opinion, and preference.
+- `study_answer` scores written answers 0 to 2 with the configured AI after saving them. A missing or failed AI leaves the answers saved and the app score unknown.
+- `scripts/alpha-stats.py` adds the study page and writes `blind-answers.json` and `blind-answer-key.json`. Blind scores join back as the primary score; the app score stays a second opinion.
+- Checks: `cargo test -p gzre-desktop` (149 passed, 8 ignored), `python3 scripts/alpha-stats.py --check`, UI build. Report sample from the unit fixture: docs/evidence/a02/report-sample.txt.
+- Not run: saved report from a desktop test build, live AI scoring, owner blind scoring, VD01 signoff.
+- Evidence: docs/evidence/a02/report.md.
 
 ## 2026-12-20: study mode (Claude, branch agent/a02-study-mode, issue #52)
 
