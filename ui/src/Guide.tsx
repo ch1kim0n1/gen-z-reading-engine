@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { AnimatePresence, motion } from "motion/react";
 import { Check, Cloud, Laptop } from "lucide-react";
-import { api } from "./api";
+import { api, errorText } from "./api";
 import { useFocusBack } from "./Comfort";
 import { reducedMotion } from "./Play";
 import markSvg from "./assets/brand/mark.svg?raw";
@@ -49,17 +49,17 @@ const SHELF: Mark[] = [
 
 const TITLES = ["Welcome to Reading Engine", "A chapter becomes a map", "Each idea becomes a lesson", "Choose where the AI runs", "Add a book"];
 
-export default function Guide({ onSettings, onAdd, onClose, fail }: {
+export default function Guide({ onSettings, onAdd, onClose }: {
   onSettings: (local: boolean) => void;
   onAdd: () => void;
   onClose: () => void;
-  fail: (e: unknown) => void;
 }) {
   const focusBack = useFocusBack();
   const [step, setStep] = useState(0);
   const [mapped, setMapped] = useState(false);
   const [where, setWhere] = useState<Where | null>(null);
   const [ready, setReady] = useState<Where | null>(null);
+  const [problem, setProblem] = useState<{ text: string; retry?: () => void } | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
 
   // Step 2 shows the page first, then lifts its lines into the map.
@@ -77,25 +77,41 @@ export default function Guide({ onSettings, onAdd, onClose, fail }: {
     const look = async () => {
       const s = await api.getSettings();
       const cloud = !s.local_model && !!s.base_url && !!s.budget_usd && (await api.providerKey(s.base_url)).saved;
-      if (live) setReady(s.local_model ? "local" : cloud ? "cloud" : null);
+      if (live) {
+        setReady(s.local_model ? "local" : cloud ? "cloud" : null);
+        setProblem(null);
+      }
     };
-    const run = () => void look().catch(fail);
+    const run = () => {
+      setProblem(null);
+      void look().catch((e) => {
+        if (live) setProblem({ text: `Could not check your AI setup. ${errorText(e)}`, retry: run });
+      });
+    };
     run();
     window.addEventListener("settings-closed", run);
     return () => {
       live = false;
       window.removeEventListener("settings-closed", run);
     };
-  }, [step, fail]);
+  }, [step]);
 
   const close = () => {
     localStorage.setItem(SEEN, "1");
+    setProblem(null);
     onClose();
   };
   const go = (to: number) => {
+    setProblem(null);
     setStep(to);
     // Read the new step from its title, also with a screen reader.
     requestAnimationFrame(() => heading.current?.focus());
+  };
+  const openGutenberg = () => {
+    setProblem(null);
+    void api.openPage("https://www.gutenberg.org/").catch((e) =>
+      setProblem({ text: `Could not open the Project Gutenberg page. ${errorText(e)}`, retry: openGutenberg }),
+    );
   };
   const shown = where ?? ready;
   const marks = [STARS, mapped ? MAP : PAGE, LESSON, sent(shown), SHELF][step];
@@ -207,7 +223,7 @@ export default function Guide({ onSettings, onAdd, onClose, fail }: {
                     <p>Pick a PDF or an EPUB. Scanned pages work too: the text is recognized on this computer.</p>
                     <p>
                       No book at hand?{" "}
-                      <button className="link-btn" onClick={() => api.openPage("https://www.gutenberg.org/").catch(fail)}>
+                      <button className="link-btn" onClick={openGutenberg}>
                         Project Gutenberg
                       </button>{" "}
                       has free ones as EPUB.
@@ -215,6 +231,21 @@ export default function Guide({ onSettings, onAdd, onClose, fail }: {
                   </>
                 )}
               </div>
+              {problem && (
+                <div className="guide-problem" role="alert">
+                  <p>{problem.text}</p>
+                  <div className="guide-problem-actions">
+                    {problem.retry && (
+                      <button className="btn" onClick={() => { setProblem(null); problem.retry?.(); }}>
+                        Try again
+                      </button>
+                    )}
+                    <button className="btn ghost" onClick={() => setProblem(null)}>
+                      Dismiss
+                    </button>
+                  </div>
+                </div>
+              )}
               <div className="guide-actions">
                 {step > 0 ? <button className="btn ghost" onClick={() => go(step - 1)}>Back</button> : <button className="btn ghost" onClick={close}>Skip</button>}
                 <span className="spacer" />

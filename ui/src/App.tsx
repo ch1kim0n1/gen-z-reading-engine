@@ -879,7 +879,7 @@ function Library({
   );
   // Someone with books already, or who closed it once, only gets the guide by asking for it.
   const tour = (guide || (!seen && books.length === 0)) && (
-    <Guide onSettings={onSetUpAi} onAdd={add} onClose={() => (setSeen(true), onGuideDone())} fail={fail} />
+    <Guide onSettings={onSetUpAi} onAdd={add} onClose={() => (setSeen(true), onGuideDone())} />
   );
   if (importing) {
     return (
