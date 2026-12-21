@@ -870,6 +870,51 @@ mod tests {
     }
 
     #[test]
+    fn the_seven_day_test_closes_after_day_ten() {
+        let (dir, mut s) = fixture("late");
+        let study = study();
+        let p = begin(&mut s, 1, "book".into(), "2026-12-20".into()).unwrap();
+        let ch = chapter(&study, &p.runs[0].chapter).unwrap();
+        answer(&mut s, 0, "2026-12-20".into(), all(&ch.before), 0).unwrap();
+        done(&mut s, 0, "2026-12-20".into()).unwrap();
+        answer(&mut s, 0, "2026-12-20".into(), all(&ch.after), 1_000).unwrap();
+        let phase = |day: &str| {
+            phases(&progress(&s).unwrap().unwrap().runs, today(day).unwrap())[0].clone()
+        };
+        assert_eq!(
+            phase("2026-12-30"),
+            Phase::Later {
+                until: "2026-12-30".into()
+            }
+        );
+        assert_eq!(phase("2026-12-31"), Phase::Missed);
+        assert!(answer(&mut s, 0, "2026-12-31".into(), all(&ch.later), 0).is_err());
+        let v = view(&s, "2026-12-31", true).unwrap();
+        assert_eq!(v.runs[0].phase, Phase::Missed);
+        assert!(v.runs[0].questions.is_empty());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn the_day_seven_notification_is_due_once() {
+        let (dir, mut s) = fixture("due-once");
+        let study = study();
+        let p = begin(&mut s, 1, "book".into(), "2026-12-20".into()).unwrap();
+        let ch = chapter(&study, &p.runs[0].chapter).unwrap();
+        answer(&mut s, 0, "2026-12-20".into(), all(&ch.before), 0).unwrap();
+        done(&mut s, 0, "2026-12-20".into()).unwrap();
+        answer(&mut s, 0, "2026-12-20".into(), all(&ch.after), 1_000).unwrap();
+        let mut p = progress(&s).unwrap().unwrap();
+        assert!(due(&p, 1_000 + 7 * 86_400).is_empty());
+        assert_eq!(due(&p, 1_000 + 7 * 86_400 + 3_600), vec![0]);
+        p.runs[0].reminded = true;
+        assert!(due(&p, 1_000 + 7 * 86_400 + 3_600).is_empty());
+        p.runs[0].reminded = false;
+        assert!(due(&p, 1_000 + 10 * 86_400).is_empty());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn the_shipped_book_has_the_three_chapters_and_no_gutenberg_marks() {
         let (dir, mut s) = fixture("book");
         let key = StorageKey::generate();
