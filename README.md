@@ -41,23 +41,25 @@ Install Gen Z Reading Engine on this Mac from https://github.com/ch1kim0n1/gen-z
 
 First check that this is an Apple silicon Mac on macOS 13.3 or later. If it is not, stop and tell me.
 
-If the app is already in /Applications, tell me its version, quit it, and copy its library folder
-(~/Library/Application Support/dev.GenZReadingEngine.Gen-Z-Reading-Engine) to a new dated backup
-folder. Never delete or change the library. Do not replace a newer version with an older one
-unless I say so.
+If the library folder (~/Library/Application Support/dev.GenZReadingEngine.Gen-Z-Reading-Engine)
+exists, quit any running copy of the app and copy the folder to a new dated backup folder. Never
+delete or change the library. If the app is already in /Applications, tell me its version, and do
+not replace a newer version with an older one unless I say so.
 
 Then ask me which install I want:
 
-A) The published beta. From the repository's Releases page, download the newest .dmg and its
-   .sha256 file, check that the checksum matches, and copy the app to /Applications. macOS will
-   block the first launch because the beta is not notarized. Do not remove the quarantine flag
-   or turn off Gatekeeper: show me the steps from the release notes and let me do them.
+A) The published beta. Ask me to download the newest .dmg and its .sha256 file in my browser
+   from the repository's Releases page, so macOS marks them as downloaded. Check that the
+   checksum matches, then copy the app to /Applications. macOS will block the first launch
+   because the beta is not notarized. Do not remove the quarantine flag or turn off Gatekeeper:
+   show me the steps from the release notes and let me do them.
 
 B) A build of the main branch (newer interface, as in the README screenshots). Check for Xcode
-   command line tools, stable Rust and Node 20 or newer, and ask before installing any that are
-   missing. Clone the repository, then run ./scripts/fetch-pdfium.sh and npm --prefix ui ci.
-   From crates/desktop run ../../ui/node_modules/.bin/tauri build --bundles app, and copy
-   target/release/bundle/macos/Gen Z Reading Engine.app to /Applications.
+   command line tools, stable Rust 1.88 or newer and Node 20.19+ or 22.12+, and ask before
+   installing any that are missing. Clone the repository, then run ./scripts/fetch-pdfium.sh
+   and npm --prefix ui ci. From crates/desktop run this command:
+   ../../ui/node_modules/.bin/tauri build --bundles app
+   Then copy target/release/bundle/macos/Gen Z Reading Engine.app to /Applications.
 
 Finally, open the app and tell me what you did, which version is installed and where the backup
 is. If macOS asks for my keychain password, I will answer it myself.
