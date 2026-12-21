@@ -900,7 +900,8 @@ function Library({
   const tour = (guide || (!seen && books.length === 0)) && (
     <Guide onSettings={onSetUpAi} onAdd={add} onClose={() => (setSeen(true), onGuideDone())} />
   );
-  if (importing) {
+  // With the guide open it stays mounted, so a failed import returns to its step.
+  if (importing && !tour) {
     return (
       <Thinking title="Opening your book…" tip="Reading the pages and finding the chapters." />
     );

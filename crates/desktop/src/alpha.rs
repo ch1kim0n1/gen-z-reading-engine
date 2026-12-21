@@ -12,7 +12,8 @@ const PATH: &str = "tester-path-v1";
 /// The report keeps this many errors, newest last.
 const FAILURES: usize = 20;
 /// Longer text is not a report the page wrote.
-const MAX_REPORT: usize = 64 * 1024;
+// Room for every study answer twice (text and data), at its longest.
+const MAX_REPORT: usize = 1024 * 1024;
 
 /// The core journey of case A-01, in order.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -224,17 +225,22 @@ fn report(facts: &Facts, failures: &[Failure], stats: &str, study: &str, told: &
 
 /// The report as the tester will see it before saving. Nothing is written.
 #[tauri::command]
-pub(crate) fn problem_report(
+pub(crate) async fn problem_report(
     state: State<'_, Shared>,
     failures: Vec<Failure>,
     told: String,
     day: String,
 ) -> CmdResult<String> {
-    let storage = state.storage()?;
-    let facts = facts(&storage)?;
-    let stats = alpha_stats::report_section(&storage, Some(state.data_dir()))?;
-    let study = study::report_section(&storage, &day)?;
-    Ok(report(&facts, &failures, &stats, &study, &told))
+    let shared = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let storage = shared.storage()?;
+        let facts = facts(&storage)?;
+        let stats = alpha_stats::report_section(&storage, Some(shared.data_dir()))?;
+        let study = study::report_section(&storage, &day)?;
+        Ok(report(&facts, &failures, &stats, &study, &told))
+    })
+    .await
+    .map_err(err)?
 }
 
 /// Writes the text the tester read to a file they pick. The dialog opens

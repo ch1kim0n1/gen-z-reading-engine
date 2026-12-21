@@ -278,7 +278,7 @@ export default function Guide({ onSettings, onAdd, onClose }: {
                 <span className="spacer" />
                 {last && <button className="btn" onClick={close}>Not now</button>}
                 {last ? (
-                  <button className="btn primary" disabled={choosing} onClick={chooseBook}>Choose a book</button>
+                  <button className="btn primary" aria-disabled={choosing} onClick={chooseBook}>{choosing ? "Adding your book…" : "Choose a book"}</button>
                 ) : (
                   // On the AI step the two choices are the main action until one is ready.
                   <button className={`btn ${step === 3 && !ready ? "" : "primary"}`} onClick={() => go(step + 1)}>{step === 3 && !ready ? "Set up later" : "Next"}</button>

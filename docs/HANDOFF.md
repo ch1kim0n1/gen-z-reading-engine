@@ -2,6 +2,18 @@
 
 Date: 2026-12-20. Phase: 0.8 started, A01 tester side and alpha stats built (#51), A02 study protocol accepted and study mode built (#52). Milestone 0.7 accepted on 2026-12-20 ("Accept 0.7"), open checks in #193. Milestones 0.1 to 0.3 and 0.5 to 0.7 signed off (gates #1, #2, #3, #5, #6 and #7 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
 
+
+## 2026-12-20: merge of PRs 218 to 227 and review fixes (branch agent/merge-prs-218-227)
+
+- Study answers are no longer sent to a cloud AI for scoring; only an AI on this computer gives the second opinion, in the background (ADR 0022, nothing new is sent).
+- Report: finished versions measure no chip, memory or library size; report and stats commands run off the UI thread; the save limit holds 18 long answers.
+- `scripts/alpha-stats.py` keeps typed scores when a file is broken, keeps one study per tester and checks the new fields.
+- A failed import from the guide returns to the guide step; Create key and Choose a book keep keyboard focus.
+- Merge conflicts in alpha.rs, alpha-stats.py, study.rs tests, Guide.tsx and Lesson.tsx were resolved by keeping both sides.
+- Owner confirmed on 2026-12-20 that the decisions recorded by PR 226 (ADR 0023) are theirs.
+- Known and left: AI p50 and p95 include failed calls.
+- Not run: desktop smoke of these screens, VoiceOver, live AI scoring.
+
 ## 2026-12-20: quote page resolution (Devin, branch agent/212-quote-page, issue #212)
 
 - `parse_answer` and `parse_feedback` now resolve quote pages from the matched chapter text and clear the page when the quote is not found. The lesson quote views show a page button only for verified quotes with a resolved page.

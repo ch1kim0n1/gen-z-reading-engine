@@ -373,6 +373,7 @@ fn task_label(task: &str) -> String {
         "comic-cast" | "comic" => "Writing a comic".into(),
         "ask" => "Answering a question".into(),
         "grade" => "Checking an answer".into(),
+        "study-score" => "Scoring a study answer".into(),
         other => format!("Other ({other})"),
     }
 }
@@ -454,19 +455,25 @@ fn view_at(
             }
         })
         .collect();
-    let hw = gzre_inference::HardwareProfile::detect();
-    let chip = if hw.cpu_brand.trim().is_empty() || hw.cpu_brand == "unknown" {
-        format!("{} CPU", hw.arch)
+    // Finished versions don't measure the Mac.
+    let (chip, memory_gb) = if testing {
+        let hw = gzre_inference::HardwareProfile::detect();
+        let chip = if hw.cpu_brand.trim().is_empty() || hw.cpu_brand == "unknown" {
+            format!("{} CPU", hw.arch)
+        } else {
+            hw.cpu_brand
+        };
+        let gb = hw.total_memory_bytes as f64 / 1024f64.powi(3);
+        (chip, (gb * 10.0).round() / 10.0)
     } else {
-        hw.cpu_brand
+        (String::new(), 0.0)
     };
-    let memory_gb = ((hw.total_memory_bytes as f64 / 1024f64.powi(3)) * 10.0).round() / 10.0;
     let peak_memory_mb = runs.iter().filter_map(|r| r.memory_mb).max();
     let first_lesson_seconds = counts
         .firsts
         .get(&Step::Book)
         .zip(counts.firsts.get(&Step::Lesson))
-        .map(|(book, lesson)| lesson.saturating_sub(*book));
+        .and_then(|(book, lesson)| lesson.checked_sub(*book));
     Ok(StatsView {
         testing,
         journey,
@@ -475,16 +482,24 @@ fn view_at(
         ai,
         first_lesson_seconds,
         peak_memory_mb,
-        library_bytes: data_dir.map(crate::space::library_bytes),
+        library_bytes: data_dir
+            .filter(|_| testing)
+            .map(crate::space::library_bytes),
         hardware: Hardware { chip, memory_gb },
         visual_in: visual.into,
         visual_out: visual.out,
     })
 }
 
+/// Off the UI thread: it reads the chip and walks the library's files.
 #[tauri::command]
-pub(crate) fn tester_stats(state: State<'_, Shared>) -> CmdResult<StatsView> {
-    view_at(&*state.storage()?, testing(), Some(state.data_dir()))
+pub(crate) async fn tester_stats(state: State<'_, Shared>) -> CmdResult<StatsView> {
+    let shared = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        view_at(&*shared.storage()?, testing(), Some(shared.data_dir()))
+    })
+    .await
+    .map_err(err)?
 }
 
 fn range_text(values: &[f64]) -> String {
@@ -530,31 +545,33 @@ pub(crate) fn report_section(
         ""
     };
     out += &reached.join(";");
-    out += "\nA03 measurements (counted on this computer, test versions only):\n";
-    out += &format!(
-        "- Mac: {}, {:.1} GB memory\n",
-        v.hardware.chip, v.hardware.memory_gb
-    );
-    out += &format!(
-        "- Library storage on disk: {}\n",
-        v.library_bytes
-            .map_or("?".into(), |b| format!("{:.1} MB", b as f64 / 1_048_576.0))
-    );
-    out += &format!(
-        "- Peak engine memory: {}\n",
-        v.peak_memory_mb
-            .map_or("not measured".into(), |m| format!("{m} MB"))
-    );
-    out += &format!(
-        "- Seconds to the first lesson of a book: {}\n",
-        v.first_lesson_seconds
-            .map_or("not measured".into(), |s| format!("{s} s"))
-    );
-    out += &format!(
-        "- Visual profile switch: into {}; out {}\n",
-        range_text(&v.visual_in),
-        range_text(&v.visual_out)
-    );
+    if v.testing {
+        out += "\nA03 measurements (counted on this computer, test versions only):\n";
+        out += &format!(
+            "- Mac: {}, {:.1} GB memory\n",
+            v.hardware.chip, v.hardware.memory_gb
+        );
+        out += &format!(
+            "- Library storage on disk: {}\n",
+            v.library_bytes
+                .map_or("?".into(), |b| format!("{:.1} MB", b as f64 / 1_048_576.0))
+        );
+        out += &format!(
+            "- Peak engine memory: {}\n",
+            v.peak_memory_mb
+                .map_or("not measured".into(), |m| format!("{m} MB"))
+        );
+        out += &format!(
+            "- Seconds to the first lesson of a book: {}\n",
+            v.first_lesson_seconds
+                .map_or("not measured".into(), |s| format!("{s} s"))
+        );
+        out += &format!(
+            "- Visual profile switch: into {}; out {}\n",
+            range_text(&v.visual_in),
+            range_text(&v.visual_out)
+        );
+    }
     out += "\nAI (p50 and p95 seconds, failures, estimated cloud cost, tokens per second, most memory):\n";
     if v.ai.is_empty() {
         out += "- none yet\n";

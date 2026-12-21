@@ -1982,6 +1982,10 @@ fn ask_ai(
     // Asked here, with the settings this request uses: the provider may have
     // changed since the prompt was written.
     if privacy::cloud_in(&settings)?.is_some() {
+        // ADR 0022: study answers are never sent. A person scores them blind.
+        if task == "study-score" {
+            return Err("Study answers stay on this computer.".into());
+        }
         privacy::may_leave(&storage, books)?;
         if profile && !privacy::choices(&storage)?.profile_to_cloud {
             return Err("Nothing was sent. The AI provider changed while this was being written. Try again.".into());

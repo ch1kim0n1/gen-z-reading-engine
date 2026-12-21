@@ -607,7 +607,10 @@ pub(crate) async fn study_answer(
     )?;
     if matches!(phase, Phase::After | Phase::Later { .. }) {
         let shared = state.inner().clone();
-        let _ = score_written(&shared, index, &answers, &phase).await;
+        // A local model takes a while; the tester doesn't wait for the second opinion.
+        tauri::async_runtime::spawn(async move {
+            let _ = score_written(&shared, index, &answers, &phase).await;
+        });
     }
     Ok(())
 }
@@ -1043,7 +1046,7 @@ async fn score_written(
         let shared = Arc::clone(state);
         let book = book_id.clone();
         let out = tauri::async_runtime::spawn_blocking(move || {
-            generate(&shared, &[&book], "grade", prompt, 256)
+            generate(&shared, &[&book], "study-score", prompt, 256)
         })
         .await
         .map_err(err)?;

@@ -39,7 +39,8 @@ COUNTS = [
 
 def read(text):
     """The header facts, stats data and study data of one report, or None."""
-    lines = text.splitlines()
+    # Not splitlines(): a pasted answer may hold U+2028, which JSON leaves as it is.
+    lines = [line.rstrip("\r") for line in text.split("\n")]
     if MARK not in lines:
         return None
     try:
@@ -54,7 +55,7 @@ def read(text):
         key, sep, value = line.partition(": ")
         if sep and key in ("Version", "System", "AI"):
             facts[key] = value
-    study = None
+    study, rejected = None, False
     if STUDY_MARK in lines:
         try:
             study = json.loads(lines[lines.index(STUDY_MARK) + 1])
@@ -62,15 +63,24 @@ def read(text):
             study = None
         if study is not None and not valid_study(study):
             study = None
-    return {"facts": facts, "stats": data, "study": study}
+        rejected = study is None
+    return {"facts": facts, "stats": data, "study": study, "rejected": rejected}
 
 
 def valid(data):
     """The shape the app writes, so an edited report is left out instead of crashing the page."""
     num = (int, float)
+    def maybe(v):
+        return v is None or isinstance(v, num)
+
     try:
+        hardware = data.get("hardware") or {}
         return (
-            all(isinstance(v, num) and not isinstance(v, bool) for v in data["total"].values())
+            maybe(hardware.get("memory_gb"))
+            and all(maybe(data.get(k)) for k in ("first_lesson_seconds", "peak_memory_mb", "library_bytes"))
+            and all(isinstance(v, num) for k in ("visual_in", "visual_out") for v in data.get(k) or [])
+            and all(maybe(a.get(k)) for a in data["ai"] for k in ("p95_seconds", "failed", "cost_microusd"))
+            and all(isinstance(v, num) and not isinstance(v, bool) for v in data["total"].values())
             and all(isinstance(d, list) and len(d) == 2 for d in data["days"])
             and all(isinstance(j["step"], str) and isinstance(j["label"], str)
                     and (j["minutes"] is None or isinstance(j["minutes"], int)) for j in data["journey"])
@@ -481,6 +491,42 @@ def read_blind_scores(out_dir):
     return out
 
 
+def one_study_each(named):
+    """Keeps one study per tester, the one with the most tests taken, so nobody counts twice."""
+    def taken(report):
+        return sum(1 for r in report["study"]["runs"] for k in ("before", "after", "later") if r.get(k))
+
+    best, dropped = {}, []
+    for name, report in named:
+        study = report.get("study")
+        if not study or study.get("tester") is None:
+            continue
+        other = best.get(study["tester"])
+        if other is None:
+            best[study["tester"]] = (name, report)
+            continue
+        keep, drop = ((name, report), other) if taken(report) >= taken(other[1]) else (other, (name, report))
+        best[study["tester"]] = keep
+        drop[1]["study"] = None
+        dropped.append(drop[0])
+    return dropped
+
+
+def old_scores(path):
+    """Scores already typed in. Stops rather than overwrite a file it can't read."""
+    if not path.exists():
+        return {}
+    try:
+        entries = json.loads(path.read_text(encoding="utf-8"))
+        scores = {e["id"]: e["score"] for e in entries}
+    except (ValueError, KeyError, TypeError):
+        sys.exit(f"{path} is not valid. Fix it first; nothing was written.")
+    bad = [i for i, s in scores.items() if s is not None and not (type(s) is int and 0 <= s <= 2)]
+    if bad:
+        sys.exit(f"{path}: score must be 0, 1, 2 or null for {', '.join(bad)}. Nothing was written.")
+    return scores
+
+
 def write_blind(out_dir, reports, existing):
     entries, key = blind_entries(reports)
     for entry in entries:
@@ -555,6 +601,21 @@ def check():
     assert "2.0" in text or "2" in text
     assert "A03 measurements" in text and "Apple M1" in text and "2.0 MB" in text
     assert "p50 0.15 s, p95 0.20 s" in text
+    assert read(report(4, 20.0).replace('"failed": 1', '"failed": "x"')) is None
+    split = study_a | {"preference": "one\u2028two"}
+    text = report(4, 20.0, split).replace("\\u2028", "\u2028")
+    assert read(text)["study"]["preference"] == "one\u2028two"
+    twice = [("a.txt", read(report(4, 20.0, study_a))), ("b.txt", read(report(4, 20.0, study_a)))]
+    assert one_study_each(twice) == ["a.txt"] and twice[0][1]["study"] is None
+    with tempfile.TemporaryDirectory() as tmp:
+        typed = pathlib.Path(tmp) / "blind-answers.json"
+        for broken in ("[{,", '[{"id": "a", "score": "2"}]'):
+            typed.write_text(broken, encoding="utf-8")
+            try:
+                old_scores(typed)
+                raise AssertionError("must stop")
+            except SystemExit:
+                pass
     bad = read(report(1, 1.0).replace("Qwen3 4B Instruct", "<script>"))
     assert "<script>" not in page([bad])
 
@@ -586,24 +647,26 @@ def main(args):
         sys.exit(__doc__)
     folder = pathlib.Path(args[0])
     out = pathlib.Path(args[1] if len(args) == 2 else "alpha-stats.html")
-    reports, skipped = [], []
+    named, skipped = [], []
     for path in sorted(folder.glob("*.txt")):
         try:
             parsed = read(path.read_text(encoding="utf-8", errors="replace"))
         except OSError:
             parsed = None
-        (reports if parsed else skipped).append(parsed or path.name)
+        if parsed:
+            named.append((path.name, parsed))
+        else:
+            skipped.append(path.name)
     if skipped:
         print(f"{len(skipped)} file(s) have no stats section and were left out.")
+    for name, report in named:
+        if report["rejected"]:
+            print(f"{name}: the study data was edited or is broken and was left out.")
+    for name in one_study_each(named):
+        print(f"{name}: another report has the same tester number with more tests; its study was left out.")
+    reports = [report for _, report in named]
     out_dir = out.parent
-    existing = {}
-    if (out_dir / "blind-answers.json").exists():
-        try:
-            old_entries = json.loads((out_dir / "blind-answers.json").read_text(encoding="utf-8"))
-        except ValueError:
-            old_entries = []
-        if isinstance(old_entries, list):
-            existing = {e.get("id"): e.get("score") for e in old_entries if isinstance(e, dict)}
+    existing = old_scores(out_dir / "blind-answers.json")
     human = read_blind_scores(out_dir)
     out.write_text(page(reports, human), encoding="utf-8")
     write_blind(out_dir, reports, existing)
