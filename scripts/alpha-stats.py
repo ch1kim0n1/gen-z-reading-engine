@@ -79,7 +79,8 @@ def valid(data):
             maybe(hardware.get("memory_gb"))
             and all(maybe(data.get(k)) for k in ("first_lesson_seconds", "peak_memory_mb", "library_bytes"))
             and all(isinstance(v, num) for k in ("visual_in", "visual_out") for v in data.get(k) or [])
-            and all(maybe(a.get(k)) for a in data["ai"] for k in ("p95_seconds", "failed", "cost_microusd"))
+            and all(maybe(a.get("p95_seconds")) for a in data["ai"])
+            and all(isinstance(a.get(k, 0), num) for a in data["ai"] for k in ("failed", "cost_microusd"))
             and all(isinstance(v, num) and not isinstance(v, bool) for v in data["total"].values())
             and all(isinstance(d, list) and len(d) == 2 for d in data["days"])
             and all(isinstance(j["step"], str) and isinstance(j["label"], str)
@@ -529,6 +530,10 @@ def old_scores(path):
 
 def write_blind(out_dir, reports, existing):
     entries, key = blind_entries(reports)
+    lost = {i for i, s in existing.items() if s is not None} - {e["id"] for e in entries}
+    if lost:
+        sys.exit(f"{len(lost)} typed score(s) belong to a report that is missing or broken. "
+                 "Put it back; the blind files were not changed.")
     for entry in entries:
         score = existing.get(entry["id"])
         if isinstance(score, int) and not isinstance(score, bool) and 0 <= score <= 2:
@@ -616,6 +621,13 @@ def check():
                 raise AssertionError("must stop")
             except SystemExit:
                 pass
+    assert read(report(4, 20.0).replace('"cost_microusd": 1234', '"cost_microusd": null')) is None
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            write_blind(pathlib.Path(tmp), [a], {"gone": 2})
+            raise AssertionError("must stop")
+        except SystemExit:
+            pass
     bad = read(report(1, 1.0).replace("Qwen3 4B Instruct", "<script>"))
     assert "<script>" not in page([bad])
 
