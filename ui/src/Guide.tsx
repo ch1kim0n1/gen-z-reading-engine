@@ -208,7 +208,7 @@ export default function Guide({ onSettings, onAdd, onClose }: {
 
             <div className="guide-side">
               <div className="guide-text">
-                <p className="guide-count">Step {step + 1} of {TITLES.length}</p>
+                <p className="guide-count" aria-live="polite">Step {step + 1} of {TITLES.length}</p>
                 <Dialog.Title ref={heading} tabIndex={-1}>{TITLES[step]}</Dialog.Title>
                 {step === 0 && (
                   <>

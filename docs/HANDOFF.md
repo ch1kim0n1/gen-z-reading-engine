@@ -82,6 +82,12 @@ Date: 2026-12-20. Phase: 0.8 started, A01 tester side and alpha stats built (#51
 - Checks: UI build; browser harness Home, lesson, Knowledge and Settings.
 - Not run: desktop check, keyboard and VoiceOver, screenshots, VD01 signoff.
 - Evidence: docs/evidence/ux-clarity/README.md.
+## 2026-12-20: accessibility polish (Devin, branch agent/233-accessibility, issue #233)
+
+- Added skip link to main content, Pop menu aria-haspopup/aria-controls and panel ids, sample choice aria-pressed, and live guide step count.
+- Checks: UI build; browser harness skip link, guide live count and sample pressed state.
+- Not run: desktop check, VoiceOver, full Tab pass, screenshots, VD01 signoff.
+- Evidence: docs/evidence/accessibility/README.md.
 
 ## 2026-12-20: owner decisions and VD01 acceptance (Devin, branch agent/owner-decisions-2026-12-20)
 
