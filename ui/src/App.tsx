@@ -22,7 +22,7 @@ import {
   type ProviderKey,
   type VoiceModel,
 } from "./api";
-import { useFocusBack } from "./Comfort";
+import { Pop, useFocusBack } from "./Comfort";
 import { listen } from "@tauri-apps/api/event";
 import * as Collapsible from "@radix-ui/react-collapsible";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -932,15 +932,28 @@ function Library({
       <div className="hero hero-row">
         <h1>Your library</h1>
         <div className="hero-actions">
-          <button className="btn" onClick={onGalaxy}>
-            <Sparkles size={14} /> Book galaxy
-          </button>
-          <button className="btn" onClick={onAcross}>
-            <GitCompareArrows size={14} /> Across books
-          </button>
-          <button className="btn" onClick={onPapers}>
-            <FileText size={14} /> Find a paper
-          </button>
+          <Pop
+            name="Explore library"
+            label={
+              <>
+                <Sparkles size={14} /> Explore
+              </>
+            }
+          >
+            {(close) => (
+              <div className="menu">
+                <button onClick={() => (close(), onGalaxy())}>
+                  <Sparkles size={14} /> Book galaxy
+                </button>
+                <button onClick={() => (close(), onAcross())}>
+                  <GitCompareArrows size={14} /> Across books
+                </button>
+                <button onClick={() => (close(), onPapers())}>
+                  <FileText size={14} /> Find a paper
+                </button>
+              </div>
+            )}
+          </Pop>
           <button className="btn primary" onClick={add}>
             + Add a book <span className="add-sub-inline">PDF or EPUB</span>
           </button>
@@ -1496,6 +1509,7 @@ const PRESETS: Preset[] = [
 const DEFAULT_BUDGET_USD = 5;
 
 type SettingsTab = "ai" | "manga" | "you" | "voice" | "models" | "internet" | "copy" | "sync" | "plugins" | "storage" | "backups" | "privacy" | "report";
+const ADVANCED_TABS = new Set<SettingsTab>(["manga", "copy", "sync", "plugins"]);
 const SETTINGS: [string, [SettingsTab, string, LucideIcon][]][] = [
   ["AI", [["ai", "AI provider", Cpu], ["models", "Models", Package], ["manga", "Comics and pictures", Brush]]],
   ["Reading", [["you", "You and learning", UserRound], ["voice", "Voice and sound", AudioLines]]],
@@ -1543,6 +1557,7 @@ function SettingsModal({
   const [saving, setSaving] = useState(false);
   const [advanced, setAdvanced] = useState(false);
   const [tab, setTab] = useState<SettingsTab>(start);
+  const [showAdvanced, setShowAdvanced] = useState(ADVANCED_TABS.has(start));
   // What brought the learner here belongs to the page it opened.
   const problem = said === reason && tab !== start ? "" : said;
   const pane = useRef<HTMLDivElement | null>(null);
@@ -1683,23 +1698,30 @@ function SettingsModal({
               {SETTINGS.map(([group, entries]) => (
                 <div key={group} className="settings-group" role="group" aria-label={group}>
                   <p aria-hidden>{group}</p>
-                  {entries.map(([id, label, Icon]) => (
-                    <button key={id} className={tab === id ? "on" : ""} aria-current={tab === id} onClick={() => setTab(id)}>
-                      <Icon size={15} /> {label}
-                    </button>
-                  ))}
+                  {entries
+                    .filter(([id]) => showAdvanced || !ADVANCED_TABS.has(id))
+                    .map(([id, label, Icon]) => (
+                      <button key={id} className={tab === id ? "on" : ""} aria-current={tab === id} onClick={() => setTab(id)}>
+                        <Icon size={15} /> {label}
+                      </button>
+                    ))}
                   {group === "Help" && (
                     <>
                       <button disabled={saving} onClick={onGuide}>
                         <Compass size={15} /> Getting started
                       </button>
-                      <button disabled={saving} onClick={onKit}>
-                        <SwatchBook size={15} /> Component library
-                      </button>
+                      {showAdvanced && (
+                        <button disabled={saving} onClick={onKit}>
+                          <SwatchBook size={15} /> Component library
+                        </button>
+                      )}
                     </>
                   )}
                 </div>
               ))}
+              <button className="settings-more" onClick={() => setShowAdvanced((open) => !open)}>
+                {showAdvanced ? "Hide advanced settings" : "Show advanced settings"}
+              </button>
             </nav>
             <div className="settings-pane" ref={keepPlace} tabIndex={-1} role="region" aria-label={SETTINGS.flatMap(([, tabs]) => tabs).find(([t]) => t === tab)?.[1]}>
             <Broken key={tab}>

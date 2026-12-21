@@ -33,9 +33,9 @@ const GAP_ICON: Record<GapKind, LucideIcon> = {
   missing_source: BookX,
 };
 const GAP_LABEL: Record<GapKind, [string, string]> = {
-  weakness: ["Not solid yet", "Your answers or checks show it hasn't settled."],
+  weakness: ["Needs practice", "Your answers or checks show it hasn't settled."],
   prerequisite: ["Needed for later steps", "Later steps build on these, and they aren't demonstrated yet."],
-  unassessed: ["Read, not checked", "No evidence either way until you take a short check."],
+  unassessed: ["Read", "No evidence either way until you take a short check."],
   missing_source: ["Not covered by your books", "Your library has nothing on these, so the path can't teach them from a source."],
 };
 

@@ -73,6 +73,16 @@ Date: 2026-12-20. Phase: 0.8 started, A01 tester side and alpha stats built (#51
 - Checks: fmt, clippy, 8 study tests.
 - Not run: desktop day 7 flow, macOS notification, full local-model lesson, foreground active minutes, VoiceOver and keyboard by hand.
 - Evidence: docs/evidence/a02/checks.md.
+## 2026-12-20: UX clarity surgical upgrade (Devin, branch agent/ux-clarity-upgrade, issue #231)
+
+- Lesson parts now use one Options menu per part.
+- Home has two primary actions: Explore and Add a book. Galaxy, across-books and papers live in Explore.
+- User-facing mastery uses four states: Not started, Read, Needs practice, Demonstrated. Knowledge filters and legend follow them.
+- Settings hides advanced sections behind Show advanced settings.
+- Checks: UI build; browser harness Home, lesson, Knowledge and Settings.
+- Not run: desktop check, keyboard and VoiceOver, screenshots, VD01 signoff.
+- Evidence: docs/evidence/ux-clarity/README.md.
+
 ## 2026-12-20: owner decisions and VD01 acceptance (Devin, branch agent/owner-decisions-2026-12-20)
 
 - Owner approved ADR 0023: public scope boundary (all initial features before macOS 1.0, ecosystem work after 1.0, current beta Apple silicon only), TOC fallback and P0 essential additions, no commercial publisher or subscription content deals for now, current Night Chart and book-theme visuals as VD01 signoff, and the signed release path.

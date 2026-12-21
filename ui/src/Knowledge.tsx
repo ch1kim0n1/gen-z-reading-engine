@@ -20,11 +20,11 @@ const FILTERS: { key: string; states: Mastery[]; phase?: Mastery; title: string;
     key: "shaky",
     states: ["review_suggested", "developing"],
     phase: "review_suggested",
-    title: "Needs another look",
-    note: "Worth a review (was demonstrated, now shaky) or developing (not demonstrated yet).",
+    title: "Needs practice",
+    note: "Your answers or checks show this needs another look.",
   },
   { key: "read", states: ["explored"],
-    phase: "explored", title: "Read, not checked", note: "No evidence either way until you take a short check." },
+    phase: "explored", title: "Read", note: "No evidence either way until you take a short check." },
   {
     key: "known",
     states: ["demonstrated"],
@@ -86,7 +86,7 @@ export function Knowledge({
           <h1>What you know</h1>
           <p>
             {k.concepts.length > 0 && `${count(["demonstrated"])} of ${k.concepts.length} concepts demonstrated. `}Reading a lesson
-            counts as explored; only a check counts as known.
+            counts as read; only a check counts as demonstrated.
           </p>
         </div>
         <div className="hero-actions">
@@ -147,7 +147,7 @@ export function Knowledge({
       {k.concepts.length > 0 && (
         <section>
           <h2 className="shelf-name">Your sky</h2>
-          <p className="muted">Each moon shows its state: Not started, Explored, Developing, Worth a review, or Demonstrated. The filters group these states.</p>
+          <p className="muted">Each moon shows its state: Not started, Read, Needs practice, or Demonstrated. The filters group these states.</p>
           <div className="chips" role="group" aria-label="Show concepts by state">
             {FILTERS.map((f) => (
               <button
