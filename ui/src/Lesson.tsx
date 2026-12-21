@@ -1440,7 +1440,7 @@ function ChatPanel({
                         </span>
                       </Tip>
                     )}
-                    {q.page != null && (
+                    {q.verified && q.page != null && (
                       <button
                         className="badge link"
                         onClick={() => onSource(q.page)}
@@ -2703,7 +2703,7 @@ function ExplainBack({
                     <TriangleAlert size={12} /> Not found word-for-word
                   </span>
                 )}
-                {q.page != null && (
+                {q.verified && q.page != null && (
                   <button
                     className="badge link"
                     onClick={() => onSource(q.page)}
