@@ -3,6 +3,14 @@
 Date: 2026-12-20. Phase: 0.8 started, A01 tester side and alpha stats built (#51), A02 study protocol accepted and study mode built (#52). Milestone 0.7 accepted on 2026-12-20 ("Accept 0.7"), open checks in #193. Milestones 0.1 to 0.3 and 0.5 to 0.7 signed off (gates #1, #2, #3, #5, #6 and #7 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
 
 
+## 2026-12-20: README screenshots and install prompt (branch agent/readme-screenshots, issue #240)
+
+- README screenshots are new, taken from a debug build of main (1.0.0-beta.1.1) with a separate demo library and smoke keychain service: four public domain books, lessons written by the local Qwen3 4B model. The owner's library was not opened.
+- README now has an install section with a Claude Code prompt: the published beta, or a build of main. It backs up an existing library and leaves the Gatekeeper step to the person.
+- "What it will do" is now "What it does".
+- The download page (site/) keeps its old pictures, which match the published beta.1.
+- Not run: the install prompt itself in a fresh Claude Code session.
+
 ## 2026-12-20: local build version 1.0.0-beta.1.1 (branch agent/version-1.0.0-beta.1.1)
 
 - Version raised so installed builds can be told apart. It sorts after the published beta.1 and before beta.2, which stays free for the release. Nothing was published; the download page still points at beta.1.
