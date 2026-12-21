@@ -38,6 +38,14 @@ Date: 2026-12-20. Phase: 0.8 started, A01 tester side and alpha stats built (#51
 - Checks: fmt, clippy, 147 desktop tests, UI build, browser harness lesson open with Ask the book and Original text.
 - Not run: Tauri desktop smoke check, import and reopen a book, resume a lesson by keyboard, VoiceOver.
 - Evidence: docs/evidence/refactor/README.md.
+## 2026-12-20: first-run sample lesson (Devin, branch agent/213-sample-lesson, issue #213)
+
+- `ui/src/Sample.tsx` adds a saved sample lesson from The Art of War, Chapter I, with an inline source passage and a question with feedback. No AI and no network request.
+- The guide offers "Try a sample lesson" on steps 1 and 3, returns to the same step when closed, and keeps the guide open when the book dialog is cancelled or import fails.
+- The AI step states model sizes, memory needs and what leaves this Mac for local and cloud choices.
+- Checks: UI build, browser harness sample flow, source, wrong and right feedback, return to step, cancelled book dialog.
+- Not run: desktop window, keyboard-only and VoiceOver, offline capture, #53 measurements, VD01 signoff.
+- Evidence: docs/evidence/sample-lesson/README.md.
 
 ## 2026-12-20: study mode (Claude, branch agent/a02-study-mode, issue #52)
 
