@@ -46,6 +46,14 @@ Date: 2026-12-20. Phase: 0.8 started, A01 tester side and alpha stats built (#51
 - Checks: UI build, browser harness sample flow, source, wrong and right feedback, return to step, cancelled book dialog.
 - Not run: desktop window, keyboard-only and VoiceOver, offline capture, #53 measurements, VD01 signoff.
 - Evidence: docs/evidence/sample-lesson/README.md.
+## 2026-12-20: clearer pages and dialogs (Devin, branch agent/214-clearer-pages, issue #214)
+
+- Settings non-AI tabs use a secondary Done button. Note sync explains the disabled sync button and disables Create key once a key is present.
+- Knowledge uses one filter label with a legend connecting moon states, and puts accepted outside sources behind a disclosure.
+- The update dialog puts explanation and recovery details before the actions and What's new after them.
+- Checks: UI build; browser harness Knowledge, Note sync and update dialog.
+- Not run: desktop at 900 x 600, larger text, full keyboard and VoiceOver, screenshots, #53 measurement, VD01 signoff.
+- Evidence: docs/evidence/crowded-pages/README.md.
 
 ## 2026-12-20: study mode (Claude, branch agent/a02-study-mode, issue #52)
 
