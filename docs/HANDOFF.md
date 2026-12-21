@@ -2,6 +2,90 @@
 
 Date: 2026-12-20. Phase: 0.8 started, A01 tester side and alpha stats built (#51), A02 study protocol accepted and study mode built (#52). Milestone 0.7 accepted on 2026-12-20 ("Accept 0.7"), open checks in #193. Milestones 0.1 to 0.3 and 0.5 to 0.7 signed off (gates #1, #2, #3, #5, #6 and #7 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
 
+
+## 2026-12-20: merge of PRs 218 to 227 and review fixes (branch agent/merge-prs-218-227)
+
+- Study answers are no longer sent to a cloud AI for scoring; only an AI on this computer gives the second opinion, in the background (ADR 0022, nothing new is sent).
+- Report: finished versions measure no chip, memory or library size; report and stats commands run off the UI thread; the save limit holds 18 long answers.
+- `scripts/alpha-stats.py` keeps typed scores when a file is broken, keeps one study per tester and checks the new fields.
+- A failed import from the guide returns to the guide step; Create key and Choose a book keep keyboard focus.
+- Merge conflicts in alpha.rs, alpha-stats.py, study.rs tests, Guide.tsx and Lesson.tsx were resolved by keeping both sides.
+- Owner confirmed on 2026-12-20 that the decisions recorded by PR 226 (ADR 0023) are theirs.
+- Known and left: AI p50 and p95 include failed calls.
+- Not run: desktop smoke of these screens, VoiceOver, live AI scoring.
+
+## 2026-12-20: quote page resolution (Devin, branch agent/212-quote-page, issue #212)
+
+- `parse_answer` and `parse_feedback` now resolve quote pages from the matched chapter text and clear the page when the quote is not found. The lesson quote views show a page button only for verified quotes with a resolved page.
+- Tests: `cargo test -p gzre-teaching` (65 passed), `cargo clippy -p gzre-teaching --all-targets -- -D warnings`, `cargo fmt --all -- --check`, `cd ui && npm run build`.
+- Not run: desktop click-through with saved and new answers, EPUB and PDF fixtures, VoiceOver.
+- Evidence: docs/evidence/quote-pages/README.md.
+## 2026-12-20: guide errors in the dialog (Devin, branch agent/217-guide-errors, issue #217)
+
+- `ui/src/Guide.tsx` keeps guide errors local. Failed settings lookups and failed Project Gutenberg link opens show a `role="alert"` region inside the dialog with Try again and Dismiss. The step, AI choice and ready state stay.
+- The guide no longer calls the app-level `fail` handler. Closing or changing steps clears the problem, so no toast is left behind.
+- Checks: UI build; browser harness with failing `get_settings` and `open_page`; accessibility tree showed the alert and buttons; Escape closed the guide with no toast.
+- Not run: desktop retest at 900 x 600, VoiceOver by ear, full Tab loop in the desktop app.
+- Evidence: docs/evidence/guide-errors/README.md.
+## 2026-12-20: study report and blind scoring (Devin, branch agent/206-study-report, issue #206)
+
+- `study::report_section` adds the study section and JSON data line to the tester report: condition, order, dates, active minutes, item scores, written answers, app score as a second opinion, and preference.
+- `study_answer` scores written answers 0 to 2 with the configured AI after saving them. A missing or failed AI leaves the answers saved and the app score unknown.
+- `scripts/alpha-stats.py` adds the study page and writes `blind-answers.json` and `blind-answer-key.json`. Blind scores join back as the primary score; the app score stays a second opinion.
+- Checks: `cargo test -p gzre-desktop` (149 passed, 8 ignored), `python3 scripts/alpha-stats.py --check`, UI build. Report sample from the unit fixture: docs/evidence/a02/report-sample.txt.
+- Not run: saved report from a desktop test build, live AI scoring, owner blind scoring, VD01 signoff.
+- Evidence: docs/evidence/a02/report.md.
+## 2026-12-20: A03 measurements in the alpha report (Devin, branch agent/207-a03-measurements, issue #207)
+
+- `alpha_stats` records p50 and p95 AI seconds, failed calls, estimated cloud cost, first lesson seconds, visual profile switch into and out of a book, peak engine memory, library storage and Mac chip and memory.
+- The report text and JSON data line include the new measurements. `scripts/alpha-stats.py` shows them across reports in the AI and A03 tables.
+- Privacy and `docs/alpha/TESTERS.md` list the new numbers.
+- Checks: `cargo test -p gzre-desktop`, `python3 scripts/alpha-stats.py --check`, UI build.
+- Not run: saved report from a desktop test build, real visual switch timing, real failed provider call, VD01 signoff.
+- Evidence: docs/evidence/a03/README.md.
+## 2026-12-20: behavior-preserving extraction (Devin, branch agent/215-split-commands-lesson, issue #215)
+
+- Moved library listing and import commands and their helpers from `crates/desktop/src/main.rs` to `crates/desktop/src/library.rs`. Command names and handler registrations are unchanged.
+- Moved the lesson chat, source drawer, source badges and microphone button plus the shared unit context from `ui/src/Lesson.tsx` to `ui/src/LessonChat.tsx`.
+- Checks: fmt, clippy, 147 desktop tests, UI build, browser harness lesson open with Ask the book and Original text.
+- Not run: Tauri desktop smoke check, import and reopen a book, resume a lesson by keyboard, VoiceOver.
+- Evidence: docs/evidence/refactor/README.md.
+## 2026-12-20: first-run sample lesson (Devin, branch agent/213-sample-lesson, issue #213)
+
+- `ui/src/Sample.tsx` adds a saved sample lesson from The Art of War, Chapter I, with an inline source passage and a question with feedback. No AI and no network request.
+- The guide offers "Try a sample lesson" on steps 1 and 3, returns to the same step when closed, and keeps the guide open when the book dialog is cancelled or import fails.
+- The AI step states model sizes, memory needs and what leaves this Mac for local and cloud choices.
+- Checks: UI build, browser harness sample flow, source, wrong and right feedback, return to step, cancelled book dialog.
+- Not run: desktop window, keyboard-only and VoiceOver, offline capture, #53 measurements, VD01 signoff.
+- Evidence: docs/evidence/sample-lesson/README.md.
+## 2026-12-20: clearer pages and dialogs (Devin, branch agent/214-clearer-pages, issue #214)
+
+- Settings non-AI tabs use a secondary Done button. Note sync explains the disabled sync button and disables Create key once a key is present.
+- Knowledge uses one filter label with a legend connecting moon states, and puts accepted outside sources behind a disclosure.
+- The update dialog puts explanation and recovery details before the actions and What's new after them.
+- Checks: UI build; browser harness Knowledge, Note sync and update dialog.
+- Not run: desktop at 900 x 600, larger text, full keyboard and VoiceOver, screenshots, #53 measurement, VD01 signoff.
+- Evidence: docs/evidence/crowded-pages/README.md.
+## 2026-12-20: study mode checks (Devin, branch agent/208-study-checks, issue #208)
+
+- Added unit tests for the day 7 to day 10 window closing after day 10 and for the day-7 notification being due once.
+- Recorded PASS for the automated checks and NOT RUN for the five manual desktop acceptance lines in docs/evidence/a02/checks.md.
+- Checks: fmt, clippy, 8 study tests.
+- Not run: desktop day 7 flow, macOS notification, full local-model lesson, foreground active minutes, VoiceOver and keyboard by hand.
+- Evidence: docs/evidence/a02/checks.md.
+## 2026-12-20: owner decisions and VD01 acceptance (Devin, branch agent/owner-decisions-2026-12-20)
+
+- Owner approved ADR 0023: public scope boundary (all initial features before macOS 1.0, ecosystem work after 1.0, current beta Apple silicon only), TOC fallback and P0 essential additions, no commercial publisher or subscription content deals for now, current Night Chart and book-theme visuals as VD01 signoff, and the signed release path.
+- Owner authorized closing #65, #66, #68, #130, #172, #175 and #169. M01 and M04 move to completed after VD01 acceptance, 40/53 packages; gate #4 still waits owner acceptance.
+- Owner chose to prepare a release signing setup guide and a five-tester cohort pack. Keys are not available yet.
+- Owner allowed desktop manual checks on this Mac with a disposable test data folder only.
+## 2026-12-20: release signing guide and five-tester pack (Devin, branch agent/release-signing-cohort-pack)
+
+- `docs/release/SIGNING.md` lists the Apple Developer ID, notarization, production update key and release check steps without private keys in the repository.
+- `docs/alpha/COHORT.md` holds the five-tester numbering, study order, consent template and cohort log. The owner still chooses the testers.
+- `docs/BUILD.md` links the signing guide.
+- Not done: certificates and keys are not supplied; `scripts/release-macos.sh` does not call notarization or stapling yet; no cohort run.
+
 ## 2026-12-20: study mode (Claude, branch agent/a02-study-mode, issue #52)
 
 - `crates/desktop/src/study.rs` keeps the tester's progress in the setting `study-v1`. Commands: `study_view`, `study_start`, `study_answer`, `study_done`, `study_minute`, `study_text`, `study_preference`. All refuse or do nothing outside test versions (`alpha_stats::testing`).

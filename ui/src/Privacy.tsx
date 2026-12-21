@@ -214,6 +214,11 @@ export function PrivacySettings({ reason, onStorage }: { reason?: string; onStor
           copy of each drawing in its folder, and the app leaves that one alone. A deleted file can stay
           readable in free space, in Time Machine and in disk snapshots. FileVault covers the whole disk.
         </p>
+        <p>
+          On test versions, the app also counts on this computer: the Mac's chip and memory, library size on disk, peak engine memory,
+          seconds to the first lesson of a book, seconds to switch into and out of a book's look, AI p50 and p95 times, failed AI calls and
+          estimated cloud cost per kind of work. These go only into a report you save yourself.
+        </p>
         <p>The app has no account and sends no usage statistics or crash reports.</p>
         <button className="btn ghost" onClick={onStorage}>See what uses space</button>
       </section>

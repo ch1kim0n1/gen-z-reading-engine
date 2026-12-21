@@ -98,6 +98,12 @@ pub(crate) struct Run {
     pub(crate) later: Option<Vec<Answer>>,
     pub(crate) later_day: Option<String>,
     pub(crate) reminded: bool,
+    #[serde(default)]
+    pub(crate) before_day: Option<String>,
+    #[serde(default)]
+    pub(crate) after_app: Vec<Option<u8>>,
+    #[serde(default)]
+    pub(crate) later_app: Vec<Option<u8>>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -285,6 +291,9 @@ pub(crate) fn begin(
                 later: None,
                 later_day: None,
                 reminded: false,
+                before_day: None,
+                after_app: Vec::new(),
+                later_app: Vec::new(),
             })
             .collect(),
     };
@@ -309,14 +318,19 @@ pub(crate) fn answer(
     let run = &mut p.runs[index];
     let ch = chapter(&study, &run.chapter)?;
     match phase {
-        Phase::Before => run.before = Some(fit(&ch.before, answers)?),
+        Phase::Before => {
+            run.before = Some(fit(&ch.before, answers)?);
+            run.before_day = Some(day);
+        }
         Phase::After => {
             run.after = Some(fit(&ch.after, answers)?);
+            run.after_app.clear();
             run.finished = Some(day);
             run.finished_at = Some(at);
         }
         Phase::Later { .. } => {
             run.later = Some(fit(&ch.later, answers)?);
+            run.later_app.clear();
             run.later_day = Some(day);
         }
         _ => return Err("These questions are not open now.".into()),
@@ -570,13 +584,35 @@ pub(crate) fn study_start(
 }
 
 #[tauri::command]
-pub(crate) fn study_answer(
+pub(crate) async fn study_answer(
     state: State<'_, Shared>,
     index: usize,
     day: String,
     answers: Vec<Answer>,
 ) -> CmdResult<()> {
-    answer(&mut *state.storage()?, index, day, answers, now_secs())
+    let phase = {
+        let storage = state.storage()?;
+        let p = progress(&storage)?.ok_or("The study has not started.")?;
+        phases(&p.runs, today(&day)?)
+            .get(index)
+            .cloned()
+            .ok_or("No such chapter.")?
+    };
+    answer(
+        &mut *state.storage()?,
+        index,
+        day.clone(),
+        answers.clone(),
+        now_secs(),
+    )?;
+    if matches!(phase, Phase::After | Phase::Later { .. }) {
+        let shared = state.inner().clone();
+        // A local model takes a while; the tester doesn't wait for the second opinion.
+        tauri::async_runtime::spawn(async move {
+            let _ = score_written(&shared, index, &answers, &phase).await;
+        });
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -667,6 +703,373 @@ pub(crate) fn remind(app: &AppHandle, state: &Shared) -> CmdResult<()> {
         .body("Open Settings, then Test and report, to answer them.")
         .show()
         .map_err(err)
+}
+
+fn condition_name(c: Condition) -> &'static str {
+    match c {
+        Condition::Reading => "reading",
+        Condition::Summary => "summary",
+        Condition::Lesson => "lesson",
+    }
+}
+
+fn phase_name(p: &Phase) -> &'static str {
+    match p {
+        Phase::Locked { .. } => "locked",
+        Phase::Before => "before",
+        Phase::Studying => "studying",
+        Phase::After => "after",
+        Phase::Waiting { .. } => "waiting",
+        Phase::Later { .. } => "later",
+        Phase::Complete => "complete",
+        Phase::Missed => "missed",
+    }
+}
+
+#[derive(Serialize)]
+struct ReportWritten {
+    index: usize,
+    kind: &'static str,
+    prompt: String,
+    answer: String,
+    app_score: Option<u8>,
+}
+
+#[derive(Serialize)]
+struct ReportTest {
+    items: Vec<Option<u8>>,
+    written: Vec<ReportWritten>,
+}
+
+#[derive(Serialize)]
+struct ReportDates {
+    before: Option<String>,
+    finished: Option<String>,
+    later: Option<String>,
+}
+
+#[derive(Serialize)]
+struct ReportRun {
+    order: usize,
+    chapter: String,
+    title: String,
+    condition: Condition,
+    phase: &'static str,
+    minutes: u32,
+    studied: bool,
+    dates: ReportDates,
+    before: Option<ReportTest>,
+    after: Option<ReportTest>,
+    later: Option<ReportTest>,
+}
+
+#[derive(Serialize)]
+struct StudyReport {
+    testing: bool,
+    tester: Option<u8>,
+    consented: Option<String>,
+    preference: Option<String>,
+    runs: Vec<ReportRun>,
+}
+
+fn report_test(questions: &[Question], answers: &[Answer], app: &[Option<u8>]) -> ReportTest {
+    let mut items = Vec::with_capacity(questions.len());
+    let mut written = Vec::new();
+    for (i, (q, a)) in questions.iter().zip(answers).enumerate() {
+        let app_score = app.get(i).copied().flatten();
+        match (q, a) {
+            (Question::Choice { answer, .. }, Answer::Choice(n)) => {
+                items.push(Some(u8::from(n == answer)));
+            }
+            (Question::Apply { prompt, .. }, Answer::Text(text)) => {
+                items.push(app_score);
+                written.push(ReportWritten {
+                    index: i,
+                    kind: "apply",
+                    prompt: prompt.clone(),
+                    answer: text.clone(),
+                    app_score,
+                });
+            }
+            (Question::Explain { prompt, .. }, Answer::Text(text)) => {
+                items.push(app_score);
+                written.push(ReportWritten {
+                    index: i,
+                    kind: "explain",
+                    prompt: prompt.clone(),
+                    answer: text.clone(),
+                    app_score,
+                });
+            }
+            _ => items.push(None),
+        }
+    }
+    ReportTest { items, written }
+}
+
+fn item_text(items: &[Option<u8>]) -> String {
+    items
+        .iter()
+        .map(|s| s.map_or("?".to_string(), |n| n.to_string()))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn written_text(test: &ReportTest, heading: &str, out: &mut String) {
+    if test.written.is_empty() {
+        *out += &format!("- Written answers {heading}: none\n");
+        return;
+    }
+    *out += &format!("- Written answers {heading}:\n");
+    for w in &test.written {
+        let app = w
+            .app_score
+            .map_or("not scored".to_string(), |n| n.to_string());
+        *out += &format!(
+            "  - Question {} ({}): {}\n    Answer: {}\n    App score (second opinion): {}\n",
+            w.index + 1,
+            w.kind,
+            w.prompt,
+            w.answer,
+            app
+        );
+    }
+}
+
+/// The study section of the tester's report: readable lines, then once as data.
+pub(crate) fn report_section(storage: &Storage, day: &str) -> CmdResult<String> {
+    let testing = alpha_stats::testing();
+    let study = study();
+    let p = progress(storage)?;
+    let report = match &p {
+        None => StudyReport {
+            testing,
+            tester: None,
+            consented: None,
+            preference: None,
+            runs: Vec::new(),
+        },
+        Some(p) => {
+            let today = today(day)?;
+            let runs = p
+                .runs
+                .iter()
+                .zip(phases(&p.runs, today))
+                .enumerate()
+                .map(|(i, (r, phase))| {
+                    let ch = chapter(&study, &r.chapter)?;
+                    Ok(ReportRun {
+                        order: i + 1,
+                        chapter: r.chapter.clone(),
+                        title: ch.title.clone(),
+                        condition: r.condition,
+                        phase: phase_name(&phase),
+                        minutes: r.minutes,
+                        studied: r.studied,
+                        dates: ReportDates {
+                            before: r.before_day.clone(),
+                            finished: r.finished.clone(),
+                            later: r.later_day.clone(),
+                        },
+                        before: r.before.as_ref().map(|a| report_test(&ch.before, a, &[])),
+                        after: r
+                            .after
+                            .as_ref()
+                            .map(|a| report_test(&ch.after, a, &r.after_app)),
+                        later: r
+                            .later
+                            .as_ref()
+                            .map(|a| report_test(&ch.later, a, &r.later_app)),
+                    })
+                })
+                .collect::<CmdResult<Vec<_>>>()?;
+            StudyReport {
+                testing,
+                tester: Some(p.tester),
+                consented: Some(p.consented.clone()),
+                preference: p.preference.clone(),
+                runs,
+            }
+        }
+    };
+    let mut out =
+        String::from("Study (three chapters, each learnt one way, test versions only):\n");
+    if report.tester.is_none() {
+        out += "- Not started.\n";
+    } else {
+        out += &format!("- Tester: {}\n", report.tester.unwrap_or(0));
+        out += &format!(
+            "- Consented: {}\n",
+            report.consented.as_deref().unwrap_or("not recorded")
+        );
+        out += &format!(
+            "- Preference answer: {}\n",
+            report
+                .preference
+                .as_deref()
+                .filter(|t| !t.trim().is_empty())
+                .unwrap_or("not given")
+        );
+        for r in &report.runs {
+            out += &format!(
+                "\nOrder {} of 3: Chapter {} - {}\n",
+                r.order, r.chapter, r.title
+            );
+            out += &format!("- Condition: {}\n", condition_name(r.condition));
+            out += &format!("- Status: {}\n", r.phase);
+            out += &format!(
+                "- Dates: before {}; right after {}; seven days later {}\n",
+                r.dates.before.as_deref().unwrap_or("not taken"),
+                r.dates.finished.as_deref().unwrap_or("not taken"),
+                r.dates.later.as_deref().unwrap_or("not taken")
+            );
+            out += &format!("- Active minutes: {}\n", r.minutes);
+            match &r.before {
+                Some(t) => out += &format!("- Before item scores: {}\n", item_text(&t.items)),
+                None => out += "- Before item scores: not taken\n",
+            }
+            match &r.after {
+                Some(t) => {
+                    out += &format!("- Right after item scores: {}\n", item_text(&t.items));
+                    written_text(t, "right after", &mut out);
+                }
+                None => {
+                    out += "- Right after item scores: not taken\n- Written answers right after: not taken\n"
+                }
+            }
+            match &r.later {
+                Some(t) => {
+                    out += &format!("- Seven days later item scores: {}\n", item_text(&t.items));
+                    written_text(t, "seven days later", &mut out);
+                }
+                None => {
+                    out += "- Seven days later item scores: not taken\n- Written answers seven days later: not taken\n"
+                }
+            }
+        }
+    }
+    out += "\nStudy as data (the same, for the summary script):\n";
+    out += &serde_json::to_string(&report).map_err(err)?;
+    out.push('\n');
+    Ok(out)
+}
+
+fn score_prompt(q: &Question, answer: &str, source: &str) -> Option<String> {
+    let (prompt, rubric) = match q {
+        Question::Apply { prompt, rubric } | Question::Explain { prompt, rubric } => {
+            (prompt, rubric)
+        }
+        Question::Choice { .. } => return None,
+    };
+    let levels = ["0", "1", "2"]
+        .iter()
+        .filter_map(|k| rubric.get(*k).map(|v| format!("{k}: {v}")))
+        .collect::<Vec<_>>()
+        .join("\n");
+    Some(format!(
+        r#"Score one written answer against a fixed rubric. Give only 0, 1 or 2. Judge against the rubric and the chapter text, not outside knowledge. Reply with JSON only: {{"score": 0, "why": "one short sentence"}}
+
+Question: {prompt}
+
+Rubric:
+{levels}
+
+The learner's answer:
+"""{answer}"""
+
+CHAPTER TEXT:
+{source}"#
+    ))
+}
+
+fn parse_score(output: &str) -> Option<u8> {
+    let text = match output.rfind("</think>") {
+        Some(end) => &output[end + "</think>".len()..],
+        None => output,
+    };
+    let start = text.find('{')?;
+    let end = text.rfind('}')?;
+    if end < start {
+        return None;
+    }
+    let value: serde_json::Value = serde_json::from_str(&text[start..=end]).ok()?;
+    let raw = value.get("score")?;
+    let score = raw.as_u64().or_else(|| {
+        raw.as_f64()
+            .filter(|f| f.fract() == 0.0 && *f >= 0.0)
+            .map(|f| f as u64)
+    })?;
+    (score <= 2).then_some(score as u8)
+}
+
+async fn score_written(
+    state: &Shared,
+    index: usize,
+    answers: &[Answer],
+    phase: &Phase,
+) -> CmdResult<()> {
+    let (book_id, prompts) = {
+        let storage = state.storage()?;
+        let p = progress(&storage)?.ok_or("The study has not started.")?;
+        let run = p.runs.get(index).ok_or("No such chapter.")?;
+        let study = study();
+        let ch = chapter(&study, &run.chapter)?;
+        let questions = match phase {
+            Phase::After => &ch.after,
+            Phase::Later { .. } => &ch.later,
+            _ => return Ok(()),
+        };
+        let record = load(&storage, &p.book_id)?;
+        let at = *book_chapters(&storage, &p.book_id)
+            .get(&run.chapter)
+            .ok_or("The study's book is missing a chapter.")?;
+        let chapter = gzre_teaching::chapters(&record.toc, record.page_or_chapter_count)
+            .into_iter()
+            .find(|c| c.index == at)
+            .ok_or("The study's book is missing a chapter.")?;
+        let source = gzre_teaching::chapter_text(&record.units, &chapter);
+        let prompts = questions
+            .iter()
+            .zip(answers)
+            .map(|(q, a)| match a {
+                Answer::Text(text) => score_prompt(q, text, &source),
+                Answer::Choice(_) => None,
+            })
+            .collect::<Vec<_>>();
+        (p.book_id, prompts)
+    };
+    let mut scores = vec![None; prompts.len()];
+    for (i, prompt) in prompts.into_iter().enumerate() {
+        let Some(prompt) = prompt else {
+            continue;
+        };
+        let shared = Arc::clone(state);
+        let book = book_id.clone();
+        let out = tauri::async_runtime::spawn_blocking(move || {
+            generate(&shared, &[&book], "study-score", prompt, 256)
+        })
+        .await
+        .map_err(err)?;
+        if let Ok(out) = out {
+            scores[i] = parse_score(&out);
+        }
+    }
+    if scores.iter().all(Option::is_none) {
+        return Ok(());
+    }
+    let mut storage = state.storage()?;
+    let Some(mut p) = progress(&storage)? else {
+        return Ok(());
+    };
+    let Some(run) = p.runs.get_mut(index) else {
+        return Ok(());
+    };
+    match phase {
+        Phase::After => run.after_app = scores,
+        Phase::Later { .. } => run.later_app = scores,
+        _ => return Ok(()),
+    }
+    save(&mut storage, &p)
 }
 
 #[cfg(test)]
@@ -866,6 +1269,124 @@ mod tests {
                 .tester,
             5
         );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn the_report_has_the_study_section_and_data() {
+        let (dir, mut s) = fixture("report");
+        let study = study();
+        let p = begin(&mut s, 1, "book".into(), "2026-12-20".into()).unwrap();
+        let first = chapter(&study, &p.runs[0].chapter).unwrap();
+        answer(&mut s, 0, "2026-12-20".into(), all(&first.before), 0).unwrap();
+        minute(&mut s, 0, "2026-12-20").unwrap();
+        minute(&mut s, 0, "2026-12-20").unwrap();
+        done(&mut s, 0, "2026-12-20".into()).unwrap();
+        answer(&mut s, 0, "2026-12-20".into(), all(&first.after), 1_000).unwrap();
+        {
+            let mut p = progress(&s).unwrap().unwrap();
+            p.runs[0].after_app = vec![None, None, None, Some(2), Some(1), None];
+            p.preference = Some("The lesson helped most.".into());
+            save(&mut s, &p).unwrap();
+        }
+        let text = report_section(&s, "2026-12-21").unwrap();
+        assert!(text.contains("- Tester: 1\n"));
+        assert!(text.contains("Order 1 of 3: Chapter I - Laying Plans\n"));
+        assert!(text.contains("- Condition: reading\n"));
+        assert!(text.contains("- Status: waiting\n"));
+        assert!(text.contains(
+            "- Dates: before 2026-12-20; right after 2026-12-20; seven days later not taken\n"
+        ));
+        assert!(text.contains("- Active minutes: 2\n"));
+        assert!(text.contains("- Before item scores: 1, 1, 1\n"));
+        assert!(text.contains("- Right after item scores: 1, 1, 1, 2, 1, ?\n"));
+        assert!(text.contains("Question 4 (apply):"));
+        assert!(text.contains("App score (second opinion): 2\n"));
+        assert!(text.contains("- Seven days later item scores: not taken\n"));
+        assert!(text.contains("- Preference answer: The lesson helped most.\n"));
+        let data = text.lines().last().unwrap();
+        let value: serde_json::Value = serde_json::from_str(data).unwrap();
+        assert_eq!(value["tester"], 1);
+        assert_eq!(value["runs"][0]["condition"], "reading");
+        assert_eq!(
+            value["runs"][0]["before"]["items"],
+            serde_json::json!([1, 1, 1])
+        );
+        assert_eq!(value["runs"][0]["after"]["written"][0]["app_score"], 2);
+
+        let (dir2, mut early) = fixture("report-early");
+        begin(&mut early, 2, "book".into(), "2026-12-20".into()).unwrap();
+        let text = report_section(&early, "2026-12-20").unwrap();
+        assert!(text.contains("- Status: before\n"));
+        assert!(text.contains("- Before item scores: not taken\n"));
+        assert!(text.contains("- Right after item scores: not taken\n"));
+        let _ = std::fs::remove_dir_all(dir);
+        let _ = std::fs::remove_dir_all(dir2);
+    }
+
+    #[test]
+    fn written_answer_scoring_prompt_and_parse() {
+        let study = study();
+        let ch = &study.chapters[0];
+        let q = &ch.after[3];
+        let prompt = score_prompt(
+            q,
+            "Compare both sides first.",
+            "All warfare is based on deception.",
+        )
+        .unwrap();
+        assert!(prompt.contains("0: "));
+        assert!(prompt.contains("2: "));
+        assert!(prompt.contains("Compare both sides first."));
+        assert_eq!(parse_score(r#"{"score": 2, "why": "clear"}"#), Some(2));
+        assert_eq!(parse_score("```json\n{\"score\": 1}\n```"), Some(1));
+        assert_eq!(parse_score(r#"{"score": 3}"#), None);
+        assert_eq!(parse_score("not json"), None);
+        assert!(score_prompt(&ch.before[0], "x", "y").is_none());
+    }
+
+    #[test]
+    fn the_seven_day_test_closes_after_day_ten() {
+        let (dir, mut s) = fixture("late");
+        let study = study();
+        let p = begin(&mut s, 1, "book".into(), "2026-12-20".into()).unwrap();
+        let ch = chapter(&study, &p.runs[0].chapter).unwrap();
+        answer(&mut s, 0, "2026-12-20".into(), all(&ch.before), 0).unwrap();
+        done(&mut s, 0, "2026-12-20".into()).unwrap();
+        answer(&mut s, 0, "2026-12-20".into(), all(&ch.after), 1_000).unwrap();
+        let phase = |day: &str| {
+            phases(&progress(&s).unwrap().unwrap().runs, today(day).unwrap())[0].clone()
+        };
+        assert_eq!(
+            phase("2026-12-30"),
+            Phase::Later {
+                until: "2026-12-30".into()
+            }
+        );
+        assert_eq!(phase("2026-12-31"), Phase::Missed);
+        assert!(answer(&mut s, 0, "2026-12-31".into(), all(&ch.later), 0).is_err());
+        let v = view(&s, "2026-12-31", true).unwrap();
+        assert_eq!(v.runs[0].phase, Phase::Missed);
+        assert!(v.runs[0].questions.is_empty());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn the_day_seven_notification_is_due_once() {
+        let (dir, mut s) = fixture("due-once");
+        let study = study();
+        let p = begin(&mut s, 1, "book".into(), "2026-12-20".into()).unwrap();
+        let ch = chapter(&study, &p.runs[0].chapter).unwrap();
+        answer(&mut s, 0, "2026-12-20".into(), all(&ch.before), 0).unwrap();
+        done(&mut s, 0, "2026-12-20".into()).unwrap();
+        answer(&mut s, 0, "2026-12-20".into(), all(&ch.after), 1_000).unwrap();
+        let mut p = progress(&s).unwrap().unwrap();
+        assert!(due(&p, 1_000 + 7 * 86_400).is_empty());
+        assert_eq!(due(&p, 1_000 + 7 * 86_400 + 3_600), vec![0]);
+        p.runs[0].reminded = true;
+        assert!(due(&p, 1_000 + 7 * 86_400 + 3_600).is_empty());
+        p.runs[0].reminded = false;
+        assert!(due(&p, 1_000 + 10 * 86_400).is_empty());
         let _ = std::fs::remove_dir_all(dir);
     }
 

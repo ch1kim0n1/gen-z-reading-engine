@@ -12,6 +12,7 @@ use super::*;
 const COUNTS: &str = "tester-stats-v1";
 // Apart from the counts: an AI call writes from its own connection.
 const RUNS: &str = "tester-ai-v1";
+const VISUAL: &str = "tester-visual-v1";
 const KEEP_DAYS: usize = 120;
 const KEEP_RUNS: usize = 300;
 
@@ -174,6 +175,10 @@ pub(crate) struct Run {
     /// Memory the engines on this computer used after the answer.
     memory_mb: Option<u64>,
     at: u64,
+    #[serde(default)]
+    failed: bool,
+    #[serde(default)]
+    cost_microusd: i64,
 }
 
 /// The name of a model from the app's list, from the path of its file.
@@ -215,6 +220,7 @@ pub(crate) fn memory_mb(pids: &[u32]) -> Option<u64> {
 }
 
 /// Notes one AI answer on a test version. Never fails the answer.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn note_run(
     storage: &mut Storage,
     task: &str,
@@ -223,6 +229,7 @@ pub(crate) fn note_run(
     tokens: i64,
     engine_ms: f64,
     memory_mb: Option<u64>,
+    cost_microusd: i64,
 ) {
     if !testing() {
         return;
@@ -236,13 +243,72 @@ pub(crate) fn note_run(
             .then(|| tenth(tokens as f64 / (engine_ms / 1000.0))),
         memory_mb,
         at: now(),
+        failed: false,
+        cost_microusd,
     };
+    push_run(storage, run);
+}
+
+/// Notes an AI answer that failed, with the time it took before the error.
+pub(crate) fn note_failure(
+    storage: &mut Storage,
+    task: &str,
+    local_model: Option<&str>,
+    started: std::time::Instant,
+    memory_mb: Option<u64>,
+) {
+    if !testing() {
+        return;
+    }
+    let run = Run {
+        task: task.chars().take(40).collect(),
+        local: local_model.is_some(),
+        model: local_model.map_or("a cloud provider".into(), model_name),
+        seconds: tenth(started.elapsed().as_secs_f64()),
+        tokens_per_second: None,
+        memory_mb,
+        at: now(),
+        failed: true,
+        cost_microusd: 0,
+    };
+    push_run(storage, run);
+}
+
+fn push_run(storage: &mut Storage, run: Run) {
     // shortcut: two answers finishing at once can drop one run; fine for alpha stats.
     let mut runs: Vec<Run> = storage.setting(RUNS).ok().flatten().unwrap_or_default();
     runs.push(run);
     let extra = runs.len().saturating_sub(KEEP_RUNS);
     runs.drain(..extra);
     let _ = storage.set_setting(RUNS, &runs);
+}
+
+#[derive(Serialize, Deserialize, Default)]
+#[serde(default)]
+struct Visual {
+    into: Vec<f64>,
+    out: Vec<f64>,
+}
+
+fn note_visual(storage: &mut Storage, into: bool, seconds: f64) -> CmdResult<()> {
+    if !testing() || !seconds.is_finite() || !(0.0..=120.0).contains(&seconds) {
+        return Ok(());
+    }
+    let mut visual: Visual = storage.setting(VISUAL).map_err(err)?.unwrap_or_default();
+    let list = if into {
+        &mut visual.into
+    } else {
+        &mut visual.out
+    };
+    list.push((seconds * 100.0).round() / 100.0);
+    let extra = list.len().saturating_sub(100);
+    list.drain(..extra);
+    storage.set_setting(VISUAL, &visual).map_err(err)
+}
+
+#[tauri::command]
+pub(crate) fn tester_visual(state: State<'_, Shared>, into: bool, seconds: f64) -> CmdResult<()> {
+    note_visual(&mut *state.storage()?, into, seconds)
 }
 
 #[derive(Serialize, Debug)]
@@ -260,11 +326,21 @@ pub(crate) struct AiTask {
     local: bool,
     model: String,
     runs: usize,
-    /// Middle values, so one cold start doesn't decide.
+    /// Median and 95th percentile seconds, so one cold start doesn't decide.
     seconds: f64,
+    p95_seconds: f64,
+    failed: usize,
+    /// Total estimated cloud cost, from the app's own cost estimate.
+    cost_microusd: i64,
     tokens_per_second: Option<f64>,
     /// The most seen.
     memory_mb: Option<u64>,
+}
+
+#[derive(Serialize, Debug)]
+pub(crate) struct Hardware {
+    chip: String,
+    memory_gb: f64,
 }
 
 #[derive(Serialize, Debug)]
@@ -275,6 +351,12 @@ pub(crate) struct StatsView {
     days: Vec<(String, Day)>,
     total: Day,
     ai: Vec<AiTask>,
+    first_lesson_seconds: Option<u64>,
+    peak_memory_mb: Option<u64>,
+    library_bytes: Option<u64>,
+    hardware: Hardware,
+    visual_in: Vec<f64>,
+    visual_out: Vec<f64>,
 }
 
 fn task_label(task: &str) -> String {
@@ -291,23 +373,44 @@ fn task_label(task: &str) -> String {
         "comic-cast" | "comic" => "Writing a comic".into(),
         "ask" => "Answering a question".into(),
         "grade" => "Checking an answer".into(),
+        "study-score" => "Scoring a study answer".into(),
         other => format!("Other ({other})"),
     }
 }
 
-fn middle(mut values: Vec<f64>) -> Option<f64> {
-    values.sort_by(f64::total_cmp);
-    let n = values.len();
-    match n {
-        0 => None,
-        _ if n % 2 == 1 => Some(values[n / 2]),
-        _ => Some((values[n / 2 - 1] + values[n / 2]) / 2.0),
+fn percentile(values: &[f64], p: f64) -> Option<f64> {
+    let mut values: Vec<f64> = values.iter().copied().filter(|v| v.is_finite()).collect();
+    if values.is_empty() {
+        return None;
     }
+    values.sort_by(f64::total_cmp);
+    let rank = p.clamp(0.0, 1.0) * (values.len() - 1) as f64;
+    let lo = rank.floor() as usize;
+    let hi = rank.ceil() as usize;
+    Some(if lo == hi {
+        values[lo]
+    } else {
+        values[lo] + (values[hi] - values[lo]) * (rank - lo as f64)
+    })
 }
 
+fn middle(values: Vec<f64>) -> Option<f64> {
+    percentile(&values, 0.5)
+}
+
+#[cfg(test)]
 fn view(storage: &Storage, testing: bool) -> CmdResult<StatsView> {
+    view_at(storage, testing, None)
+}
+
+fn view_at(
+    storage: &Storage,
+    testing: bool,
+    data_dir: Option<&std::path::Path>,
+) -> CmdResult<StatsView> {
     let counts: Counts = storage.setting(COUNTS).map_err(err)?.unwrap_or_default();
     let runs: Vec<Run> = storage.setting(RUNS).map_err(err)?.unwrap_or_default();
+    let visual: Visual = storage.setting(VISUAL).map_err(err)?.unwrap_or_default();
     let journey = alpha::STEPS
         .iter()
         .map(|&(step, label)| Journey {
@@ -332,34 +435,88 @@ fn view(storage: &Storage, testing: bool) -> CmdResult<StatsView> {
     }
     let ai = groups
         .into_iter()
-        .map(|((task, local, model), runs)| AiTask {
-            label: task_label(&task),
-            task,
-            local,
-            model,
-            runs: runs.len(),
-            seconds: middle(runs.iter().map(|r| r.seconds).collect()).unwrap_or(0.0),
-            tokens_per_second: middle(runs.iter().filter_map(|r| r.tokens_per_second).collect()),
-            memory_mb: runs.iter().filter_map(|r| r.memory_mb).max(),
+        .map(|((task, local, model), runs)| {
+            let seconds: Vec<f64> = runs.iter().map(|r| r.seconds).collect();
+            let p50 = percentile(&seconds, 0.5).unwrap_or(0.0);
+            AiTask {
+                label: task_label(&task),
+                task,
+                local,
+                model,
+                runs: runs.len(),
+                seconds: p50,
+                p95_seconds: percentile(&seconds, 0.95).unwrap_or(p50),
+                failed: runs.iter().filter(|r| r.failed).count(),
+                cost_microusd: runs.iter().map(|r| r.cost_microusd).sum(),
+                tokens_per_second: middle(
+                    runs.iter().filter_map(|r| r.tokens_per_second).collect(),
+                ),
+                memory_mb: runs.iter().filter_map(|r| r.memory_mb).max(),
+            }
         })
         .collect();
+    // Finished versions don't measure the Mac.
+    let (chip, memory_gb) = if testing {
+        let hw = gzre_inference::HardwareProfile::detect();
+        let chip = if hw.cpu_brand.trim().is_empty() || hw.cpu_brand == "unknown" {
+            format!("{} CPU", hw.arch)
+        } else {
+            hw.cpu_brand
+        };
+        let gb = hw.total_memory_bytes as f64 / 1024f64.powi(3);
+        (chip, (gb * 10.0).round() / 10.0)
+    } else {
+        (String::new(), 0.0)
+    };
+    let peak_memory_mb = runs.iter().filter_map(|r| r.memory_mb).max();
+    let first_lesson_seconds = counts
+        .firsts
+        .get(&Step::Book)
+        .zip(counts.firsts.get(&Step::Lesson))
+        .and_then(|(book, lesson)| lesson.checked_sub(*book));
     Ok(StatsView {
         testing,
         journey,
         days: counts.days.into_iter().collect(),
         total,
         ai,
+        first_lesson_seconds,
+        peak_memory_mb,
+        library_bytes: data_dir
+            .filter(|_| testing)
+            .map(crate::space::library_bytes),
+        hardware: Hardware { chip, memory_gb },
+        visual_in: visual.into,
+        visual_out: visual.out,
     })
 }
 
+/// Off the UI thread: it reads the chip and walks the library's files.
 #[tauri::command]
-pub(crate) fn tester_stats(state: State<'_, Shared>) -> CmdResult<StatsView> {
-    view(&*state.storage()?, testing())
+pub(crate) async fn tester_stats(state: State<'_, Shared>) -> CmdResult<StatsView> {
+    let shared = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        view_at(&*shared.storage()?, testing(), Some(shared.data_dir()))
+    })
+    .await
+    .map_err(err)?
+}
+
+fn range_text(values: &[f64]) -> String {
+    let p50 = percentile(values, 0.5);
+    let p95 = percentile(values, 0.95);
+    match (p50, p95) {
+        (Some(a), Some(b)) => format!("{a:.2} s p50, {b:.2} s p95"),
+        _ => "not measured".into(),
+    }
 }
 
 /// The stats as report lines, then once as data for the summary script.
-pub(crate) fn report_section(storage: &Storage) -> CmdResult<String> {
-    let v = view(storage, testing())?;
+pub(crate) fn report_section(
+    storage: &Storage,
+    data_dir: Option<&std::path::Path>,
+) -> CmdResult<String> {
+    let v = view_at(storage, testing(), data_dir)?;
     let t = &v.total;
     let mut out = String::from("Stats (counted on this computer, test versions only):\n");
     out += &format!(
@@ -388,7 +545,34 @@ pub(crate) fn report_section(storage: &Storage) -> CmdResult<String> {
         ""
     };
     out += &reached.join(";");
-    out += "\n\nAI (middle seconds per answer, tokens per second, most memory):\n";
+    if v.testing {
+        out += "\nA03 measurements (counted on this computer, test versions only):\n";
+        out += &format!(
+            "- Mac: {}, {:.1} GB memory\n",
+            v.hardware.chip, v.hardware.memory_gb
+        );
+        out += &format!(
+            "- Library storage on disk: {}\n",
+            v.library_bytes
+                .map_or("?".into(), |b| format!("{:.1} MB", b as f64 / 1_048_576.0))
+        );
+        out += &format!(
+            "- Peak engine memory: {}\n",
+            v.peak_memory_mb
+                .map_or("not measured".into(), |m| format!("{m} MB"))
+        );
+        out += &format!(
+            "- Seconds to the first lesson of a book: {}\n",
+            v.first_lesson_seconds
+                .map_or("not measured".into(), |s| format!("{s} s"))
+        );
+        out += &format!(
+            "- Visual profile switch: into {}; out {}\n",
+            range_text(&v.visual_in),
+            range_text(&v.visual_out)
+        );
+    }
+    out += "\nAI (p50 and p95 seconds, failures, estimated cloud cost, tokens per second, most memory):\n";
     if v.ai.is_empty() {
         out += "- none yet\n";
     }
@@ -399,8 +583,14 @@ pub(crate) fn report_section(storage: &Storage) -> CmdResult<String> {
         let memory = a.memory_mb.map_or("?".into(), |m| format!("{m} MB"));
         let runs = if a.runs == 1 { "run" } else { "runs" };
         out += &format!(
-            "- {}, {}: {} {runs}, {:.1} s, {speed} tokens/s, {memory}\n",
-            a.label, a.model, a.runs, a.seconds
+            "- {}, {}: {} {runs}, p50 {:.1} s, p95 {:.1} s, failed {}, cost ${:.4}, {speed} tokens/s, {memory}\n",
+            a.label,
+            a.model,
+            a.runs,
+            a.seconds,
+            a.p95_seconds,
+            a.failed,
+            a.cost_microusd as f64 / 1_000_000.0
         );
     }
     out += "\nStats as data (the same, for the summary script):\n";
@@ -476,6 +666,8 @@ mod tests {
             tokens_per_second: speed,
             memory_mb: Some(3000),
             at: 1,
+            failed: false,
+            cost_microusd: 0,
         };
         s.set_setting(
             RUNS,
@@ -493,7 +685,31 @@ mod tests {
             (a.runs, a.seconds, a.tokens_per_second, a.memory_mb),
             (3, 70.0, Some(21.0), Some(3000))
         );
+        assert_eq!((a.p95_seconds, a.failed, a.cost_microusd), (79.0, 0, 0));
         assert_eq!(a.label, "Building a lesson");
+    }
+
+    #[test]
+    fn failures_and_cost_are_counted_per_task() {
+        let mut s = open();
+        let run = |seconds, failed, cost| Run {
+            task: "lesson".into(),
+            local: false,
+            model: "a cloud provider".into(),
+            seconds,
+            tokens_per_second: None,
+            memory_mb: None,
+            at: 1,
+            failed,
+            cost_microusd: cost,
+        };
+        s.set_setting(RUNS, &vec![run(1.0, false, 1_000_000), run(2.0, true, 0)])
+            .unwrap();
+        let v = view(&s, true).unwrap();
+        let a = &v.ai[0];
+        assert_eq!((a.runs, a.failed, a.cost_microusd), (2, 1, 1_000_000));
+        let text = report_section(&s, None).unwrap();
+        assert!(text.contains("2 runs, p50 1.5 s, p95 1.9 s, failed 1, cost $1.0000"));
     }
 
     #[test]
@@ -501,11 +717,19 @@ mod tests {
         let mut s = open();
         count(&mut s, Event::Session, "2026-12-20".into(), 0, true).unwrap();
         count(&mut s, Event::Book, "2026-12-20".into(), 120, true).unwrap();
-        let text = report_section(&s).unwrap();
-        assert!(text.contains("- Minutes from the first start to: added a book: 2\n"));
+        count(&mut s, Event::Lesson, "2026-12-20".into(), 180, true).unwrap();
+        note_visual(&mut s, true, 0.25).unwrap();
+        note_visual(&mut s, false, 0.5).unwrap();
+        let text = report_section(&s, None).unwrap();
+        assert!(text.contains("- Minutes from the first start to: added a book: 2"));
+        assert!(text.contains("- Seconds to the first lesson of a book: 60 s\n"));
+        assert!(text.contains(
+            "- Visual profile switch: into 0.25 s p50, 0.25 s p95; out 0.50 s p50, 0.50 s p95\n"
+        ));
         assert!(text.contains("- none yet\n"));
         let data = text.lines().last().unwrap();
         let back: serde_json::Value = serde_json::from_str(data).unwrap();
         assert_eq!(back["total"]["books"], 1);
+        assert_eq!(back["visual_in"], serde_json::json!([0.25]));
     }
 }

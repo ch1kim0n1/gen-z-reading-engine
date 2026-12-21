@@ -11,6 +11,7 @@ mod discover;
 mod graph;
 mod install;
 mod knowledge;
+mod library;
 mod manga;
 mod mastery;
 mod models;
@@ -56,6 +57,7 @@ use gzre_storage::{
 use gzre_teaching::{
     Answer, Chapter, ChapterPlan, Lesson, MAX_SOURCE_CHARS, ReviewItem, chapter_text, chapters,
 };
+use library::{book_progress, format_name};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
@@ -328,217 +330,6 @@ fn set_asset_quota(state: State<'_, Shared>, limit: u64) -> CmdResult<AssetUsage
 }
 
 // ---------------------------------------------------------------- library
-
-#[derive(Serialize)]
-struct BookCard {
-    id: String,
-    title: String,
-    creators: Vec<String>,
-    pages: usize,
-    /// "pdf" or "epub".
-    format: &'static str,
-    /// Any concept read or position saved.
-    started: bool,
-    /// Every teachable chapter mapped and every concept complete.
-    finished: bool,
-    /// Share of the book's concepts complete, 0 to 1 (estimated while some
-    /// chapters are not mapped yet).
-    progress: f32,
-    /// Concepts complete.
-    passed: usize,
-    /// Concepts in the book: exact once every chapter is mapped, else an
-    /// estimate (see `estimated`); 0 when no chapter is mapped yet.
-    concepts: usize,
-    estimated: bool,
-    /// A scanned book whose pages OCR is still reading: [done, total].
-    scanning: Option<[usize; 2]>,
-    /// Set on import when the same file (same bytes) was already in the library.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    duplicate: bool,
-    collections: Vec<String>,
-    tags: Vec<String>,
-    /// Other editions of the same work in the library (same title and author).
-    editions: usize,
-    /// The original file was removed; lessons, notes and text were kept.
-    source_removed: bool,
-}
-
-fn format_name(format: BookFormat) -> &'static str {
-    match format {
-        BookFormat::Pdf => "pdf",
-        BookFormat::Epub => "epub",
-    }
-}
-
-#[tauri::command]
-fn books(state: State<'_, Shared>) -> CmdResult<Vec<BookCard>> {
-    let storage = state.storage()?;
-    let mut cards = Vec::new();
-    let entries = list_books(&storage).map_err(err)?;
-    let edition =
-        |e: &gzre_library::LibraryEntry| gzre_library::edition_group_key(&e.title, &e.creators);
-    for entry in entries.iter().cloned() {
-        let source_removed = load_book(&storage, &entry.record_id)
-            .ok()
-            .flatten()
-            .is_some_and(|b| b.source_unavailable);
-        let editions = entries
-            .iter()
-            .filter(|e| edition(e) == edition(&entry))
-            .count()
-            - 1;
-        // Without its file there is nothing to read yet.
-        let scanning = if entry.requires_ocr && !source_removed {
-            match state.scan(&entry.record_id, entry.page_or_chapter_count) {
-                Some((done, total)) if done < total => Some([done, total]),
-                Some(_) => None,
-                // No OCR on this computer (no PDF engine): nothing to show yet.
-                None => continue,
-            }
-        } else {
-            None
-        };
-        let mut card = BookCard {
-            scanning,
-            duplicate: false,
-            collections: entry.collections,
-            tags: entry.tags,
-            editions,
-            source_removed,
-            id: entry.record_id,
-            title: gzre_teaching::clean_title(&entry.title),
-            creators: entry.creators,
-            pages: entry.page_or_chapter_count,
-            format: format_name(entry.format),
-            started: false,
-            finished: false,
-            progress: 0.0,
-            passed: 0,
-            concepts: 0,
-            estimated: false,
-        };
-        // A book that can't be read still lists; it just shows no progress.
-        if let Ok(p) = book_progress(&storage, &card.id) {
-            (card.started, card.finished, card.progress) = (p.started, p.finished, p.share);
-            (card.passed, card.concepts, card.estimated) = (p.passed, p.concepts, p.estimated);
-        }
-        cards.push(card);
-    }
-    Ok(cards)
-}
-
-struct BookProgress {
-    started: bool,
-    finished: bool,
-    share: f32,
-    passed: usize,
-    concepts: usize,
-    estimated: bool,
-}
-
-/// Progress for the library shelves.
-fn book_progress(storage: &Storage, book_id: &str) -> CmdResult<BookProgress> {
-    let progress: Progress = storage
-        .setting(&progress_key(book_id))
-        .map_err(err)?
-        .unwrap_or_default();
-    let record = load(storage, book_id)?;
-    let plans: BTreeMap<usize, usize> =
-        cached::<PlanRecord>(storage, PLAN_KIND, |r| r.book_id == book_id)?
-            .iter()
-            .map(|r| (r.chapter, r.plan.concepts.len()))
-            .collect();
-    let gone = text_gone(&record);
-    let teachable: Vec<usize> = chapters(&record.toc, record.page_or_chapter_count)
-        .into_iter()
-        .filter(|c| {
-            // Without the text its length is not known, so only titles count.
-            let chars = if gone {
-                usize::MAX
-            } else {
-                chapter_text(&record.units, c).chars().count()
-            };
-            plans.contains_key(&c.index) || gzre_teaching::is_teachable(&c.title, chars)
-        })
-        .map(|c| c.index)
-        .collect();
-    let mapped = teachable.iter().filter(|c| plans.contains_key(c)).count();
-    let concepts: usize = teachable.iter().filter_map(|c| plans.get(c)).sum();
-    let passed = progress.passed.len();
-    // ponytail: unmapped chapters are assumed to hold as many concepts as the
-    // average mapped one; exact once every chapter is mapped.
-    let share = if concepts == 0 || teachable.is_empty() {
-        0.0
-    } else {
-        (passed as f32 * mapped as f32 / (concepts as f32 * teachable.len() as f32)).min(1.0)
-    };
-    let started = progress.last.is_some() || !progress.done.is_empty();
-    let whole = mapped == teachable.len();
-    let finished = whole && concepts > 0 && passed >= concepts;
-    let total = if mapped == 0 {
-        0
-    } else {
-        (concepts as f32 * teachable.len() as f32 / mapped as f32).round() as usize
-    };
-    Ok(BookProgress {
-        started,
-        finished,
-        share,
-        passed,
-        concepts: total.max(passed),
-        estimated: !whole,
-    })
-}
-
-#[tauri::command]
-async fn import_book_file(state: State<'_, Shared>, path: String) -> CmdResult<BookCard> {
-    let path = PathBuf::from(path);
-    let ext = path
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    if ext != "pdf" && ext != "epub" {
-        return Err("Pick a PDF or EPUB book.".to_string());
-    }
-    if ext == "pdf" && state.pdfium.is_none() {
-        return Err("The PDF engine (pdfium) is not installed. See docs/BUILD.md.".to_string());
-    }
-    let mut storage = state.storage()?;
-    let outcome =
-        import_book(&path, state.pdfium.as_deref(), &state.assets, &mut storage).map_err(err)?;
-    state.reindex();
-    // A scan has no text layer: OCR reads its pages in the background.
-    let scanning = if outcome.entry.requires_ocr {
-        drop(storage);
-        let pages = outcome.entry.page_or_chapter_count;
-        let p = state.scan(&outcome.entry.record_id, pages).ok_or(
-            "This PDF is scanned pages without text, and this computer has no OCR to read them.",
-        )?;
-        Some([p.0, p.1])
-    } else {
-        None
-    };
-    Ok(BookCard {
-        scanning,
-        duplicate: outcome.kind == ImportOutcomeKind::Duplicate,
-        collections: outcome.entry.collections,
-        tags: outcome.entry.tags,
-        editions: 0,
-        source_removed: false,
-        id: outcome.entry.record_id,
-        title: gzre_teaching::clean_title(&outcome.entry.title),
-        creators: outcome.entry.creators,
-        pages: outcome.entry.page_or_chapter_count,
-        format: format_name(outcome.entry.format),
-        started: false,
-        finished: false,
-        progress: 0.0,
-        passed: 0,
-        concepts: 0,
-        estimated: false,
-    })
-}
 
 // ---------------------------------------------------------------- organize
 
@@ -2191,6 +1982,10 @@ fn ask_ai(
     // Asked here, with the settings this request uses: the provider may have
     // changed since the prompt was written.
     if privacy::cloud_in(&settings)?.is_some() {
+        // ADR 0022: study answers are never sent. A person scores them blind.
+        if task == "study-score" {
+            return Err("Study answers stay on this computer.".into());
+        }
         privacy::may_leave(&storage, books)?;
         if profile && !privacy::choices(&storage)?.profile_to_cloud {
             return Err("Nothing was sent. The AI provider changed while this was being written. Try again.".into());
@@ -2218,7 +2013,7 @@ fn ask_ai(
     let started = std::time::Instant::now();
     let mut memory = None;
     // One local model runs at a time, so local requests take turns; cloud ones don't wait.
-    let response = if local {
+    let result = if local {
         let mut pool = state
             .local
             .lock()
@@ -2231,8 +2026,17 @@ fn ask_ai(
     } else {
         let mut pool = LocalBackendPool::new();
         InferenceService::new(&mut storage, &state.secrets, &mut pool).execute(&request, &settings)
+    };
+    if result.is_err() {
+        alpha_stats::note_failure(
+            &mut storage,
+            task,
+            local.then_some(request.model.as_str()),
+            started,
+            memory,
+        );
     }
-    .map_err(|e| match e {
+    let response = result.map_err(|e| match e {
         InferenceError::CloudDenied(_) => format!(
             "Nothing was sent: {} isn't allowed yet. Check the provider, key and spending limit in Settings, then save.",
             settings.cloud_base_url
@@ -2255,6 +2059,7 @@ fn ask_ai(
         },
         response.wall_ms,
         memory,
+        response.cost_microusd,
     );
     Ok(response.output_text)
 }
@@ -3741,8 +3546,8 @@ fn main() {
             narration::delete_narration,
             narration::save_narration_position,
             narration::last_narration,
-            books,
-            import_book_file,
+            library::books,
+            library::import_book_file,
             organization,
             organize,
             suggest_labels,
@@ -3804,6 +3609,7 @@ fn main() {
             alpha::tester_path,
             alpha_stats::tester_event,
             alpha_stats::tester_stats,
+            alpha_stats::tester_visual,
             study::study_view,
             study::study_start,
             study::study_answer,

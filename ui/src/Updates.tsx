@@ -106,7 +106,6 @@ function InstallDialog({ newer, onPage, onClose }: { newer: Newer; onPage: () =>
               The app downloads the new version from GitHub, checks that it is really from this project, and starts again with it. GitHub
               sees your internet address, as any website does.
             </Dialog.Description>
-            {newer.notes.length > 0 && <Notes notes={newer.notes} />}
             <p>
               A copy of your library is set aside first, and this version stays on your Mac. You can go back in Settings, Backups. macOS
               may ask for your password once, so the new version can open your library.
@@ -131,6 +130,7 @@ function InstallDialog({ newer, onPage, onClose }: { newer: Newer; onPage: () =>
                 Not now
               </button>
             </div>
+            {newer.notes.length > 0 && <Notes notes={newer.notes} />}
           </Dialog.Content>
         </Dialog.Overlay>
       </Dialog.Portal>

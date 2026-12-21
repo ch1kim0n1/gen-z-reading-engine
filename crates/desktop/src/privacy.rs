@@ -430,6 +430,8 @@ pub(crate) mod tests {
         let ask = || ask_ai(&state, &[&id], true, "lesson", "About them".into(), 10).unwrap_err();
         assert!(profile_stays(&state.storage().unwrap()).unwrap());
         assert!(ask().contains("Nothing was sent"));
+        let study = generate(&state, &[&id], "study-score", "An answer".into(), 10).unwrap_err();
+        assert!(study.contains("stay on this computer"));
         change(&mut state.storage().unwrap(), |c| c.profile_to_cloud = true).unwrap();
         assert!(!profile_stays(&state.storage().unwrap()).unwrap());
         assert!(ask().contains("no key is saved"));

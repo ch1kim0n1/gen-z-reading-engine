@@ -127,8 +127,9 @@ export function ReportSettings({ onStudy }: { onStudy: () => void }) {
             <p className="muted">
               The report adds the app and macOS version, the kind of processor, which versions you hear of, whether the AI runs on this
               computer or in the cloud, how many books and lessons you have, your test path, the stats above, and where and when the app showed its last twenty
-              errors in this window. Not the words of those errors, book text, notes, keys or addresses. If an error message helps, copy it
-              into what you write.
+              errors in this window. Not the words of those errors, book text, notes, keys or addresses. If you took part in the learning
+              study, the report also includes your study answers, written answers and active minutes. If an error message helps, copy it into
+              what you write.
             </p>
             <div className="row">
               <button className="btn" onClick={prepare}>
@@ -227,6 +228,13 @@ function StatsSection() {
         </>
       )}
 
+      <p className="muted">
+        Mac: {s.hardware.chip}, {s.hardware.memory_gb.toFixed(1)} GB memory.
+        {s.first_lesson_seconds !== null && ` First lesson after a book: ${s.first_lesson_seconds} s.`}
+        {s.peak_memory_mb !== null && ` Peak engine memory: ${(s.peak_memory_mb / 1024).toFixed(1)} GB.`}
+        {s.library_bytes !== null && ` Library on disk: ${(s.library_bytes / 1_048_576).toFixed(1)} MB.`}
+      </p>
+
       <h5>AI</h5>
       {s.ai.length === 0 ? (
         <p className="muted">Nothing built yet.</p>
@@ -237,7 +245,10 @@ function StatsSection() {
               <th scope="col">Work</th>
               <th scope="col">Model</th>
               <th scope="col">Runs</th>
-              <th scope="col">Typical time</th>
+              <th scope="col">Failed</th>
+              <th scope="col">p50</th>
+              <th scope="col">p95</th>
+              <th scope="col">Cost</th>
               <th scope="col">Tokens a second</th>
               <th scope="col">Memory</th>
             </tr>
@@ -248,7 +259,10 @@ function StatsSection() {
                 <td>{a.label}</td>
                 <td>{a.local ? `${a.model}, on this computer` : a.model}</td>
                 <td>{a.runs}</td>
+                <td>{a.failed}</td>
                 <td>{a.seconds.toFixed(1)} s</td>
+                <td>{a.p95_seconds.toFixed(1)} s</td>
+                <td>${(a.cost_microusd / 1_000_000).toFixed(4)}</td>
                 <td>{a.tokens_per_second === null ? "Not known" : a.tokens_per_second.toFixed(1)}</td>
                 <td>{a.memory_mb === null ? "Not known" : `${(a.memory_mb / 1024).toFixed(1)} GB`}</td>
               </tr>

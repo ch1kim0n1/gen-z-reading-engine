@@ -864,7 +864,20 @@ button.review-card:hover { background: var(--surface-hover); }
 .guide-choice > svg { flex: none; margin-top: 2px; color: var(--link-ink); }
 .guide-choice strong { display: flex; align-items: center; gap: var(--size-8); margin-bottom: 2px; font-size: var(--text-lg); line-height: var(--leading-lg); }
 .guide-choice > span > span { color: var(--fg-2); }
+.guide-problem { display: flex; align-items: flex-start; gap: var(--size-12); margin: 0 var(--size-32) var(--size-12); padding: var(--size-12) var(--size-16); border-radius: var(--radius-sm); background: var(--bad-wash); border: 1px solid color-mix(in oklab, var(--bad-ink) 45%, transparent); font-size: var(--text-md); line-height: var(--leading-md); }
+.guide-problem p { flex: 1; margin: 0; }
+.guide-problem-actions { display: flex; flex: none; gap: var(--size-8); }
 .guide-actions { display: flex; align-items: center; gap: var(--size-8); padding: var(--size-16) var(--size-32) var(--size-24); }
+.modal.sample { width: min(720px, calc(100vw - 40px)); }
+.sample-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--size-12); }
+.sample-source { margin: var(--size-12) 0; padding: var(--size-12) var(--size-16); border-left: 3px solid var(--fill); border-radius: var(--radius-sm); background: var(--surface); color: var(--fg-2); }
+.sample-source p { margin: 0 0 var(--size-8); }
+.sample-question { margin-top: var(--size-24); }
+.sample-options { display: grid; gap: var(--size-8); margin: var(--size-12) 0; }
+.sample-options .btn { justify-content: flex-start; text-align: left; }
+.sample-feedback { display: flex; align-items: flex-start; gap: var(--size-8); margin: var(--size-12) 0; padding: var(--size-8) var(--size-12); border-radius: var(--radius-sm); color: var(--fg); }
+.sample-feedback.good { background: var(--good-wash); }
+.sample-feedback.bad { background: var(--bad-wash); }
 
 /* ---------- home: continue reading ---------- */
 .resume { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--size-16); }

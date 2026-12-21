@@ -237,10 +237,27 @@ export default function App() {
   // Inside a book, the app takes its background from the cover's main color.
   const [tint, setTint] = useState<CoverColor | null>(null);
   const bookId = "id" in route ? route.id : null;
+  const previousBook = useRef<string | null>(null);
   useEffect(() => {
     let live = true;
+    const start = performance.now();
+    const leaving = previousBook.current !== null && previousBook.current !== bookId;
+    previousBook.current = bookId;
     setTint(null);
-    if (bookId) coverColor(bookId).then((c) => live && setTint(c));
+    if (leaving) {
+      requestAnimationFrame(() => {
+        if (live) void api.testerVisual(false, (performance.now() - start) / 1000).catch(() => {});
+      });
+    }
+    if (bookId) {
+      coverColor(bookId).then((c) => {
+        if (!live) return;
+        setTint(c);
+        requestAnimationFrame(() => {
+          if (live) void api.testerVisual(true, (performance.now() - start) / 1000).catch(() => {});
+        });
+      });
+    }
     return () => {
       live = false;
     };
@@ -820,12 +837,12 @@ function Library({
     return () => clearTimeout(t);
   }, [books]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const add = async () => {
+  const add = async (): Promise<boolean> => {
     const path = await open({
       multiple: false,
       filters: [{ name: "Books (PDF, EPUB)", extensions: ["pdf", "epub"] }],
     });
-    if (typeof path !== "string") return;
+    if (typeof path !== "string") return false;
     setImporting(true);
     try {
       const book = await api.importBook(path);
@@ -834,9 +851,11 @@ function Library({
       else play("ready");
       if (book.scanning) api.books().then(setBooks, fail);
       else onOpen(book);
+      return true;
     } catch (e) {
       fail(e);
       api.books().then(setBooks, fail);
+      return false;
     } finally {
       setImporting(false);
     }
@@ -879,9 +898,10 @@ function Library({
   );
   // Someone with books already, or who closed it once, only gets the guide by asking for it.
   const tour = (guide || (!seen && books.length === 0)) && (
-    <Guide onSettings={onSetUpAi} onAdd={add} onClose={() => (setSeen(true), onGuideDone())} fail={fail} />
+    <Guide onSettings={onSetUpAi} onAdd={add} onClose={() => (setSeen(true), onGuideDone())} />
   );
-  if (importing) {
+  // With the guide open it stays mounted, so a failed import returns to its step.
+  if (importing && !tour) {
     return (
       <Thinking title="Opening your book…" tip="Reading the pages and finding the chapters." />
     );
@@ -1818,7 +1838,7 @@ function SettingsModal({
             )}
             {tab !== "ai" ? (
               <div className="modal-actions">
-                <Dialog.Close className="btn primary">Done</Dialog.Close>
+                <Dialog.Close className="btn ghost">Done</Dialog.Close>
               </div>
             ) : (
             <div className="modal-actions">

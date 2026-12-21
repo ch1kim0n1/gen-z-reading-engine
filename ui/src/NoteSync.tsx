@@ -21,6 +21,7 @@ export function NoteSync() {
     finally { setBusy(false); }
   }
   const reset = () => { setVersions([]); setMessage(""); };
+  const keyReady = /^[a-f0-9]{64}$/i.test(secret);
   return <>
     <h3>Note sync</h3>
     <p className="sub">Sync one passage note at a time. Choose the same highlight on both computers, and one shared folder for each passage.</p>
@@ -39,13 +40,14 @@ export function NoteSync() {
             onChange={e => {setSecret(e.target.value.trim()); reset();}} />
         </label>
         <div className="row">
-          <button className="btn ghost" disabled={busy} aria-disabled={!!secret} onClick={() => secret || run(async () => {
+          <button className="btn ghost" aria-disabled={busy || !!secret} onClick={() => busy || secret || run(async () => {
             setSecret(await invoke<string>("sync_key")); setShow(true);
           })}>Create key</button>
           <button className="btn ghost" onClick={() => setShow(!show)}>{show ? "Hide key" : "Show key"}</button>
         </div>
         <p>Sync saves your current note encrypted and checks for other versions. Earlier versions stay in the folder, even if you delete the note here. No background transfers.</p>
-        <button className="btn primary" disabled={busy || !/^[a-f0-9]{64}$/i.test(secret)} onClick={() => run(async () => {
+        {!keyReady && <p className="muted small" id="sync-key-help">Create a recovery key or paste a 64-character key first. Then choose a shared folder to sync.</p>}
+        <button className="btn primary" disabled={busy || !keyReady} aria-describedby={!keyReady ? "sync-key-help" : undefined} onClick={() => run(async () => {
           reset();
           const other = await invoke<string[] | null>("exchange_note", {book: note.book, id: note.id, anchor: note.anchor, expected: note.text, secret});
           if (other) {

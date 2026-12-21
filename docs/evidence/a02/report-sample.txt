@@ -1,0 +1,50 @@
+Study (three chapters, each learnt one way, test versions only):
+- Tester: 1
+- Consented: 2026-12-20
+- Preference answer: The lesson helped most.
+
+Order 1 of 3: Chapter I - Laying Plans
+- Condition: reading
+- Status: waiting
+- Dates: before 2026-12-20; right after 2026-12-20; seven days later not taken
+- Active minutes: 2
+- Before item scores: 1, 1, 1
+- Right after item scores: 1, 1, 1, 2, 1, ?
+- Written answers right after:
+  - Question 4 (apply): A small company is about to launch a product against a much larger rival. Using the ideas in this chapter, what should it do before the launch? Give two concrete steps.
+    Answer: my own words
+    App score (second opinion): 2
+  - Question 5 (apply): A sports team learns that the opposing coach loses his temper easily. What would Sun Tzu suggest, and why?
+    Answer: my own words
+    App score (second opinion): 1
+  - Question 6 (explain): In your own words, what is the main idea of this chapter? Two or three sentences.
+    Answer: my own words
+    App score (second opinion): not scored
+- Seven days later item scores: not taken
+- Written answers seven days later: not taken
+
+Order 2 of 3: Chapter II - Waging War
+- Condition: summary
+- Status: before
+- Dates: before not taken; right after not taken; seven days later not taken
+- Active minutes: 0
+- Before item scores: not taken
+- Right after item scores: not taken
+- Written answers right after: not taken
+- Seven days later item scores: not taken
+- Written answers seven days later: not taken
+
+Order 3 of 3: Chapter IV - Tactical Dispositions
+- Condition: lesson
+- Status: locked
+- Dates: before not taken; right after not taken; seven days later not taken
+- Active minutes: 0
+- Before item scores: not taken
+- Right after item scores: not taken
+- Written answers right after: not taken
+- Seven days later item scores: not taken
+- Written answers seven days later: not taken
+
+Study as data (the same, for the summary script):
+{"testing":true,"tester":1,"consented":"2026-12-20","preference":"The lesson helped most.","runs":[{"order":1,"chapter":"I","title":"Laying Plans","condition":"reading","phase":"waiting","minutes":2,"studied":true,"dates":{"before":"2026-12-20","finished":"2026-12-20","later":null},"before":{"items":[1,1,1],"written":[]},"after":{"items":[1,1,1,2,1,null],"written":[{"index":3,"kind":"apply","prompt":"A small company is about to launch a product against a much larger rival. Using the ideas in this chapter, what should it do before the launch? Give two concrete steps.","answer":"my own words","app_score":2},{"index":4,"kind":"apply","prompt":"A sports team learns that the opposing coach loses his temper easily. What would Sun Tzu suggest, and why?","answer":"my own words","app_score":1},{"index":5,"kind":"explain","prompt":"In your own words, what is the main idea of this chapter? Two or three sentences.","answer":"my own words","app_score":null}]},"later":null},{"order":2,"chapter":"II","title":"Waging War","condition":"summary","phase":"before","minutes":0,"studied":false,"dates":{"before":null,"finished":null,"later":null},"before":null,"after":null,"later":null},{"order":3,"chapter":"IV","title":"Tactical Dispositions","condition":"lesson","phase":"locked","minutes":0,"studied":false,"dates":{"before":null,"finished":null,"later":null},"before":null,"after":null,"later":null}]}
+
