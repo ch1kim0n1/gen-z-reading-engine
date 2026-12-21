@@ -2218,7 +2218,7 @@ fn ask_ai(
     let started = std::time::Instant::now();
     let mut memory = None;
     // One local model runs at a time, so local requests take turns; cloud ones don't wait.
-    let response = if local {
+    let result = if local {
         let mut pool = state
             .local
             .lock()
@@ -2231,8 +2231,17 @@ fn ask_ai(
     } else {
         let mut pool = LocalBackendPool::new();
         InferenceService::new(&mut storage, &state.secrets, &mut pool).execute(&request, &settings)
+    };
+    if result.is_err() {
+        alpha_stats::note_failure(
+            &mut storage,
+            task,
+            local.then_some(request.model.as_str()),
+            started,
+            memory,
+        );
     }
-    .map_err(|e| match e {
+    let response = result.map_err(|e| match e {
         InferenceError::CloudDenied(_) => format!(
             "Nothing was sent: {} isn't allowed yet. Check the provider, key and spending limit in Settings, then save.",
             settings.cloud_base_url
@@ -2255,6 +2264,7 @@ fn ask_ai(
         },
         response.wall_ms,
         memory,
+        response.cost_microusd,
     );
     Ok(response.output_text)
 }
@@ -3804,6 +3814,7 @@ fn main() {
             alpha::tester_path,
             alpha_stats::tester_event,
             alpha_stats::tester_stats,
+            alpha_stats::tester_visual,
             study::study_view,
             study::study_start,
             study::study_answer,

@@ -23,6 +23,14 @@ Date: 2026-12-20. Phase: 0.8 started, A01 tester side and alpha stats built (#51
 - Checks: `cargo test -p gzre-desktop` (149 passed, 8 ignored), `python3 scripts/alpha-stats.py --check`, UI build. Report sample from the unit fixture: docs/evidence/a02/report-sample.txt.
 - Not run: saved report from a desktop test build, live AI scoring, owner blind scoring, VD01 signoff.
 - Evidence: docs/evidence/a02/report.md.
+## 2026-12-20: A03 measurements in the alpha report (Devin, branch agent/207-a03-measurements, issue #207)
+
+- `alpha_stats` records p50 and p95 AI seconds, failed calls, estimated cloud cost, first lesson seconds, visual profile switch into and out of a book, peak engine memory, library storage and Mac chip and memory.
+- The report text and JSON data line include the new measurements. `scripts/alpha-stats.py` shows them across reports in the AI and A03 tables.
+- Privacy and `docs/alpha/TESTERS.md` list the new numbers.
+- Checks: `cargo test -p gzre-desktop`, `python3 scripts/alpha-stats.py --check`, UI build.
+- Not run: saved report from a desktop test build, real visual switch timing, real failed provider call, VD01 signoff.
+- Evidence: docs/evidence/a03/README.md.
 
 ## 2026-12-20: study mode (Claude, branch agent/a02-study-mode, issue #52)
 

@@ -68,7 +68,25 @@ export type TesterStats = {
   journey: { step: TesterStep; label: string; minutes: number | null }[];
   days: [string, TesterDay][];
   total: TesterDay;
-  ai: { task: string; label: string; local: boolean; model: string; runs: number; seconds: number; tokens_per_second: number | null; memory_mb: number | null }[];
+  ai: {
+    task: string;
+    label: string;
+    local: boolean;
+    model: string;
+    runs: number;
+    seconds: number;
+    p95_seconds: number;
+    failed: number;
+    cost_microusd: number;
+    tokens_per_second: number | null;
+    memory_mb: number | null;
+  }[];
+  first_lesson_seconds: number | null;
+  peak_memory_mb: number | null;
+  library_bytes: number | null;
+  hardware: { chip: string; memory_gb: number };
+  visual_in: number[];
+  visual_out: number[];
 };
 /** Something the alpha counts happened. Kept on this computer; a failure to note it is not the learner's problem, so it is not shown. */
 const noted = <T>(event: TesterEvent, result: T): T => {
@@ -731,6 +749,7 @@ export const api = {
   testerPath: () => invoke<TesterPath>("tester_path"),
   note: (event: TesterEvent) => void noted(event, null),
   testerStats: () => invoke<TesterStats>("tester_stats"),
+  testerVisual: (into: boolean, seconds: number) => invoke<void>("tester_visual", { into, seconds }),
   study: () => invoke<StudyView>("study_view", { day: today() }),
   studyStart: (tester: number) => invoke<StudyView>("study_start", { tester, day: today() }),
   studyAnswer: (index: number, answers: StudyAnswer[]) => invoke<void>("study_answer", { index, answers, day: today() }),
