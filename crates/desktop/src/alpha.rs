@@ -229,7 +229,7 @@ pub(crate) fn problem_report(
 ) -> CmdResult<String> {
     let storage = state.storage()?;
     let facts = facts(&storage)?;
-    let stats = alpha_stats::report_section(&storage)?;
+    let stats = alpha_stats::report_section(&storage, Some(state.data_dir()))?;
     Ok(report(&facts, &failures, &stats, &told))
 }
 

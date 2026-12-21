@@ -92,6 +92,16 @@ fn uses(data_dir: &Path, strays: &[PathBuf]) -> Vec<Use> {
         .collect()
 }
 
+/// Bytes of the library itself on this disk, without models, kept versions or leftovers.
+pub(crate) fn library_bytes(data_dir: &Path) -> u64 {
+    let kinds = ["books", "pictures", "recordings", "library", "covers"];
+    uses(data_dir, &[])
+        .iter()
+        .filter(|u| kinds.contains(&u.kind))
+        .map(|u| u.bytes)
+        .sum()
+}
+
 #[tauri::command]
 pub(crate) async fn space_used(state: State<'_, Shared>) -> CmdResult<Vec<Use>> {
     let shared = state.inner().clone();

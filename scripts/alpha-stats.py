@@ -69,6 +69,27 @@ def middle(values):
     return statistics.median(values) if values else None
 
 
+def percentile(values, p):
+    values = sorted(v for v in values if v is not None)
+    if not values:
+        return None
+    rank = p * (len(values) - 1)
+    lo, hi = int(rank), min(len(values) - 1, int(rank) + 1)
+    return values[lo] + (values[hi] - values[lo]) * (rank - lo)
+
+
+def size_text(value):
+    if value is None:
+        return "-"
+    return f"{value / 1_048_576:.1f} MB" if value < 1_073_741_824 else f"{value / 1_073_741_824:.1f} GB"
+
+
+def visual_text(values):
+    if not values:
+        return "-"
+    return f"p50 {percentile(values, 0.5):.2f} s, p95 {percentile(values, 0.95):.2f} s"
+
+
 def fmt(value, unit=""):
     if value is None:
         return "-"
@@ -134,23 +155,48 @@ def page(reports):
             key = (a["label"], a["model"], a["local"])
             groups.setdefault(key, []).append((n, a))
     out.append(
-        "<h2>AI</h2><p class=muted>Each tester's middle time per answer, then the middle across testers. Memory is the most seen.</p>"
-        "<table><tr><th>Work</th><th>Model</th><th>Where</th><th>Testers</th><th>Runs</th>"
-        "<th>Seconds</th><th></th><th>Tokens a second</th><th>Memory</th></tr>"
+        "<h2>AI</h2><p class=muted>p50 and p95 seconds per answer, failed calls, estimated cloud cost and the middle across testers. Memory is the most seen.</p>"
+        "<table><tr><th>Work</th><th>Model</th><th>Where</th><th>Testers</th><th>Runs</th><th>Failed</th>"
+        "<th>p50 s</th><th>p95 s</th><th>Cost</th><th>Tokens a second</th><th>Memory</th></tr>"
     )
     rows = []
     for (label, model, local), items in sorted(groups.items()):
         secs = middle([a["seconds"] for _, a in items])
+        p95 = middle([a.get("p95_seconds", a["seconds"]) for _, a in items])
+        failed = sum(a.get("failed", 0) for _, a in items)
+        cost = sum(a.get("cost_microusd", 0) for _, a in items)
         speed = middle([a["tokens_per_second"] for _, a in items])
         mem = max([a["memory_mb"] for _, a in items if a["memory_mb"] is not None], default=None)
-        rows.append((label, model, local, len(items), sum(a["runs"] for _, a in items), secs, speed, mem))
-    top = max([r[5] for r in rows if r[5] is not None], default=0)
-    for label, model, local, testers, runs, secs, speed, mem in rows:
+        rows.append((label, model, local, len(items), sum(a["runs"] for _, a in items), failed, secs, p95, cost, speed, mem))
+    top = max([r[6] for r in rows if r[6] is not None], default=0)
+    for label, model, local, testers, runs, failed, secs, p95, cost, speed, mem in rows:
         where = "this computer" if local else "cloud"
         memory = "-" if mem is None else f"{mem / 1024:.1f} GB"
         out.append(
             f"<tr><td>{e(label)}</td><td>{e(model)}</td><td>{where}</td><td>{testers}</td><td>{runs}</td>"
-            f"<td>{e(fmt(secs))}</td><td>{bar(secs, top)}</td><td>{e(fmt(speed))}</td><td>{memory}</td></tr>"
+            f"<td>{failed}</td><td>{e(fmt(secs))}</td><td>{e(fmt(p95))}</td><td>${cost / 1e6:.4f}</td>"
+            f"<td>{e(fmt(speed))}</td><td>{memory}</td></tr>"
+        )
+    out.append("</table>")
+
+    out.append(
+        "<h2>A03 measurements</h2><p class=muted>Counted on each tester's Mac. Visual profile switching is the time into and out of a book's look (VD01).</p>"
+        "<table><tr><th>Tester</th><th>Chip</th><th>Memory</th><th>Library on disk</th><th>Peak engine memory</th>"
+        "<th>First lesson</th><th>Visual in</th><th>Visual out</th></tr>"
+    )
+    for n, r in enumerate(reports, 1):
+        st = r["stats"]
+        hw = st.get("hardware") or {}
+        first = st.get("first_lesson_seconds")
+        peak = st.get("peak_memory_mb")
+        out.append(
+            f"<tr><td>{n}</td><td>{e(str(hw.get('chip', '-')))}</td>"
+            f"<td>{e(fmt(hw.get('memory_gb'), ' GB'))}</td>"
+            f"<td>{e(size_text(st.get('library_bytes')))}</td>"
+            f"<td>{e('-' if peak is None else f'{peak / 1024:.1f} GB')}</td>"
+            f"<td>{e('-' if first is None else f'{first} s')}</td>"
+            f"<td>{e(visual_text(st.get('visual_in') or []))}</td>"
+            f"<td>{e(visual_text(st.get('visual_out') or []))}</td></tr>"
         )
     out.append("</table>")
     return "\n".join(out) + "\n"
@@ -164,7 +210,14 @@ def check():
             "days": [["2026-12-20", {}]],
             "total": {"sessions": 2, "minutes": 30, "right": 3, "wrong": 1},
             "ai": [{"task": "lesson", "label": "Building a lesson", "local": True, "model": "Qwen3 4B Instruct",
-                    "runs": 2, "seconds": 60.0, "tokens_per_second": speed, "memory_mb": 3072}],
+                    "runs": 2, "seconds": 60.0, "p95_seconds": 90.0, "failed": 1, "cost_microusd": 1234,
+                    "tokens_per_second": speed, "memory_mb": 3072}],
+            "first_lesson_seconds": 12,
+            "peak_memory_mb": 3072,
+            "library_bytes": 2_097_152,
+            "hardware": {"chip": "Apple M1", "memory_gb": 16.0},
+            "visual_in": [0.1, 0.2],
+            "visual_out": [0.3],
         }
         return f"Reading Engine problem report\n\nVersion: 1.0.0-alpha.1\nAI: on this computer\n\n{MARK}\n{json.dumps(stats)}\n"
 
@@ -176,8 +229,10 @@ def check():
     assert a["facts"]["Version"] == "1.0.0-alpha.1"
     text = page([a, b])
     assert "<td>1 of 2</td><td>4</td>" in text, "one of two reached the step"
-    assert "<td>2</td><td>4</td><td>60.0</td>" in text, "two testers, four runs"
+    assert "<td>2</td><td>4</td><td>2</td><td>60.0</td><td>90.0</td><td>$0.0025</td>" in text, "two testers, four runs"
     assert "<td>20.0</td><td>3.0 GB</td>" in text
+    assert "A03 measurements" in text and "Apple M1" in text and "2.0 MB" in text
+    assert "p50 0.15 s, p95 0.20 s" in text
     bad = read(report(1, 1.0).replace("Qwen3 4B Instruct", "<script>"))
     assert "<script>" not in page([bad])
     print("check ok")

@@ -237,10 +237,27 @@ export default function App() {
   // Inside a book, the app takes its background from the cover's main color.
   const [tint, setTint] = useState<CoverColor | null>(null);
   const bookId = "id" in route ? route.id : null;
+  const previousBook = useRef<string | null>(null);
   useEffect(() => {
     let live = true;
+    const start = performance.now();
+    const leaving = previousBook.current !== null && previousBook.current !== bookId;
+    previousBook.current = bookId;
     setTint(null);
-    if (bookId) coverColor(bookId).then((c) => live && setTint(c));
+    if (leaving) {
+      requestAnimationFrame(() => {
+        if (live) void api.testerVisual(false, (performance.now() - start) / 1000).catch(() => {});
+      });
+    }
+    if (bookId) {
+      coverColor(bookId).then((c) => {
+        if (!live) return;
+        setTint(c);
+        requestAnimationFrame(() => {
+          if (live) void api.testerVisual(true, (performance.now() - start) / 1000).catch(() => {});
+        });
+      });
+    }
     return () => {
       live = false;
     };

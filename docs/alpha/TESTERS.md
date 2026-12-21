@@ -33,7 +33,7 @@ Set up the AI first: on this computer, or a cloud provider with your own key and
 
 ## Your test in numbers
 
-Settings, "Test and report" shows what this test version counted on your Mac: days and minutes you used it, lessons opened and read to the end, cited places opened, questions asked, quiz answers right and wrong on the first try, how long each test step took from the first start, and how fast the AI answered and how much memory it used. It counts no book text, titles, questions, answers or notes. The counts go into a report only when you save one, and you can read or delete them there first.
+Settings, "Test and report" shows what this test version counted on your Mac: days and minutes you used it, lessons opened and read to the end, cited places opened, questions asked, quiz answers right and wrong on the first try, how long each test step took from the first start, the Mac's chip and memory, library size on disk, peak engine memory, seconds to the first lesson of a book, seconds to switch into and out of a book's look, AI p50 and p95 times, failed AI calls, estimated cloud cost per kind of work, and how fast the AI answered and how much memory it used. It counts no book text, titles, questions, answers or notes. The counts go into a report only when you save one, and you can read or delete them there first.
 
 ## The learning study
 
