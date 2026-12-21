@@ -54,6 +54,13 @@ Date: 2026-12-20. Phase: 0.8 started, A01 tester side and alpha stats built (#51
 - Checks: UI build; browser harness Knowledge, Note sync and update dialog.
 - Not run: desktop at 900 x 600, larger text, full keyboard and VoiceOver, screenshots, #53 measurement, VD01 signoff.
 - Evidence: docs/evidence/crowded-pages/README.md.
+## 2026-12-20: study mode checks (Devin, branch agent/208-study-checks, issue #208)
+
+- Added unit tests for the day 7 to day 10 window closing after day 10 and for the day-7 notification being due once.
+- Recorded PASS for the automated checks and NOT RUN for the five manual desktop acceptance lines in docs/evidence/a02/checks.md.
+- Checks: fmt, clippy, 8 study tests.
+- Not run: desktop day 7 flow, macOS notification, full local-model lesson, foreground active minutes, VoiceOver and keyboard by hand.
+- Evidence: docs/evidence/a02/checks.md.
 
 ## 2026-12-20: study mode (Claude, branch agent/a02-study-mode, issue #52)
 
