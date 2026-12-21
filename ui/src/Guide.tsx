@@ -6,6 +6,7 @@ import { api } from "./api";
 import { useFocusBack } from "./Comfort";
 import { reducedMotion } from "./Play";
 import markSvg from "./assets/brand/mark.svg?raw";
+import SampleLesson from "./Sample";
 
 /*
  * First run (UX22): what the app does, where the AI runs, the first book. One picture runs
@@ -51,7 +52,7 @@ const TITLES = ["Welcome to Reading Engine", "A chapter becomes a map", "Each id
 
 export default function Guide({ onSettings, onAdd, onClose, fail }: {
   onSettings: (local: boolean) => void;
-  onAdd: () => void;
+  onAdd: () => Promise<boolean> | boolean | void;
   onClose: () => void;
   fail: (e: unknown) => void;
 }) {
@@ -60,6 +61,8 @@ export default function Guide({ onSettings, onAdd, onClose, fail }: {
   const [mapped, setMapped] = useState(false);
   const [where, setWhere] = useState<Where | null>(null);
   const [ready, setReady] = useState<Where | null>(null);
+  const [sample, setSample] = useState(false);
+  const [choosing, setChoosing] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
 
   // Step 2 shows the page first, then lifts its lines into the map.
@@ -97,9 +100,23 @@ export default function Guide({ onSettings, onAdd, onClose, fail }: {
     // Read the new step from its title, also with a screen reader.
     requestAnimationFrame(() => heading.current?.focus());
   };
+  const chooseBook = async () => {
+    if (choosing) return;
+    setChoosing(true);
+    try {
+      const opened = await onAdd();
+      if (opened !== false) close();
+    } catch (e) {
+      fail(e);
+    } finally {
+      setChoosing(false);
+    }
+  };
   const shown = where ?? ready;
   const marks = [STARS, mapped ? MAP : PAGE, LESSON, sent(shown), SHELF][step];
   const last = step === TITLES.length - 1;
+
+  if (sample) return <SampleLesson onClose={() => setSample(false)} />;
 
   return (
     <Dialog.Root open onOpenChange={(open) => !open && close()}>
@@ -181,25 +198,35 @@ export default function Guide({ onSettings, onAdd, onClose, fail }: {
                   <>
                     <p>Add a nonfiction book. The app turns its chapters into short lessons, with diagrams, questions and quotes you can check against the page.</p>
                     <p>Your library is kept on this computer. There is no account.</p>
+                    <div className="row">
+                      <button className="btn" onClick={() => setSample(true)}>Try a sample lesson</button>
+                    </div>
                   </>
                 )}
                 {step === 1 && <p>The AI reads a chapter and picks out its main ideas. You see how they connect before you start, and you can begin with any of them.</p>}
-                {step === 2 && <p>You step through a diagram, answer questions as you go and read the author's own words. Each quote opens the page it came from.</p>}
+                {step === 2 && (
+                  <>
+                    <p>You step through a diagram, answer questions as you go and read the author's own words. Each quote opens the page it came from.</p>
+                    <div className="row">
+                      <button className="btn" onClick={() => setSample(true)}>Try a sample lesson</button>
+                    </div>
+                  </>
+                )}
                 {step === 3 && (
                   <>
                     <Choice
                       icon={<Laptop size={18} />} name="On this computer" done={ready === "local"}
                       onShow={(on) => setWhere(on ? "local" : null)} onClick={() => onSettings(true)}
                     >
-                      Free, private and works offline. You download a model once. It needs a lot of memory, and lessons are slower and simpler.
+                      Free, private and works offline. You download a model once: 2.4 GB for Qwen3 4B, 4.8 GB for Qwen3 8B, up to 17 GB for larger ones. It needs 8 to 32 GB of memory, and lessons are slower and simpler. Nothing from your book leaves this Mac.
                     </Choice>
                     <Choice
                       icon={<Cloud size={18} />} name="Cloud provider" done={ready === "cloud"}
                       onShow={(on) => setWhere(on ? "cloud" : null)} onClick={() => onSettings(false)}
                     >
-                      Clearer lessons, faster. You paste an API key and pay the provider, often a few cents a chapter. Text from your book is sent to it.
+                      Clearer lessons, faster. You paste an API key and pay the provider, often a few cents a chapter. You set a spending limit in Settings. Text from your book is sent to it.
                     </Choice>
-                    <p className="guide-note">You can do this later in Settings. Reading a book needs no AI.</p>
+                    <p className="guide-note">You can do this later in Settings. Reading a book needs no AI, and the sample lesson works offline.</p>
                   </>
                 )}
                 {last && (
@@ -220,7 +247,7 @@ export default function Guide({ onSettings, onAdd, onClose, fail }: {
                 <span className="spacer" />
                 {last && <button className="btn" onClick={close}>Not now</button>}
                 {last ? (
-                  <button className="btn primary" onClick={() => (close(), onAdd())}>Choose a book</button>
+                  <button className="btn primary" disabled={choosing} onClick={chooseBook}>Choose a book</button>
                 ) : (
                   // On the AI step the two choices are the main action until one is ready.
                   <button className={`btn ${step === 3 && !ready ? "" : "primary"}`} onClick={() => go(step + 1)}>{step === 3 && !ready ? "Set up later" : "Next"}</button>

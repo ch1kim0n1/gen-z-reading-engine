@@ -820,12 +820,12 @@ function Library({
     return () => clearTimeout(t);
   }, [books]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const add = async () => {
+  const add = async (): Promise<boolean> => {
     const path = await open({
       multiple: false,
       filters: [{ name: "Books (PDF, EPUB)", extensions: ["pdf", "epub"] }],
     });
-    if (typeof path !== "string") return;
+    if (typeof path !== "string") return false;
     setImporting(true);
     try {
       const book = await api.importBook(path);
@@ -834,9 +834,11 @@ function Library({
       else play("ready");
       if (book.scanning) api.books().then(setBooks, fail);
       else onOpen(book);
+      return true;
     } catch (e) {
       fail(e);
       api.books().then(setBooks, fail);
+      return false;
     } finally {
       setImporting(false);
     }
