@@ -13,6 +13,15 @@ The app shows the list under its own version once, the first time that version o
 - Note sync and library copies work on network folders.
 - If the library's key no longer fits, the app offers to start an empty library and keeps the old one.
 - Test versions have a problem report, usage numbers that stay in the report you save, and a learning study.
+- The first-run guide has a sample lesson that works before any AI is set up.
+- Lessons and Home show fewer buttons: part actions are under Options, and the galaxy, across books and papers are under Explore.
+- Quote page buttons open the page where the quoted words are, and some Settings pages sit under Show advanced settings.
+
+## 1.0.0-beta.1.1
+
+- The first-run guide has a sample lesson that works before any AI is set up.
+- Lessons and Home show fewer buttons: part actions are under Options, and the galaxy, across books and papers are under Explore.
+- Quote page buttons open the page where the quoted words are, and some Settings pages sit under Show advanced settings.
 
 ## 1.0.0-beta.1
 
