@@ -2106,6 +2106,16 @@ pub struct AnswerQuote {
     pub verified: bool,
 }
 
+fn verify_quote(q: &mut AnswerQuote, haystack: &str) {
+    let needle = normalize(&q.text);
+    q.verified = needle.len() >= 12 && haystack.contains(&needle);
+    q.page = if q.verified {
+        page_at(haystack, &needle)
+    } else {
+        None
+    };
+}
+
 fn yes() -> bool {
     true
 }
@@ -2165,8 +2175,7 @@ pub fn parse_answer(model_output: &str, source: &str) -> TeachingResult<Answer> 
     answer.quotes.retain(|q| !q.text.trim().is_empty());
     answer.quotes.truncate(3);
     for q in &mut answer.quotes {
-        let needle = normalize(&q.text);
-        q.verified = needle.len() >= 12 && haystack.contains(&needle);
+        verify_quote(q, &haystack);
     }
     Ok(answer)
 }
@@ -2618,8 +2627,7 @@ pub fn parse_feedback(model_output: &str, source: &str) -> TeachingResult<Feedba
     f.quotes.retain(|q| !q.text.trim().is_empty());
     f.quotes.truncate(2);
     for q in &mut f.quotes {
-        let needle = normalize(&q.text);
-        q.verified = needle.len() >= 12 && haystack.contains(&needle);
+        verify_quote(q, &haystack);
     }
     Ok(f)
 }
@@ -3867,14 +3875,17 @@ mod tests {
         );
 
         let f = parse_feedback(
-            r#"{"verdict":"Partial","got":["secrets matter"],"missed":["why others overlook them"],"wrong":[],"quotes":[{"text":"find secrets that others overlook","page":3},{"text":"made up words here","page":3}]}"#,
+            r#"{"verdict":"Partial","got":["secrets matter"],"missed":["why others overlook them"],"wrong":[],"quotes":[{"text":"find secrets that others overlook","page":99},{"text":"made up words here","page":3}]}"#,
             source,
         )
         .unwrap();
         assert_eq!(f.verdict, "partial");
         assert_eq!(
-            f.quotes.iter().map(|q| q.verified).collect::<Vec<_>>(),
-            vec![true, false]
+            f.quotes
+                .iter()
+                .map(|q| (q.verified, q.page))
+                .collect::<Vec<_>>(),
+            vec![(true, Some(3)), (false, None)]
         );
         assert!(parse_feedback(r#"{"verdict":"great","got":["a"]}"#, source).is_err());
     }
@@ -3983,6 +3994,46 @@ mod tests {
             ["This chapter doesn't cover that question."]
         );
         assert!(ask_prompt("B", "C", Some("x"), "why?", source).contains("No em dashes"));
+    }
+
+    #[test]
+    fn quote_pages_come_from_matched_text() {
+        let source = "[p. 1]\nThe lake froze in December.\n[p. 2]\nThe boats returned in spring.\n[p. 4]\nThe lake froze in December.";
+        let quotes = |text: &str, page: u32| {
+            format!(
+                r#"{{"answered":true,"paragraphs":["It was cold."],"quotes":[{{"text":"{text}","page":{page}}}]}}"#
+            )
+        };
+        let quote = |text: &str, page: u32| {
+            let answer = parse_answer(&quotes(text, page), source).unwrap();
+            (answer.quotes[0].verified, answer.quotes[0].page)
+        };
+        assert_eq!(quote("The lake froze in December.", 2), (true, Some(1)));
+        assert_eq!(quote("The lake froze in December.", 999), (true, Some(1)));
+        assert_eq!(
+            quote(
+                "The boats returned in spring. The lake froze in December.",
+                2
+            ),
+            (true, None)
+        );
+        assert_eq!(quote("The lake froze in January.", 1), (false, None));
+        assert_eq!(quote("short", 1), (false, None));
+
+        let feedback = parse_feedback(
+            r#"{"verdict":"solid","got":["it was cold"],"quotes":[
+                {"text":"The lake froze in December.","page":4},
+                {"text":"The lake froze in January.","page":1}
+            ]}"#,
+            source,
+        )
+        .unwrap();
+        let pages: Vec<_> = feedback
+            .quotes
+            .iter()
+            .map(|q| (q.verified, q.page))
+            .collect();
+        assert_eq!(pages, vec![(true, Some(1)), (false, None)]);
     }
 
     #[test]
