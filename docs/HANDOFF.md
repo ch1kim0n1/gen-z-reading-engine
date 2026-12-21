@@ -73,6 +73,14 @@ Date: 2026-12-20. Phase: 0.8 started, A01 tester side and alpha stats built (#51
 - Checks: fmt, clippy, 8 study tests.
 - Not run: desktop day 7 flow, macOS notification, full local-model lesson, foreground active minutes, VoiceOver and keyboard by hand.
 - Evidence: docs/evidence/a02/checks.md.
+## 2026-12-20: release readiness script support (Devin, branch agent/234-release-readiness, issue #234)
+
+- `scripts/release-macos.sh` now supports optional Developer ID checks, notarization and stapling through `APPLE_NOTARY_PROFILE`, and writes the checksum after stapling.
+- `docs/release/SIGNING.md` matches the script and `docs/release/CHECKLIST.md` lists the release gates.
+- Checks: `sh -n scripts/release-macos.sh`.
+- Not run: real Developer ID signing, real notarization, clean-Mac and upgrade checks.
+- Evidence: docs/evidence/release-readiness/README.md.
+
 ## 2026-12-20: owner decisions and VD01 acceptance (Devin, branch agent/owner-decisions-2026-12-20)
 
 - Owner approved ADR 0023: public scope boundary (all initial features before macOS 1.0, ecosystem work after 1.0, current beta Apple silicon only), TOC fallback and P0 essential additions, no commercial publisher or subscription content deals for now, current Night Chart and book-theme visuals as VD01 signoff, and the signed release path.
