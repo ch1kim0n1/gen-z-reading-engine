@@ -49,6 +49,8 @@ the provider's published $/1M-token prices and a spending limit.
 
 ### macOS release installer
 
+See `docs/release/SIGNING.md` for the Apple Developer ID, notarization and production update key setup.
+
 ```sh
 ./scripts/release-macos.sh
 ```

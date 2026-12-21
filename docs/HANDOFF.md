@@ -2,6 +2,13 @@
 
 Date: 2026-12-20. Phase: 0.8 started, A01 tester side and alpha stats built (#51), A02 study protocol accepted and study mode built (#52). Milestone 0.7 accepted on 2026-12-20 ("Accept 0.7"), open checks in #193. Milestones 0.1 to 0.3 and 0.5 to 0.7 signed off (gates #1, #2, #3, #5, #6 and #7 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
 
+## 2026-12-20: release signing guide and five-tester pack (Devin, branch agent/release-signing-cohort-pack)
+
+- `docs/release/SIGNING.md` lists the Apple Developer ID, notarization, production update key and release check steps without private keys in the repository.
+- `docs/alpha/COHORT.md` holds the five-tester numbering, study order, consent template and cohort log. The owner still chooses the testers.
+- `docs/BUILD.md` links the signing guide.
+- Not done: certificates and keys are not supplied; `scripts/release-macos.sh` does not call notarization or stapling yet; no cohort run.
+
 ## 2026-12-20: study mode (Claude, branch agent/a02-study-mode, issue #52)
 
 - `crates/desktop/src/study.rs` keeps the tester's progress in the setting `study-v1`. Commands: `study_view`, `study_start`, `study_answer`, `study_done`, `study_minute`, `study_text`, `study_preference`. All refuse or do nothing outside test versions (`alpha_stats::testing`).
