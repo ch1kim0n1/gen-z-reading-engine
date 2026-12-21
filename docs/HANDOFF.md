@@ -67,6 +67,12 @@ Date: 2026-12-20. Phase: 0.8 started, A01 tester side and alpha stats built (#51
 - Owner authorized closing #65, #66, #68, #130, #172, #175 and #169. M01 and M04 move to completed after VD01 acceptance, 40/53 packages; gate #4 still waits owner acceptance.
 - Owner chose to prepare a release signing setup guide and a five-tester cohort pack. Keys are not available yet.
 - Owner allowed desktop manual checks on this Mac with a disposable test data folder only.
+## 2026-12-20: release signing guide and five-tester pack (Devin, branch agent/release-signing-cohort-pack)
+
+- `docs/release/SIGNING.md` lists the Apple Developer ID, notarization, production update key and release check steps without private keys in the repository.
+- `docs/alpha/COHORT.md` holds the five-tester numbering, study order, consent template and cohort log. The owner still chooses the testers.
+- `docs/BUILD.md` links the signing guide.
+- Not done: certificates and keys are not supplied; `scripts/release-macos.sh` does not call notarization or stapling yet; no cohort run.
 
 ## 2026-12-20: study mode (Claude, branch agent/a02-study-mode, issue #52)
 
