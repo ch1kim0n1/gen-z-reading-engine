@@ -61,6 +61,12 @@ Date: 2026-12-20. Phase: 0.8 started, A01 tester side and alpha stats built (#51
 - Checks: fmt, clippy, 8 study tests.
 - Not run: desktop day 7 flow, macOS notification, full local-model lesson, foreground active minutes, VoiceOver and keyboard by hand.
 - Evidence: docs/evidence/a02/checks.md.
+## 2026-12-20: owner decisions and VD01 acceptance (Devin, branch agent/owner-decisions-2026-12-20)
+
+- Owner approved ADR 0023: public scope boundary (all initial features before macOS 1.0, ecosystem work after 1.0, current beta Apple silicon only), TOC fallback and P0 essential additions, no commercial publisher or subscription content deals for now, current Night Chart and book-theme visuals as VD01 signoff, and the signed release path.
+- Owner authorized closing #65, #66, #68, #130, #172, #175 and #169. M01 and M04 move to completed after VD01 acceptance, 40/53 packages; gate #4 still waits owner acceptance.
+- Owner chose to prepare a release signing setup guide and a five-tester cohort pack. Keys are not available yet.
+- Owner allowed desktop manual checks on this Mac with a disposable test data folder only.
 
 ## 2026-12-20: study mode (Claude, branch agent/a02-study-mode, issue #52)
 
