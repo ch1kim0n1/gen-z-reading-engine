@@ -31,6 +31,13 @@ Date: 2026-12-20. Phase: 0.8 started, A01 tester side and alpha stats built (#51
 - Checks: `cargo test -p gzre-desktop`, `python3 scripts/alpha-stats.py --check`, UI build.
 - Not run: saved report from a desktop test build, real visual switch timing, real failed provider call, VD01 signoff.
 - Evidence: docs/evidence/a03/README.md.
+## 2026-12-20: behavior-preserving extraction (Devin, branch agent/215-split-commands-lesson, issue #215)
+
+- Moved library listing and import commands and their helpers from `crates/desktop/src/main.rs` to `crates/desktop/src/library.rs`. Command names and handler registrations are unchanged.
+- Moved the lesson chat, source drawer, source badges and microphone button plus the shared unit context from `ui/src/Lesson.tsx` to `ui/src/LessonChat.tsx`.
+- Checks: fmt, clippy, 147 desktop tests, UI build, browser harness lesson open with Ask the book and Original text.
+- Not run: Tauri desktop smoke check, import and reopen a book, resume a lesson by keyboard, VoiceOver.
+- Evidence: docs/evidence/refactor/README.md.
 
 ## 2026-12-20: study mode (Claude, branch agent/a02-study-mode, issue #52)
 
