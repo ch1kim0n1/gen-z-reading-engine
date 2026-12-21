@@ -7,28 +7,74 @@
 <p align="center"><strong>A private, personalized university powered by your own library.</strong></p>
 
 <p align="center">
-  <img src="docs/screenshots/library.jpg" width="880" alt="The library: four books with their original covers">
+  <img src="docs/screenshots/library.jpg" width="880" alt="The library: the book you are reading on top with a Continue reading button, then four books as covers">
 </p>
 
-| A book, colored by its cover | Reading the original text |
+| A lesson | A check with feedback |
 |---|---|
-| <img src="docs/screenshots/book.jpg" alt="Meditations: chapters on the left, a chapter ready to turn into lessons"> | <img src="docs/screenshots/reader.jpg" alt="The reader showing the first book of Meditations"> |
+| <img src="docs/screenshots/lesson.jpg" alt="A lesson on the Five Constant Factors with its goal and key idea, each linked to the section it comes from"> | <img src="docs/screenshots/quiz.jpg" alt="A multiple choice question answered correctly, with a short explanation"> |
 
-<sub>Screenshots from the desktop app with public-domain books from Project Gutenberg. Logo, icons and sounds: [brand kit](brand/README.md).</sub>
+| The original text beside the lesson | A chapter as a path of ideas |
+|---|---|
+| <img src="docs/screenshots/reader.jpg" alt="The book's own text open in a panel next to the lesson"> | <img src="docs/screenshots/chapter.jpg" alt="A chapter summary and its concepts in the order to learn them"> |
 
-**[Download the beta for Mac](https://github.com/ch1kim0n1/gen-z-reading-engine/releases)** (Apple silicon, macOS 13.3 or later). Install steps and known limits are in the [release notes](docs/releases/v1.0.0-beta.1.md).
+| A book, colored by its cover | What you know |
+|---|---|
+| <img src="docs/screenshots/book.jpg" alt="Meditations: the chapter list and a chapter ready to turn into lessons, in the colors of the cover"> | <img src="docs/screenshots/knowledge.jpg" alt="The Knowledge page with the next concept to study"> |
+
+<p align="center">
+  <img src="docs/screenshots/local-models.jpg" width="640" alt="AI provider settings with local models ranked for this computer">
+</p>
+
+<sub>Screenshots from the desktop app built from the main branch (1.0.0-beta.1.1), which is newer than the beta download. The books are in the public domain; the lessons shown were written by a local model (Qwen3 4B). Logo, icons and sounds: [brand kit](brand/README.md).</sub>
+
+## Install on your Mac
+
+Needs a Mac with Apple silicon (M1 or later) and macOS 13.3 or later.
+
+**By hand:** [download the beta](https://github.com/ch1kim0n1/gen-z-reading-engine/releases) and follow the [release notes](docs/releases/v1.0.0-beta.1.md), which also list the known limits.
+
+**With Claude Code:** open Claude Code on your Mac and paste this prompt.
+
+```text
+Install Gen Z Reading Engine on this Mac from https://github.com/ch1kim0n1/gen-z-reading-engine
+
+First check that this is an Apple silicon Mac on macOS 13.3 or later. If it is not, stop and tell me.
+
+If the app is already in /Applications, tell me its version, quit it, and copy its library folder
+(~/Library/Application Support/dev.GenZReadingEngine.Gen-Z-Reading-Engine) to a new dated backup
+folder. Never delete or change the library. Do not replace a newer version with an older one
+unless I say so.
+
+Then ask me which install I want:
+
+A) The published beta. From the repository's Releases page, download the newest .dmg and its
+   .sha256 file, check that the checksum matches, and copy the app to /Applications. macOS will
+   block the first launch because the beta is not notarized. Do not remove the quarantine flag
+   or turn off Gatekeeper: show me the steps from the release notes and let me do them.
+
+B) A build of the main branch (newer interface, as in the README screenshots). Check for Xcode
+   command line tools, stable Rust and Node 20 or newer, and ask before installing any that are
+   missing. Clone the repository, then run ./scripts/fetch-pdfium.sh and npm --prefix ui ci.
+   From crates/desktop run ../../ui/node_modules/.bin/tauri build --bundles app, and copy
+   target/release/bundle/macos/Gen Z Reading Engine.app to /Applications.
+
+Finally, open the app and tell me what you did, which version is installed and where the backup
+is. If macOS asks for my keychain password, I will answer it myself.
+```
 
 An independent, Rust-first, local-first, open-source personal knowledge and education operating system for nonfiction books, research papers and authorized multimedia. Books are the input; understanding is the output.
 
 > Product design baseline: 2026-12-13. Discovery complete (134 decisions); primary UI/UX direction approved (24 decisions), refined by VD01 (cosmos / book worlds). Educational effectiveness is not yet validated.
 
-## What it will do
-- Import PDF/EPUB libraries and research papers, organize collections, and preserve original source documents.
-- Build hybrid retrieval and a persistent cross-book knowledge graph with evidence, competing claims and personal notes.
-- Turn chapters into adaptive, interactive lessons: visual explanations, animated diagrams, comics/manga, videos, audio, simulations and scenarios.
-- Let learners explore concepts indefinitely, restore previous sessions and permanently enrich chapter workspaces.
-- Track demonstrated mastery separately from exploration, identify gaps and recommend learning paths and new sources.
-- Run locally with supported hardware, or use explicit, budgeted BYOK providers; no mandatory account or cloud.
+## What it does
+- Imports books as PDF or EPUB, scanned pages included (text recognition runs on your Mac).
+- Maps the main ideas of each chapter and builds a lesson for each one, with quotes linked to their page.
+- Checks what you understood with questions and decision scenarios, and tracks that separately from what you have only read.
+- Offers review, learning paths, knowledge gaps, highlights, notes and search.
+- Reads aloud, handles papers and videos, and can draw lesson pictures and comics with your ChatGPT plan (through Codex) or an OpenAI key.
+- Runs the AI on your Mac, or through a cloud provider with your own key and a spending limit. No account.
+- Keeps an encrypted library, encrypted backups and a portable library copy.
 
 ## Documentation
 | Document | Purpose |
@@ -37,7 +83,7 @@ An independent, Rust-first, local-first, open-source personal knowledge and educ
 | [Decision register](docs/DECISIONS.md) | All 134 approved discovery decisions |
 | [Architecture](docs/ARCHITECTURE.md) | Rust modules, knowledge ontology, ingestion, retrieval, storage and security |
 | [Adaptive learning](docs/LEARNING.md) | Learner state, teaching policy, assessment, retention, discovery |
-| [Visual direction — cosmos / book worlds](docs/VISUAL-DIRECTION.md) | Approved visual rationale, theme isolation, incoming Figma reference and acceptance |
+| [Visual direction: cosmos and book worlds](docs/VISUAL-DIRECTION.md) | Approved visual rationale, theme isolation, incoming Figma reference and acceptance |
 | [Approved UI/UX design](docs/UI-UX-DESIGN.md) | 24 approved decisions, screen contracts, interaction flows and Figma handoff |
 | [UX and multimedia](docs/UX.md) | User journeys, chapter workspaces, UI, rendering and media |
 | [Roadmap and backlog](docs/ROADMAP.md) | Internal milestones, work packages, acceptance gates |
@@ -54,10 +100,10 @@ An independent, Rust-first, local-first, open-source personal knowledge and educ
 Education adapts to the individual, not the individual to education.
 
 ## AI engineering and project tracking
-- [AGENTS.md](AGENTS.md) — canonical agent operating contract ([AGENT.md](AGENT.md) alias)
-- [rules.md](rules.md) — mandatory engineering, quality, security and approval rules
+- [AGENTS.md](AGENTS.md): canonical agent operating contract ([AGENT.md](AGENT.md) alias)
+- [rules.md](rules.md): mandatory engineering, quality, security and approval rules
 - [Progress dashboard](docs/PROGRESS.md) and [machine-readable backlog](docs/BACKLOG.json)
 - [Project management](docs/PROJECT-MANAGEMENT.md), [native project setup](docs/PROJECT-BOOTSTRAP.md), [handoff](docs/HANDOFF.md), [ADRs](docs/adr/README.md)
 - [Live GitHub issues](https://github.com/ch1kim0n1/gen-z-reading-engine/issues): 10 gate issues, 53 implementation packages, 5 owner decisions.
 
-- [Milestone acceptance tests](docs/MILESTONE-ACCEPTANCE.md) — 58 planned hands-on app tests across ten gates.
+- [Milestone acceptance tests](docs/MILESTONE-ACCEPTANCE.md): 58 planned hands-on app tests across ten gates.
