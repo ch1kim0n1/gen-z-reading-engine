@@ -7,6 +7,9 @@
 #   GZRE_UPDATE_KEY          the public key, built into the app: the text of the .pub file
 #   GZRE_UPDATE_SIGNING_KEY  the path of the private key. Keep it out of this folder.
 # The password of the key is read from TAURI_SIGNING_PRIVATE_KEY_PASSWORD, or asked for.
+#
+# With APPLE_NOTARY_PROFILE set, the script requires a Developer ID signed app,
+# notarizes and staples the disk image, and checks Gatekeeper acceptance.
 set -eu
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
@@ -33,6 +36,14 @@ export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/target}"
 BUNDLE="$CARGO_TARGET_DIR/release/bundle"
 APP="$BUNDLE/macos/Gen Z Reading Engine.app"
 codesign --verify --deep --strict "$APP"
+if [ -n "${APPLE_SIGNING_IDENTITY:-}" ] && codesign -dv --verbose=4 "$APP" 2>&1 | grep -q "Signature=adhoc"; then
+    echo "APPLE_SIGNING_IDENTITY is set but the app is ad hoc signed." >&2
+    exit 1
+fi
+if [ -n "${APPLE_NOTARY_PROFILE:-}" ] && [ -z "${APPLE_SIGNING_IDENTITY:-}" ]; then
+    echo "APPLE_NOTARY_PROFILE needs APPLE_SIGNING_IDENTITY." >&2
+    exit 1
+fi
 for f in libpdfium.dylib LICENSE.txt THIRD-PARTY-NOTICES.txt; do
     [ -f "$APP/Contents/Resources/$f" ] || { echo "$f is missing from the app" >&2; exit 1; }
 done
@@ -44,6 +55,12 @@ fi
 mkdir -p release
 NAME="Reading-Engine-$VERSION-mac-arm64.dmg"
 cp "$BUNDLE/dmg/Gen Z Reading Engine_${VERSION}_aarch64.dmg" "release/$NAME"
+if [ -n "${APPLE_NOTARY_PROFILE:-}" ]; then
+    xcrun notarytool submit "release/$NAME" --keychain-profile "$APPLE_NOTARY_PROFILE" --wait
+    xcrun stapler staple "release/$NAME"
+    xcrun stapler validate "release/$NAME"
+    spctl --assess --type open --context context:primary-signature -vv "release/$NAME"
+fi
 (cd release && shasum -a 256 "$NAME" > "$NAME.sha256" && cat "$NAME.sha256")
 ls -l "release/$NAME"
 

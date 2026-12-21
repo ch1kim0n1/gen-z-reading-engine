@@ -88,6 +88,13 @@ Date: 2026-12-20. Phase: 0.8 started, A01 tester side and alpha stats built (#51
 - Checks: UI build; browser harness skip link, guide live count and sample pressed state.
 - Not run: desktop check, VoiceOver, full Tab pass, screenshots, VD01 signoff.
 - Evidence: docs/evidence/accessibility/README.md.
+## 2026-12-20: release readiness script support (Devin, branch agent/234-release-readiness, issue #234)
+
+- `scripts/release-macos.sh` now supports optional Developer ID checks, notarization and stapling through `APPLE_NOTARY_PROFILE`, and writes the checksum after stapling.
+- `docs/release/SIGNING.md` matches the script and `docs/release/CHECKLIST.md` lists the release gates.
+- Checks: `sh -n scripts/release-macos.sh`.
+- Not run: real Developer ID signing, real notarization, clean-Mac and upgrade checks.
+- Evidence: docs/evidence/release-readiness/README.md.
 
 ## 2026-12-20: owner decisions and VD01 acceptance (Devin, branch agent/owner-decisions-2026-12-20)
 

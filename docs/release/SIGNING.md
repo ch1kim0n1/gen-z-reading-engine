@@ -2,7 +2,7 @@
 
 Date: 2026-12-20. Owner chose the signed release path and asked for a setup guide. Private keys and Apple credentials stay outside the repository, out of CI logs and out of public issues.
 
-This guide prepares the files for #51, #60 and #61. It does not claim that Apple signing or notarization is implemented in `scripts/release-macos.sh` yet.
+This guide prepares the files for #51, #60 and #61. `scripts/release-macos.sh` supports Developer ID signing and optional notarization through the environment variables below. It has not been run with real Apple credentials yet.
 
 ## 1. Apple Developer ID
 
@@ -43,29 +43,23 @@ Set the variables in the release shell only:
 
 ```sh
 export APPLE_SIGNING_IDENTITY="Developer ID Application: Name (TEAMID)"
+export APPLE_NOTARY_PROFILE="gzre-notary"
 export GZRE_UPDATE_KEY="$(cat "$HOME/secure/gzre-update.key.pub")"
 export GZRE_UPDATE_SIGNING_KEY="$HOME/secure/gzre-update.key"
 ./scripts/release-macos.sh
 ```
 
-The script builds the app and disk image, verifies the app signature, and, when both update variables are set, creates `Reading-Engine-<version>-mac-arm64.app.tar.gz` and its `.sig` through `scripts/pack-update.sh`. Do not rename the signed archive after signing.
+The script builds the app and disk image, verifies the app signature, and, when both update variables are set, creates `Reading-Engine-<version>-mac-arm64.app.tar.gz` and its `.sig` through `scripts/pack-update.sh`. With `APPLE_NOTARY_PROFILE` set, it requires a Developer ID signed app, notarizes and staples the disk image, and checks Gatekeeper acceptance. The SHA-256 file is written after notarization and stapling. Do not rename the signed archive after signing.
 
-## 4. Notarize and staple
+## 4. Verify the signed artifact
 
-The current release script does not run notarization or stapling. Until script support is added, run these commands after the build:
-
-```sh
-xcrun notarytool submit "release/Reading-Engine-<version>-mac-arm64.dmg" \
-  --keychain-profile gzre-notary --wait
-xcrun stapler staple "release/Reading-Engine-<version>-mac-arm64.dmg"
-xcrun stapler validate "release/Reading-Engine-<version>-mac-arm64.dmg"
-```
-
-For the app bundle inside the build output, verify the signed and notarized result with the checks in #60:
+The script runs these checks when `APPLE_NOTARY_PROFILE` is set. They can also be run by hand on the built app:
 
 ```sh
 codesign --verify --deep --strict --verbose=2 "PATH_TO_APP"
 spctl --assess --type execute -vv "PATH_TO_APP"
+xcrun stapler validate "release/Reading-Engine-<version>-mac-arm64.dmg"
+spctl --assess --type open --context context:primary-signature -vv "release/Reading-Engine-<version>-mac-arm64.dmg"
 ```
 
 ## 5. Release files
@@ -83,5 +77,5 @@ Upload the disk image, its SHA-256 file, the signed `.app.tar.gz` and `.sig`, an
 ## Not done yet
 
 - Apple Developer ID certificate, notarization profile and production update key are not available.
-- `scripts/release-macos.sh` does not call notarization or stapling yet.
+- `scripts/release-macos.sh` has not been run with real Apple credentials.
 - Clean-Mac, browser-download and beta 1 upgrade checks are not run.
