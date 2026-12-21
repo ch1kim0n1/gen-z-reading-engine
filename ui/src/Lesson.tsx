@@ -904,60 +904,78 @@ export function LessonView({
                         {rewriting === i ? (
                           <span className="rewriting-note">Rewriting…</span>
                         ) : (
-                          <>
-                            <span className="part-tools">
-                              <button className="btn ghost icon-btn" aria-label="Move this part up" title="Move up" disabled={i === 0 || rewriting !== null} onClick={() => editPart(i, "up")}>
-                                <ArrowUp size={12} />
-                              </button>
-                              <button className="btn ghost icon-btn" aria-label="Move this part down" title="Move down" disabled={i === lesson.blocks.length - 1 || rewriting !== null} onClick={() => editPart(i, "down")}>
-                                <ArrowDown size={12} />
-                              </button>
-                              <button className="btn ghost icon-btn" aria-label="Hide this part (show it again from Hidden parts)" title="Hide" disabled={lesson.blocks.length < 2 || rewriting !== null} onClick={() => hidePart(i)}>
-                                <EyeOff size={12} />
-                              </button>
-                              <button className="btn ghost icon-btn" aria-label="Regenerate this part (the old one stays in Earlier versions)" title="Regenerate" disabled={rewriting !== null || (block.type === "explain" && !!block.question)} onClick={() => regenerate(i)}>
-                                <RefreshCw size={12} />
-                              </button>
-                              {TRANSLATABLE.includes(block.type) && (
-                                <button className="btn ghost icon-btn" aria-label="Translate this part" title="Translate" aria-expanded={translating === i} aria-controls={`translate-${i}`} disabled={rewriting !== null} onClick={() => setTranslating(translating === i ? null : i)}>
-                                  <Languages size={12} />
-                                </button>
-                              )}
-                              <button className="btn ghost icon-btn" aria-label="Export this part" title="Export" aria-expanded={exporting?.index === i} aria-controls={`export-${i}`} disabled={rewriting !== null} onClick={() => (exporting?.index === i ? (setExporting(null), setTranslating(null)) : startExport(i))}>
-                                <Download size={12} />
-                              </button>
-                            </span>
-                            {REWRITABLE.includes(block.type) && (<>
-                            <button
-                              className="btn ghost"
-                              disabled={rewriting !== null}
-                              onClick={() => rewrite(i, false)}
-                            >
-                              <Minimize2 size={12} /> Simpler
-                            </button>
-                            <button
-                              className="btn ghost"
-                              disabled={rewriting !== null}
-                              onClick={() => rewrite(i, true)}
-                            >
-                              <Maximize2 size={12} /> Deeper
-                            </button>
-                            {(block.type === "key_idea" || (block.type === "explain" && !block.question)) && (
-                              <button
-                                className="btn ghost"
-                                disabled={rewriting !== null}
-                                onClick={() =>
-                                  setCorrecting({
-                                    index: i,
-                                    text: block.type === "key_idea" ? block.text : block.paragraphs.join("\n\n"),
-                                  })
-                                }
-                              >
-                                <PenLine size={12} /> Correct
-                              </button>
-                            )}
-                            </>)}
-                          </>
+                          <Pop
+                            name={`Part options for part ${i + 1}`}
+                            label={
+                              <>
+                                <MoreHorizontal size={13} /> Options
+                              </>
+                            }
+                          >
+                            {(close) => {
+                              const act = (run: () => void) => () => (close(), run());
+                              return (
+                                <div className="menu">
+                                  {REWRITABLE.includes(block.type) && (
+                                    <>
+                                      <button disabled={rewriting !== null} onClick={act(() => rewrite(i, false))}>
+                                        <Minimize2 size={14} /> Simpler
+                                      </button>
+                                      <button disabled={rewriting !== null} onClick={act(() => rewrite(i, true))}>
+                                        <Maximize2 size={14} /> Deeper
+                                      </button>
+                                      {(block.type === "key_idea" || (block.type === "explain" && !block.question)) && (
+                                        <button
+                                          disabled={rewriting !== null}
+                                          onClick={act(() =>
+                                            setCorrecting({
+                                              index: i,
+                                              text: block.type === "key_idea" ? block.text : block.paragraphs.join("\n\n"),
+                                            }),
+                                          )}
+                                        >
+                                          <PenLine size={14} /> Correct claim
+                                        </button>
+                                      )}
+                                      <hr />
+                                    </>
+                                  )}
+                                  <button disabled={i === 0 || rewriting !== null} onClick={act(() => editPart(i, "up"))}>
+                                    <ArrowUp size={14} /> Move part up
+                                  </button>
+                                  <button disabled={i === lesson.blocks.length - 1 || rewriting !== null} onClick={act(() => editPart(i, "down"))}>
+                                    <ArrowDown size={14} /> Move part down
+                                  </button>
+                                  <button disabled={lesson.blocks.length < 2 || rewriting !== null} onClick={act(() => hidePart(i))}>
+                                    <EyeOff size={14} /> Hide this part
+                                  </button>
+                                  <hr />
+                                  {TRANSLATABLE.includes(block.type) && (
+                                    <button
+                                      disabled={rewriting !== null}
+                                      aria-controls={`translate-${i}`}
+                                      onClick={act(() => setTranslating(translating === i ? null : i))}
+                                    >
+                                      <Languages size={14} /> {translating === i ? "Close translation" : "Translate this part"}
+                                    </button>
+                                  )}
+                                  <button
+                                    disabled={rewriting !== null}
+                                    aria-controls={`export-${i}`}
+                                    onClick={act(() => (exporting?.index === i ? (setExporting(null), setTranslating(null)) : startExport(i)))}
+                                  >
+                                    <Download size={14} /> {exporting?.index === i ? "Close export" : "Export this part"}
+                                  </button>
+                                  <button
+                                    disabled={rewriting !== null || (block.type === "explain" && !!block.question)}
+                                    onClick={act(() => regenerate(i))}
+                                  >
+                                    <RefreshCw size={14} /> Regenerate this part
+                                  </button>
+                                </div>
+                              );
+                            }}
+                          </Pop>
                         )}
                       </div>
                     )}
@@ -2514,10 +2532,10 @@ function ListenButton({ round, fail }: { round: number; fail: (e: unknown) => vo
 
 export const MASTERY_LABEL: Record<Mastery, string> = {
   unseen: "Not started",
-  explored: "Explored, not checked",
-  developing: "Developing",
+  explored: "Read",
+  developing: "Needs practice",
   demonstrated: "Demonstrated",
-  review_suggested: "Worth a review",
+  review_suggested: "Needs practice",
 };
 
 /** What the mastery state rests on, in plain words. */
@@ -2595,7 +2613,7 @@ function CheckUnderstanding({
       {!questions && (
         <>
           <p className="muted">
-            Three open questions graded point by point against the chapter. Reading counts as explored; only a
+            Three open questions graded point by point against the chapter. Reading counts as read; only a
             check like this (or quizzes plus a solid teach-back) counts as demonstrated.
           </p>
           <button className="btn" onClick={start} disabled={!!busy}>

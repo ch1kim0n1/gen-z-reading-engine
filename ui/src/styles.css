@@ -577,6 +577,10 @@ h1 { letter-spacing: -0.02em; }
 .block-tools { display: flex; gap: var(--size-4); justify-content: flex-end; margin-top: var(--size-8); opacity: 0; transition: opacity 0.2s; }
 .block:hover .block-tools, .block-tools:focus-within, .block.rewriting .block-tools { opacity: 1; }
 .block-tools .btn { font-size: var(--text-sm); height: 26px; padding: 0 var(--size-8); }
+.block-tools .comfort-pop { right: 0; width: 260px; max-width: calc(100vw - 32px); }
+.block-tools .menu > button:disabled { opacity: 0.45; cursor: default; }
+.settings-more { margin-top: var(--size-8); padding: 0 var(--size-8); border: 0; background: none; color: var(--fg-2); font: inherit; font-size: var(--text-sm); text-align: left; cursor: pointer; }
+.settings-more:hover { color: var(--fg); }
 .block.rewriting > :first-child { opacity: 0.45; filter: blur(0.5px); transition: opacity 0.3s; }
 .rewriting-note { font-size: var(--text-sm); color: var(--muted); font-style: italic; animation: pulse 1.4s ease-in-out infinite; }
 
