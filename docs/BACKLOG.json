@@ -929,7 +929,7 @@
         "E06"
       ],
       "title": "Adaptive assessments and mastery evidence",
-      "status": "in_progress",
+      "status": "completed",
       "evidence": [
         {
           "type": "merge",
@@ -953,8 +953,9 @@
           "note": "Owner accepted the M-01 case in chat (\"Accept M-01 and M-02\")."
         },
         {
-          "type": "open",
-          "note": "only the VD01 visual signoff remains; it needs the owner's Figma files"
+          "type": "verification",
+          "note": "VD01 visual signoff accepted by the owner on 2026-12-20; current Night Chart and book-theme visuals approved (ADR 0023).",
+          "date": "2026-12-20"
         }
       ],
       "visual_direction": [
@@ -1038,7 +1039,7 @@
         "M03"
       ],
       "title": "Knowledge gaps and learning profile",
-      "status": "in_progress",
+      "status": "completed",
       "evidence": [
         {
           "type": "merge",
@@ -1066,6 +1067,11 @@
           "date": "2026-12-17",
           "note": "Knowledge page merged in PR #132 with owner acceptance; only the VD01 visual signoff remains (needs Figma)",
           "pull_request": 132
+        },
+        {
+          "type": "verification",
+          "date": "2026-12-20",
+          "note": "VD01 visual signoff accepted by the owner on 2026-12-20; current Night Chart and book-theme visuals approved (ADR 0023)."
         }
       ],
       "visual_direction": [
@@ -1722,15 +1728,16 @@
     {
       "issue": 65,
       "id": "DEC02",
-      "status": "pending",
+      "status": "resolved",
       "title": "Approve initial public scope and future ecosystem boundary",
-      "note": "partial 2026-12-16: mobile companion with desktop sync is post-MVP (X01, #122)"
+      "note": "resolved 2026-12-20: all initial features before public macOS 1.0; Windows, hosted, mobile, publisher partnerships and marketplace work after 1.0; current public beta is Apple silicon only. See ADR 0023."
     },
     {
       "issue": 66,
       "id": "DEC03",
-      "status": "pending",
-      "title": "Approve TOC-less import and essential proposed requirements"
+      "status": "resolved",
+      "title": "Approve TOC-less import and essential proposed requirements",
+      "note": "resolved 2026-12-20: TOC fallback O04 and proposed P0 essential additions O07 approved. See ADR 0023."
     },
     {
       "issue": 67,
@@ -1741,8 +1748,9 @@
     {
       "issue": 68,
       "id": "DEC05",
-      "status": "pending",
-      "title": "Approve educational evaluation and provider/rights constraints"
+      "status": "resolved",
+      "title": "Approve educational evaluation and provider/rights constraints",
+      "note": "resolved 2026-12-20: no commercial publisher or subscription content deals for now; authorized APIs and user-owned books only. O06 answered for the alpha by ADR 0022. See ADR 0023."
     }
   ],
   "visual_direction": {
@@ -1803,6 +1811,6 @@
       59
     ]
   },
-  "last_updated": "2026-12-19",
-  "status_note": "0.1, 0.2 and 0.3 owner-accepted (gates #1 to #3 closed). 0.4 in progress: M02, M03 and M05 completed (#128, #127, #132; M-02, M-03, M-05, M-06 owner-accepted, M-07 approved). M04: only the VD01 visual signoff open. M01: M-01 owner-accepted, only the VD01 visual signoff open (needs Figma). 38/53 packages completed. Open: #116, DEC02, DEC03, DEC05. Post-MVP: X01 mobile companion (#122). 0.5: all six packages completed and owner-accepted (V01 #134, V02 #138, V03 #135, V04 #139 and #143, V05 #140, V06 #141); ADR 0007 and ADR 0008 accepted; VD01 signoff given for V01 and V03; gate #5 accepted 2026-12-18. 0.6: D01 to D05 completed (#148), gate #6 accepted 2026-12-18; ADR 0009 accepted; two checks that need the owner's keys and VD01 are open in #150. 0.7: P01 completed (#153); P-01 and ADR 0010 accepted 2026-12-18. P02 completed (#158); P-02 and ADR 0011 accepted 2026-12-18. P03 completed (#159, #188) and P04 completed (#160); P-03 and P-04 accepted 2026-12-19. P05 completed (#179); P-05 and ADR 0017 accepted 2026-12-19. P06 completed (#191); P-06 and ADR 0020 accepted 2026-12-20. Gate #7 accepted 2026-12-20 (\"Accept 0.7\"); open checks in #193. 0.8: A01 in progress (#51), tester side built (#196), ADR 0021 accepted 2026-12-20; alpha stats built (#198), amendment accepted 2026-12-20; A02 in progress (#52), ADR 0022 study protocol accepted 2026-12-20; the cohort waits for the owner."
+  "last_updated": "2026-12-20",
+  "status_note": "0.1, 0.2 and 0.3 owner-accepted (gates #1 to #3 closed). 0.4 in progress: M02, M03 and M05 completed (#128, #127, #132; M-02, M-03, M-05, M-06 owner-accepted, M-07 approved). M04 and M01 completed after VD01 visual signoff accepted 2026-12-20 (ADR 0023); gate #4 still waits owner acceptance. 40/53 packages completed. Open: #116; DEC02, DEC03 and DEC05 resolved 2026-12-20 (ADR 0023). Post-MVP: X01 mobile companion (#122). 0.5: all six packages completed and owner-accepted (V01 #134, V02 #138, V03 #135, V04 #139 and #143, V05 #140, V06 #141); ADR 0007 and ADR 0008 accepted; VD01 signoff given for V01 and V03; gate #5 accepted 2026-12-18. 0.6: D01 to D05 completed (#148), gate #6 accepted 2026-12-18; ADR 0009 accepted; two checks that need the owner's keys and VD01 are open in #150. 0.7: P01 completed (#153); P-01 and ADR 0010 accepted 2026-12-18. P02 completed (#158); P-02 and ADR 0011 accepted 2026-12-18. P03 completed (#159, #188) and P04 completed (#160); P-03 and P-04 accepted 2026-12-19. P05 completed (#179); P-05 and ADR 0017 accepted 2026-12-19. P06 completed (#191); P-06 and ADR 0020 accepted 2026-12-20. Gate #7 accepted 2026-12-20 (\"Accept 0.7\"); open checks in #193. 0.8: A01 in progress (#51), tester side built (#196), ADR 0021 accepted 2026-12-20; alpha stats built (#198), amendment accepted 2026-12-20; A02 in progress (#52), ADR 0022 study protocol accepted 2026-12-20; the cohort waits for the owner."
 }
