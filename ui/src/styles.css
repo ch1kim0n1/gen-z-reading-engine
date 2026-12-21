@@ -47,6 +47,8 @@ body {
 p, blockquote, td, .source-page p, input { user-select: text; }
 button { font: inherit; color: inherit; cursor: default; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-sm); }
+.skip-link { position: fixed; left: var(--size-16); top: var(--size-16); z-index: 100; padding: var(--size-8) var(--size-12); border-radius: var(--radius-sm); background: var(--bg-raised); color: var(--fg); box-shadow: 0 0 0 1px var(--line-control), var(--float-shadow); transform: translateY(-200%); transition: transform var(--dur-base); }
+.skip-link:focus { transform: translateY(0); }
 h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: -0.012em; margin: 0; line-height: 1.2; }
 h1 { letter-spacing: -0.02em; }
 ::-webkit-scrollbar { width: 10px; }

@@ -73,6 +73,13 @@ Date: 2026-12-20. Phase: 0.8 started, A01 tester side and alpha stats built (#51
 - Checks: fmt, clippy, 8 study tests.
 - Not run: desktop day 7 flow, macOS notification, full local-model lesson, foreground active minutes, VoiceOver and keyboard by hand.
 - Evidence: docs/evidence/a02/checks.md.
+## 2026-12-20: accessibility polish (Devin, branch agent/233-accessibility, issue #233)
+
+- Added skip link to main content, Pop menu aria-haspopup/aria-controls and panel ids, sample choice aria-pressed, and live guide step count.
+- Checks: UI build; browser harness skip link, guide live count and sample pressed state.
+- Not run: desktop check, VoiceOver, full Tab pass, screenshots, VD01 signoff.
+- Evidence: docs/evidence/accessibility/README.md.
+
 ## 2026-12-20: owner decisions and VD01 acceptance (Devin, branch agent/owner-decisions-2026-12-20)
 
 - Owner approved ADR 0023: public scope boundary (all initial features before macOS 1.0, ecosystem work after 1.0, current beta Apple silicon only), TOC fallback and P0 essential additions, no commercial publisher or subscription content deals for now, current Night Chart and book-theme visuals as VD01 signoff, and the signed release path.
