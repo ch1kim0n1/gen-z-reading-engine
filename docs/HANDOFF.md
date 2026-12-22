@@ -8,7 +8,8 @@ Date: 2026-12-22. Phase: 0.8 started, A01 tester side and alpha stats built (#51
 - A start now locks `in-use.lock` in the library folder before touching the library. A second start waits 5 seconds (a restart overlaps the copy before it), then shows "The app is already open with this library" and quits.
 - `rust-version` is 1.89, for the standard library file lock. No new dependency.
 - Checks: fmt, clippy with warnings denied, 331 tests passed, 10 ignored. In a debug test app: a second copy showed the alert and no window; a copy started just before the first ended opened normally.
-- Not run: the alert's button by hand, a restore restart and an update restart in the app. A version without this change can still open the library beside a new one.
+- Restore in the app (test library, no books): the second copy was refused before and after it, and the restart opened normally.
+- Not run: the alert's button by hand, an update restart in the app, a restore of a library with books under this change. A version without this change can still open the library beside a new one.
 
 ## 2026-12-22: checks on test copies (branch agent/run-checks-results)
 

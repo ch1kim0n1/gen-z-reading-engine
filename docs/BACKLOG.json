@@ -1455,7 +1455,7 @@
         {
           "type": "verification",
           "date": "2026-12-22",
-          "note": "Fix for #244: a lock on the library folder keeps a second copy out. Unit test, and two copies of a debug test app. Restore restart in the app not run"
+          "note": "Fix for #244: a lock on the library folder keeps a second copy out. Unit test, and two copies of a debug test app. Restore restart in the app passed on an empty test library"
         }
       ],
       "visual_direction": [
