@@ -28,7 +28,7 @@ The reading way was also walked end to end for tester 1: consent, before-questio
 | "Go back and restart" | PASS | After a restore, going back brought back a collection made after the backup. |
 | Two app instances at once | FAIL | Both copies start on one library with no warning. Changes made one after the other were both kept. After a restore in one copy, the other copy kept writing to the set-aside library. See #244. |
 
-Writes made by both copies at the same moment were not tested. The other items in #193 were not run.
+That two copies ran was seen in the system window list; no picture shows both. The picture of the fresh start looks the same as the screen did when both copies' collections had been kept, so only one is included. Writes made by both copies at the same moment were not tested. The other items in #193 were not run.
 
 ## Library cases (#116)
 
@@ -47,7 +47,6 @@ Writes made by both copies at the same moment were not tested. The other items i
 ![7-day questions open](study-day7-open.jpg)
 ![7-day questions closed](study-day11-closed.jpg)
 ![Right-after questions following the lesson way](lesson-way-after-questions.jpg)
-![Both copies' collections kept](two-copies-both-kept.jpg)
 ![The old copy accepts a new collection after the restore](old-copy-writes-after-restore.jpg)
 ![A fresh start does not have it](fresh-start-after-old-copy.jpg)
 ![The set-aside library has it](set-aside-library-has-old-copy-write.jpg)
