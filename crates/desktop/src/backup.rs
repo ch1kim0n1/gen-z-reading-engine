@@ -768,7 +768,12 @@ pub(crate) fn find_key(
 /// away from under any other copy. The lock lasts as long as the file is held.
 /// A restart starts the next copy just before this one ends, so wait a little.
 pub(crate) fn claim(data_dir: &Path, wait: Duration) -> CmdResult<File> {
-    let file = File::create(data_dir.join("in-use.lock")).map_err(err)?;
+    let file = File::options()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(data_dir.join("in-use.lock"))
+        .map_err(err)?;
     let start = Instant::now();
     loop {
         match file.try_lock() {
@@ -1262,6 +1267,7 @@ fn offer(app: &AppHandle, reason: &str, way: Way, back: Back) {
     const BACKUP: &str = "Choose a backup";
     const EMPTY: &str = "Start an empty library…";
     let title = match way {
+        _ if reason == IN_USE => "Already open",
         Way::TryAgain(_) => "The update did not start",
         _ => "Your library can't be opened",
     };

@@ -55,7 +55,7 @@ A) The published beta. Ask me to download the newest .dmg and its .sha256 file i
    show me the steps from the release notes and let me do them.
 
 B) A build of the main branch (newer interface, as in the README screenshots). Check for Xcode
-   command line tools, stable Rust 1.88 or newer and Node 20.19+ or 22.12+, and ask before
+   command line tools, stable Rust 1.89 or newer and Node 20.19+ or 22.12+, and ask before
    installing any that are missing. Clone the repository, then run ./scripts/fetch-pdfium.sh
    and npm --prefix ui ci. From crates/desktop run this command:
    ../../ui/node_modules/.bin/tauri build --bundles app
