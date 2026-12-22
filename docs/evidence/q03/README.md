@@ -44,4 +44,4 @@ Hostile file tests and fuzzing, running the app against its own command interfac
 
 ## Parser process (ADR 0024)
 
-PDF and EPUB parsing and page drawing now run in a second, sandboxed process. Tests: `a_book_is_read_by_a_second_process`, `a_child_that_hangs_or_dies_is_an_error_not_a_wait`, `the_sandbox_writes_nothing_reads_no_home_file_and_has_no_network`. In a debug test app with the PDF library inside the bundle, a PDF was added and its page shown. Not tried: a release build, a large or scanned book, the memory limit, a hostile file, Windows and Linux.
+PDF and EPUB parsing and page drawing now run in a second, sandboxed process. Tests: `a_book_is_read_by_a_second_process`, `a_child_that_hangs_or_dies_is_an_error_not_a_wait`, `the_sandbox_writes_nothing_reads_no_home_file_and_has_no_network`. In a debug test app with the PDF library inside the bundle, a PDF was added and its page shown; the sandbox was tightened after that and was checked by the tests only, because the screen was locked. Not tried: a release build, a large or scanned book, the memory limit, a hostile file, Windows and Linux.

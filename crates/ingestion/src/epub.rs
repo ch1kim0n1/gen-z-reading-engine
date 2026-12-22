@@ -25,7 +25,7 @@ const MAX_ENTRY_BYTES: u64 = 64 * 1024 * 1024;
 /// Text of all chapters together: one large chapter listed again and again
 /// would otherwise fill the memory.
 const MAX_BOOK_TEXT_BYTES: usize = 100 * 1024 * 1024;
-const MAX_CONTENTS_DEPTH: usize = 64;
+const MAX_CONTENTS_DEPTH: usize = 32;
 /// Chapters in reading order, and lines of the contents.
 const MAX_LIST_ENTRIES: usize = 20_000;
 /// Addresses inside the book are copied into each list entry.

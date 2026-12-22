@@ -9,7 +9,7 @@
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::OnceLock;
+use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
@@ -88,6 +88,7 @@ impl From<Failure> for IngestionError {
 
 /// The child: one job from standard input, one answer to standard output.
 pub fn run_worker() {
+    end_with_the_app();
     let mut input = Vec::new();
     if std::io::stdin().read_to_end(&mut input).is_err() {
         return;
@@ -100,6 +101,62 @@ pub fn run_worker() {
     if serde_json::to_writer(&mut out, &head).is_ok() {
         let _ = out.write_all(b"\n").and_then(|()| out.write_all(&body));
         let _ = out.flush();
+    }
+}
+
+/// The limits are kept by the app. If it quits or restarts, nothing would keep
+/// them, so the child ends itself.
+fn end_with_the_app() {
+    std::thread::spawn(|| {
+        let started = Instant::now();
+        #[cfg(unix)]
+        let parent = std::os::unix::process::parent_id();
+        while started.elapsed() < Duration::from_secs(660) {
+            #[cfg(unix)]
+            if std::os::unix::process::parent_id() != parent {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(500));
+        }
+        std::process::exit(2);
+    });
+}
+
+/// How many children run at once. A full library shelf asks for every cover
+/// together, and each child holds its own copy of a book.
+struct Gate {
+    free: Mutex<usize>,
+    freed: Condvar,
+}
+
+/// Imports and pages wait apart, so a long import does not hold up reading.
+static IMPORTS: Gate = Gate::new(1);
+static PICTURES: Gate = Gate::new(2);
+
+impl Gate {
+    const fn new(free: usize) -> Self {
+        Self {
+            free: Mutex::new(free),
+            freed: Condvar::new(),
+        }
+    }
+
+    fn enter(&self) -> Pass<'_> {
+        let mut free = self.free.lock().unwrap_or_else(|p| p.into_inner());
+        while *free == 0 {
+            free = self.freed.wait(free).unwrap_or_else(|p| p.into_inner());
+        }
+        *free -= 1;
+        Pass(self)
+    }
+}
+
+struct Pass<'a>(&'a Gate);
+
+impl Drop for Pass<'_> {
+    fn drop(&mut self) {
+        *self.0.free.lock().unwrap_or_else(|p| p.into_inner()) += 1;
+        self.0.freed.notify_one();
     }
 }
 
@@ -147,10 +204,12 @@ const MAX_REPLY: u64 = 1 << 30;
 
 /// Run `job` on `bytes` in the child.
 pub(crate) fn send(exe: &Path, job: Job, bytes: &[u8]) -> IngestionResult<(Reply, Vec<u8>)> {
-    let seconds = match job {
-        Job::Pdf(_) | Job::Epub(_) => 600,
-        Job::EpubCover | Job::Page { .. } => 60,
+    let (seconds, gate) = match job {
+        Job::Pdf(_) | Job::Epub(_) => (600, &IMPORTS),
+        Job::EpubCover | Job::Page { .. } => (60, &PICTURES),
     };
+    // Waiting here does not count against the time limit.
+    let _pass = gate.enter();
     let mut command = command(exe);
     command.arg("parse");
     let bounds = Bounds {
@@ -238,8 +297,9 @@ fn command(exe: &Path) -> Command {
     Command::new(exe)
 }
 
-/// Under a sandbox: no network, no writes, no keychain, and nothing read from
-/// the home folder but the program, the PDF library and fonts.
+/// Under a sandbox: no network, no writes, no other programs, no system
+/// services (so no keychain, clipboard or opening of links), and nothing read
+/// from user folders but the program, the PDF library and fonts.
 // shortcut: sandbox-exec is marked deprecated by Apple. It still ships; if it
 // goes, the process boundary stays and this becomes a plain Command.
 #[cfg(target_os = "macos")]
@@ -272,16 +332,22 @@ fn profile(exe: &Path) -> String {
         .flatten()
         .map(quote)
         .collect();
-    let mut denied = String::new();
+    let mut denied = vec![quote(Path::new("/Users")), quote(Path::new("/Volumes"))];
     if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
-        denied = format!("(deny file-read* {})", quote(&home));
+        denied.push(quote(&home));
         allowed.push(quote(&home.join("Library/Fonts")));
     }
+    let program = exe.canonicalize().unwrap_or_else(|_| exe.to_path_buf());
+    let program = program
+        .to_string_lossy()
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"");
     format!(
-        "(version 1)(allow default)(deny network*)(deny file-write*){denied}\
-         (deny mach-lookup (global-name \"com.apple.SecurityServer\")\
-         (global-name \"com.apple.securityd.xpc\"))\
-         (allow file-read-metadata)(allow file-read* {})",
+        "(version 1)(allow default)(deny network*)(deny file-write*)\
+         (deny mach-lookup)(deny appleevent-send)(deny lsopen)(deny process-fork)\
+         (deny process-exec)(allow process-exec (literal \"{program}\"))\
+         (deny file-read* {})(allow file-read-metadata)(allow file-read* {})",
+        denied.join(" "),
         allowed.join(" ")
     )
 }
@@ -321,21 +387,23 @@ mod tests {
         let home = PathBuf::from(std::env::var_os("HOME").unwrap());
         let secret = home.join(format!(".gzre-sandbox-check-{}", std::process::id()));
         std::fs::write(&secret, "private").unwrap();
-        let tried = |script: String| {
-            let mut sandboxed = command(Path::new("/bin/sh"));
-            sandboxed.args(["-c", &script]);
-            sandboxed.status().unwrap().success()
+        // Each program is the one the sandbox was made for; it may start no other.
+        let tried = |program: &str, args: &[&str]| {
+            let mut sandboxed = command(Path::new(program));
+            sandboxed.args(args).status().unwrap().success()
         };
-        let read = tried(format!("cat '{}' >/dev/null", secret.display()));
-        let write = tried(format!("echo x > '{}'", secret.display()));
+        let path = secret.to_str().unwrap();
+        let read = tried("/bin/cat", &[path]);
+        let write = tried("/usr/bin/touch", &[path]);
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = listener.local_addr().unwrap().port();
-        let network = tried(format!("/usr/bin/nc -z -w 2 127.0.0.1 {port}"));
-        let runs = tried("true".into());
+        let port = listener.local_addr().unwrap().port().to_string();
+        let network = tried("/usr/bin/nc", &["-z", "-w", "2", "127.0.0.1", &port]);
+        let starts = tried("/usr/bin/env", &["/usr/bin/true"]);
+        let runs = tried("/usr/bin/true", &[]);
         std::fs::remove_file(&secret).unwrap();
         assert!(
-            runs && !read && !write && !network,
-            "{runs} {read} {write} {network}"
+            runs && !read && !write && !network && !starts,
+            "{runs} {read} {write} {network} {starts}"
         );
     }
 }

@@ -29,6 +29,6 @@ Import changes little. Page drawing is the hard part: it happens often, so the c
 
 - The app holds the book's bytes decrypted in memory, so it sends them to the child's input. No path is passed and no plain copy is written to disk.
 - One child for each request, not one kept running. A page from a one-page test PDF took 0.12 s with a debug build (1.8 s for the first run of a new binary). A large book was not timed; the file is sent again for every page.
-- Sandbox: no network, no file writes, no keychain services, and nothing read from the home folder but the program, the PDF library and `~/Library/Fonts`. Other places on disk can still be read.
-- Limits: 10 minutes to import, 60 seconds for a page or cover, 4 GB of memory.
+- Sandbox: no network, no file writes, no other programs, no system services, and nothing read under `/Users`, `/Volumes` or the home folder but the program, the PDF library and `~/Library/Fonts`. Other places on disk, temporary folders among them, can still be read.
+- Limits: 10 minutes to import, 60 seconds for a page or cover. A child over 4 GB of resident memory is stopped; compressed memory is not counted. One import and two page or cover jobs run at once. A child whose app has quit ends itself.
 - Outside macOS the child has the process boundary and limits, no sandbox.
