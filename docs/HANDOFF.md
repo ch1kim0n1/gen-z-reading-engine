@@ -3,6 +3,13 @@
 Date: 2026-12-22. Phase: 0.8 started, A01 tester side and alpha stats built (#51), A02 study protocol accepted and study mode built (#52). Milestone 0.7 accepted on 2026-12-20 ("Accept 0.7"), open checks in #193. Milestones 0.1 to 0.3 and 0.5 to 0.7 signed off (gates #1, #2, #3, #5, #6 and #7 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
 
 
+## 2026-12-22: one copy per library (branch agent/244-one-copy, issue #244)
+
+- A start now locks `in-use.lock` in the library folder before touching the library. A second start waits 5 seconds (a restart overlaps the copy before it), then shows "The app is already open with this library" and quits.
+- `rust-version` is 1.89, for the standard library file lock. No new dependency.
+- Checks: fmt, clippy with warnings denied, 331 tests passed, 10 ignored. In a debug test app: a second copy showed the alert and no window; a copy started just before the first ended opened normally.
+- Not run: the alert's button by hand, a restore restart and an update restart in the app. A version without this change can still open the library beside a new one.
+
 ## 2026-12-22: checks on test copies (branch agent/run-checks-results)
 
 - Results in docs/evidence/checks-2026-12-22. Study mode (#208): day 7 to day 10 (simulated date) and a lesson-way chapter passed. "Go back and restart" passed (#193).

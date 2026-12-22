@@ -20,7 +20,7 @@ resolver = "3"
 version = "1.0.0-beta.1.1"
 license = "AGPL-3.0-only"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.89"
 repository = "https://github.com/ch1kim0n1/gen-z-reading-engine"
 publish = false
 

@@ -44,7 +44,7 @@ Milestone 0.6 (#40 to #44, gate #6): accepted and closed on 2026-12-18, with ope
 
 Milestone 0.4 Learning intelligence, M01 to M05 (#29 to #33). M01, M02, M03, M04 and M05 are complete. VD01 visual signoff was accepted by the owner on 2026-12-20 (ADR 0023). Gate #4 still waits owner acceptance. Open in parallel: #116 (0.2 hands-on runs; VD01 signoff is accepted) and the release, alpha and audit work. The app in use is the Tauri 2 + React desktop app (crates/desktop).
 
-Checks on 2026-12-22 (docs/evidence/checks-2026-12-22) passed part of #208 and #193 and found #244, a second app instance writing to a set-aside library after a restore. No package or gate count changes.
+Checks on 2026-12-22 (docs/evidence/checks-2026-12-22) passed part of #208 and #193 and found #244, a second app instance writing to a set-aside library after a restore. No package or gate count changes. #244 is fixed by a lock on the library folder; see HANDOFF.md for what was not run.
 
 ## Metrics and updates
 Live status: [GitHub issues](https://github.com/ch1kim0n1/gen-z-reading-engine/issues). Stable package IDs, dependencies and status/evidence snapshot: [BACKLOG.json](BACKLOG.json). Count only merged, tested, evidence-backed packages marked completed; gate acceptance and owner decisions separately. Report denominator changes; no progress by line count, commits or AI-generated estimates. Current native milestone/project provisioning has not been performed; use gate issues until native metadata is verified. After each task record exact state, SHA, PR, checks, demo, blockers and next task in HANDOFF.md; reconcile before displaying percentages. No unverified estimate treated as measured result.
