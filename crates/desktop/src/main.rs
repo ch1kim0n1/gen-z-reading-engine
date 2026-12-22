@@ -3459,6 +3459,12 @@ fn context() -> tauri::Context {
 
 fn main() {
     use backup::Way;
+    // The child that reads one book file for the app (ADR 0024). Nothing else starts in it.
+    if std::env::args().nth(1).as_deref() == Some("parse") {
+        gzre_ingestion::run_worker();
+        return;
+    }
+    gzre_ingestion::isolate(std::env::current_exe().unwrap_or_default());
     // The version before asks this, before it puts this one in its place.
     if std::env::args().nth(1).as_deref() == Some("--version") {
         println!("{}", install::VERSION);

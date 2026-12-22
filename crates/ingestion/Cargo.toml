@@ -10,6 +10,8 @@ publish = false
 image = { version = "=0.25.10", default-features = false, features = ["png"] }
 thiserror.workspace = true
 serde.workspace = true
+serde_json.workspace = true
+sysinfo.workspace = true
 pdfium-render = "=0.9.7"
 zip = { version = "=9.8.1", default-features = false, features = ["deflate"] }
 quick-xml = "=0.41.0"

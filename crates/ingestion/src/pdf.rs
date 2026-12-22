@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 
 use pdfium_render::prelude::*;
 
+use crate::isolate::{self, Job, Reply};
+
 use crate::{
     BookFormat, BookMetadata, ImportedDocument, IngestionError, IngestionLimits, IngestionResult,
     TextUnit, TocEntry,
@@ -18,7 +20,8 @@ use crate::{
 /// The library itself is never committed; it is fetched by
 /// `scripts/fetch-pdfium.sh` with a pinned sha256.
 pub struct PdfiumEngine {
-    pdfium: Pdfium,
+    /// Nothing in a process that leaves parsing to a child.
+    pdfium: Option<Pdfium>,
 }
 
 impl PdfiumEngine {
@@ -26,7 +29,7 @@ impl PdfiumEngine {
         let bindings = Pdfium::bind_to_library(library_path)
             .map_err(|error| IngestionError::EngineUnavailable(format!("{error}")))?;
         Ok(Self {
-            pdfium: Pdfium::new(bindings),
+            pdfium: Some(Pdfium::new(bindings)),
         })
     }
 
@@ -43,6 +46,17 @@ impl PdfiumEngine {
     /// degrades honestly on every caller rather than retrying forever.
     pub fn shared() -> IngestionResult<std::sync::Arc<Self>> {
         use std::sync::{Arc, OnceLock};
+        // The library is loaded by the child only.
+        if crate::isolate::worker().is_some() {
+            let path = default_library_path();
+            if !path.is_file() {
+                return Err(IngestionError::EngineUnavailable(format!(
+                    "{} is missing",
+                    path.display()
+                )));
+            }
+            return Ok(Arc::new(Self { pdfium: None }));
+        }
         static SHARED: OnceLock<Result<Arc<PdfiumEngine>, String>> = OnceLock::new();
         let result = SHARED.get_or_init(|| {
             Self::load_default()
@@ -55,8 +69,10 @@ impl PdfiumEngine {
         }
     }
 
-    pub(crate) fn pdfium(&self) -> &Pdfium {
-        &self.pdfium
+    pub(crate) fn pdfium(&self) -> IngestionResult<&Pdfium> {
+        self.pdfium
+            .as_ref()
+            .ok_or_else(|| IngestionError::EngineUnavailable("not loaded here".into()))
     }
 }
 
@@ -151,6 +167,12 @@ pub fn parse_pdf(
     bytes: &[u8],
     limits: &IngestionLimits,
 ) -> IngestionResult<ImportedDocument> {
+    if let Some(exe) = isolate::worker() {
+        return match isolate::send(exe, Job::Pdf(*limits), bytes)?.0 {
+            Reply::Document(document) => Ok(*document),
+            _ => Err(IngestionError::Parser("unexpected answer".into())),
+        };
+    }
     if bytes.len() as u64 > limits.max_file_bytes {
         return Err(IngestionError::InputTooLarge {
             size: bytes.len() as u64,
@@ -158,7 +180,7 @@ pub fn parse_pdf(
         });
     }
     let document = engine
-        .pdfium()
+        .pdfium()?
         .load_pdf_from_byte_slice(bytes, None)
         .map_err(|error| {
             let message = format!("{error}");
@@ -259,8 +281,20 @@ pub fn rasterize_pdf_page(
     page_index: usize,
     target_max_dimension: u32,
 ) -> IngestionResult<image::RgbImage> {
+    if let Some(exe) = isolate::worker() {
+        let job = Job::Page {
+            index: page_index,
+            max: target_max_dimension,
+        };
+        let (reply, pixels) = isolate::send(exe, job, bytes)?;
+        let Reply::Page { width, height } = reply else {
+            return Err(IngestionError::Parser("unexpected answer".into()));
+        };
+        return image::RgbImage::from_raw(width, height, pixels)
+            .ok_or_else(|| IngestionError::Parser("the page came back short".into()));
+    }
     let document = engine
-        .pdfium()
+        .pdfium()?
         .load_pdf_from_byte_slice(bytes, None)
         .map_err(|error| IngestionError::Malformed(format!("pdf open failed: {error}")))?;
     let pages = document.pages();

@@ -11,6 +11,7 @@ use std::io::{Cursor, Read};
 use quick_xml::Reader;
 use quick_xml::events::Event;
 
+use crate::isolate::{self, Job, Reply};
 use crate::{
     BookFormat, BookMetadata, ImportedDocument, IngestionError, IngestionLimits, IngestionResult,
     TextUnit, TocEntry,
@@ -24,7 +25,7 @@ const MAX_ENTRY_BYTES: u64 = 64 * 1024 * 1024;
 /// Text of all chapters together: one large chapter listed again and again
 /// would otherwise fill the memory.
 const MAX_BOOK_TEXT_BYTES: usize = 100 * 1024 * 1024;
-const MAX_CONTENTS_DEPTH: usize = 64;
+const MAX_CONTENTS_DEPTH: usize = 32;
 /// Chapters in reading order, and lines of the contents.
 const MAX_LIST_ENTRIES: usize = 20_000;
 /// Addresses inside the book are copied into each list entry.
@@ -456,6 +457,12 @@ fn parse_nav(xhtml: &str, base_dir: &str) -> IngestionResult<Vec<TocEntry>> {
 
 /// The EPUB's own cover image bytes (JPEG/PNG as stored), if it declares one.
 pub fn epub_cover(bytes: &[u8]) -> IngestionResult<Option<Vec<u8>>> {
+    if let Some(exe) = isolate::worker() {
+        return match isolate::send(exe, Job::EpubCover, bytes)? {
+            (Reply::Cover(found), cover) => Ok(found.then_some(cover)),
+            _ => Err(IngestionError::Parser("unexpected answer".into())),
+        };
+    }
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes))
         .map_err(|error| malformed(format!("not a readable epub zip: {error}")))?;
     let container =
@@ -470,6 +477,12 @@ pub fn epub_cover(bytes: &[u8]) -> IngestionResult<Option<Vec<u8>>> {
 }
 
 pub fn parse_epub(bytes: &[u8], limits: &IngestionLimits) -> IngestionResult<ImportedDocument> {
+    if let Some(exe) = isolate::worker() {
+        return match isolate::send(exe, Job::Epub(*limits), bytes)?.0 {
+            Reply::Document(document) => Ok(*document),
+            _ => Err(IngestionError::Parser("unexpected answer".into())),
+        };
+    }
     if bytes.len() as u64 > limits.max_file_bytes {
         return Err(IngestionError::InputTooLarge {
             size: bytes.len() as u64,
