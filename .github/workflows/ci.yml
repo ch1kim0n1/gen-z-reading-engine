@@ -19,6 +19,9 @@ jobs:
       - name: Fetch pinned sherpa-onnx
         run: |
           ./scripts/fetch-sherpa.sh
+          # A cached build may hold a library downloaded without the check.
+          rm -rf target/sherpa-onnx-prebuilt
+          cargo clean -p sherpa-onnx-sys
           echo "SHERPA_ONNX_ARCHIVE_DIR=$PWD/vendor/sherpa" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v4
         with:

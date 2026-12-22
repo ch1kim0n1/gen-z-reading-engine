@@ -79,6 +79,11 @@ npm --prefix ui ci
 cd crates/desktop && ../../ui/node_modules/.bin/tauri build
 ```
 
+A plain `cargo build` downloads the voice library without a check. To use the
+checked copy, run `./scripts/fetch-sherpa.sh`, set `SHERPA_ONNX_ARCHIVE_DIR` to
+`<checkout>/vendor/sherpa`, delete `target/sherpa-onnx-prebuilt` and run
+`cargo clean -p sherpa-onnx-sys` once. `scripts/release-macos.sh` does all of this.
+
 A release build run outside its bundle needs `GZRE_PDFIUM_PATH`; only debug builds
 look in `vendor/pdfium`. The same holds for `cargo test --release`.
 

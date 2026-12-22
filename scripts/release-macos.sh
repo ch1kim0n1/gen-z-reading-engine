@@ -33,6 +33,11 @@ done
 export RUSTFLAGS CFLAGS CXXFLAGS="$CFLAGS"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/target}"
 
+# The voice library's build script reuses what an earlier build downloaded, unchecked.
+# Remove it, so this build unpacks the archive fetch-sherpa.sh checked.
+rm -rf "$CARGO_TARGET_DIR/sherpa-onnx-prebuilt"
+cargo clean --release -p sherpa-onnx-sys
+
 (cd crates/desktop && ../../ui/node_modules/.bin/tauri build --bundles app,dmg)
 
 BUNDLE="$CARGO_TARGET_DIR/release/bundle"
