@@ -27,6 +27,8 @@ const MAX_BOOK_TEXT_BYTES: usize = 100 * 1024 * 1024;
 const MAX_CONTENTS_DEPTH: usize = 64;
 /// Chapters in reading order, and lines of the contents.
 const MAX_LIST_ENTRIES: usize = 20_000;
+/// Addresses inside the book are copied into each list entry.
+const MAX_PATH_BYTES: usize = 4096;
 /// Everything the reading order unpacks, repeats included.
 const MAX_UNPACKED_BYTES: usize = 512 * 1024 * 1024;
 
@@ -34,19 +36,29 @@ fn read_entry(
     archive: &mut zip::ZipArchive<Cursor<&[u8]>>,
     name: &str,
 ) -> IngestionResult<Vec<u8>> {
+    let mut buf = Vec::new();
+    read_into(archive, name, &mut buf)?;
+    Ok(buf)
+}
+
+/// On an error `buf` still holds what was unpacked, so it can be counted.
+fn read_into(
+    archive: &mut zip::ZipArchive<Cursor<&[u8]>>,
+    name: &str,
+    buf: &mut Vec<u8>,
+) -> IngestionResult<()> {
     let file = archive
         .by_name(name)
         .map_err(|_| malformed(format!("missing entry {name}")))?;
-    let mut buf = Vec::new();
     // A few kilobytes of zip can unpack to gigabytes.
-    file.take(MAX_ENTRY_BYTES + 1).read_to_end(&mut buf)?;
+    file.take(MAX_ENTRY_BYTES + 1).read_to_end(buf)?;
     if buf.len() as u64 > MAX_ENTRY_BYTES {
         return Err(IngestionError::InputTooLarge {
             size: buf.len() as u64,
             limit: MAX_ENTRY_BYTES,
         });
     }
-    Ok(buf)
+    Ok(())
 }
 
 fn local_name(name: &[u8]) -> &[u8] {
@@ -115,6 +127,9 @@ fn parse_opf(xml: &str, opf_path: &str) -> IngestionResult<Opf> {
                         let href = attr_value(raw.as_bytes(), "href=");
                         let media = attr_value(raw.as_bytes(), "media-type=").unwrap_or_default();
                         let props = attr_value(raw.as_bytes(), "properties=").unwrap_or_default();
+                        if href.as_ref().is_some_and(|h| h.len() > MAX_PATH_BYTES) {
+                            return Err(malformed("an address in the book is too long"));
+                        }
                         if let (Some(id), Some(href)) = (id, href) {
                             if props.split_whitespace().any(|p| p == "nav") {
                                 nav_href = Some(join_path(&opf_dir, &href));
@@ -465,6 +480,9 @@ pub fn parse_epub(bytes: &[u8], limits: &IngestionLimits) -> IngestionResult<Imp
             .ok_or_else(|| malformed("container.xml missing rootfile full-path"))?
     };
 
+    if rootfile.len() > MAX_PATH_BYTES {
+        return Err(malformed("an address in the book is too long"));
+    }
     let opf_bytes = read_entry(&mut archive, &rootfile)?;
     let opf_xml = String::from_utf8_lossy(&opf_bytes).to_string();
     let opf = parse_opf(&opf_xml, &rootfile)?;
@@ -491,12 +509,15 @@ pub fn parse_epub(bytes: &[u8], limits: &IngestionLimits) -> IngestionResult<Imp
     let mut text_bytes = 0usize;
     let mut unpacked = 0usize;
     for href in &opf.spine {
-        match read_entry(&mut archive, href) {
-            Ok(chapter_bytes) => {
-                unpacked += chapter_bytes.len();
-                if unpacked > MAX_UNPACKED_BYTES {
-                    return Err(malformed("the book unpacks to too much"));
-                }
+        let mut chapter_bytes = Vec::new();
+        let read = read_into(&mut archive, href, &mut chapter_bytes);
+        // A chapter that fails at its end was unpacked all the same.
+        unpacked += chapter_bytes.len();
+        if unpacked > MAX_UNPACKED_BYTES {
+            return Err(malformed("the book unpacks to too much"));
+        }
+        match read {
+            Ok(()) => {
                 let xhtml = String::from_utf8_lossy(&chapter_bytes).to_string();
                 let text = xhtml_to_text(&xhtml, limits.max_text_chars_per_unit);
                 text_bytes += text.len();
