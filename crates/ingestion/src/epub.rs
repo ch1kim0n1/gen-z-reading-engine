@@ -20,16 +20,45 @@ fn malformed(msg: impl Into<String>) -> IngestionError {
     IngestionError::Malformed(msg.into())
 }
 
+const MAX_ENTRY_BYTES: u64 = 64 * 1024 * 1024;
+/// Text of all chapters together: one large chapter listed again and again
+/// would otherwise fill the memory.
+const MAX_BOOK_TEXT_BYTES: usize = 100 * 1024 * 1024;
+const MAX_CONTENTS_DEPTH: usize = 64;
+/// Chapters in reading order, and lines of the contents.
+const MAX_LIST_ENTRIES: usize = 20_000;
+/// Addresses inside the book are copied into each list entry.
+const MAX_PATH_BYTES: usize = 4096;
+/// Everything the reading order unpacks, repeats included.
+const MAX_UNPACKED_BYTES: usize = 512 * 1024 * 1024;
+
 fn read_entry(
     archive: &mut zip::ZipArchive<Cursor<&[u8]>>,
     name: &str,
 ) -> IngestionResult<Vec<u8>> {
-    let mut file = archive
+    let mut buf = Vec::new();
+    read_into(archive, name, &mut buf)?;
+    Ok(buf)
+}
+
+/// On an error `buf` still holds what was unpacked, so it can be counted.
+fn read_into(
+    archive: &mut zip::ZipArchive<Cursor<&[u8]>>,
+    name: &str,
+    buf: &mut Vec<u8>,
+) -> IngestionResult<()> {
+    let file = archive
         .by_name(name)
         .map_err(|_| malformed(format!("missing entry {name}")))?;
-    let mut buf = Vec::new();
-    file.read_to_end(&mut buf)?;
-    Ok(buf)
+    // A few kilobytes of zip can unpack to gigabytes.
+    file.take(MAX_ENTRY_BYTES + 1).read_to_end(buf)?;
+    if buf.len() as u64 > MAX_ENTRY_BYTES {
+        return Err(IngestionError::InputTooLarge {
+            size: buf.len() as u64,
+            limit: MAX_ENTRY_BYTES,
+        });
+    }
+    Ok(())
 }
 
 fn local_name(name: &[u8]) -> &[u8] {
@@ -74,6 +103,10 @@ fn parse_opf(xml: &str, opf_path: &str) -> IngestionResult<Opf> {
     let mut cover_id = None;
     let mut current_meta: Option<String> = None;
 
+    // Here, so the cover path is covered too: the folder goes into every item.
+    if opf_path.len() > MAX_PATH_BYTES {
+        return Err(malformed("an address in the book is too long"));
+    }
     let opf_dir = match opf_path.rfind('/') {
         Some(pos) => opf_path[..pos + 1].to_string(),
         None => String::new(),
@@ -98,6 +131,12 @@ fn parse_opf(xml: &str, opf_path: &str) -> IngestionResult<Opf> {
                         let href = attr_value(raw.as_bytes(), "href=");
                         let media = attr_value(raw.as_bytes(), "media-type=").unwrap_or_default();
                         let props = attr_value(raw.as_bytes(), "properties=").unwrap_or_default();
+                        if href.as_ref().is_some_and(|h| h.len() > MAX_PATH_BYTES) {
+                            return Err(malformed("an address in the book is too long"));
+                        }
+                        if manifest.len() >= MAX_LIST_ENTRIES {
+                            return Err(malformed("the book lists too many files"));
+                        }
                         if let (Some(id), Some(href)) = (id, href) {
                             if props.split_whitespace().any(|p| p == "nav") {
                                 nav_href = Some(join_path(&opf_dir, &href));
@@ -158,6 +197,10 @@ fn parse_opf(xml: &str, opf_path: &str) -> IngestionResult<Opf> {
                         if let Some(idref) = attr_value(raw.as_bytes(), "idref=")
                             && let Some((href, _, _)) = manifest.get(&idref)
                         {
+                            // Each entry copies the address, so stop while it is small.
+                            if ordered_spine.len() >= MAX_LIST_ENTRIES {
+                                return Err(malformed("the reading order is too long"));
+                            }
                             ordered_spine.push(href.clone());
                         }
                     }
@@ -297,6 +340,7 @@ fn parse_ncx(xml: &str, base_dir: &str) -> IngestionResult<Vec<TocEntry>> {
     let mut in_label = false;
     let mut buf = Vec::new();
 
+    let mut count = 0usize;
     loop {
         match reader.read_event_into(&mut buf) {
             Ok(Event::Start(e)) => {
@@ -306,6 +350,14 @@ fn parse_ncx(xml: &str, base_dir: &str) -> IngestionResult<Vec<TocEntry>> {
                             // nested: will be attached on close
                         }
                         in_navpoint = true;
+                        // Deeper nesting overflows the stack when it is saved or dropped.
+                        if stack.len() >= MAX_CONTENTS_DEPTH {
+                            return Err(malformed("the contents are nested too deeply"));
+                        }
+                        count += 1;
+                        if count > MAX_LIST_ENTRIES {
+                            return Err(malformed("the contents are too long"));
+                        }
                         stack.push((String::new(), String::new(), Vec::new()));
                     }
                     b"text" => in_label = true,
@@ -376,6 +428,9 @@ fn parse_nav(xhtml: &str, base_dir: &str) -> IngestionResult<Vec<TocEntry>> {
             Ok(Event::Text(e)) => {
                 if let Some(href) = current_href.take() {
                     let title = e.decode().unwrap_or_default().trim().to_string();
+                    if entries.len() >= MAX_LIST_ENTRIES {
+                        return Err(malformed("the contents are too long"));
+                    }
                     if !title.is_empty() {
                         entries.push(TocEntry {
                             title,
@@ -455,17 +510,32 @@ pub fn parse_epub(bytes: &[u8], limits: &IngestionLimits) -> IngestionResult<Imp
     };
 
     let mut units = Vec::new();
+    let mut text_bytes = 0usize;
+    let mut unpacked = 0usize;
     for href in &opf.spine {
-        match read_entry(&mut archive, href) {
-            Ok(chapter_bytes) => {
+        let mut chapter_bytes = Vec::new();
+        let read = read_into(&mut archive, href, &mut chapter_bytes);
+        // A chapter that fails at its end was unpacked all the same.
+        unpacked += chapter_bytes.len();
+        if unpacked > MAX_UNPACKED_BYTES {
+            return Err(malformed("the book unpacks to too much"));
+        }
+        match read {
+            Ok(()) => {
                 let xhtml = String::from_utf8_lossy(&chapter_bytes).to_string();
                 let text = xhtml_to_text(&xhtml, limits.max_text_chars_per_unit);
+                text_bytes += text.len();
+                if text_bytes > MAX_BOOK_TEXT_BYTES {
+                    return Err(malformed("the book holds too much text"));
+                }
                 units.push(TextUnit {
                     anchor: href.clone(),
                     text,
                     ocr_derived: false,
                 });
             }
+            // A chapter that is too large refuses the book; a missing one stays blank.
+            Err(e @ IngestionError::InputTooLarge { .. }) => return Err(e),
             Err(_) => {
                 units.push(TextUnit {
                     anchor: href.clone(),
