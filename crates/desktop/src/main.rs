@@ -2052,8 +2052,8 @@ fn ask_ai(
             "Nothing was sent: no key is saved for {}. Add one in Settings.",
             settings.cloud_base_url
         ),
-        InferenceError::Transport(e) => format!(
-            "Couldn't reach {}. Check the internet connection and try again. ({e})",
+        InferenceError::Transport(e) if !local => format!(
+            "No answer from {}. Check the internet connection and try again. ({e})",
             settings.cloud_base_url
         ),
         e => err(e),
