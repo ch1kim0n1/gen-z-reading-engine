@@ -6,7 +6,7 @@
 
 - Each decision was checked against code by search and reading. Issue and progress claims were not used as proof of behavior.
 - "met with test" means a test that exercises the behavior was opened. No test or build was run for this report.
-- A test usually covers the core rule in Rust. ui/ has no unit or end to end tests, so screen behavior is mostly unproven by automation. ui/src/palette.ts has a contrast self-check run by hand.
+- A test usually covers the core rule in Rust. ui/ has no unit or end to end tests, so screen behavior is mostly unproven by automation. A few files in ui/src have self-checks run by hand, such as the contrast check in palette.ts.
 - Absence claims ("not built") rest on text search. A feature named very differently could be missed.
 - Per decision rows: [table.md](table.md).
 

@@ -9,7 +9,7 @@ The owner asked for Q01, Q04 and Q03 ahead of the alpha. All three stay open, be
 
 - Q01: docs/evidence/q01. 134 decisions, 24 UI/UX decisions and VD01 mapped. 60 met with a test, 25 without, 55 partial, 11 not built, 8 need people or hardware. Q-01 does not pass: most gaps have no approved exception. Owner decisions are listed there.
 - Q04: docs/evidence/q04, PR #247. Killed import and full disk keep the library. Messages for a full disk and an unreachable provider are readable.
-- Q03: docs/evidence/q03, PR #248. Model checksums, parser limits, serde_json 1.0.157. Open findings are with the owner, not in the repo.
+- Q03: docs/evidence/q03, PR #248. Model checksums, parser limits, serde_json 1.0.157. Parser isolation appears as a gap in the Q01 trace; the other open findings are with the owner, not in the repo.
 - Not run: the failure cases by hand in the app, a real model download from the new addresses, hostile files in the app, Windows, Linux.
 
 ## 2026-12-22: one copy per library (branch agent/244-one-copy, issue #244)
