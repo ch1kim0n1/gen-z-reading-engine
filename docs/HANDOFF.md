@@ -3,6 +3,12 @@
 Date: 2026-12-20. Phase: 0.8 started, A01 tester side and alpha stats built (#51), A02 study protocol accepted and study mode built (#52). Milestone 0.7 accepted on 2026-12-20 ("Accept 0.7"), open checks in #193. Milestones 0.1 to 0.3 and 0.5 to 0.7 signed off (gates #1, #2, #3, #5, #6 and #7 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
 
 
+## 2026-12-22: checks on test copies (branch agent/run-checks-results)
+
+- Results in docs/evidence/checks-2026-12-22. Study mode (#208): day 7 to day 10 (simulated date) and a lesson-way chapter passed. "Go back and restart" passed (#193).
+- Found: a second app instance keeps writing to the library a restore set aside (#244). Next: fix #244.
+- Not run: the day-7 notification, active minutes with the window in front, VoiceOver, L-01 and L-03 to L-06.
+
 ## 2026-12-20: README screenshots and install prompt (branch agent/readme-screenshots, issue #240)
 
 - README screenshots are new, taken from a debug build of main (1.0.0-beta.1.1) with a separate demo library and smoke keychain service: four public domain books, lessons written by the local Qwen3 4B model. The owner's library was not opened.
