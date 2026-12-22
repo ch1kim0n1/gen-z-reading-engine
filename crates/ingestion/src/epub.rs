@@ -25,6 +25,10 @@ const MAX_ENTRY_BYTES: u64 = 64 * 1024 * 1024;
 /// would otherwise fill the memory.
 const MAX_BOOK_TEXT_BYTES: usize = 100 * 1024 * 1024;
 const MAX_CONTENTS_DEPTH: usize = 64;
+/// Chapters in reading order, and lines of the contents.
+const MAX_LIST_ENTRIES: usize = 20_000;
+/// Everything the reading order unpacks, repeats included.
+const MAX_UNPACKED_BYTES: usize = 512 * 1024 * 1024;
 
 fn read_entry(
     archive: &mut zip::ZipArchive<Cursor<&[u8]>>,
@@ -37,7 +41,10 @@ fn read_entry(
     // A few kilobytes of zip can unpack to gigabytes.
     file.take(MAX_ENTRY_BYTES + 1).read_to_end(&mut buf)?;
     if buf.len() as u64 > MAX_ENTRY_BYTES {
-        return Err(malformed(format!("entry {name} is too large")));
+        return Err(IngestionError::InputTooLarge {
+            size: buf.len() as u64,
+            limit: MAX_ENTRY_BYTES,
+        });
     }
     Ok(buf)
 }
@@ -168,6 +175,10 @@ fn parse_opf(xml: &str, opf_path: &str) -> IngestionResult<Opf> {
                         if let Some(idref) = attr_value(raw.as_bytes(), "idref=")
                             && let Some((href, _, _)) = manifest.get(&idref)
                         {
+                            // Each entry copies the address, so stop while it is small.
+                            if ordered_spine.len() >= MAX_LIST_ENTRIES {
+                                return Err(malformed("the reading order is too long"));
+                            }
                             ordered_spine.push(href.clone());
                         }
                     }
@@ -307,6 +318,7 @@ fn parse_ncx(xml: &str, base_dir: &str) -> IngestionResult<Vec<TocEntry>> {
     let mut in_label = false;
     let mut buf = Vec::new();
 
+    let mut count = 0usize;
     loop {
         match reader.read_event_into(&mut buf) {
             Ok(Event::Start(e)) => {
@@ -319,6 +331,10 @@ fn parse_ncx(xml: &str, base_dir: &str) -> IngestionResult<Vec<TocEntry>> {
                         // Deeper nesting overflows the stack when it is saved or dropped.
                         if stack.len() >= MAX_CONTENTS_DEPTH {
                             return Err(malformed("the contents are nested too deeply"));
+                        }
+                        count += 1;
+                        if count > MAX_LIST_ENTRIES {
+                            return Err(malformed("the contents are too long"));
                         }
                         stack.push((String::new(), String::new(), Vec::new()));
                     }
@@ -390,6 +406,9 @@ fn parse_nav(xhtml: &str, base_dir: &str) -> IngestionResult<Vec<TocEntry>> {
             Ok(Event::Text(e)) => {
                 if let Some(href) = current_href.take() {
                     let title = e.decode().unwrap_or_default().trim().to_string();
+                    if entries.len() >= MAX_LIST_ENTRIES {
+                        return Err(malformed("the contents are too long"));
+                    }
                     if !title.is_empty() {
                         entries.push(TocEntry {
                             title,
@@ -470,9 +489,14 @@ pub fn parse_epub(bytes: &[u8], limits: &IngestionLimits) -> IngestionResult<Imp
 
     let mut units = Vec::new();
     let mut text_bytes = 0usize;
+    let mut unpacked = 0usize;
     for href in &opf.spine {
         match read_entry(&mut archive, href) {
             Ok(chapter_bytes) => {
+                unpacked += chapter_bytes.len();
+                if unpacked > MAX_UNPACKED_BYTES {
+                    return Err(malformed("the book unpacks to too much"));
+                }
                 let xhtml = String::from_utf8_lossy(&chapter_bytes).to_string();
                 let text = xhtml_to_text(&xhtml, limits.max_text_chars_per_unit);
                 text_bytes += text.len();
@@ -485,6 +509,8 @@ pub fn parse_epub(bytes: &[u8], limits: &IngestionLimits) -> IngestionResult<Imp
                     ocr_derived: false,
                 });
             }
+            // A chapter that is too large refuses the book; a missing one stays blank.
+            Err(e @ IngestionError::InputTooLarge { .. }) => return Err(e),
             Err(_) => {
                 units.push(TextUnit {
                     anchor: href.clone(),

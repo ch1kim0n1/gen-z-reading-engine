@@ -349,3 +349,30 @@ fn an_epub_entry_that_unpacks_too_large_is_refused() {
     let error = parse_epub(&cursor.into_inner(), &IngestionLimits::default()).unwrap_err();
     assert!(error.to_string().contains("too large"), "{error}");
 }
+
+#[test]
+fn an_oversized_chapter_refuses_the_book() {
+    let mut cursor = std::io::Cursor::new(Vec::new());
+    {
+        let mut zip = zip::ZipWriter::new(&mut cursor);
+        let options = zip::write::SimpleFileOptions::default();
+        zip.start_file("META-INF/container.xml", options).unwrap();
+        zip.write_all(
+            br#"<container><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>"#,
+        )
+        .unwrap();
+        zip.start_file("book.opf", options).unwrap();
+        zip.write_all(br#"<package><manifest><item id="a" href="a.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="a"/></spine></package>"#)
+            .unwrap();
+        zip.start_file("a.xhtml", options).unwrap();
+        for _ in 0..65 {
+            zip.write_all(&vec![b' '; 1 << 20]).unwrap();
+        }
+        zip.finish().unwrap();
+    }
+    let error = parse_epub(&cursor.into_inner(), &IngestionLimits::default()).unwrap_err();
+    assert!(
+        matches!(error, IngestionError::InputTooLarge { .. }),
+        "{error}"
+    );
+}
