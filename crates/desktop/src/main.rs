@@ -3563,6 +3563,7 @@ fn main() {
             narration::save_narration_position,
             narration::last_narration,
             library::books,
+            library::pick_book,
             library::import_book_file,
             organization,
             organize,

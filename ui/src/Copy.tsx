@@ -64,7 +64,7 @@ export function CopySettings({ fail }: { fail: (e: unknown) => void }) {
     });
   const add = () =>
     run("add", async () => {
-      const r = await api.bringInCopy(coming!.path);
+      const r = await api.bringInCopy();
       setComing(null);
       setAdded(`${count(r.books, "book")} added to your library.`);
       window.dispatchEvent(new Event("library-changed"));

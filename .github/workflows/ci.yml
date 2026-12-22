@@ -16,6 +16,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Fetch pinned pdfium
         run: ./scripts/fetch-pdfium.sh
+      - name: Fetch pinned sherpa-onnx
+        run: |
+          ./scripts/fetch-sherpa.sh
+          echo "SHERPA_ONNX_ARCHIVE_DIR=$PWD/vendor/sherpa" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v4
         with:
           node-version: 22

@@ -3,7 +3,6 @@ import { Kit } from "./Kit";
 import { Sky } from "./Sky";
 import { OnboardingCard, ProfileSettings } from "./Profile";
 import Guide, { guideSeen } from "./Guide";
-import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   api,
@@ -840,14 +839,10 @@ function Library({
   }, [books]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const add = async (): Promise<boolean> => {
-    const path = await open({
-      multiple: false,
-      filters: [{ name: "Books (PDF, EPUB)", extensions: ["pdf", "epub"] }],
-    });
-    if (typeof path !== "string") return false;
+    if (!(await api.pickBook())) return false;
     setImporting(true);
     try {
-      const book = await api.importBook(path);
+      const book = await api.importBook();
       touchBook(book.id);
       if (book.duplicate) notify(`${book.title} was already in your library. It is still one book, and its file is in place.`);
       else play("ready");
@@ -2139,6 +2134,7 @@ function ModelsSettings({
                     {m.id === best && <span className="badge accent">Best for this computer</span>}
                   </div>
                   <div className="muted small">{m.languages}. {m.blurb}</div>
+                  <div className="muted small">License: {m.license}.</div>
                   <div className="model-meta">
                     <Rating label="Quality" value={m.quality} />
                     <Rating label="Speed" value={m.speed} />

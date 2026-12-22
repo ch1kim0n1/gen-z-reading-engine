@@ -1262,6 +1262,9 @@ pub(crate) async fn save_library_copy(
     .map_err(err)?
 }
 
+/// The copy last picked and read. Only the dialog fills it.
+static OPENED: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
+
 /// Let the learner pick a copy and say what is in it. Adds nothing.
 #[tauri::command]
 pub(crate) async fn open_library_copy(
@@ -1281,7 +1284,9 @@ pub(crate) async fn open_library_copy(
         };
         let path = picked.into_path().map_err(err)?;
         let storage = Storage::open(&state.db_path, &state.key).map_err(err)?;
-        look(&storage, &path).map(Some)
+        let coming = look(&storage, &path)?;
+        *OPENED.lock().map_err(err)? = Some(path);
+        Ok(Some(coming))
     })
     .await
     .map_err(err)?
@@ -1289,10 +1294,12 @@ pub(crate) async fn open_library_copy(
 
 /// Add the books of a copy that are not here yet, with all that belongs to them.
 #[tauri::command]
-pub(crate) async fn bring_in_library_copy(
-    state: State<'_, Shared>,
-    path: String,
-) -> CmdResult<Brought> {
+pub(crate) async fn bring_in_library_copy(state: State<'_, Shared>) -> CmdResult<Brought> {
+    let path = OPENED
+        .lock()
+        .map_err(err)?
+        .clone()
+        .ok_or("Open a copy first.")?;
     let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         // Audio made now would clear files that no record names yet.
@@ -1301,7 +1308,7 @@ pub(crate) async fn bring_in_library_copy(
         // app's, so no page writes an older graph or list over them.
         let own = Storage::open(&state.db_path, &state.key).map_err(err)?;
         let mut written = Written::default();
-        let ready = prepare(&own, &state.assets, Path::new(&path), &mut written);
+        let ready = prepare(&own, &state.assets, &path, &mut written);
         drop(own);
         let brought = finish(ready, &written, &mut *state.storage()?, &state.assets)?;
         state.reindex();

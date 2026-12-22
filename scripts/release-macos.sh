@@ -18,6 +18,8 @@ ROOT="$PWD"
 VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
 
 ./scripts/fetch-pdfium.sh
+./scripts/fetch-sherpa.sh
+export SHERPA_ONNX_ARCHIVE_DIR="$ROOT/vendor/sherpa"
 [ -d ui/node_modules ] || npm --prefix ui ci
 npm --prefix ui ls > /dev/null || { echo "ui/node_modules is out of date: run npm --prefix ui ci" >&2; exit 1; }
 

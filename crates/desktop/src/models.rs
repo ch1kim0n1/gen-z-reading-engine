@@ -49,6 +49,8 @@ pub struct Model {
     name: &'static str,
     by: &'static str,
     languages: &'static str,
+    /// As the publisher states it, shown before the download.
+    license: &'static str,
     blurb: &'static str,
     quality: u8,
     speed: u8,
@@ -67,73 +69,73 @@ const MB: u64 = 1024 * 1024;
 
 #[rustfmt::skip]
 pub const CATALOG: &[Model] = &[
-    Model { id: "moonshine-tiny-en", kind: "stt", name: "Moonshine Tiny", by: "Useful Sensors", languages: "English",
+    Model { id: "moonshine-tiny-en", license: "MIT", kind: "stt", name: "Moonshine Tiny", by: "Useful Sensors", languages: "English",
         blurb: "Smallest and fastest. Good for short spoken answers.", quality: 3, speed: 5,
         download: 103 * MB, ram_gb: 0, url: sherpa!("asr-models/sherpa-onnx-moonshine-tiny-en-int8.tar.bz2"),
         sha256: "d5fe6ec4334fef36255b2a4010412cad4c007e33103fec62fb5d17cad88086f2" },
-    Model { id: "sense-voice", kind: "stt", name: "SenseVoice Small", by: "Alibaba FunAudioLLM", languages: "English, Chinese, Japanese, Korean, Cantonese",
+    Model { id: "sense-voice", license: "FunASR Model License", kind: "stt", name: "SenseVoice Small", by: "Alibaba FunAudioLLM", languages: "English, Chinese, Japanese, Korean, Cantonese",
         blurb: "Very fast and multilingual, with punctuation.", quality: 4, speed: 5,
         download: 158 * MB, ram_gb: 0, url: sherpa!("asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09.tar.bz2"),
         sha256: "7305f7905bfcf77fa0b39388a313f3da35c68d971661a65475b56fb2162c8e63" },
-    Model { id: "whisper-base", kind: "stt", name: "Whisper Base", by: "OpenAI", languages: "About 100 languages",
+    Model { id: "whisper-base", license: "MIT", kind: "stt", name: "Whisper Base", by: "OpenAI", languages: "About 100 languages",
         blurb: "The widest language coverage. Middle of the road on accuracy.", quality: 3, speed: 4,
         download: 198 * MB, ram_gb: 0, url: sherpa!("asr-models/sherpa-onnx-whisper-base.tar.bz2"),
         sha256: "911b2083efd7c0dca2ac3b358b75222660dc09fb716d64fbfc417ba6c99ff3de" },
-    Model { id: "moonshine-base-en", kind: "stt", name: "Moonshine Base", by: "Useful Sensors", languages: "English",
+    Model { id: "moonshine-base-en", license: "MIT", kind: "stt", name: "Moonshine Base", by: "Useful Sensors", languages: "English",
         blurb: "Noticeably more accurate than Tiny, still quick.", quality: 4, speed: 4,
         download: 239 * MB, ram_gb: 0, url: sherpa!("asr-models/sherpa-onnx-moonshine-base-en-int8.tar.bz2"),
         sha256: "21870cecaa2e44e4e2bf63e02d1072bed183ccd10284871353bd9d24dad14e5e" },
-    Model { id: "parakeet-tdt-v2", kind: "stt", name: "Parakeet TDT 0.6B", by: "NVIDIA", languages: "English",
+    Model { id: "parakeet-tdt-v2", license: "CC BY 4.0, from NVIDIA", kind: "stt", name: "Parakeet TDT 0.6B", by: "NVIDIA", languages: "English",
         blurb: "The most accurate here. Largest download, needs a decent computer.", quality: 5, speed: 3,
         download: 460 * MB, ram_gb: 0, url: sherpa!("asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2"),
         sha256: "6fc4426b54aa549a0019b8a75b8dea59164e71790a37ac56a045ad57f915f714" },
 
-    Model { id: "kitten-nano", kind: "tts", name: "KittenTTS Nano", by: "KittenML", languages: "English, 8 voices",
+    Model { id: "kitten-nano", license: "Apache-2.0", kind: "tts", name: "KittenTTS Nano", by: "KittenML", languages: "English, 8 voices",
         blurb: "Tiny and fast. A little robotic.", quality: 3, speed: 5,
         download: 30 * MB, ram_gb: 0, url: sherpa!("tts-models/kitten-nano-en-v0_8-int8.tar.bz2"),
         sha256: "6fa5be852612ce761094ba74ee6123b4fc4acfefa79bf64dc63acae4a83af2fd" },
-    Model { id: "piper-amy", kind: "tts", name: "Piper Amy", by: "Piper (Open Home Foundation)", languages: "English (US), 1 voice",
+    Model { id: "piper-amy", license: "not clearly stated by its publisher", kind: "tts", name: "Piper Amy", by: "Piper (Open Home Foundation)", languages: "English (US), 1 voice",
         blurb: "Clear, steady voice. Very fast on any computer.", quality: 3, speed: 5,
         download: 64 * MB, ram_gb: 0, url: sherpa!("tts-models/vits-piper-en_US-amy-medium.tar.bz2"),
         sha256: "9a5d1fc497f85e8022b785bff5f8105203b1e33099ee6265203efc70b0cb0264" },
-    Model { id: "kokoro-en", kind: "tts", name: "Kokoro", by: "hexgrad", languages: "English, 11 voices",
+    Model { id: "kokoro-en", license: "Apache-2.0", kind: "tts", name: "Kokoro", by: "hexgrad", languages: "English, 11 voices",
         blurb: "Natural and expressive. The best English voices here.", quality: 5, speed: 3,
         download: 99 * MB, ram_gb: 0, url: sherpa!("tts-models/kokoro-int8-en-v0_19.tar.bz2"),
         sha256: "c9f0dd393615805b0bab050c340834d5e684e732aec91c0e860cd30e982c08bd" },
-    Model { id: "piper-ryan-high", kind: "tts", name: "Piper Ryan (high)", by: "Piper (Open Home Foundation)", languages: "English (US), 1 voice",
+    Model { id: "piper-ryan-high", license: "CC BY-NC-SA 4.0, non-commercial use only", kind: "tts", name: "Piper Ryan (high)", by: "Piper (Open Home Foundation)", languages: "English (US), 1 voice",
         blurb: "Richer sound than the smaller Piper voices.", quality: 4, speed: 4,
         download: 110 * MB, ram_gb: 0, url: sherpa!("tts-models/vits-piper-en_US-ryan-high.tar.bz2"),
         sha256: "6a71edf4d308b9cb2eaeadc8d1f3c6bf96120ecb7fe52c29a2b6e139c59760ed" },
-    Model { id: "kokoro-multi", kind: "tts", name: "Kokoro Multilingual", by: "hexgrad", languages: "English, Chinese and more, 50+ voices",
+    Model { id: "kokoro-multi", license: "Apache-2.0", kind: "tts", name: "Kokoro Multilingual", by: "hexgrad", languages: "English, Chinese and more, 50+ voices",
         blurb: "Kokoro quality with many more voices and languages.", quality: 5, speed: 3,
         download: 126 * MB, ram_gb: 0, url: sherpa!("tts-models/kokoro-int8-multi-lang-v1_0.tar.bz2"),
         sha256: "72c347230107ef8a31098ec4d468a605244beef5f1ed00db97efa13518800653" },
 
     // Search by meaning: finds passages that say the same thing in other words.
-    Model { id: "nomic-embed", kind: "embed", name: "Nomic Embed Text v1.5", by: "Nomic AI", languages: "English",
+    Model { id: "nomic-embed", license: "Apache-2.0", kind: "embed", name: "Nomic Embed Text v1.5", by: "Nomic AI", languages: "English",
         blurb: "Lets search find passages by meaning, not only by matching words. Small and fast.", quality: 4, speed: 5,
         download: 80 * MB, ram_gb: 1, url: hf!("nomic-ai/nomic-embed-text-v1.5-GGUF", "0188c9bf409793f810680a5a431e7b899c46104c", "nomic-embed-text-v1.5.Q4_K_M.gguf"),
         sha256: "d4e388894e09cf3816e8b0896d81d265b55e7a9fff9ab03fe8bf4ef5e11295ac" },
 
     // AI models for lessons, Q4_K_M quantized. Quality is for building lessons from a
     // chapter; a cloud model scores 5 here.
-    Model { id: "qwen3-4b", kind: "llm", name: "Qwen3 4B Instruct", by: "Alibaba Qwen", languages: "Many languages",
+    Model { id: "qwen3-4b", license: "Apache-2.0", kind: "llm", name: "Qwen3 4B Instruct", by: "Alibaba Qwen", languages: "Many languages",
         blurb: "Runs on almost any computer. Simpler lessons, more retries.", quality: 2, speed: 5,
         download: 2_386 * MB, ram_gb: 8, url: hf!("unsloth/Qwen3-4B-Instruct-2507-GGUF", "a06e946bb6b655725eafa393f4a9745d460374c9", "Qwen3-4B-Instruct-2507-Q4_K_M.gguf"),
         sha256: "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597" },
-    Model { id: "qwen3-8b", kind: "llm", name: "Qwen3 8B", by: "Alibaba Qwen", languages: "Many languages",
+    Model { id: "qwen3-8b", license: "Apache-2.0", kind: "llm", name: "Qwen3 8B", by: "Alibaba Qwen", languages: "Many languages",
         blurb: "A good balance for a laptop with 16 GB.", quality: 3, speed: 4,
         download: 4_792 * MB, ram_gb: 12, url: hf!("unsloth/Qwen3-8B-GGUF", "a6adef130ffb23ddaf1a62fec9dced968c9bc482", "Qwen3-8B-Q4_K_M.gguf"),
         sha256: "120307ba529eb2439d6c430d94104dabd578497bc7bfe7e322b5d9933b449bd4" },
-    Model { id: "gemma3-12b", kind: "llm", name: "Gemma 3 12B", by: "Google", languages: "Many languages",
+    Model { id: "gemma3-12b", license: "Gemma Terms of Use, gemma.ai/resources/terms", kind: "llm", name: "Gemma 3 12B", by: "Google", languages: "Many languages",
         blurb: "Clear, natural writing. Wants a GPU for good speed.", quality: 3, speed: 3,
         download: 6_963 * MB, ram_gb: 16, url: hf!("unsloth/gemma-3-12b-it-GGUF", "d15e4c7dc21dc55d56bf8549db57a71ad8a2a35d", "gemma-3-12b-it-Q4_K_M.gguf"),
         sha256: "15b8fd9d8672cd4240c178c217ca781409291f34e353d2e913b29c7602ceb3ff" },
-    Model { id: "qwen3-14b", kind: "llm", name: "Qwen3 14B", by: "Alibaba Qwen", languages: "Many languages",
+    Model { id: "qwen3-14b", license: "Apache-2.0", kind: "llm", name: "Qwen3 14B", by: "Alibaba Qwen", languages: "Many languages",
         blurb: "Solid lessons and quizzes. Tested with this app.", quality: 4, speed: 3,
         download: 8_581 * MB, ram_gb: 16, url: hf!("unsloth/Qwen3-14B-GGUF", "a04a82c4739b3ef5fa6da7d10261db2c67dd1985", "Qwen3-14B-Q4_K_M.gguf"),
         sha256: "5eaa0870bd81ed3b58a630a271234cfa604e43ffb3a19cd68e54a80dd9d52a66" },
-    Model { id: "qwen3-30b-a3b", kind: "llm", name: "Qwen3 30B-A3B Instruct", by: "Alibaba Qwen", languages: "Many languages",
+    Model { id: "qwen3-30b-a3b", license: "Apache-2.0", kind: "llm", name: "Qwen3 30B-A3B Instruct", by: "Alibaba Qwen", languages: "Many languages",
         blurb: "The best local option here, and fast for its size. Needs a lot of memory.", quality: 4, speed: 4,
         download: 17_695 * MB, ram_gb: 32, url: hf!("unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF", "eea7b2be5805a5f151f8847ede8e5f9a9284bf77", "Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf"),
         sha256: "6c997b8af17debdfb01d890214400ccbab00db6acc0ba8da5de1cc906c4774d0" },
@@ -141,7 +143,7 @@ pub const CATALOG: &[Model] = &[
 
 /// llama.cpp's server, which runs the AI models. Pinned to one release.
 #[rustfmt::skip]
-pub const ENGINE: Model = Model { id: "llama-engine", kind: "engine", name: "llama.cpp", by: "ggml-org", languages: "",
+pub const ENGINE: Model = Model { id: "llama-engine", license: "MIT", kind: "engine", name: "llama.cpp", by: "ggml-org", languages: "",
     blurb: "Runs the AI models on your computer.", quality: 0, speed: 0, ram_gb: 0,
     #[cfg(windows)] download: 29 * MB,
     #[cfg(windows)] url: "https://github.com/ggml-org/llama.cpp/releases/download/b13361/llama-b13361-bin-win-vulkan-x64.zip",
@@ -356,6 +358,10 @@ fn install(emit: &Emit, model: &Model, report: &str, dir: &Path, staging: &Path)
         "download"
     };
     let mut response = ureq::get(model.url)
+        .config()
+        // A redirect may not drop to plain http.
+        .https_only(model.url.starts_with("https://"))
+        .build()
         .call()
         .map_err(|e| format!("Download failed: {e}"))?;
     let total = response
@@ -380,6 +386,12 @@ fn install(emit: &Emit, model: &Model, report: &str, dir: &Path, staging: &Path)
         file.write_all(&buf[..n]).map_err(err)?;
         hash.update(&buf[..n]);
         done += n as u64;
+        // Twice the listed size is far more than a real file.
+        if done > model.download.saturating_mul(2) + (1 << 20) {
+            return Err(
+                "The download is much larger than it should be. Nothing was installed.".into(),
+            );
+        }
         if last.elapsed() > Duration::from_millis(150) {
             last = Instant::now();
             emit(Progress {
