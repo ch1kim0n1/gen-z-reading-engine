@@ -103,6 +103,10 @@ fn parse_opf(xml: &str, opf_path: &str) -> IngestionResult<Opf> {
     let mut cover_id = None;
     let mut current_meta: Option<String> = None;
 
+    // Here, so the cover path is covered too: the folder goes into every item.
+    if opf_path.len() > MAX_PATH_BYTES {
+        return Err(malformed("an address in the book is too long"));
+    }
     let opf_dir = match opf_path.rfind('/') {
         Some(pos) => opf_path[..pos + 1].to_string(),
         None => String::new(),
@@ -129,6 +133,9 @@ fn parse_opf(xml: &str, opf_path: &str) -> IngestionResult<Opf> {
                         let props = attr_value(raw.as_bytes(), "properties=").unwrap_or_default();
                         if href.as_ref().is_some_and(|h| h.len() > MAX_PATH_BYTES) {
                             return Err(malformed("an address in the book is too long"));
+                        }
+                        if manifest.len() >= MAX_LIST_ENTRIES {
+                            return Err(malformed("the book lists too many files"));
                         }
                         if let (Some(id), Some(href)) = (id, href) {
                             if props.split_whitespace().any(|p| p == "nav") {
@@ -480,9 +487,6 @@ pub fn parse_epub(bytes: &[u8], limits: &IngestionLimits) -> IngestionResult<Imp
             .ok_or_else(|| malformed("container.xml missing rootfile full-path"))?
     };
 
-    if rootfile.len() > MAX_PATH_BYTES {
-        return Err(malformed("an address in the book is too long"));
-    }
     let opf_bytes = read_entry(&mut archive, &rootfile)?;
     let opf_xml = String::from_utf8_lossy(&opf_bytes).to_string();
     let opf = parse_opf(&opf_xml, &rootfile)?;
