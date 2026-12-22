@@ -18,6 +18,8 @@ ROOT="$PWD"
 VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
 
 ./scripts/fetch-pdfium.sh
+./scripts/fetch-sherpa.sh
+export SHERPA_ONNX_ARCHIVE_DIR="$ROOT/vendor/sherpa"
 [ -d ui/node_modules ] || npm --prefix ui ci
 npm --prefix ui ls > /dev/null || { echo "ui/node_modules is out of date: run npm --prefix ui ci" >&2; exit 1; }
 
@@ -30,6 +32,11 @@ for m in $MAP; do
 done
 export RUSTFLAGS CFLAGS CXXFLAGS="$CFLAGS"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/target}"
+
+# The voice library's build script reuses what an earlier build downloaded, unchecked.
+# Remove it, so this build unpacks the archive fetch-sherpa.sh checked.
+rm -rf "$CARGO_TARGET_DIR/sherpa-onnx-prebuilt"
+cargo clean --release -p sherpa-onnx-sys
 
 (cd crates/desktop && ../../ui/node_modules/.bin/tauri build --bundles app,dmg)
 

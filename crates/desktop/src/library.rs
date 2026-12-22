@@ -163,12 +163,37 @@ pub(crate) fn book_progress(storage: &Storage, book_id: &str) -> CmdResult<BookP
     })
 }
 
+/// The book the learner last picked. Only the dialog fills it.
+static PICKED: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
+
+/// Let the learner pick a book. False when they closed the dialog.
 #[tauri::command]
-pub(crate) async fn import_book_file(
-    state: State<'_, Shared>,
-    path: String,
-) -> CmdResult<BookCard> {
-    let path = PathBuf::from(path);
+pub(crate) async fn pick_book(app: tauri::AppHandle) -> CmdResult<bool> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri_plugin_dialog::DialogExt;
+        let picked = app
+            .dialog()
+            .file()
+            .add_filter("Books (PDF, EPUB)", &["pdf", "epub"])
+            .blocking_pick_file()
+            .map(|p| p.into_path())
+            .transpose()
+            .map_err(err)?;
+        let chosen = picked.is_some();
+        *PICKED.lock().map_err(err)? = picked;
+        Ok(chosen)
+    })
+    .await
+    .map_err(err)?
+}
+
+#[tauri::command]
+pub(crate) async fn import_book_file(state: State<'_, Shared>) -> CmdResult<BookCard> {
+    let path = PICKED
+        .lock()
+        .map_err(err)?
+        .take()
+        .ok_or("Pick a book first.")?;
     let ext = path
         .extension()
         .and_then(|e| e.to_str())

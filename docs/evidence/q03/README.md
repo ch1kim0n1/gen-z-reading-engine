@@ -27,3 +27,17 @@ Further findings of medium and low severity and some process gaps are open. Thei
 ## Not run
 
 Hostile file tests and fuzzing, running the app against its own command interface, a network capture, `cargo deny`, a secret scan of git history, advisories for native libraries, model license texts, Windows and Linux, and `crates/app`.
+
+## Second pass, same day
+
+| Severity | Finding | Fix | Test |
+|---|---|---|---|
+| Medium | The voice library was downloaded at build time without a check | `scripts/fetch-sherpa.sh` pins its SHA-256; the release script and CI use it and drop any copy an earlier build downloaded. A plain `cargo build` still downloads unchecked | Script run against a cached copy, then a build from that folder; its download step was not run |
+| Low | A download could follow a redirect to plain http and had no size limit | https stays https; a file over twice its listed size is refused | None |
+| Low | Any program on the computer could use the local model server | A key for each start | `the_local_server_refuses_a_request_without_its_key` (ignored by default; run and passed) |
+| Low | A release build loaded the PDF library named in `GZRE_PDFIUM_PATH` over its own | The shipped copy wins | None |
+| Low | The page could name any file to import | The path stays in the app, set only by the file dialog | None. In a debug test app an EPUB was added through the new dialog; bringing in a library copy was not tried |
+| Low | Model licenses were not shown | Each model shows its license | None |
+
+`piper-ryan-high` is licensed for non-commercial use only, and no clear license was found for `piper-amy`. License names come from the publishers' pages, not from the downloaded archives.
+

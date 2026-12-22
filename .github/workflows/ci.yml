@@ -16,6 +16,13 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Fetch pinned pdfium
         run: ./scripts/fetch-pdfium.sh
+      - name: Fetch pinned sherpa-onnx
+        run: |
+          ./scripts/fetch-sherpa.sh
+          # A cached build may hold a library downloaded without the check.
+          rm -rf target/sherpa-onnx-prebuilt
+          cargo clean -p sherpa-onnx-sys
+          echo "SHERPA_ONNX_ARCHIVE_DIR=$PWD/vendor/sherpa" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v4
         with:
           node-version: 22

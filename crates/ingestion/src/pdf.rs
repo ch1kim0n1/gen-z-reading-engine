@@ -60,12 +60,17 @@ impl PdfiumEngine {
     }
 }
 
-/// pdfium location: `GZRE_PDFIUM_PATH`, else the copy shipped inside an
-/// installed app bundle, else (debug builds only) the checkout's `vendor/pdfium`.
+/// pdfium location: the copy shipped inside an installed app bundle, else
+/// `GZRE_PDFIUM_PATH`, else (debug builds only) the checkout's `vendor/pdfium`.
+/// A debug build reads the variable first.
 /// A release build knows no folder of the computer that built it.
 pub fn default_library_path() -> PathBuf {
-    if let Ok(path) = std::env::var("GZRE_PDFIUM_PATH") {
-        return PathBuf::from(path);
+    let named = std::env::var_os("GZRE_PDFIUM_PATH").map(PathBuf::from);
+    // An installed app does not load another library just because it was told to.
+    if cfg!(debug_assertions)
+        && let Some(path) = &named
+    {
+        return path.clone();
     }
     let file = if cfg!(windows) {
         "pdfium.dll"
@@ -85,6 +90,11 @@ pub fn default_library_path() -> PathBuf {
         return beside;
     }
     let bundled = dir.join("../Resources").join(file);
+    if !bundled.is_file()
+        && let Some(path) = named
+    {
+        return path;
+    }
     #[cfg(debug_assertions)]
     if !bundled.is_file() {
         let relative = if cfg!(windows) {

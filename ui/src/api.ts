@@ -649,6 +649,7 @@ export type VoiceModel = {
   name: string;
   by: string;
   languages: string;
+  license: string;
   blurb: string;
   /** 1 to 5. */
   quality: number;
@@ -717,8 +718,9 @@ export const api = {
   restoreLibrary: (name: string) => invoke<void>("restore_library", { name }),
   deleteKeptLibrary: (name: string) => invoke<Backups>("delete_kept_library", { name }),
   openCopy: () => invoke<ComingCopy | null>("open_library_copy"),
-  bringInCopy: (path: string) => invoke<{ books: number; here: string[] }>("bring_in_library_copy", { path }),
-  importBook: (path: string) => invoke<BookCard>("import_book_file", { path }).then((b) => (b.duplicate ? b : noted("book", b))),
+  bringInCopy: () => invoke<{ books: number; here: string[] }>("bring_in_library_copy"),
+  pickBook: () => invoke<boolean>("pick_book"),
+  importBook: () => invoke<BookCard>("import_book_file").then((b) => (b.duplicate ? b : noted("book", b))),
   organization: (bookId: string) => invoke<Organization>("organization", { bookId }),
   organize: (bookId: string, collections: string[], tags: string[]) =>
     invoke<void>("organize", { bookId, collections, tags }),

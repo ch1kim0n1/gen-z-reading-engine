@@ -909,6 +909,8 @@ struct LlamaCppServer {
     child: Child,
     watchdog: Option<Child>,
     port: u16,
+    /// `Bearer <key>`, so other programs on this computer cannot use the model.
+    bearer: String,
 }
 
 impl LlamaCppServer {
@@ -920,7 +922,10 @@ impl LlamaCppServer {
         let binary = find_llama_server()?;
         let port = unused_port()?;
         let mut command = Command::new(binary);
+        let key = uuid::Uuid::new_v4().simple().to_string();
         command
+            // In the environment, not in the arguments every program can list.
+            .env("LLAMA_API_KEY", &key)
             .arg("--model")
             .arg(model_path)
             .arg("--host")
@@ -946,6 +951,7 @@ impl LlamaCppServer {
             child,
             watchdog,
             port,
+            bearer: format!("Bearer {key}"),
         };
         match server.wait_until_ready() {
             Ok(()) => Ok(server),
@@ -1000,8 +1006,11 @@ impl LlamaCppServer {
             body["response_format"] = json!({"type": "json_object"});
         }
         let started = Instant::now();
-        let response: serde_json::Value =
-            ureq::post(&url).send_json(&body)?.body_mut().read_json()?;
+        let response: serde_json::Value = ureq::post(&url)
+            .header("authorization", &self.bearer)
+            .send_json(&body)?
+            .body_mut()
+            .read_json()?;
         let output_text = response
             .pointer("/choices/0/message/content")
             .and_then(|value| value.as_str())
@@ -1033,8 +1042,11 @@ impl LlamaCppServer {
             "model": "local",
             "input": inputs,
         });
-        let response: serde_json::Value =
-            ureq::post(&url).send_json(&body)?.body_mut().read_json()?;
+        let response: serde_json::Value = ureq::post(&url)
+            .header("authorization", &self.bearer)
+            .send_json(&body)?
+            .body_mut()
+            .read_json()?;
         let mut vectors = Vec::with_capacity(inputs.len());
         let Some(items) = response.get("data").and_then(|value| value.as_array()) else {
             return Err(InferenceError::LocalBackend(
@@ -1490,5 +1502,27 @@ mod tests {
         fs::write(&path, b"not a model").expect("write");
         let mut pool = LocalBackendPool::new();
         assert!(pool.execute(&path, "hello", 1).is_err());
+    }
+}
+
+#[cfg(test)]
+mod server_key_tests {
+    use super::*;
+
+    /// Needs llama-server on PATH and `scripts/fetch-embed-model.sh`.
+    #[test]
+    #[ignore]
+    fn the_local_server_refuses_a_request_without_its_key() {
+        let model = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../vendor/embed-models/nomic-embed-text-v1.5.Q4_K_M.gguf");
+        let mut server = LlamaCppServer::start_with_embeddings(&model, true).unwrap();
+        assert_eq!(server.embed(&["a line".to_string()]).unwrap().len(), 1);
+        let url = format!("http://127.0.0.1:{}/v1/embeddings", server.port);
+        let refused = ureq::post(&url).send_json(json!({"model": "local", "input": "a line"}));
+        assert!(
+            matches!(refused, Err(ureq::Error::StatusCode(401))),
+            "{refused:?}"
+        );
+        server.shutdown();
     }
 }
