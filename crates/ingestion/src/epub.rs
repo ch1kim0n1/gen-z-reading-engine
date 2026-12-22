@@ -11,6 +11,7 @@ use std::io::{Cursor, Read};
 use quick_xml::Reader;
 use quick_xml::events::Event;
 
+use crate::isolate::{self, Job, Reply};
 use crate::{
     BookFormat, BookMetadata, ImportedDocument, IngestionError, IngestionLimits, IngestionResult,
     TextUnit, TocEntry,
@@ -456,6 +457,12 @@ fn parse_nav(xhtml: &str, base_dir: &str) -> IngestionResult<Vec<TocEntry>> {
 
 /// The EPUB's own cover image bytes (JPEG/PNG as stored), if it declares one.
 pub fn epub_cover(bytes: &[u8]) -> IngestionResult<Option<Vec<u8>>> {
+    if let Some(exe) = isolate::worker() {
+        return match isolate::send(exe, Job::EpubCover, bytes)? {
+            (Reply::Cover(found), cover) => Ok(found.then_some(cover)),
+            _ => Err(IngestionError::Parser("unexpected answer".into())),
+        };
+    }
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes))
         .map_err(|error| malformed(format!("not a readable epub zip: {error}")))?;
     let container =
@@ -470,6 +477,12 @@ pub fn epub_cover(bytes: &[u8]) -> IngestionResult<Option<Vec<u8>>> {
 }
 
 pub fn parse_epub(bytes: &[u8], limits: &IngestionLimits) -> IngestionResult<ImportedDocument> {
+    if let Some(exe) = isolate::worker() {
+        return match isolate::send(exe, Job::Epub(*limits), bytes)?.0 {
+            Reply::Document(document) => Ok(*document),
+            _ => Err(IngestionError::Parser("unexpected answer".into())),
+        };
+    }
     if bytes.len() as u64 > limits.max_file_bytes {
         return Err(IngestionError::InputTooLarge {
             size: bytes.len() as u64,

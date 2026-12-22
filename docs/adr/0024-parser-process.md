@@ -1,7 +1,7 @@
 # ADR 0024: Parse books in a separate process
 
 Date: 2026-12-22
-Status: Proposed. Not built. Needs the owner's approval.
+Status: Accepted by the owner on 2026-12-22 ("Approve and build").
 Related: decision 104, issues #55 and #57, rules.md, docs/ARCHITECTURE.md
 
 ## Problem
@@ -24,3 +24,11 @@ Import changes little. Page drawing is the hard part: it happens often, so the c
 
 - Keep parsing in the app and record an exception in rules.md. Cheapest; the risk stays.
 - Isolate import only. Covers the first time a file is read, not the later page drawing of the same file.
+
+## As built, 2026-12-22
+
+- The app holds the book's bytes decrypted in memory, so it sends them to the child's input. No path is passed and no plain copy is written to disk.
+- One child for each request, not one kept running. A page from a one-page test PDF took 0.12 s with a debug build (1.8 s for the first run of a new binary). A large book was not timed; the file is sent again for every page.
+- Sandbox: no network, no file writes, no keychain services, and nothing read from the home folder but the program, the PDF library and `~/Library/Fonts`. Other places on disk can still be read.
+- Limits: 10 minutes to import, 60 seconds for a page or cover, 4 GB of memory.
+- Outside macOS the child has the process boundary and limits, no sandbox.

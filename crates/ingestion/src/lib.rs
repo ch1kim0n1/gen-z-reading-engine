@@ -7,10 +7,12 @@
 
 mod arxiv;
 mod epub;
+mod isolate;
 mod pdf;
 
 pub use arxiv::{ArxivPaper, arxiv_id, parse_arxiv_feed};
 pub use epub::{epub_cover, parse_epub};
+pub use isolate::{isolate, run_worker};
 pub use pdf::{PdfiumEngine, parse_pdf, rasterize_pdf_page};
 
 use serde::{Deserialize, Serialize};
@@ -83,7 +85,7 @@ pub enum IngestionError {
 pub type IngestionResult<T> = Result<T, IngestionError>;
 
 /// Hard bounds applied before parsing untrusted input.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct IngestionLimits {
     pub max_file_bytes: u64,
     pub max_pages_or_chapters: usize,
