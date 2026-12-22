@@ -330,3 +330,22 @@ fn epub_cover_comes_from_the_cover_meta() {
         Some(&b"JPEGBYTES"[..])
     );
 }
+
+#[test]
+fn an_epub_entry_that_unpacks_too_large_is_refused() {
+    let mut cursor = std::io::Cursor::new(Vec::new());
+    {
+        let mut zip = zip::ZipWriter::new(&mut cursor);
+        zip.start_file(
+            "META-INF/container.xml",
+            zip::write::SimpleFileOptions::default(),
+        )
+        .unwrap();
+        for _ in 0..65 {
+            zip.write_all(&vec![b' '; 1 << 20]).unwrap();
+        }
+        zip.finish().unwrap();
+    }
+    let error = parse_epub(&cursor.into_inner(), &IngestionLimits::default()).unwrap_err();
+    assert!(error.to_string().contains("too large"), "{error}");
+}

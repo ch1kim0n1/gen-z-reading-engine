@@ -20,15 +20,25 @@ fn malformed(msg: impl Into<String>) -> IngestionError {
     IngestionError::Malformed(msg.into())
 }
 
+const MAX_ENTRY_BYTES: u64 = 64 * 1024 * 1024;
+/// Text of all chapters together: one large chapter listed again and again
+/// would otherwise fill the memory.
+const MAX_BOOK_TEXT_BYTES: usize = 100 * 1024 * 1024;
+const MAX_CONTENTS_DEPTH: usize = 64;
+
 fn read_entry(
     archive: &mut zip::ZipArchive<Cursor<&[u8]>>,
     name: &str,
 ) -> IngestionResult<Vec<u8>> {
-    let mut file = archive
+    let file = archive
         .by_name(name)
         .map_err(|_| malformed(format!("missing entry {name}")))?;
     let mut buf = Vec::new();
-    file.read_to_end(&mut buf)?;
+    // A few kilobytes of zip can unpack to gigabytes.
+    file.take(MAX_ENTRY_BYTES + 1).read_to_end(&mut buf)?;
+    if buf.len() as u64 > MAX_ENTRY_BYTES {
+        return Err(malformed(format!("entry {name} is too large")));
+    }
     Ok(buf)
 }
 
@@ -306,6 +316,10 @@ fn parse_ncx(xml: &str, base_dir: &str) -> IngestionResult<Vec<TocEntry>> {
                             // nested: will be attached on close
                         }
                         in_navpoint = true;
+                        // Deeper nesting overflows the stack when it is saved or dropped.
+                        if stack.len() >= MAX_CONTENTS_DEPTH {
+                            return Err(malformed("the contents are nested too deeply"));
+                        }
                         stack.push((String::new(), String::new(), Vec::new()));
                     }
                     b"text" => in_label = true,
@@ -455,11 +469,16 @@ pub fn parse_epub(bytes: &[u8], limits: &IngestionLimits) -> IngestionResult<Imp
     };
 
     let mut units = Vec::new();
+    let mut text_bytes = 0usize;
     for href in &opf.spine {
         match read_entry(&mut archive, href) {
             Ok(chapter_bytes) => {
                 let xhtml = String::from_utf8_lossy(&chapter_bytes).to_string();
                 let text = xhtml_to_text(&xhtml, limits.max_text_chars_per_unit);
+                text_bytes += text.len();
+                if text_bytes > MAX_BOOK_TEXT_BYTES {
+                    return Err(malformed("the book holds too much text"));
+                }
                 units.push(TextUnit {
                     anchor: href.clone(),
                     text,

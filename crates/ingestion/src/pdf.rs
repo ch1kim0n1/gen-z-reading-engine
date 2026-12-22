@@ -97,9 +97,12 @@ pub fn default_library_path() -> PathBuf {
     bundled
 }
 
+/// An outline can point back into itself, so its length is bounded too.
+const MAX_OUTLINE_ENTRIES: usize = 10_000;
 const MAX_OUTLINE_DEPTH: usize = 32;
 
-fn convert_bookmark(bookmark: &PdfBookmark<'_>, depth: usize) -> TocEntry {
+fn convert_bookmark(bookmark: &PdfBookmark<'_>, depth: usize, left: &mut usize) -> TocEntry {
+    *left = left.saturating_sub(1);
     let anchor = bookmark
         .destination()
         .and_then(|destination| destination.page_index().ok())
@@ -115,8 +118,10 @@ fn convert_bookmark(bookmark: &PdfBookmark<'_>, depth: usize) -> TocEntry {
         return entry;
     }
     let mut current = bookmark.first_child();
-    while let Some(child) = current {
-        entry.children.push(convert_bookmark(&child, depth + 1));
+    while let Some(child) = current.filter(|_| *left > 0) {
+        entry
+            .children
+            .push(convert_bookmark(&child, depth + 1, left));
         current = child.next_sibling();
     }
     entry
@@ -173,8 +178,9 @@ pub fn parse_pdf(
     // synthetic container: walk it and its siblings explicitly.
     let mut toc = Vec::new();
     let mut current = document.bookmarks().root();
-    while let Some(bookmark) = current {
-        toc.push(convert_bookmark(&bookmark, 0));
+    let mut left = MAX_OUTLINE_ENTRIES;
+    while let Some(bookmark) = current.filter(|_| left > 0) {
+        toc.push(convert_bookmark(&bookmark, 0, &mut left));
         current = bookmark.next_sibling();
     }
 
