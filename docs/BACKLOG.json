@@ -585,6 +585,11 @@
           "type": "issue",
           "number": 18,
           "note": "closed with evidence comment 2026-12-16"
+        },
+        {
+          "type": "verification",
+          "date": "2026-12-22",
+          "note": "2026-12-22: collections and a note kept across restarts, same file not imported twice; deletion preview not checked. docs/evidence/checks-2026-12-22 (#116)"
         }
       ],
       "visual_direction": [
@@ -1441,6 +1446,11 @@
           "date": "2026-12-20",
           "note": "Owner accepted milestone 0.7 in chat (\"Accept 0.7\"). Open checks in #193. VD01 visual signoff not given separately",
           "pull_request": 158
+        },
+        {
+          "type": "verification",
+          "date": "2026-12-22",
+          "note": "2026-12-22: \"Go back and restart\" passed; a second app instance keeps writing to a set-aside library after a restore (#244). docs/evidence/checks-2026-12-22"
         }
       ],
       "visual_direction": [
@@ -1560,7 +1570,12 @@
       "evidence": [
         "docs/adr/0022-alpha-study.md proposed 2026-12-20: reading, a standard summary and the app's lesson on three matched chapters of The Art of War, crossed in a Latin square, with tests before, right after and 7 days later, inside the beta.2 build. Also lists the A03 measurements. Accepted by the owner on 2026-12-20 (\"Approve with B\"): written answers travel in the report for blind scoring; answers O06. Chapter difficulty check waits for the study content. No code yet.",
         "Study content drafted 2026-12-20 in crates/desktop/study/art-of-war.json for the owner's check: three summaries (309 to 328 words), 15 questions per chapter (3 before, 6 right after, 6 later) with 0 to 2 point rubrics for written answers, and three orders crossing chapters and conditions. crates/desktop/src/study.rs tests its shape (test builds only). Accepted by the owner on 2026-12-20 (\"Approve content\"), chapter match included. The book file is not in the repository yet.",
-        "Study mode built 2026-12-20 on branch agent/a02-study-mode (ADR 0022 step 2): consent and tester number under Settings, Test and report; order (n - 1) mod 3; questions before, the way, I'm done, questions right after and from day 7 to day 10; a day-7 macOS notification; minutes only while the chapter or its lesson is on screen; the shipped book crates/desktop/study/art-of-war.epub from scripts/study-book.py without the Project Gutenberg name and licence. Desktop drill of all three ways and an independent review with fixes: docs/evidence/a02. Not run: day 7 in the app, a whole lesson with AI. The report section, blind scoring and A03 measurements are step 3."
+        "Study mode built 2026-12-20 on branch agent/a02-study-mode (ADR 0022 step 2): consent and tester number under Settings, Test and report; order (n - 1) mod 3; questions before, the way, I'm done, questions right after and from day 7 to day 10; a day-7 macOS notification; minutes only while the chapter or its lesson is on screen; the shipped book crates/desktop/study/art-of-war.epub from scripts/study-book.py without the Project Gutenberg name and licence. Desktop drill of all three ways and an independent review with fixes: docs/evidence/a02. Not run: day 7 in the app, a whole lesson with AI. The report section, blind scoring and A03 measurements are step 3.",
+        {
+          "type": "verification",
+          "date": "2026-12-22",
+          "note": "Study mode checks on 2026-12-22 (docs/evidence/checks-2026-12-22): day 7 to day 10 with a simulated date and a whole lesson-way chapter passed. Notification, active minutes with the window in front and VoiceOver not run (#208)"
+        }
       ]
     },
     {
