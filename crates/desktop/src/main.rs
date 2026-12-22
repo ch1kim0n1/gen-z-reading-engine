@@ -8,6 +8,8 @@ mod alpha_stats;
 mod backup;
 mod comic;
 mod discover;
+#[cfg(test)]
+mod failures;
 mod graph;
 mod install;
 mod knowledge;
@@ -79,7 +81,12 @@ type CmdResult<T> = Result<T, String>;
 type Shared = Arc<AppState>;
 
 fn err(error: impl std::fmt::Display) -> String {
-    error.to_string()
+    let text = error.to_string();
+    // What macOS and SQLite say when there is no room.
+    if text.contains("No space left on device") || text.contains("database or disk is full") {
+        return "The disk is full, so this was not saved. Make room and try again.".into();
+    }
+    text
 }
 
 /// Waits until a file is on the disk. macOS refuses the strongest form of that
@@ -2043,6 +2050,10 @@ fn ask_ai(
         ),
         InferenceError::MissingSecret(_) => format!(
             "Nothing was sent: no key is saved for {}. Add one in Settings.",
+            settings.cloud_base_url
+        ),
+        InferenceError::Transport(e) => format!(
+            "Couldn't reach {}. Check the internet connection and try again. ({e})",
             settings.cloud_base_url
         ),
         e => err(e),
