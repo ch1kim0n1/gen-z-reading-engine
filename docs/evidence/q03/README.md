@@ -10,7 +10,7 @@ No critical finding.
 |---|---|---|---|
 | High | The llama.cpp engine and the models were downloaded and used without a checksum, and models came from a moving branch | Each catalog entry has its publisher's SHA-256, checked before anything is unpacked; Hugging Face addresses name a commit, voice addresses name a release | `a_download_that_is_not_the_expected_file_is_not_installed` |
 | Medium | An EPUB could unpack without limit | Limits per entry, on what the chapters unpack to and their text, on the length of the reading order and contents, and on contents depth | `an_epub_entry_that_unpacks_too_large_is_refused`, `an_oversized_chapter_refuses_the_book` (entry limit only; the others have no test) |
-| Medium, suspected | A PDF outline that points back into itself could be walked without end | At most 10,000 outline entries; later ones are left out | None |
+| Medium | A small PDF could produce text or contents far larger than itself, and an outline that points back into itself could be walked without end | At most 100 MiB of text per book, 10,000 outline entries (later ones are left out) and 1,000 characters per title. One very large page inside PDFium is not covered | None |
 | Medium | `serde_json` 1.0.154 had three advisories | Raised to 1.0.157 | Existing tests |
 | Low | Third-party notices were missing a linked library | Regenerated | None |
 

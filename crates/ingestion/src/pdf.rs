@@ -99,6 +99,10 @@ pub fn default_library_path() -> PathBuf {
 
 /// An outline can point back into itself, so its length is bounded too.
 const MAX_OUTLINE_ENTRIES: usize = 10_000;
+/// One title can be shared by every entry.
+const MAX_TITLE_CHARS: usize = 1000;
+/// Pages can share one content stream, so each limit per page is not enough.
+const MAX_BOOK_TEXT_BYTES: usize = 100 * 1024 * 1024;
 const MAX_OUTLINE_DEPTH: usize = 32;
 
 fn convert_bookmark(bookmark: &PdfBookmark<'_>, depth: usize, left: &mut usize) -> TocEntry {
@@ -109,7 +113,12 @@ fn convert_bookmark(bookmark: &PdfBookmark<'_>, depth: usize, left: &mut usize) 
         .map(|index| index.to_string())
         .unwrap_or_default();
     let mut entry = TocEntry {
-        title: bookmark.title().unwrap_or_default(),
+        title: bookmark
+            .title()
+            .unwrap_or_default()
+            .chars()
+            .take(MAX_TITLE_CHARS)
+            .collect(),
         anchor,
         children: Vec::new(),
     };
@@ -198,6 +207,11 @@ pub fn parse_pdf(
             Err(_) => String::new(),
         };
         total_chars += text.len();
+        if total_chars > MAX_BOOK_TEXT_BYTES {
+            return Err(IngestionError::Malformed(
+                "the book holds too much text".into(),
+            ));
+        }
         units.push(TextUnit {
             anchor: index.to_string(),
             text,
