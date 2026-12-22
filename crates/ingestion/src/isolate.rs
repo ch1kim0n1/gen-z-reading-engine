@@ -346,6 +346,7 @@ fn profile(exe: &Path) -> String {
         "(version 1)(allow default)(deny network*)(deny file-write*)\
          (deny mach-lookup)(deny appleevent-send)(deny lsopen)(deny process-fork)\
          (deny process-exec)(allow process-exec (literal \"{program}\"))\
+         (deny signal)(allow signal (target self))\
          (deny file-read* {})(allow file-read-metadata)(allow file-read* {})",
         denied.join(" "),
         allowed.join(" ")
