@@ -1618,8 +1618,14 @@
         "A04"
       ],
       "title": "Complete 134-decision traceability and scope reconciliation",
-      "status": "backlog",
-      "evidence": [],
+      "status": "in_progress",
+      "evidence": [
+        {
+          "type": "verification",
+          "date": "2026-12-22",
+          "note": "First trace in docs/evidence/q01. Q-01 does not pass: gaps without an approved exception"
+        }
+      ],
       "visual_direction": [
         "VD01"
       ]
@@ -1648,8 +1654,14 @@
         "Q01"
       ],
       "title": "Security, privacy and license audit",
-      "status": "backlog",
-      "evidence": []
+      "status": "in_progress",
+      "evidence": [
+        {
+          "type": "verification",
+          "date": "2026-12-22",
+          "note": "First audit pass in docs/evidence/q03, fixes in PR #248. Findings remain open"
+        }
+      ]
     },
     {
       "id": "Q04",
@@ -1661,8 +1673,14 @@
         "Q02"
       ],
       "title": "Crash, recovery, offline and regression qualification",
-      "status": "backlog",
-      "evidence": []
+      "status": "in_progress",
+      "evidence": [
+        {
+          "type": "verification",
+          "date": "2026-12-22",
+          "note": "Failure runs in docs/evidence/q04, PR #247. Cases partly run, none by hand in the app"
+        }
+      ]
     },
     {
       "id": "Q05",

@@ -3,6 +3,15 @@
 Date: 2026-12-22. Phase: 0.8 started, A01 tester side and alpha stats built (#51), A02 study protocol accepted and study mode built (#52). Milestone 0.7 accepted on 2026-12-20 ("Accept 0.7"), open checks in #193. Milestones 0.1 to 0.3 and 0.5 to 0.7 signed off (gates #1, #2, #3, #5, #6 and #7 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
 
 
+## 2026-12-22: release qualification started early (#55, #57, #58)
+
+The owner asked for Q01, Q04 and Q03 ahead of the alpha. All three stay open, because A04 and Q02 are not done.
+
+- Q01: docs/evidence/q01. 134 decisions, 24 UI/UX decisions and VD01 mapped. 60 met with a test, 25 without, 55 partial, 11 not built, 8 need people or hardware. Q-01 does not pass: most gaps have no approved exception. Owner decisions are listed there.
+- Q04: docs/evidence/q04, PR #247. Killed import and full disk keep the library. Messages for a full disk and an unreachable provider are readable.
+- Q03: docs/evidence/q03, PR #248. Model checksums, parser limits, serde_json 1.0.157. Open findings are with the owner, not in the repo.
+- Not run: the failure cases by hand in the app, a real model download from the new addresses, hostile files in the app, Windows, Linux.
+
 ## 2026-12-22: one copy per library (branch agent/244-one-copy, issue #244)
 
 - A start now locks `in-use.lock` in the library folder before touching the library. A second start waits 5 seconds (a restart overlaps the copy before it), then shows "The app is already open with this library" and quits.
