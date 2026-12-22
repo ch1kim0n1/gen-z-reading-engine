@@ -3457,6 +3457,11 @@ fn main() {
         Ok(found) => found,
         Err(error) => backup::rescue(error, Way::Quit, None),
     };
+    // Held until the app ends, before anything in the library is touched.
+    let _library = match backup::claim(&data_dir, std::time::Duration::from_secs(5)) {
+        Ok(lock) => lock,
+        Err(error) => backup::rescue(error, Way::Quit, None),
+    };
     // After an update that does not work, the first offer is the version before.
     let back = |key: Option<&StorageKey>| {
         let layout = key.and_then(|k| Storage::layout(&data_dir.join(backup::DB), k).ok());

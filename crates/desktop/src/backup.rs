@@ -11,7 +11,7 @@ use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, TryLockError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gzre_assets::{AssetStore, book_place, named_hash};
 use gzre_domain::{RecordId, utc_now_iso};
@@ -764,6 +764,32 @@ pub(crate) fn find_key(
     }
 }
 
+/// One copy of the app at a time may use a library: a restore moves its files
+/// away from under any other copy. The lock lasts as long as the file is held.
+/// A restart starts the next copy just before this one ends, so wait a little.
+pub(crate) fn claim(data_dir: &Path, wait: Duration) -> CmdResult<File> {
+    let file = File::options()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(data_dir.join("in-use.lock"))
+        .map_err(err)?;
+    let start = Instant::now();
+    loop {
+        match file.try_lock() {
+            Ok(()) => return Ok(file),
+            Err(fs::TryLockError::WouldBlock) if start.elapsed() < wait => {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            Err(fs::TryLockError::WouldBlock) => return Err(IN_USE.into()),
+            Err(fs::TryLockError::Error(e)) => return Err(err(e)),
+        }
+    }
+}
+
+const IN_USE: &str =
+    "The app is already open with this library. Use that window, or quit it and start again.";
+
 /// Runs at every start, before the library is opened.
 fn at_start(data_dir: &Path) -> CmdResult<()> {
     finish_swap(data_dir)?;
@@ -1241,6 +1267,7 @@ fn offer(app: &AppHandle, reason: &str, way: Way, back: Back) {
     const BACKUP: &str = "Choose a backup";
     const EMPTY: &str = "Start an empty library…";
     let title = match way {
+        _ if reason == IN_USE => "Already open",
         Way::TryAgain(_) => "The update did not start",
         _ => "Your library can't be opened",
     };
@@ -1498,6 +1525,22 @@ mod tests {
         let at = bytes.len() / 2;
         bytes[at] ^= 1;
         fs::write(path, bytes).unwrap();
+    }
+
+    #[test]
+    fn a_library_is_used_by_one_copy_at_a_time() {
+        let dir = std::env::temp_dir().join(format!("gzre-lock-{}", RecordId::new()));
+        fs::create_dir_all(&dir).unwrap();
+        let first = claim(&dir, Duration::ZERO).unwrap();
+        assert_eq!(claim(&dir, Duration::ZERO).unwrap_err(), IN_USE);
+        // A restart: the copy before is still ending when the next one asks.
+        let ending = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(200));
+            drop(first);
+        });
+        claim(&dir, Duration::from_secs(10)).unwrap();
+        ending.join().unwrap();
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

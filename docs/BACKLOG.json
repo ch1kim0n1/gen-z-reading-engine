@@ -1451,6 +1451,11 @@
           "type": "verification",
           "date": "2026-12-22",
           "note": "2026-12-22: \"Go back and restart\" passed; a second app instance keeps writing to a set-aside library after a restore (#244). docs/evidence/checks-2026-12-22"
+        },
+        {
+          "type": "verification",
+          "date": "2026-12-22",
+          "note": "Fix for #244: a lock on the library folder keeps a second copy out. Unit test, and two copies of a debug test app. Restore restart in the app passed on an empty test library"
         }
       ],
       "visual_direction": [
