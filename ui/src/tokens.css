@@ -66,7 +66,7 @@
 }
 
 /* ---- semantic roles: the shell (night chart) ---- */
-:root, .app {
+:root, .app, .galaxy-view, .volume-overlay {
   --bg: var(--night-1);
   --bg-raised: var(--night-2);
   --surface: var(--night-3);

@@ -99,13 +99,17 @@ export function Pop({ name, label, children }: { name: string; label: ReactNode;
 
 function useComfort() {
   const [c, setC] = useState(load);
-  const change = (next: Partial<Comfort>) =>
-    setC((prev) => {
-      const merged = { ...prev, ...next };
-      localStorage.setItem(KEY, JSON.stringify(merged));
-      applyComfort(merged);
-      return merged;
-    });
+  // The reader's Text menu stays up behind Settings, so both read what is stored.
+  useEffect(() => {
+    const sync = () => setC(load());
+    window.addEventListener("motionpref", sync);
+    return () => window.removeEventListener("motionpref", sync);
+  }, []);
+  const change = (next: Partial<Comfort>) => {
+    const merged = { ...load(), ...next };
+    localStorage.setItem(KEY, JSON.stringify(merged));
+    applyComfort(merged);
+  };
   return [c, change] as const;
 }
 
