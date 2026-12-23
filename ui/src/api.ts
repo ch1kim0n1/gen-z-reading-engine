@@ -139,6 +139,11 @@ export type SearchResults = {
   /** Search by meaning ran too. */
   meaning: boolean;
 };
+export type SearchAnswer = {
+  answer: Answer;
+  /** A quote's page is its number here, from 1. */
+  sources: { book_id: string; book_title: string; page: number }[];
+};
 export type LinkKind = "agrees" | "disagrees" | "builds_on" | "example_of";
 export type ConceptRef = {
   id: string;
@@ -735,6 +740,8 @@ export const api = {
   graphEdit: (edit: GraphEdit) => invoke<void>("graph_edit", { edit }),
   search: (query: string, bookId: string | null, collection: string | null) =>
     invoke<SearchResults>("search", { query, bookId, collection }),
+  answerSearch: (query: string, bookId: string | null, collection: string | null) =>
+    invoke<SearchAnswer>("answer_search", { query, bookId, collection }),
   outline: (bookId: string) => invoke<Outline>("outline", { bookId }),
   chapterSource: (bookId: string, chapter: number) =>
     invoke<SourcePage[]>("chapter_source", { bookId, chapter }),
