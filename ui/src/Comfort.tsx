@@ -2,8 +2,8 @@ import * as ToggleGroup from "@radix-ui/react-toggle-group";
 import { Type } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
-/** Reading comfort: text size, line spacing, a warm paper theme and motion (V02). */
-type Comfort = { size: string; spacing: string; paper: boolean; motion?: string };
+/** Comfort: text size, line spacing, a warm paper theme and motion (V02), and the app's theme and density. */
+type Comfort = { size: string; spacing: string; paper: boolean; motion?: string; theme?: string; density?: string };
 
 const SIZES: Record<string, number> = { S: 0.9, M: 1, L: 1.12, XL: 1.25 };
 const SPACING: Record<string, number> = { Compact: 0.9, Normal: 1, Relaxed: 1.18 };
@@ -23,6 +23,9 @@ export function applyComfort(c: Comfort = load()) {
   root.style.setProperty("--read-scale", String(SIZES[c.size] ?? 1));
   root.style.setProperty("--read-leading", String(SPACING[c.spacing] ?? 1));
   root.classList.toggle("paper", c.paper);
+  // The pages outside a book; a book keeps its cover's colors.
+  root.classList.toggle("light", c.theme === "Light");
+  root.classList.toggle("dense", c.density === "Compact");
   // "Reduced" drops movement everywhere; "System" follows the OS setting.
   if (c.motion === "Reduced") root.dataset.motion = "reduce";
   else delete root.dataset.motion;
@@ -94,18 +97,24 @@ export function Pop({ name, label, children }: { name: string; label: ReactNode;
   );
 }
 
-export function ComfortButton() {
+function useComfort() {
   const [c, setC] = useState(load);
+  // The reader's Text menu stays up behind Settings, so both read what is stored.
+  useEffect(() => {
+    const sync = () => setC(load());
+    window.addEventListener("motionpref", sync);
+    return () => window.removeEventListener("motionpref", sync);
+  }, []);
+  const change = (next: Partial<Comfort>) => {
+    const merged = { ...load(), ...next };
+    localStorage.setItem(KEY, JSON.stringify(merged));
+    applyComfort(merged);
+  };
+  return [c, change] as const;
+}
 
-  const change = (next: Partial<Comfort>) =>
-    setC((prev) => {
-      const merged = { ...prev, ...next };
-      localStorage.setItem(KEY, JSON.stringify(merged));
-      applyComfort(merged);
-      return merged;
-    });
-
-  const group = (label: string, value: string, options: string[], set: (v: string) => void) => (
+function choice(label: string, value: string, options: string[], set: (v: string) => void) {
+  return (
     <div className="comfort-row">
       <span className="muted">{label}</span>
       <ToggleGroup.Root className="seg" type="single" aria-label={label} value={value} onValueChange={(v) => v && set(v)}>
@@ -117,6 +126,24 @@ export function ComfortButton() {
       </ToggleGroup.Root>
     </div>
   );
+}
+
+/** The Appearance page of Settings. */
+export function Appearance() {
+  const [c, change] = useComfort();
+  return (
+    <>
+      <h3>Appearance</h3>
+      <p className="sub">Theme and density apply to the whole app. Inside a book the colors still come from its cover.</p>
+      {choice("Theme", c.theme ?? "Dark", ["Dark", "Light"], (theme) => change({ theme }))}
+      {choice("Density", c.density ?? "Comfortable", ["Comfortable", "Compact"], (density) => change({ density }))}
+      {choice("Motion", c.motion ?? "System", ["System", "Reduced"], (motion) => change({ motion }))}
+    </>
+  );
+}
+
+export function ComfortButton() {
+  const [c, change] = useComfort();
 
   return (
     <Pop
@@ -129,10 +156,10 @@ export function ComfortButton() {
     >
       {() => (
         <>
-          {group("Size", c.size, Object.keys(SIZES), (size) => change({ size }))}
-          {group("Spacing", c.spacing, Object.keys(SPACING), (spacing) => change({ spacing }))}
-          {group("Theme", c.paper ? "Paper" : "Dark", ["Dark", "Paper"], (v) => change({ paper: v === "Paper" }))}
-          {group("Motion", c.motion ?? "System", ["System", "Reduced"], (motion) => change({ motion }))}
+          {choice("Size", c.size, Object.keys(SIZES), (size) => change({ size }))}
+          {choice("Spacing", c.spacing, Object.keys(SPACING), (spacing) => change({ spacing }))}
+          {choice("Page", c.paper ? "Paper" : "Dark", ["Dark", "Paper"], (v) => change({ paper: v === "Paper" }))}
+          {choice("Motion", c.motion ?? "System", ["System", "Reduced"], (motion) => change({ motion }))}
         </>
       )}
     </Pop>
