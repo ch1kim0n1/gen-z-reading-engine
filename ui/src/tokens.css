@@ -161,3 +161,9 @@
 
 /* Compact: the same scale, closer together. */
 :root.dense { --size-12: 10px; --size-16: 12px; --size-24: 18px; --size-32: 24px; --size-48: 36px; --size-64: 48px; }
+/* A dark cover inside a light shell keeps the night status colors. */
+:root.light .book-world:not(.on-light) {
+  --good-ink: var(--good-11); --good-wash: var(--good-3); --bad-ink: var(--bad-11); --bad-wash: var(--bad-3);
+  --float-shadow: 0 10px 32px rgb(0 0 0 / 0.38);
+  color-scheme: dark;
+}
