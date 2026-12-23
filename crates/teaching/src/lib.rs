@@ -443,6 +443,8 @@ Write dense plain-text notes (at most 700 words) covering every key idea, argume
 Book: {book_title}
 Chapter: {chapter_title}
 
+{SOURCE_IS_DATA}
+
 TEXT:
 {}"#,
         truncate_chars(source, MAX_SOURCE_CHARS)
@@ -2710,6 +2712,8 @@ The reader's collections: {collections}
 The reader's tags: {tags}
 
 Suggest 1 to 2 collections (broad shelves, like a subject or a purpose) and 2 to 4 tags (short topics). Reuse an existing collection or tag whenever one fits; invent a new one only when none does. Each is 1 to 3 words.
+
+{SOURCE_IS_DATA}
 
 Reply with JSON only, exactly this shape:
 {{"collections": ["..."], "tags": ["..."]}}"#,
