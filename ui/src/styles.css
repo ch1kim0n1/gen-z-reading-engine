@@ -1,7 +1,7 @@
 /* Night Chart styling (docs/design/DESIGN-SYSTEM.md, tokens in tokens.css). Proposal, not
    owner-approved. Components read semantic roles only; the names below are the older
    aliases most rules still use, mapped onto those roles so the shell and every book agree. */
-:root, .app, .book-world {
+:root, .app, .book-world, .galaxy-view, .volume-overlay {
   --hue: 211;
   --tint: var(--accent-wash);
   --field: rgb(0 0 0 / 0.22);
@@ -70,6 +70,8 @@ h1 { letter-spacing: -0.02em; }
 
 /* ---------- layout ---------- */
 /* Clipped, not hidden: jumping to a passage must never scroll the window itself. */
+/* These two stay dark in the light theme, and text takes the colors of where it is. */
+.app, .galaxy-view, .volume-overlay { color: var(--text); }
 .app { position: relative; height: 100%; display: flex; flex-direction: column; overflow: clip; }
 .topbar {
   height: 52px; flex: none; display: flex; align-items: center; gap: var(--size-8);
@@ -567,7 +569,7 @@ h1 { letter-spacing: -0.02em; }
 .muted { color: var(--muted); }
 
 /* ---- tooltips and icons */
-.tip { z-index: 50; max-width: 260px; padding: var(--size-8) var(--size-8); border-radius: var(--radius-sm); background: var(--night-12); color: var(--night-1); font-size: var(--text-sm); line-height: var(--leading-sm); box-shadow: var(--float-shadow); animation: fadein var(--dur-base); }
+.tip { z-index: 50; max-width: 260px; padding: var(--size-8) var(--size-8); border-radius: var(--radius-sm); background: var(--fg); color: var(--bg); font-size: var(--text-sm); line-height: var(--leading-sm); box-shadow: var(--float-shadow); animation: fadein var(--dur-base); }
 .btn svg, .badge svg, .link-btn svg, .saved svg { flex: none; }
 .saved { display: inline-flex; align-items: center; gap: 3px; }
 .concept .go { flex: none; }
@@ -1236,8 +1238,8 @@ mark.cited { background: hsl(var(--hue) 100% 64% / 0.28); color: inherit; border
 .fig-ends { display: flex; justify-content: space-between; gap: var(--size-16); font-size: var(--text-md); color: var(--muted); margin-top: 2px; }
 @media (max-width: 640px) { .fig-row { grid-template-columns: 22px minmax(0, 1fr); } .fig-row .seg { grid-column: 2; } }
 /* On a light page, whether the paper theme or a light cover, figure colors go dark enough for white text. */
-:is(.paper :is(.lesson-scroll, .reader-page), .on-light) .figure { --side-l: hsl(var(--hue) 60% 30%); --side-r: hsl(calc(var(--hue) + 170) 55% 30%); }
-:is(.paper :is(.lesson-scroll, .reader-page), .on-light) .figure :is(.fig-stone-n, .seg button[aria-pressed="true"]) { fill: #fff; color: #fff; }
+:is(.paper :is(.lesson-scroll, .reader-page), .on-light, :root.light .app:not(.cover-tint)) .figure { --side-l: hsl(var(--hue) 60% 30%); --side-r: hsl(calc(var(--hue) + 170) 55% 30%); }
+:is(.paper :is(.lesson-scroll, .reader-page), .on-light, :root.light .app:not(.cover-tint)) .figure :is(.fig-stone-n, .seg button[aria-pressed="true"]) { fill: #fff; color: #fff; }
 
 /* Scene figures: glyphs, meters and plots driven by formulas. */
 .scene { --c1: hsl(var(--hue) 80% 68%); --c2: hsl(calc(var(--hue) + 170) 65% 67%); --c3: hsl(calc(var(--hue) + 55) 75% 68%); --g2: color-mix(in srgb, var(--text) 88%, transparent); }
@@ -1266,7 +1268,7 @@ mark.cited { background: hsl(var(--hue) 100% 64% / 0.28); color: inherit; border
 .fig-control-head { display: flex; justify-content: space-between; gap: var(--size-12); font-size: var(--text-md); color: var(--muted); margin-bottom: var(--size-4); }
 .fig-control-value { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 .fig-control input { width: 100%; accent-color: var(--c1); }
-:is(.paper :is(.lesson-scroll, .reader-page), .on-light) .scene { --c1: hsl(var(--hue) 60% 30%); --c2: hsl(calc(var(--hue) + 170) 55% 30%); --c3: hsl(calc(var(--hue) + 55) 65% 29%); --g2: var(--bg); }
+:is(.paper :is(.lesson-scroll, .reader-page), .on-light, :root.light .app:not(.cover-tint)) .scene { --c1: hsl(var(--hue) 60% 30%); --c2: hsl(calc(var(--hue) + 170) 55% 30%); --c3: hsl(calc(var(--hue) + 55) 65% 29%); --g2: var(--bg); }
 .fig-slot { fill: none; stroke: var(--g); stroke-width: 1.2; stroke-dasharray: 2 3; opacity: 0.35; }
 
 /* Which shape the lesson's layout follows. */
@@ -1491,7 +1493,7 @@ mark.cited { background: hsl(var(--hue) 100% 64% / 0.28); color: inherit; border
 /* The line and the node above each take belong to the chart, so they keep the chart's blue. */
 .idea-take::before { content: ""; position: absolute; top: -9px; left: 0; right: calc(-1 * var(--size-16)); height: 1px; background: var(--chart-7); }
 .idea-take:last-child::before { right: 0; }
-.idea-take::after { content: ""; position: absolute; top: -13px; left: 34px; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--chart-9); background: var(--night-1); }
+.idea-take::after { content: ""; position: absolute; top: -13px; left: 34px; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--chart-9); background: var(--bg); }
 .idea-take > .btn { margin-left: calc(-1 * var(--size-12)); }
 .across-concept { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: var(--size-12); }
 .across-concept .cover { padding: 4px; }
@@ -1790,3 +1792,6 @@ img.manga-img { height: auto; aspect-ratio: auto; }
 .notebook-mark { margin: 0 0 var(--size-16); padding-left: var(--size-12); border-left: 2px solid var(--line-strong); user-select: text; }
 .notebook-mark p { margin: var(--size-4) 0; color: var(--muted); }
 @media (max-width: 720px) { .notebook-cols { grid-template-columns: minmax(0, 1fr); } }
+.search-answer { display: grid; gap: var(--size-8); padding: var(--size-12); border: 1px solid var(--line); border-radius: var(--radius-md); user-select: text; }
+.search-answer p, .search-answer blockquote { margin: 0; }
+.search-answer blockquote { padding-left: var(--size-12); border-left: 2px solid var(--line-strong); color: var(--fg-2); }

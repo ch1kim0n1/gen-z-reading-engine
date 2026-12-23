@@ -21,7 +21,7 @@ import {
   type ProviderKey,
   type VoiceModel,
 } from "./api";
-import { Pop, useFocusBack } from "./Comfort";
+import { Appearance, Pop, useFocusBack } from "./Comfort";
 import { listen } from "@tauri-apps/api/event";
 import * as Collapsible from "@radix-ui/react-collapsible";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -77,6 +77,7 @@ import {
   ShieldCheck,
   LifeBuoy,
   NotebookPen,
+  SunMoon,
 } from "lucide-react";
 import Notebook from "./Notebook";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
@@ -611,6 +612,12 @@ export default function App() {
       )}
       {searching && (
         <Search
+          commands={[
+            ...PAGES.map(([view, name]) => ({ name, run: () => (setSearching(false), setRoute({ view })) })),
+            { name: "Find a paper", run: () => (setSearching(false), setRoute({ view: "papers" })) },
+            { name: "Across books", run: () => (setSearching(false), setRoute({ view: "across" })) },
+            { name: "Settings", run: () => (setSearching(false), setSettingsTab("ai"), setSettingsReason("")) },
+          ]}
           book={openBook}
           onClose={() => setSearching(false)}
           onOpen={(id, title, page, find) => {
@@ -1521,11 +1528,11 @@ const PRESETS: Preset[] = [
 ];
 const DEFAULT_BUDGET_USD = 5;
 
-type SettingsTab = "ai" | "manga" | "you" | "voice" | "models" | "internet" | "copy" | "sync" | "plugins" | "storage" | "backups" | "privacy" | "report";
+type SettingsTab = "ai" | "manga" | "you" | "voice" | "models" | "internet" | "copy" | "sync" | "plugins" | "storage" | "backups" | "privacy" | "report" | "look";
 const ADVANCED_TABS = new Set<SettingsTab>(["manga", "copy", "sync", "plugins"]);
 const SETTINGS: [string, [SettingsTab, string, LucideIcon][]][] = [
   ["AI", [["ai", "AI provider", Cpu], ["models", "Models", Package], ["manga", "Comics and pictures", Brush]]],
-  ["Reading", [["you", "You and learning", UserRound], ["voice", "Voice and sound", AudioLines]]],
+  ["Reading", [["you", "You and learning", UserRound], ["voice", "Voice and sound", AudioLines], ["look", "Appearance", SunMoon]]],
   ["Library", [["backups", "Backups", DatabaseBackup], ["copy", "Library copy", FolderOutput], ["sync", "Note sync", FolderSync], ["storage", "Storage", HardDrive]]],
   ["Connections", [["privacy", "Privacy", ShieldCheck], ["internet", "Internet", Globe], ["plugins", "Plugins", Puzzle]]],
   ["Help", [["report", "Test and report", LifeBuoy]]],
@@ -1760,6 +1767,8 @@ function SettingsModal({
               <PrivacySettings reason={problem} onStorage={() => goTo("storage")} />
             ) : tab === "backups" ? (
               <BackupSettings fail={fail} />
+            ) : tab === "look" ? (
+              <Appearance />
             ) : tab === "report" ? (
               <ReportSettings onStudy={onStudy} />
             ) : (
