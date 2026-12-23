@@ -12,15 +12,19 @@ let saving = false;
 async function drain(fail: (e: unknown) => void) {
   if (saving) return;
   saving = true;
-  while (drafts.size) {
-    const [id, note] = drafts.entries().next().value!;
+  // One note that can't be saved must not hold up the others.
+  const failed = new Set<Note>();
+  for (;;) {
+    const next = [...drafts].find(([, n]) => !failed.has(n));
+    if (!next) break;
+    const [id, note] = next;
     try {
       await api.saveNote(note);
     } catch (e) {
-      // Deleted or typed over meanwhile: nothing to report yet.
-      if (drafts.get(id) !== note) continue;
-      fail(e);
-      break; // The next keystroke tries again.
+      failed.add(note); // Stays in the queue; the next keystroke tries again.
+      // Deleted or typed over meanwhile: nothing to report.
+      if (drafts.get(id) === note) fail(e);
+      continue;
     }
     if (drafts.get(id) === note) drafts.delete(id);
   }
