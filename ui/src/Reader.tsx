@@ -538,7 +538,13 @@ export function Reader({
               chapter={chat.chapter}
               concept={null}
               seed={chat.seed}
-              onSource={(p) => p != null && (setPrinted(false), go(() => p))}
+              onSource={(p) => {
+                if (p == null) return;
+                // A concept's reading holds only its pages; the whole book has the rest.
+                if (p < span.start || p > span.end) return onFullBook(chat.chapter, p);
+                setPrinted(false);
+                go(() => p);
+              }}
               onClose={() => setChat(null)}
             />
           </Unit.Provider>

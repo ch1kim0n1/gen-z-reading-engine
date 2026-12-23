@@ -85,8 +85,11 @@ export function ChatPanel({
     api.questions(bookId, chapter, concept).then(setHistory, () => {});
   }, [bookId, chapter, concept]);
   useEffect(() => input.current?.focus(), []);
+  // Each seed is used once. One that arrives while an answer is on the way waits.
+  const used = useRef<ChatSeed | null>(null);
   useEffect(() => {
-    if (!seed) return;
+    if (!seed || used.current === seed || (seed.send && asking)) return;
+    used.current = seed;
     if (seed.send) {
       if (seed.phrase !== undefined)
         setOrigin((o) => ({
@@ -99,7 +102,7 @@ export function ChatPanel({
       input.current?.focus();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [seed]);
+  }, [seed, asking]);
   // Keep the newest message in view.
   useEffect(() => {
     body.current?.scrollTo({
@@ -122,7 +125,8 @@ export function ChatPanel({
     } catch (e) {
       setProblem(errorText(e));
       // Give the question back so it can be retried, with its passage.
-      setAnchor(about);
+      // A newer draft stays as it is.
+      if (!input.current?.value) setAnchor(about);
       setQuestion((current) => current || q);
     } finally {
       setAsking(null);
