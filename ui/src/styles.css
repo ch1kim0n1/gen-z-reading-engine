@@ -1776,3 +1776,17 @@ img.manga-img { height: auto; aspect-ratio: auto; }
 .plugin-input { display: grid; gap: var(--size-8); margin: var(--size-16) 0; }
 .plugin-input textarea { resize: vertical; padding: var(--size-8); background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; font: inherit; }
 .plugin-output { white-space: pre-wrap; overflow-wrap: anywhere; }
+.notebook-cols { display: grid; grid-template-columns: minmax(180px, 260px) minmax(0, 1fr); gap: var(--size-24); margin-top: var(--size-16); align-items: start; }
+.notebook nav { display: grid; gap: var(--size-8); }
+.notebook input, .notebook textarea { width: 100%; padding: var(--size-8) var(--size-12); border: 1px solid var(--line-control); border-radius: var(--radius-sm); background: var(--surface); color: var(--fg); font: inherit; }
+.notebook-item { display: grid; gap: 2px; padding: var(--size-8) var(--size-12); border: 1px solid transparent; border-radius: var(--radius-sm); background: none; text-align: left; overflow: hidden; }
+.notebook-item:hover, .notebook-item.on { background: var(--surface-hover); }
+.notebook-item span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--text-sm); }
+.notebook-editor { display: grid; gap: var(--size-12); justify-items: start; }
+.notebook input.notebook-title { font-family: var(--display); font-size: var(--display-sm); }
+.notebook textarea { min-height: 280px; resize: vertical; line-height: var(--leading-lg); font-size: var(--text-lg); user-select: text; }
+.notebook-sources { display: flex; flex-wrap: wrap; gap: var(--size-8); }
+.notebook h2 { font-size: var(--display-sm); margin: var(--size-32) 0 var(--size-12); }
+.notebook-mark { margin: 0 0 var(--size-16); padding-left: var(--size-12); border-left: 2px solid var(--line-strong); user-select: text; }
+.notebook-mark p { margin: var(--size-4) 0; color: var(--muted); }
+@media (max-width: 720px) { .notebook-cols { grid-template-columns: minmax(0, 1fr); } }

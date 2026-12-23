@@ -196,6 +196,7 @@ fn setting_readable(name: &str, value: &Value) -> bool {
         "reading-position" => is::<usize>(value),
         profile::PROFILE_KEY => is::<profile::Profile>(value),
         narration::RESUME_KEY => is::<narration::Resume>(value),
+        notebook::NOTEBOOK_KEY => is::<Vec<notebook::Note>>(value),
         _ => false,
     }
 }
@@ -614,6 +615,10 @@ fn pack_learner(out: &mut Packed, storage: &Storage, chosen: &HashSet<&str>) -> 
     for (key, value) in [
         (graph::GRAPH_KEY, serde_json::to_value(links)),
         (path::PATHS_KEY, serde_json::to_value(paths)),
+        (
+            notebook::NOTEBOOK_KEY,
+            serde_json::to_value(notebook::load_notes(storage)?),
+        ),
     ] {
         out.data.settings.insert(key.into(), value.map_err(err)?);
     }
@@ -1153,6 +1158,13 @@ fn add_settings(storage: &mut Storage, data: &Data, new: &HashSet<String>) -> Cm
             }
         }
         storage.set_setting(path::PATHS_KEY, &mine).map_err(err)?;
+    }
+    if let Some(coming) = typed::<Vec<notebook::Note>>(data, notebook::NOTEBOOK_KEY)? {
+        let mut mine = notebook::load_notes(storage)?;
+        notebook::merge(&mut mine, coming);
+        storage
+            .set_setting(notebook::NOTEBOOK_KEY, &mine)
+            .map_err(err)?;
     }
     if let Some(coming) = typed::<profile::Profile>(data, profile::PROFILE_KEY)?
         && profile::load_profile(storage).is_blank()
