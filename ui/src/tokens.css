@@ -128,3 +128,36 @@
   --bad-wash: color-mix(in oklab, #8f1d17 12%, var(--book-bg));
   --float-shadow: 0 10px 32px rgb(0 0 0 / 0.16);
 }
+
+/* ---------- the shell in daylight: Settings, Appearance. A book keeps its cover palette. ---------- */
+:root.light, :root.light .app:not(.cover-tint) {
+  --bg: #f5f6f9;
+  --bg-raised: #ffffff;
+  --surface: #eef0f4;
+  --surface-hover: #e6e9ef;
+  --surface-active: #dbdfe7;
+  --line: #dde0e7;
+  --line-control: #c2c7d1;
+  --line-strong: var(--night-10);
+  --fg: var(--night-1);
+  --fg-2: var(--night-7);
+  --fg-3: var(--night-8);
+  --fg-disabled: var(--night-10);
+  --accent-ink: #7a5200;
+  --accent-wash: #fbeecb;
+  --link-line: #a9c6da;
+  --link-line-strong: #2f5a78;
+  --link-ink: #23506e;
+  --good-ink: #1a6a3b;
+  --good-wash: #dcefe2;
+  --bad-ink: #a52c25;
+  --bad-wash: #f8e0de;
+  --focus: #825200;
+  --float-shadow: 0 10px 32px rgb(20 28 45 / 0.16);
+  --field: #ffffff;
+  color-scheme: light;
+}
+:root.light .app:not(.cover-tint) .brand-mark { --brand-amber: #E08A0B; }
+
+/* Compact: the same scale, closer together. */
+:root.dense { --size-12: 10px; --size-16: 12px; --size-24: 18px; --size-32: 24px; --size-48: 36px; --size-64: 48px; }
