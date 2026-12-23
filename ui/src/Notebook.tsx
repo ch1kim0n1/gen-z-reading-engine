@@ -4,6 +4,29 @@ import { api, type Marked, type Note } from "./api";
 
 const BLANK: Note = { id: "", title: "", body: "", sources: [], updated_at: "" };
 
+// Writing not yet confirmed on disk. It outlives the page, so leaving a note or
+// the notebook loses nothing, and one save runs at a time.
+const drafts = new Map<string, Note>();
+let saving = false;
+
+async function drain(fail: (e: unknown) => void) {
+  if (saving) return;
+  saving = true;
+  while (drafts.size) {
+    const [id, note] = drafts.entries().next().value!;
+    try {
+      await api.saveNote(note);
+    } catch (e) {
+      // Deleted or typed over meanwhile: nothing to report yet.
+      if (drafts.get(id) !== note) continue;
+      fail(e);
+      break; // The next keystroke tries again.
+    }
+    if (drafts.get(id) === note) drafts.delete(id);
+  }
+  saving = false;
+}
+
 type Open = (bookId: string, bookTitle: string, page: number, find: string) => void;
 
 /** The reader's own notes, each linked to the pages it is about (UX21). */
@@ -15,7 +38,8 @@ export default function Notebook({ onOpen, fail }: { onOpen: Open; fail: (e: unk
   const [words, setWords] = useState("");
 
   useEffect(() => {
-    api.notebook().then(setNotes, fail);
+    api.notebook().then((all) => setNotes(all.map((n) => drafts.get(n.id) ?? n)), fail);
+    drain(fail);
     api.allHighlights().then(setMarked, fail);
     api.books().then((b) => setTitles(Object.fromEntries(b.map((x) => [x.id, x.title]))), fail);
   }, [fail]);
@@ -25,18 +49,38 @@ export default function Notebook({ onOpen, fail }: { onOpen: Open; fail: (e: unk
   const has = (...parts: string[]) => parts.join(" ").toLowerCase().includes(words.trim().toLowerCase());
   const shown = notes.filter((n) => has(n.title, n.body));
 
-  const add = (from: Note) =>
-    api.saveNote(from).then((saved) => {
-      setNotes((all) => [saved, ...(all ?? [])]);
-      setOpenId(saved.id);
-      setWords("");
-    }, fail);
-  const stored = (saved: Note) => setNotes((all) => (all ?? []).map((n) => (n.id === saved.id ? saved : n)));
-  const remove = (id: string) =>
-    api.deleteNote(id).then(() => {
-      setNotes((all) => (all ?? []).filter((n) => n.id !== id));
-      setOpenId(null);
-    }, fail);
+  const adding = useRef(false);
+  const add = (from: Note) => {
+    if (adding.current) return;
+    adding.current = true;
+    api
+      .saveNote(from)
+      .then((saved) => {
+        setNotes((all) => [saved, ...(all ?? [])]);
+        setOpenId(saved.id);
+        setWords("");
+      }, fail)
+      .finally(() => (adding.current = false));
+  };
+  const edit = (next: Note) => {
+    setNotes((all) => (all ?? []).map((n) => (n.id === next.id ? next : n)));
+    drafts.set(next.id, next);
+    drain(fail);
+  };
+  const remove = (gone: Note) => {
+    const unsaved = drafts.get(gone.id);
+    drafts.delete(gone.id);
+    api.deleteNote(gone.id).then(
+      () => {
+        setNotes((all) => (all ?? []).filter((n) => n.id !== gone.id));
+        setOpenId(null);
+      },
+      (e) => {
+        if (unsaved) drafts.set(gone.id, unsaved);
+        fail(e);
+      },
+    );
+  };
 
   return (
     <div className="page notebook">
@@ -56,7 +100,7 @@ export default function Notebook({ onOpen, fail }: { onOpen: Open; fail: (e: unk
         </nav>
         <div>
           {note ? (
-            <Editor key={note.id} note={note} onStored={stored} onRemove={() => remove(note.id)} fail={fail}>
+            <Editor key={note.id} note={note} onEdit={edit} onRemove={() => remove(note)}>
               {(sources, unlink) =>
                 sources.map((s, i) => (
                   <span key={i} className="notebook-source">
@@ -97,55 +141,35 @@ export default function Notebook({ onOpen, fail }: { onOpen: Open; fail: (e: unk
   );
 }
 
-/** Saves shortly after typing stops, and when the note is left. */
+/** Every change is saved as it is made. */
 function Editor({
   note,
-  onStored,
+  onEdit,
   onRemove,
-  fail,
   children,
 }: {
   note: Note;
-  onStored: (n: Note) => void;
+  onEdit: (n: Note) => void;
   onRemove: () => void;
-  fail: (e: unknown) => void;
   children: (sources: Note["sources"], unlink: (i: number) => void) => React.ReactNode;
 }) {
-  const [draft, setDraft] = useState(note);
   const [sure, setSure] = useState(false);
-  const unsaved = useRef<Note | null>(null);
-  const timer = useRef<number | undefined>(undefined);
-  const save = () => {
-    clearTimeout(timer.current);
-    const n = unsaved.current;
-    if (!n) return;
-    unsaved.current = null;
-    api.saveNote(n).then(onStored, (e) => {
-      unsaved.current ??= n;
-      fail(e);
-    });
-  };
-  const latest = useRef(save);
-  latest.current = save;
-  useEffect(() => () => latest.current(), []);
-  const edit = (patch: Partial<Note>) => {
-    const next = { ...draft, ...patch };
-    setDraft(next);
-    unsaved.current = next;
-    clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => latest.current(), 600);
-  };
+  // WebKit does not focus a clicked button, so the question also times out.
+  useEffect(() => {
+    if (!sure) return;
+    const t = setTimeout(() => setSure(false), 4000);
+    return () => clearTimeout(t);
+  }, [sure]);
+  const edit = (patch: Partial<Note>) => onEdit({ ...note, ...patch });
   return (
     <div className="notebook-editor">
-      <input className="notebook-title" aria-label="Title" placeholder="Title" maxLength={200} value={draft.title} onChange={(e) => edit({ title: e.target.value })} />
-      <textarea aria-label="Note" placeholder="Write your note" maxLength={50000} value={draft.body} onChange={(e) => edit({ body: e.target.value })} />
-      <div className="notebook-sources">{children(draft.sources, (i) => edit({ sources: draft.sources.filter((_, k) => k !== i) }))}</div>
+      <input className="notebook-title" aria-label="Title" placeholder="Title" maxLength={200} value={note.title} onChange={(e) => edit({ title: e.target.value })} />
+      <textarea aria-label="Note" placeholder="Write your note" maxLength={50000} value={note.body} onChange={(e) => edit({ body: e.target.value })} />
+      <div className="notebook-sources">{children(note.sources, (i) => edit({ sources: note.sources.filter((_, k) => k !== i) }))}</div>
       <button
         className="btn ghost"
         onClick={() => {
           if (!sure) return setSure(true);
-          unsaved.current = null;
-          clearTimeout(timer.current);
           onRemove();
         }}
         onBlur={() => setSure(false)}
