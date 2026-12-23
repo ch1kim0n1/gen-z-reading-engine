@@ -630,6 +630,8 @@ button.review-card:hover { background: var(--surface-hover); }
 .page-links .chip { display: inline-flex; align-items: center; gap: var(--size-4); }
 .reader-body { display: grid; grid-template-columns: 1fr; min-height: 0; }
 .reader-body.with-list { grid-template-columns: 1fr 340px; }
+/* The reader's chat keeps its column; in narrow windows the lesson's floats. */
+.reader-body .chat { position: static; width: auto; }
 .reader-page { flex-direction: column; align-items: center; }
 .reader-hint { font-size: var(--text-sm); margin: var(--size-8) 0 0; }
 .reader-text mark, .my-highlights mark, .hl-row mark { background: hsl(48 100% 60% / 0.28); color: inherit; border-radius: 3px; padding: 0 1px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }

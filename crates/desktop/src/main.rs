@@ -2465,7 +2465,7 @@ async fn ask(
     // learner's own words.
     let mut asked = question.clone();
     if let Some(a) = &anchor {
-        asked = format!("{asked}\n(About this passage of the lesson: \"{a}\")");
+        asked = format!("{asked}\n(About this passage: \"{a}\")");
     }
     if !thread.is_empty() {
         asked = format!("{thread}\nFollow-up question: {asked}");

@@ -30,7 +30,7 @@ export type ChatSeed = {
   after?: number;
 };
 
-/** Side chat: questions about this concept, answered only from the chapter. */
+/** Side chat: questions about this concept or chapter, answered only from the chapter. */
 export function ChatPanel({
   bookId,
   chapter,
@@ -42,10 +42,11 @@ export function ChatPanel({
 }: {
   bookId: string;
   chapter: number;
-  concept: number;
+  /** Null in the reader, where questions are about the chapter. */
+  concept: number | null;
   seed: ChatSeed | null;
-  /** Add an answer to the lesson; `after` null means at the end. */
-  onAmend: (
+  /** Add an answer to the lesson; `after` null means at the end. Absent outside lessons. */
+  onAmend?: (
     question: string,
     phrase: string | null,
     after: number | null,
@@ -69,8 +70,8 @@ export function ChatPanel({
   const [adding, setAdding] = useState<string | null>(null);
   const add = (q: string) => {
     setAdding(q);
-    onAmend(q, origin[q]?.phrase ?? null, origin[q]?.after ?? null)
-      .then(
+    onAmend?.(q, origin[q]?.phrase ?? null, origin[q]?.after ?? null)
+      ?.then(
         () => setAdded((s) => new Set(s).add(q)),
         (e) => setProblem(errorText(e)),
       )
@@ -84,8 +85,11 @@ export function ChatPanel({
     api.questions(bookId, chapter, concept).then(setHistory, () => {});
   }, [bookId, chapter, concept]);
   useEffect(() => input.current?.focus(), []);
+  // Each seed is used once. One that arrives while an answer is on the way waits.
+  const used = useRef<ChatSeed | null>(null);
   useEffect(() => {
-    if (!seed) return;
+    if (!seed || used.current === seed || (seed.send && asking)) return;
+    used.current = seed;
     if (seed.send) {
       if (seed.phrase !== undefined)
         setOrigin((o) => ({
@@ -98,7 +102,7 @@ export function ChatPanel({
       input.current?.focus();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [seed]);
+  }, [seed, asking]);
   // Keep the newest message in view.
   useEffect(() => {
     body.current?.scrollTo({
@@ -120,7 +124,9 @@ export function ChatPanel({
       setAnchor(null);
     } catch (e) {
       setProblem(errorText(e));
-      // Give the question back so it can be retried.
+      // Give the question back so it can be retried, with its passage.
+      // A newer draft stays as it is.
+      if (!input.current?.value) setAnchor(about);
       setQuestion((current) => current || q);
     } finally {
       setAsking(null);
@@ -191,7 +197,7 @@ export function ChatPanel({
                 </figure>
               ))}
             </div>
-            {qa.answer.answered && (
+            {onAmend && qa.answer.answered && (
               <div className="qa-add">
                 {added.has(qa.question) ? (
                   <span className="muted">
@@ -245,7 +251,7 @@ export function ChatPanel({
           rows={2}
           maxLength={1000}
           aria-label="Your question"
-          placeholder="Ask about this concept…"
+          placeholder={concept === null ? "Ask about this chapter…" : "Ask about this concept…"}
           onChange={(e) => setQuestion(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {
