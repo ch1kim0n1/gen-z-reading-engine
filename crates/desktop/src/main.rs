@@ -846,6 +846,15 @@ async fn search(
     book_id: Option<String>,
     collection: Option<String>,
 ) -> CmdResult<SearchResults> {
+    find(&state, &query, book_id, collection)
+}
+
+fn find(
+    state: &AppState,
+    query: &str,
+    book_id: Option<String>,
+    collection: Option<String>,
+) -> CmdResult<SearchResults> {
     let storage = Storage::open(&state.db_path, &state.key).map_err(err)?;
     gzre_retrieval::ensure_index(&storage).map_err(err)?;
     let entries = list_books(&storage).map_err(err)?;
@@ -865,7 +874,7 @@ async fn search(
     };
     let model = models::embed_path(&state.models_dir());
     let embed = model.as_deref().map(|m| (&state.embed, m));
-    let (hits, meaning) = ranked_hits(&storage, embed, &query, &scope)?;
+    let (hits, meaning) = ranked_hits(&storage, embed, query, &scope)?;
     let title = |id: &str| {
         entries
             .iter()
@@ -892,6 +901,91 @@ async fn search(
         .take(25)
         .collect();
     Ok(SearchResults { results, meaning })
+}
+
+/// Passages sent with one question from search.
+const ANSWER_PASSAGES: usize = 6;
+
+#[derive(Serialize)]
+struct CitedSource {
+    book_id: String,
+    book_title: String,
+    page: usize,
+}
+
+#[derive(Serialize)]
+struct SearchAnswer {
+    /// A quote's `page` is its number in `sources`, from 1.
+    answer: Answer,
+    sources: Vec<CitedSource>,
+}
+
+/// Answer a question from the pages that search finds for it, with checked quotes.
+/// Notes are never sent.
+// shortcut: the answer is not saved; keep it with the notebook if readers ask.
+#[tauri::command]
+async fn answer_search(
+    state: State<'_, Shared>,
+    query: String,
+    book_id: Option<String>,
+    collection: Option<String>,
+) -> CmdResult<SearchAnswer> {
+    let question = query.trim().to_string();
+    if question.is_empty() || question.chars().count() > MAX_QUESTION_CHARS {
+        return Err("Type a question under 1,000 characters.".to_string());
+    }
+    let shared = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        let found = find(&shared, &question, book_id, collection)?;
+        let mut sources = Vec::new();
+        let mut passages = Vec::new();
+        let mut books: HashMap<String, BookRecord> = HashMap::new();
+        {
+            let storage = shared.storage()?;
+            // A book that stays on this computer is passed over, not sent.
+            let kept = privacy::left_out(&storage)?;
+            let pages = found
+                .results
+                .into_iter()
+                .filter(|r| r.kind == "page" && !kept.contains_key(&r.book_id));
+            for hit in pages {
+                if passages.len() == ANSWER_PASSAGES {
+                    break;
+                }
+                if !books.contains_key(&hit.book_id) {
+                    books.insert(hit.book_id.clone(), load(&storage, &hit.book_id)?);
+                }
+                let unit = hit
+                    .page
+                    .checked_sub(1)
+                    .and_then(|i| books[&hit.book_id].units.get(i));
+                let Some(unit) = unit.filter(|u| !u.text.trim().is_empty()) else {
+                    continue;
+                };
+                passages.push((hit.book_title.clone(), unit.text.clone()));
+                sources.push(CitedSource {
+                    book_id: hit.book_id,
+                    book_title: hit.book_title,
+                    page: hit.page,
+                });
+            }
+        }
+        if passages.is_empty() {
+            return Err("No pages matched, so there is nothing to answer from.".to_string());
+        }
+        let (prompt, source) = gzre_teaching::search_prompt(&question, &passages);
+        let ids: Vec<&str> = sources.iter().map(|s| s.book_id.as_str()).collect();
+        let mut answer = retry_once(|| {
+            let output = generate(&shared, &ids, "ask", prompt.clone(), ASK_MAX_TOKENS)?;
+            gzre_teaching::parse_answer(&output, &source).map_err(err)
+        })?;
+        if !answer.answered {
+            answer.paragraphs = vec!["These pages don't answer that question.".to_string()];
+        }
+        Ok(SearchAnswer { answer, sources })
+    })
+    .await
+    .map_err(err)?
 }
 
 /// A book with page-numbered units. EPUBs are split into page-sized sections
@@ -3578,6 +3672,7 @@ fn main() {
             removal_preview,
             remove_book,
             search,
+            answer_search,
             graph::graph_view,
             graph::compare_books,
             graph::graph_edit,

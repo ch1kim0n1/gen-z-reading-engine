@@ -1778,3 +1778,6 @@ img.manga-img { height: auto; aspect-ratio: auto; }
 .plugin-input { display: grid; gap: var(--size-8); margin: var(--size-16) 0; }
 .plugin-input textarea { resize: vertical; padding: var(--size-8); background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; font: inherit; }
 .plugin-output { white-space: pre-wrap; overflow-wrap: anywhere; }
+.search-answer { display: grid; gap: var(--size-8); padding: var(--size-12); border: 1px solid var(--line); border-radius: var(--radius-md); user-select: text; }
+.search-answer p, .search-answer blockquote { margin: 0; }
+.search-answer blockquote { padding-left: var(--size-12); border-left: 2px solid var(--line-strong); color: var(--fg-2); }

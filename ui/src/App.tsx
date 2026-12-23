@@ -596,6 +596,12 @@ export default function App() {
       )}
       {searching && (
         <Search
+          commands={[
+            ...PAGES.map(([view, name]) => ({ name, run: () => (setSearching(false), setRoute({ view })) })),
+            { name: "Find a paper", run: () => (setSearching(false), setRoute({ view: "papers" })) },
+            { name: "Across books", run: () => (setSearching(false), setRoute({ view: "across" })) },
+            { name: "Settings", run: () => (setSearching(false), setSettingsTab("ai"), setSettingsReason("")) },
+          ]}
           book={openBook}
           onClose={() => setSearching(false)}
           onOpen={(id, title, page, find) => {
