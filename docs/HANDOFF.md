@@ -3,6 +3,12 @@
 Date: 2026-12-22. Phase: 0.8 started, A01 tester side and alpha stats built (#51), A02 study protocol accepted and study mode built (#52). Milestone 0.7 accepted on 2026-12-20 ("Accept 0.7"), open checks in #193. Milestones 0.1 to 0.3 and 0.5 to 0.7 signed off (gates #1, #2, #3, #5, #6 and #7 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
 
 
+## 2026-12-22: Explain selected text in the reader (#252, UX09)
+
+- Selected text in the Text view offers Explain. It opens the lesson chat for that chapter and asks about the passage.
+- Tried in a debug test app with no AI provider: the panel opens and says to set one up. No real answer was produced there.
+- Not offered on the printed page image, or on a page outside every chapter.
+
 ## 2026-12-22: books are parsed in a second process (#57, ADR 0024)
 
 - `gzre-desktop parse` reads one book for the app, under a macOS sandbox. ADR 0024 has what was built and its limits.

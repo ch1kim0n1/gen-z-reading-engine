@@ -9,6 +9,7 @@ import {
   StickyNote,
   Trash2,
   X,
+  Sparkles,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import {
@@ -20,6 +21,7 @@ import {
   type ReactNode,
 } from "react";
 import { ComfortButton } from "./Comfort";
+import { ChatPanel, Unit, type ChatSeed } from "./LessonChat";
 import {
   api,
   errorText,
@@ -140,6 +142,8 @@ export function Reader({
   const [links, setLinks] = useState<ConceptLink[]>([]);
   const [highlights, setHighlights] = useState<Highlight[]>([]);
   const [showList, setShowList] = useState(false);
+  // The side chat, held to the chapter it was opened in while pages turn.
+  const [chat, setChat] = useState<{ chapter: number; seed: ChatSeed } | null>(null);
   // Floating "Highlight" button over a text selection.
   const [selection, setSelection] = useState<{
     text: string;
@@ -324,9 +328,17 @@ export function Reader({
     return <div className="reader-loading">Opening the book…</div>;
   const word = pageWord(outline.format);
   const words = pageWord(outline.format, true);
-  const chapterHere = outline.chapters.find(
+  const chapterAt = outline.chapters.findIndex(
     (c) => page > c.start_page && page <= c.end_page,
   );
+  const chapterHere = outline.chapters[chapterAt];
+  const explain = () => {
+    if (!selection) return;
+    setShowList(false);
+    setChat({ chapter: chapterAt, seed: { text: "What does this passage mean?", send: true, phrase: selection.text } });
+    window.getSelection()?.removeAllRanges();
+    setSelection(null);
+  };
   const text = texts.get(page);
   const here = links.filter((l) => page >= l.start && page <= l.end);
   const onPage = highlights.filter((h) => h.page === page);
@@ -384,7 +396,7 @@ export function Reader({
           )}
           <button
             className={`btn ghost ${showList ? "on" : ""}`}
-            onClick={() => setShowList(!showList)}
+            onClick={() => (setChat(null), setShowList(!showList))}
             aria-expanded={showList}
           >
             <Highlighter size={14} /> Highlights
@@ -430,7 +442,7 @@ export function Reader({
         </div>
       )}
 
-      <div className={`reader-body ${showList ? "with-list" : ""}`}>
+      <div className={`reader-body ${showList || chat ? "with-list" : ""}`}>
         <div
           className="reader-page"
           onScroll={() => (setSelection(null), setOpen(null))}
@@ -518,6 +530,19 @@ export function Reader({
             </div>
           </aside>
         )}
+        {chat && (
+          <Unit.Provider value={word}>
+            <ChatPanel
+              key={chat.chapter}
+              bookId={bookId}
+              chapter={chat.chapter}
+              concept={null}
+              seed={chat.seed}
+              onSource={(p) => p != null && (setPrinted(false), go(() => p))}
+              onClose={() => setChat(null)}
+            />
+          </Unit.Provider>
+        )}
       </div>
 
       <AnimatePresence>
@@ -546,6 +571,11 @@ export function Reader({
               onMouseDown={(e) => e.preventDefault()}
               role="menu"
             >
+              {chapterHere && (
+                <button role="menuitem" onClick={explain}>
+                  <Sparkles size={13} /> Explain
+                </button>
+              )}
               <button role="menuitem" onClick={() => highlight()}>
                 <Highlighter size={13} /> Highlight
               </button>
