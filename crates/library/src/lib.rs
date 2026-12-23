@@ -205,8 +205,39 @@ pub fn import_book(
     assets: &AssetStore,
     storage: &mut Storage,
 ) -> LibraryResult<BookImportOutcome> {
-    let bytes = read_source(path)?;
-    import_book_bytes(&bytes, &fallback_title(path), engine, assets, storage)
+    store_book(read_book(path, engine)?, assets, storage)
+}
+
+/// A book that has been read and parsed, and is not yet in the library.
+pub struct ParsedBook<'a> {
+    bytes: std::borrow::Cow<'a, [u8]>,
+    name: String,
+    format: BookFormat,
+    document: ImportedDocument,
+}
+
+/// The slow half of an import. It needs no storage, so the app stays usable.
+pub fn read_book(path: &Path, engine: Option<&PdfiumEngine>) -> LibraryResult<ParsedBook<'static>> {
+    parse_book(read_source(path)?.into(), fallback_title(path), engine)
+}
+
+fn parse_book<'a>(
+    bytes: std::borrow::Cow<'a, [u8]>,
+    name: String,
+    engine: Option<&PdfiumEngine>,
+) -> LibraryResult<ParsedBook<'a>> {
+    let format = detect_format(&bytes)?;
+    let limits = IngestionLimits::default();
+    let document = match format {
+        BookFormat::Pdf => parse_pdf(engine.ok_or(LibraryError::EngineMissing)?, &bytes, &limits)?,
+        BookFormat::Epub => parse_epub(&bytes, &limits)?,
+    };
+    Ok(ParsedBook {
+        bytes,
+        name,
+        format,
+        document,
+    })
 }
 
 /// The same for a book that is in memory only. `name` is its title when the
@@ -218,26 +249,30 @@ pub fn import_book_bytes(
     assets: &AssetStore,
     storage: &mut Storage,
 ) -> LibraryResult<BookImportOutcome> {
-    let format = detect_format(bytes)?;
-    let limits = IngestionLimits::default();
-    let parsed: ImportedDocument = match format {
-        BookFormat::Pdf => {
-            let engine = engine.ok_or(LibraryError::EngineMissing)?;
-            parse_pdf(engine, bytes, &limits)?
-        }
-        BookFormat::Epub => parse_epub(bytes, &limits)?,
-    };
+    let book = parse_book(bytes.into(), name.to_string(), engine)?;
+    store_book(book, assets, storage)
+}
+
+/// The quick half: file the parsed book, or find it already there.
+pub fn store_book(
+    book: ParsedBook<'_>,
+    assets: &AssetStore,
+    storage: &mut Storage,
+) -> LibraryResult<BookImportOutcome> {
+    let ParsedBook {
+        bytes,
+        name,
+        format,
+        document: parsed,
+    } = book;
+    let bytes: &[u8] = &bytes;
     // OCR is deliberately NOT run synchronously here: a scanned book can mean
     // minutes of recognition work, so it is queued as a durable job by the
     // caller (see `ocr_book`) instead of blocking import.
 
     // Duplicate detection happens before creating a new book record: same
     // content digest means same edition already in library.
-    let provisional_title = parsed
-        .metadata
-        .title
-        .clone()
-        .unwrap_or_else(|| name.to_string());
+    let provisional_title = parsed.metadata.title.clone().unwrap_or(name);
     // Hash through the asset import itself; it is idempotent.
     let digest_probe = assets.import(
         storage,

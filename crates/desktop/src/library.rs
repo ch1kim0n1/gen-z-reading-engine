@@ -205,9 +205,15 @@ pub(crate) async fn import_book_file(state: State<'_, Shared>) -> CmdResult<Book
     if ext == "pdf" && state.pdfium.is_none() {
         return Err("The PDF engine (pdfium) is not installed. See docs/BUILD.md.".to_string());
     }
+    // Read before taking the storage lock: it can take minutes.
+    let shared = Arc::clone(state.inner());
+    let book = tauri::async_runtime::spawn_blocking(move || {
+        read_book(&path, shared.pdfium.as_deref()).map_err(err)
+    })
+    .await
+    .map_err(err)??;
     let mut storage = state.storage()?;
-    let outcome =
-        import_book(&path, state.pdfium.as_deref(), &state.assets, &mut storage).map_err(err)?;
+    let outcome = store_book(book, &state.assets, &mut storage).map_err(err)?;
     state.reindex();
     // A scan has no text layer: OCR reads its pages in the background.
     let scanning = if outcome.entry.requires_ocr {

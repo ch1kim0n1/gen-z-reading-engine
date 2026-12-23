@@ -52,6 +52,7 @@ use gzre_inference::{
 use gzre_ingestion::{BookFormat, PdfiumEngine};
 use gzre_library::{
     BookRecord, ImportOutcomeKind, import_book, import_book_bytes, list_books, load_book,
+    read_book, store_book,
 };
 use gzre_storage::{
     KeyringSecretStore, ProviderPolicy, SecretStore, Storage, StorageKey, default_data_dir,
