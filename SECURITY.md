@@ -12,4 +12,6 @@ Only the newest release and the `main` branch get fixes. This is a one-person pr
 
 ## What the app protects
 
+This describes the `main` branch. The 1.0.0-beta.1 download is older: it does not encrypt book files and reads books inside the app itself.
+
 The library, its files and its keys stay on your Mac, encrypted. Books are read by a separate process with no network and no file writes (macOS). Nothing is sent to a cloud service unless you set one up and allow it.

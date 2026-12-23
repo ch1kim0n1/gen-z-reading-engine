@@ -16,12 +16,14 @@ npm --prefix ui ci
 
 ## Check before you open a pull request
 
-```bash
-cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
-```
+The desktop app embeds the built interface, so build it first.
 
 ```bash
 npm --prefix ui run build
+```
+
+```bash
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
 ```
 
 Say what you ran and what you did not. Use only books you are allowed to share in tests and screenshots. Contributions are under AGPL-3.0, like the rest of the project.
