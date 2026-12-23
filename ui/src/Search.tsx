@@ -54,6 +54,7 @@ export default function Search({
   useEffect(() => {
     latest.current = wanted;
     setAsked(null);
+    setError(null);
   }, [wanted]);
   const inScope = () => [scope.kind === "book" ? scope.id : null, scope.kind === "collection" ? scope.name : null] as const;
   const ask = () => {
@@ -106,7 +107,11 @@ export default function Search({
                 placeholder="Search pages and your notes"
                 aria-label="Search pages and your notes"
                 onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && places[0]?.run()}
+                onKeyDown={(e) => {
+                  // Enter goes to a place only when its name is being typed.
+                  if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+                  places.find((c) => query.trim().length > 1 && c.name.toLowerCase().startsWith(query.trim().toLowerCase()))?.run();
+                }}
               />
               <Dialog.Close className="btn ghost" aria-label="Close">
                 <X size={15} />

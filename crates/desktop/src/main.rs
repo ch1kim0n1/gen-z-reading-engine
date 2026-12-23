@@ -942,7 +942,13 @@ async fn answer_search(
         let mut books: HashMap<String, BookRecord> = HashMap::new();
         {
             let storage = shared.storage()?;
-            for hit in found.results.into_iter().filter(|r| r.kind == "page") {
+            // A book that stays on this computer is passed over, not sent.
+            let kept = privacy::left_out(&storage)?;
+            let pages = found
+                .results
+                .into_iter()
+                .filter(|r| r.kind == "page" && !kept.contains_key(&r.book_id));
+            for hit in pages {
                 if passages.len() == ANSWER_PASSAGES {
                     break;
                 }
