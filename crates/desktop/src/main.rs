@@ -19,6 +19,7 @@ mod mastery;
 mod models;
 mod moving;
 mod narration;
+mod notebook;
 mod outside;
 mod parts;
 mod path;
@@ -3763,6 +3764,10 @@ fn main() {
             mastery::start_assessment,
             mastery::grade_assessment,
             path::learning_paths,
+            notebook::all_highlights,
+            notebook::notebook,
+            notebook::save_note,
+            notebook::delete_note,
             path::edit_path,
             path::create_path,
             profile::save_profile,

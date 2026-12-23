@@ -196,6 +196,7 @@ fn setting_readable(name: &str, value: &Value) -> bool {
         "reading-position" => is::<usize>(value),
         profile::PROFILE_KEY => is::<profile::Profile>(value),
         narration::RESUME_KEY => is::<narration::Resume>(value),
+        notebook::NOTEBOOK_KEY => is::<Vec<notebook::Note>>(value),
         _ => false,
     }
 }
@@ -611,9 +612,23 @@ fn pack_learner(out: &mut Packed, storage: &Storage, chosen: &HashSet<&str>) -> 
             "It also uses books that are not in this copy.",
         );
     }
+    // A note that quotes a book left out of the copy stays behind with it.
+    let (notes, others): (Vec<_>, Vec<_>) =
+        notebook::load_notes(storage)?.into_iter().partition(|n| {
+            n.sources
+                .iter()
+                .all(|s| chosen.contains(s.book_id.as_str()))
+        });
+    for n in others {
+        out.leave(
+            format!("The note {}", n.title),
+            "It also uses books that are not in this copy.",
+        );
+    }
     for (key, value) in [
         (graph::GRAPH_KEY, serde_json::to_value(links)),
         (path::PATHS_KEY, serde_json::to_value(paths)),
+        (notebook::NOTEBOOK_KEY, serde_json::to_value(notes)),
     ] {
         out.data.settings.insert(key.into(), value.map_err(err)?);
     }
@@ -931,6 +946,8 @@ fn prepare(
     };
     let new = &ready.new;
     if new.is_empty() {
+        // Only the notes are still to be added.
+        ready.data.settings = std::mem::take(&mut data.settings);
         return Ok(ready);
     }
     let source = |r: &Record| {
@@ -1055,6 +1072,8 @@ impl Ready {
     /// Add the records, all or none.
     fn add(self, storage: &mut Storage, assets: &AssetStore) -> CmdResult<Brought> {
         if self.new.is_empty() {
+            // Notes can be newer than every book in the copy.
+            bring_notes(storage, &self.data)?;
             return Ok(self.brought);
         }
         let mut objects = vec![];
@@ -1127,6 +1146,17 @@ fn finish(
     brought
 }
 
+fn bring_notes(storage: &mut Storage, data: &Data) -> CmdResult<()> {
+    if let Some(coming) = typed::<Vec<notebook::Note>>(data, notebook::NOTEBOOK_KEY)? {
+        let mut mine = notebook::load_notes(storage)?;
+        notebook::merge(&mut mine, coming);
+        storage
+            .set_setting(notebook::NOTEBOOK_KEY, &mine)
+            .map_err(err)?;
+    }
+    Ok(())
+}
+
 fn add_settings(storage: &mut Storage, data: &Data, new: &HashSet<String>) -> CmdResult<()> {
     for key in new.iter().flat_map(|id| book_settings_of(id)) {
         if let Some(value) = data.settings.get(&key) {
@@ -1154,6 +1184,7 @@ fn add_settings(storage: &mut Storage, data: &Data, new: &HashSet<String>) -> Cm
         }
         storage.set_setting(path::PATHS_KEY, &mine).map_err(err)?;
     }
+    bring_notes(storage, data)?;
     if let Some(coming) = typed::<profile::Profile>(data, profile::PROFILE_KEY)?
         && profile::load_profile(storage).is_blank()
     {
@@ -1476,6 +1507,11 @@ mod tests {
                 "steps": [step(&ca), step(&cb)], "suggested": [step(&ca), step(&cb)]}]),
         );
         s.set(
+            notebook::NOTEBOOK_KEY,
+            serde_json::json!([{"id": "note-1", "title": "t", "body": "b", "updated_at": "t",
+                "sources": [{"book_id": a, "page": 1}]}]),
+        );
+        s.set(
             profile::PROFILE_KEY,
             serde_json::json!({"onboarded": true, "goals": "my own goal"}),
         );
@@ -1642,7 +1678,15 @@ mod tests {
         assert!(!serde_json::to_string(&no_links).unwrap().contains(&a));
 
         let (records, files) = (to.storage.records().unwrap(), to.files());
+        // Notes come even when every book is here already.
+        to.set(notebook::NOTEBOOK_KEY, serde_json::json!([]));
         assert_eq!(to.bring(&path).unwrap().books, 0);
+        assert!(
+            to.get(notebook::NOTEBOOK_KEY)
+                .unwrap()
+                .to_string()
+                .contains("note-1")
+        );
         assert_eq!(to.storage.records().unwrap(), records);
         assert_eq!(to.files(), files);
     }
