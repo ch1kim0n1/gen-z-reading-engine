@@ -619,6 +619,7 @@ export type Profile = {
   interests: string[];
   formats: string[];
   style: string;
+  teacher: string;
   subjects: Record<string, { goals: string; level: string; depth: string }>;
   observe: boolean;
   observed: { simpler: number; deeper: number; questions: number; corrections: number; confusions: string[] };

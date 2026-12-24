@@ -23,6 +23,8 @@ pub(crate) struct Profile {
     interests: Vec<String>,
     formats: Vec<String>,
     style: String,
+    /// A teaching character the learner describes (decisions 10 and 45).
+    teacher: String,
     /// Per-subject overrides, keyed by collection name.
     subjects: BTreeMap<String, Subject>,
     /// Opt-in: count what the learner does to adapt lessons. Off by default.
@@ -170,12 +172,13 @@ fn resolve(p: &Profile, collections: &[String]) -> Learner {
         interests: p.interests.clone(),
         formats: p.formats.clone(),
         style: p.style.clone(),
+        teacher: p.teacher.clone(),
         observed,
     }
 }
 
 fn check(p: &Profile) -> CmdResult<()> {
-    let texts = [&p.goals, &p.level, &p.depth, &p.style];
+    let texts = [&p.goals, &p.level, &p.depth, &p.style, &p.teacher];
     let lists = [&p.interests, &p.formats, &p.observed.confusions];
     let subjects_ok = p.subjects.len() <= 200
         && p.subjects.iter().all(|(k, s)| {

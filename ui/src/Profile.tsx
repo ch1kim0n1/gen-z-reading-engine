@@ -119,6 +119,15 @@ export function ProfileSettings({ onPrivacy }: { onPrivacy: () => void }) {
           </label>
         </div>
         <label className="field">
+          <span>Your teacher, if you want a particular character</span>
+          <input
+            maxLength={500}
+            value={p.teacher}
+            placeholder="For example: Ada, a patient engineer who likes dry jokes"
+            onChange={(e) => set({ teacher: e.target.value })}
+          />
+        </label>
+        <label className="field">
           <span>Interests, for examples made for you (comma separated)</span>
           <input
             maxLength={500}
