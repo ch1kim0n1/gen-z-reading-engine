@@ -139,6 +139,20 @@ export type SearchResults = {
   /** Search by meaning ran too. */
   meaning: boolean;
 };
+export type Note = {
+  /** Empty until saved. */
+  id: string;
+  title: string;
+  body: string;
+  sources: { book_id: string; page: number }[];
+  updated_at: string;
+};
+export type Marked = { book_id: string; book_title: string; page: number; text: string; note: string };
+export type SearchAnswer = {
+  answer: Answer;
+  /** A quote's page is its number here, from 1. */
+  sources: { book_id: string; book_title: string; page: number }[];
+};
 export type LinkKind = "agrees" | "disagrees" | "builds_on" | "example_of";
 export type ConceptRef = {
   id: string;
@@ -735,6 +749,8 @@ export const api = {
   graphEdit: (edit: GraphEdit) => invoke<void>("graph_edit", { edit }),
   search: (query: string, bookId: string | null, collection: string | null) =>
     invoke<SearchResults>("search", { query, bookId, collection }),
+  answerSearch: (query: string, bookId: string | null, collection: string | null) =>
+    invoke<SearchAnswer>("answer_search", { query, bookId, collection }),
   outline: (bookId: string) => invoke<Outline>("outline", { bookId }),
   chapterSource: (bookId: string, chapter: number) =>
     invoke<SourcePage[]>("chapter_source", { bookId, chapter }),
@@ -903,6 +919,10 @@ export const api = {
   galaxy: () => invoke<Galaxy>("galaxy"),
   bookCover: (bookId: string) => invoke<string>("book_cover", { bookId }),
   pagePassages: (bookId: string, page: number) => invoke<Passage[]>("page_passages", { bookId, page }),
+  notebook: () => invoke<Note[]>("notebook"),
+  saveNote: (note: Note) => invoke<Note>("save_note", { note }),
+  deleteNote: (id: string) => invoke<void>("delete_note", { id }),
+  allHighlights: () => invoke<Marked[]>("all_highlights"),
   highlights: (bookId: string) => invoke<Highlight[]>("highlights", { bookId }),
   addHighlight: (bookId: string, page: number, text: string) =>
     invoke<Highlight>("add_highlight", { bookId, page, text }),

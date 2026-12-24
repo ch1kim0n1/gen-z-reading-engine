@@ -76,8 +76,10 @@ import {
   type LucideIcon,
   ShieldCheck,
   LifeBuoy,
+  NotebookPen,
   SunMoon,
 } from "lucide-react";
+import Notebook from "./Notebook";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { useMotionSetting } from "./Play";
 import { Galaxy } from "./Galaxy";
@@ -119,6 +121,7 @@ type Route =
   | { view: "study" }
   | { view: "review" }
   | { view: "stats" }
+  | { view: "notebook" }
   | { view: "paths" }
   | { view: "knowledge" }
   | { view: "kit" }
@@ -137,6 +140,7 @@ const PAGES = [
   ["library", "Library", LibraryIcon],
   ["paths", "Paths", RouteIcon],
   ["knowledge", "Knowledge", Brain],
+  ["notebook", "Notebook", NotebookPen],
   ["stats", "Stats", ChartNoAxesColumn],
 ] as const;
 
@@ -146,6 +150,7 @@ const PAGE_NAMES: Record<Route["view"], string> = {
   paths: "Paths",
   knowledge: "Knowledge",
   stats: "Stats",
+  notebook: "Notebook",
   review: "Review",
   kit: "Component library",
   galaxy: "Galaxy",
@@ -172,6 +177,7 @@ function routeKey(r: Route): string {
     case "library":
     case "review":
     case "stats":
+    case "notebook":
     case "paths":
     case "knowledge":
     case "kit":
@@ -524,6 +530,16 @@ export default function App() {
                 fail={fail}
               />
             )}
+            {route.view === "notebook" && (
+              <Notebook
+                fail={fail}
+                onOpen={(id, title, page, find) => {
+                  touchBook(id);
+                  setHue(bookHue(title));
+                  setRoute({ view: "reader", id, chapter: 0, concept: null, page, find: find || undefined, back: route });
+                }}
+              />
+            )}
             {route.view === "stats" && (
               <Stats
                 onBook={(id, title) => {
@@ -596,6 +612,12 @@ export default function App() {
       )}
       {searching && (
         <Search
+          commands={[
+            ...PAGES.map(([view, name]) => ({ name, run: () => (setSearching(false), setRoute({ view })) })),
+            { name: "Find a paper", run: () => (setSearching(false), setRoute({ view: "papers" })) },
+            { name: "Across books", run: () => (setSearching(false), setRoute({ view: "across" })) },
+            { name: "Settings", run: () => (setSearching(false), setSettingsTab("ai"), setSettingsReason("")) },
+          ]}
           book={openBook}
           onClose={() => setSearching(false)}
           onOpen={(id, title, page, find) => {

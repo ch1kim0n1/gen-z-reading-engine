@@ -1,7 +1,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import { FileText, Highlighter, Search as SearchIcon, X } from "lucide-react";
-import { Fragment, useEffect, useState } from "react";
-import { api, type BookCard, type SearchResults } from "./api";
+import { CornerDownRight, FileText, Highlighter, Search as SearchIcon, X } from "lucide-react";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { api, type BookCard, type SearchAnswer, type SearchResults } from "./api";
 import { useFocusBack } from "./Comfort";
 
 /** "<word>" markers from the index become <mark>; the text itself is verbatim. */
@@ -27,10 +27,13 @@ export function findText(snippet: string): string {
 type Scope = { kind: "all" } | { kind: "book"; id: string; title: string } | { kind: "collection"; name: string };
 
 export default function Search({
+  commands,
   book,
   onOpen,
   onClose,
 }: {
+  /** Places the same field can jump to. */
+  commands: { name: string; run: () => void }[];
   /** The book open right now, to search just it. */
   book: { id: string; title: string } | null;
   onOpen: (bookId: string, bookTitle: string, page: number, find: string) => void;
@@ -42,6 +45,26 @@ export default function Search({
   const [collections, setCollections] = useState<string[]>([]);
   const [found, setFound] = useState<SearchResults | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [asked, setAsked] = useState<SearchAnswer | "asking" | null>(null);
+  const asking = asked === "asking";
+  const places = query.trim() ? commands.filter((c) => c.name.toLowerCase().includes(query.trim().toLowerCase())) : [];
+  const wanted = JSON.stringify([query, scope]);
+  // An answer belongs to the words and scope it was asked with.
+  const latest = useRef(wanted);
+  useEffect(() => {
+    latest.current = wanted;
+    setAsked(null);
+    setError(null);
+  }, [wanted]);
+  const inScope = () => [scope.kind === "book" ? scope.id : null, scope.kind === "collection" ? scope.name : null] as const;
+  const ask = () => {
+    setAsked("asking");
+    setError(null);
+    api.answerSearch(query, ...inScope()).then(
+      (a) => latest.current === wanted && setAsked(a),
+      (e) => latest.current === wanted && (setAsked(null), setError(String(e))),
+    );
+  };
 
   useEffect(() => {
     api.books().then((b: BookCard[]) => setCollections([...new Set(b.flatMap((x) => x.collections))].sort()), () => {});
@@ -52,7 +75,7 @@ export default function Search({
     let live = true;
     const t = setTimeout(() => {
       api
-        .search(query, scope.kind === "book" ? scope.id : null, scope.kind === "collection" ? scope.name : null)
+        .search(query, ...inScope())
         .then((r) => live && (setFound(r), setError(null)), (e) => live && setError(String(e)));
     }, 250);
     return () => {
@@ -84,6 +107,11 @@ export default function Search({
                 placeholder="Search pages and your notes"
                 aria-label="Search pages and your notes"
                 onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  // Enter goes to a place only when its name is being typed.
+                  if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+                  places.find((c) => query.trim().length > 1 && c.name.toLowerCase().startsWith(query.trim().toLowerCase()))?.run();
+                }}
               />
               <Dialog.Close className="btn ghost" aria-label="Close">
                 <X size={15} />
@@ -95,7 +123,41 @@ export default function Search({
               {collections.map((c) => chip({ kind: "collection", name: c }, c))}
             </div>
             <div className="search-results" aria-live="polite">
+              {places.map((c) => (
+                <button key={c.name} className="search-hit" onClick={c.run}>
+                  <span className="search-where">
+                    <CornerDownRight size={13} aria-hidden /> Go to {c.name}
+                  </span>
+                </button>
+              ))}
               {error && <p className="muted">{error}</p>}
+              {found?.results.some((r) => r.kind === "page") && (asked === null || asking) && (
+                <button className="btn" disabled={asking} onClick={ask}>
+                  {asking ? "Reading the pages…" : "Answer from these pages"}
+                </button>
+              )}
+              {asked && asked !== "asking" && (
+                <div className="search-answer">
+                  {asked.answer.paragraphs.map((p, i) => (
+                    <p key={i}>{p}</p>
+                  ))}
+                  {asked.answer.quotes.map((q, i) => {
+                    const s = q.verified && q.page ? asked.sources[q.page - 1] : undefined;
+                    return (
+                      <blockquote key={i}>
+                        “{q.text}”
+                        {s ? (
+                          <button className="btn ghost" onClick={() => onOpen(s.book_id, s.book_title, s.page, q.text)}>
+                            {s.book_title} · page {s.page}
+                          </button>
+                        ) : (
+                          <span className="muted"> Not found word for word in the pages.</span>
+                        )}
+                      </blockquote>
+                    );
+                  })}
+                </div>
+              )}
               {found && found.results.length === 0 && <p className="muted">Nothing found. Try other words.</p>}
               {found?.results.map((r, i) => (
                 <button key={i} className="search-hit" onClick={() => onOpen(r.book_id, r.book_title, r.page, findText(r.snippet))}>
