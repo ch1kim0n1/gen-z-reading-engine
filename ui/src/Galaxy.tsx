@@ -214,6 +214,9 @@ export function Galaxy({
   const seen = useRef<Set<string>>(new Set(JSON.parse(localStorage.getItem("galaxySeen") ?? "[]")));
   const births = useRef(new Map<string, number>());
 
+  // Kinds of link the reader turned off in the legend.
+  const [off, setOff] = useState<ReadonlySet<PlanetLink["kind"]>>(new Set());
+  const links = useMemo(() => (data?.links ?? []).filter((l) => !off.has(l.kind)), [data, off]);
   const load = useCallback(() => api.galaxy().then(setData, fail), [fail]);
   useEffect(() => {
     load();
@@ -241,7 +244,7 @@ export function Galaxy({
   // chapters: drawn as one line between suns until both systems are close enough to show planets.
   const chapterLinks = useMemo(() => {
     const m = new Map<string, { g: Built; a: Sys; b: Sys; n: number; ai: boolean }>();
-    for (const l of data?.links ?? []) {
+    for (const l of links) {
       const a = planetById.get(l.from);
       const b = planetById.get(l.to);
       if (!a || !b || a.g !== b.g || a.pl.sys === b.pl.sys) continue;
@@ -263,7 +266,7 @@ export function Galaxy({
       }
       return { ...e, top };
     });
-  }, [data, planetById]);
+  }, [links, planetById]);
 
   const view = () => {
     const c = canvas.current!;
@@ -555,7 +558,7 @@ export function Galaxy({
         ctx.stroke();
       }
       ctx.setLineDash([]);
-      for (const l of data.links) {
+      for (const l of links) {
         const a = planetById.get(l.from);
         const b = planetById.get(l.to);
         if (!a || !b) continue;
@@ -660,7 +663,7 @@ export function Galaxy({
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
-  }, [data, galaxies, byId, planetById, systemById, chapterLinks, focused]);
+  }, [data, links, galaxies, byId, planetById, systemById, chapterLinks, focused]);
 
   // ------------------------------------------------------------- input
   const hitTest = (x: number, y: number): Pick | null => {
@@ -805,8 +808,20 @@ export function Galaxy({
       </div>
 
       <div className="galaxy-legend">
-        <span><i className="solid" /> Linked by the AI</span>
-        <span><i className="dashed" /> Shared key words</span>
+        {([["ai", "solid", "Linked by the AI"], ["theme", "dashed", "Shared key words"]] as const).map(([kind, line, label]) => (
+          <button
+            key={kind}
+            aria-pressed={!off.has(kind)}
+            onClick={() => {
+              const next = new Set(off);
+              if (!next.delete(kind)) next.add(kind);
+              setOff(next);
+              setPick((p) => (p?.kind === "link" && p.link.kind === kind ? null : p));
+            }}
+          >
+            <i className={line} /> {label}
+          </button>
+        ))}
         <span><i className="ring" /> Advanced concept</span>
       </div>
 
