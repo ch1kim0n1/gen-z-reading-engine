@@ -26,13 +26,13 @@
   <img src="docs/screenshots/local-models.jpg" width="640" alt="AI provider settings with local models ranked for this computer">
 </p>
 
-<sub>Screenshots from the desktop app built from the main branch (1.0.0-beta.1.1), which is newer than the beta download. The books are in the public domain; the lessons shown were written by a local model (Qwen3 4B). Logo, icons and sounds: [brand kit](brand/README.md).</sub>
+<sub>Screenshots from the desktop app built from the main branch (1.0.0-beta.1.1). The books are in the public domain; the lessons shown were written by a local model (Qwen3 4B). Logo, icons and sounds: [brand kit](brand/README.md).</sub>
 
 ## Install on your Mac
 
 Needs a Mac with Apple silicon (M1 or later) and macOS 13.3 or later.
 
-**By hand:** [download the beta](https://github.com/ch1kim0n1/gen-z-reading-engine/releases) and follow the [release notes](docs/releases/v1.0.0-beta.1.md), which also list the known limits.
+**By hand:** [download the beta](https://github.com/ch1kim0n1/gen-z-reading-engine/releases) and follow the [release notes](docs/releases/v1.0.0-beta.1.1.5.md), which also list the known limits.
 
 **With Claude Code:** open Claude Code on your Mac and paste this prompt.
 
