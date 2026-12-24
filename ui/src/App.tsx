@@ -21,7 +21,7 @@ import {
   type ProviderKey,
   type VoiceModel,
 } from "./api";
-import { Appearance, Pop, useFocusBack } from "./Comfort";
+import { Appearance, Pop, useComfort, useFocusBack } from "./Comfort";
 import { listen } from "@tauri-apps/api/event";
 import * as Collapsible from "@radix-ui/react-collapsible";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -841,6 +841,7 @@ function Library({
   const [managing, setManaging] = useState<BookCard | null>(null);
   const [picked, setFilter] = useState<string | null>(null);
   const [pins, setPins] = useState(pinnedIds);
+  const [{ hidden = [] }] = useComfort();
   const pin = (id: string) => {
     const next = pins.includes(id) ? pins.filter((x) => x !== id) : [...pins, id];
     localStorage.setItem(PINNED, JSON.stringify(next));
@@ -988,8 +989,8 @@ function Library({
       </div>
       <OnboardingCard onSetUp={onProfile} />
       {/* Loads again when a book is added or removed. */}
-      <ContinueLearning key={books.map((b) => b.id).join()} onResume={onResume} />
-      {review && review.due > 0 && (
+      {!hidden.includes("continue") && <ContinueLearning key={books.map((b) => b.id).join()} onResume={onResume} />}
+      {!hidden.includes("review") && review && review.due > 0 && (
         <button className="review-card glass" onClick={onReview}>
           <span className="review-icon" aria-hidden>
             <History size={20} />
@@ -1054,7 +1055,7 @@ function Library({
           </button>
         )}
       </section>
-      <MangaShelf titles={Object.fromEntries(books.map((b) => [b.id, b.title]))} />
+      {!hidden.includes("comics") && <MangaShelf titles={Object.fromEntries(books.map((b) => [b.id, b.title]))} />}
       {sheet}
       {tour}
     </div>

@@ -1,9 +1,9 @@
 import * as ToggleGroup from "@radix-ui/react-toggle-group";
 import { Type } from "lucide-react";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 /** Comfort: text size, line spacing, a warm paper theme and motion (V02), and the app's theme and density. */
-type Comfort = { size: string; spacing: string; paper: boolean; motion?: string; theme?: string; density?: string };
+type Comfort = { size: string; spacing: string; paper: boolean; motion?: string; theme?: string; density?: string; hidden?: string[] };
 
 const SIZES: Record<string, number> = { S: 0.9, M: 1, L: 1.12, XL: 1.25 };
 const SPACING: Record<string, number> = { Compact: 0.9, Normal: 1, Relaxed: 1.18 };
@@ -97,7 +97,7 @@ export function Pop({ name, label, children }: { name: string; label: ReactNode;
   );
 }
 
-function useComfort() {
+export function useComfort() {
   const [c, setC] = useState(load);
   // The reader's Text menu stays up behind Settings, so both read what is stored.
   useEffect(() => {
@@ -128,6 +128,12 @@ function choice(label: string, value: string, options: string[], set: (v: string
   );
 }
 
+const HOME_PARTS = [
+  ["continue", "Continue learning"],
+  ["review", "Review reminder"],
+  ["comics", "Comic shelf"],
+];
+
 /** The Appearance page of Settings. */
 export function Appearance() {
   const [c, change] = useComfort();
@@ -138,6 +144,14 @@ export function Appearance() {
       {choice("Theme", c.theme ?? "Dark", ["Dark", "Light"], (theme) => change({ theme }))}
       {choice("Density", c.density ?? "Comfortable", ["Comfortable", "Compact"], (density) => change({ density }))}
       {choice("Motion", c.motion ?? "System", ["System", "Reduced"], (motion) => change({ motion }))}
+      <h4>Home page</h4>
+      {HOME_PARTS.map(([key, label]) => (
+        <Fragment key={key}>
+          {choice(label, c.hidden?.includes(key) ? "Hide" : "Show", ["Show", "Hide"], (v) =>
+            change({ hidden: [...(c.hidden ?? []).filter((k) => k !== key), ...(v === "Hide" ? [key] : [])] }),
+          )}
+        </Fragment>
+      ))}
     </>
   );
 }
