@@ -59,8 +59,11 @@ Pick the one shape that carries the concept, and a second only if it also matter
 Reply with JSON only:
 {{"shapes": [{{"shape": "quantity", "evidence": "exact words from the chapter, 6 to 40 words"}}]}}
 
+{data}
+
 CHAPTER TEXT:
 {source}"#,
+        data = crate::SOURCE_IS_DATA,
         title = concept.title,
         why = concept.why,
         source = truncate_chars(source, MAX_SOURCE_CHARS)

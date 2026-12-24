@@ -79,11 +79,13 @@ Keep every other field exactly as it is: "type", ids, numbers, true or false val
 Keep the same JSON shape: the same field names, in English, exactly as given, and the same number of items in every list, in the same order. Translate values, never field names.
 Translate the meaning plainly and faithfully. Do not add or drop ideas.
 
+{data}
 Reply with JSON only: the translated part.
 
 PART:
 {json}"#,
         keys = TEXT_KEYS.join(", "),
+        data = super::SOURCE_IS_DATA,
     )
 }
 
