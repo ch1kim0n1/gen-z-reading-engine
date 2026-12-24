@@ -2139,21 +2139,7 @@ fn ask_ai(
             memory,
         );
     }
-    let response = result.map_err(|e| match e {
-        InferenceError::CloudDenied(_) => format!(
-            "Nothing was sent: {} isn't allowed yet. Check the provider, key and spending limit in Settings, then save.",
-            settings.cloud_base_url
-        ),
-        InferenceError::MissingSecret(_) => format!(
-            "Nothing was sent: no key is saved for {}. Add one in Settings.",
-            settings.cloud_base_url
-        ),
-        InferenceError::Transport(e) if !local => format!(
-            "No answer from {}. Check the internet connection and try again. ({e})",
-            settings.cloud_base_url
-        ),
-        e => err(e),
-    })?;
+    let response = result.map_err(|e| run_failed(e, local, &settings.cloud_base_url))?;
     alpha_stats::note_run(
         &mut storage,
         task,
@@ -3838,8 +3824,41 @@ fn main() {
         });
 }
 
+/// What the reader is told when a model run gives no answer.
+fn run_failed(e: InferenceError, local: bool, url: &str) -> String {
+    match e {
+        InferenceError::CloudDenied(_) => format!(
+            "Nothing was sent: {url} isn't allowed yet. Check the provider, key and spending limit in Settings, then save."
+        ),
+        InferenceError::MissingSecret(_) => {
+            format!("Nothing was sent: no key is saved for {url}. Add one in Settings.")
+        }
+        InferenceError::Transport(e) if !local => {
+            format!("No answer from {url}. Check the internet connection and try again. ({e})")
+        }
+        e => err(e),
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_failed_provider_says_what_to_check() {
+        use super::{InferenceError, run_failed};
+        let url = "https://example.test";
+        let lost = run_failed(
+            InferenceError::Transport(ureq::Error::HostNotFound),
+            false,
+            url,
+        );
+        assert!(
+            lost.starts_with("No answer from https://example.test."),
+            "{lost}"
+        );
+        let no_key = run_failed(InferenceError::MissingSecret("x".into()), false, url);
+        assert!(no_key.starts_with("Nothing was sent"), "{no_key}");
+    }
+
     /// `/dev/null` refuses the strong form, as a network folder does.
     #[cfg(target_os = "macos")]
     #[test]
