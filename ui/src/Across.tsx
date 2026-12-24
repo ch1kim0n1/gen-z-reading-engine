@@ -53,6 +53,7 @@ export default function Across({
   const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState<string>("all");
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [merging, setMerging] = useState<{ idea: string; into: string } | null>(null);
   const [draft, setDraft] = useState({ from: "", to: "", kind: "agrees" as LinkKind, why: "" });
 
   const load = useCallback(() => api.graphView(scope).then(setView, fail), [scope, fail]);
@@ -161,8 +162,8 @@ export default function Across({
                     {view.ideas.length > 1 && (
                       <select
                         aria-label={`Merge ${i.name} into another idea`}
-                        value=""
-                        onChange={(e) => e.target.value && edit({ op: "merge", idea: i.id, into: e.target.value })}
+                        value={merging?.idea === i.id ? merging.into : ""}
+                        onChange={(e) => setMerging(e.target.value ? { idea: i.id, into: e.target.value } : null)}
                       >
                         <option value="">Merge into…</option>
                         {view.ideas
@@ -173,6 +174,11 @@ export default function Across({
                             </option>
                           ))}
                       </select>
+                    )}
+                    {merging?.idea === i.id && (
+                      <button className="btn" onClick={() => (setMerging(null), edit({ op: "merge", ...merging }))}>
+                        Merge (cannot be undone)
+                      </button>
                     )}
                   </div>
                 )}
