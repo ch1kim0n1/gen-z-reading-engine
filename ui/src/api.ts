@@ -135,7 +135,7 @@ export type Organization = {
   editions: { id: string; format: BookFormat; pages: number }[];
 };
 export type SearchResults = {
-  results: { book_id: string; book_title: string; page: number; kind: "page" | "note"; snippet: string }[];
+  results: { book_id: string; book_title: string; page: number; kind: "page" | "note" | "lesson"; snippet: string; lesson?: [number, number] }[];
   /** Search by meaning ran too. */
   meaning: boolean;
 };
