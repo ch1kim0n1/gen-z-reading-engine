@@ -130,9 +130,126 @@ pub(crate) fn delete_note(state: State<'_, Shared>, id: String) -> CmdResult<()>
     storage.set_setting(NOTEBOOK_KEY, &notes).map_err(err)
 }
 
+/// A note as a Markdown file, with the pages it is about.
+fn markdown(note: &Note, title_of: impl Fn(&str) -> Option<String>) -> String {
+    let title = note.title.trim();
+    let title = if title.is_empty() { "Untitled" } else { title };
+    let mut out = format!("# {title}\n\n{}\n", note.body.trim_end());
+    if !note.sources.is_empty() {
+        out.push_str("\n## Pages\n\n");
+        for s in &note.sources {
+            let book = title_of(&s.book_id).unwrap_or_else(|| "Removed book".to_string());
+            out.push_str(&format!("- {book}, page {}\n", s.page));
+        }
+    }
+    out
+}
+
+/// Save one note where the reader chooses. Returns the path, or nothing when cancelled.
+#[tauri::command]
+pub(crate) async fn export_note(
+    app: tauri::AppHandle,
+    state: State<'_, Shared>,
+    note: Note,
+) -> CmdResult<Option<String>> {
+    let books = list_books(&*state.storage()?).map_err(err)?;
+    let text = markdown(&note, |id| {
+        books
+            .iter()
+            .find(|b| b.record_id == id)
+            .map(|b| gzre_teaching::clean_title(&b.title))
+    });
+    let name: String = note
+        .title
+        .chars()
+        .filter(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_'))
+        .take(60)
+        .collect();
+    let name = name.trim();
+    let name = format!("{}.md", if name.is_empty() { "note" } else { name });
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        use tauri_plugin_dialog::DialogExt;
+        app.dialog()
+            .file()
+            .add_filter("Markdown", &["md"])
+            .set_file_name(name)
+            .blocking_save_file()
+    })
+    .await
+    .map_err(err)?;
+    let Some(picked) = picked else {
+        return Ok(None);
+    };
+    let path = write_note(picked.into_path().map_err(err)?, &text)?;
+    Ok(Some(path.display().to_string()))
+}
+
+/// Write to the picked place. The dialog asked about replacing that name only,
+/// so a name that gets `.md` added must not replace anything.
+fn write_note(path: std::path::PathBuf, text: &str) -> CmdResult<std::path::PathBuf> {
+    use std::io::Write;
+    let failed = |e: std::io::Error| format!("Couldn't save the file: {e}");
+    if path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("md"))
+    {
+        std::fs::write(&path, text).map_err(failed)?;
+        return Ok(path);
+    }
+    let mut full = path.into_os_string();
+    full.push(".md");
+    let full = std::path::PathBuf::from(full);
+    std::fs::File::create_new(&full)
+        .and_then(|mut f| f.write_all(text.as_bytes()))
+        .map_err(failed)?;
+    Ok(full)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_exported_note_names_its_pages() {
+        let note = Note {
+            id: "n".into(),
+            title: " ".into(),
+            body: "Body\n".into(),
+            sources: vec![
+                Source {
+                    book_id: "a".into(),
+                    page: 3,
+                },
+                Source {
+                    book_id: "gone".into(),
+                    page: 1,
+                },
+            ],
+            updated_at: String::new(),
+        };
+        let out = markdown(&note, |id| (id == "a").then(|| "A Book".to_string()));
+        assert_eq!(
+            out,
+            "# Untitled\n\nBody\n\n## Pages\n\n- A Book, page 3\n- Removed book, page 1\n"
+        );
+    }
+
+    #[test]
+    fn an_added_extension_never_replaces_a_file() {
+        let dir = std::env::temp_dir().join(format!("gzre-note-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("notes.md"), "mine").unwrap();
+        assert!(write_note(dir.join("notes"), "new").is_err());
+        assert_eq!(
+            std::fs::read_to_string(dir.join("notes.md")).unwrap(),
+            "mine"
+        );
+        assert_eq!(
+            write_note(dir.join("other"), "new").unwrap(),
+            dir.join("other.md")
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn saving_replaces_a_note_and_a_copy_never_overwrites() {

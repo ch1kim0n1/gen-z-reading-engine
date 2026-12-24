@@ -1,4 +1,4 @@
-import { BookOpen, Plus, Trash2 } from "lucide-react";
+import { BookOpen, Download, Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, type Marked, type Note } from "./api";
 
@@ -41,6 +41,7 @@ export default function Notebook({ onOpen, fail }: { onOpen: Open; fail: (e: unk
   const [openId, setOpenId] = useState<string | null>(null);
   const [words, setWords] = useState("");
   const adding = useRef(false);
+  const [savedTo, setSavedTo] = useState("");
 
   useEffect(() => {
     api.notebook().then((all) => setNotes(all.map((n) => drafts.get(n.id) ?? n)), fail);
@@ -104,7 +105,13 @@ export default function Notebook({ onOpen, fail }: { onOpen: Open; fail: (e: unk
         </nav>
         <div>
           {note ? (
-            <Editor key={note.id} note={note} onEdit={edit} onRemove={() => remove(note)}>
+            <Editor
+              key={note.id}
+              note={note}
+              onEdit={edit}
+              onRemove={() => remove(note)}
+              onExport={() => api.exportNote(note).then((path) => setSavedTo(path ? "Saved." : ""), fail)}
+            >
               {(sources, unlink) =>
                 sources.map((s, i) => (
                   <span key={i} className="notebook-source">
@@ -121,6 +128,9 @@ export default function Notebook({ onOpen, fail }: { onOpen: Open; fail: (e: unk
           ) : (
             <p className="muted">Pick a note, start a new one, or start one from a highlight below.</p>
           )}
+          <p role="status" className="muted">
+            {savedTo}
+          </p>
           <h2>From your books</h2>
           {marked.length === 0 && <p className="muted">Highlight a passage while reading and it shows up here.</p>}
           {marked
@@ -150,11 +160,13 @@ function Editor({
   note,
   onEdit,
   onRemove,
+  onExport,
   children,
 }: {
   note: Note;
   onEdit: (n: Note) => void;
   onRemove: () => void;
+  onExport: () => void;
   children: (sources: Note["sources"], unlink: (i: number) => void) => React.ReactNode;
 }) {
   const [sure, setSure] = useState(false);
@@ -170,6 +182,9 @@ function Editor({
       <input className="notebook-title" aria-label="Title" placeholder="Title" maxLength={200} value={note.title} onChange={(e) => edit({ title: e.target.value })} />
       <textarea aria-label="Note" placeholder="Write your note" maxLength={50000} value={note.body} onChange={(e) => edit({ body: e.target.value })} />
       <div className="notebook-sources">{children(note.sources, (i) => edit({ sources: note.sources.filter((_, k) => k !== i) }))}</div>
+      <button className="btn ghost" onClick={onExport}>
+        <Download size={13} /> Export as a file
+      </button>
       <button
         className="btn ghost"
         onClick={() => {

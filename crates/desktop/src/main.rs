@@ -871,7 +871,9 @@ fn find(
     let scope = gzre_retrieval::SearchScope {
         book_record_id: book_id,
         kinds: Vec::new(),
-        limit: 80,
+        // A collection is filtered below, so the cut must come after it.
+        // shortcut: ranks every match; pass the book ids to the index if large libraries get slow.
+        limit: if collection.is_some() { 100_000 } else { 80 },
     };
     let model = models::embed_path(&state.models_dir());
     let embed = model.as_deref().map(|m| (&state.embed, m));
@@ -3754,6 +3756,7 @@ fn main() {
             notebook::notebook,
             notebook::save_note,
             notebook::delete_note,
+            notebook::export_note,
             path::edit_path,
             path::create_path,
             profile::save_profile,
