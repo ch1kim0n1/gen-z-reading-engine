@@ -4,6 +4,10 @@ The app shows the list under its own version once, the first time that version o
 
 ## Unreleased
 
+## 1.0.0-beta.1.1.6
+
+- From this version on, the app can download and install later updates with one button. This version itself is installed by hand.
+
 ## 1.0.0-beta.1.1.5
 
 - Search also finds text in your lessons, gives cited answers from book pages and can take you to a screen.
