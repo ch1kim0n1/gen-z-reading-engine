@@ -803,8 +803,10 @@ button.review-card:hover { background: var(--surface-hover); }
 .galaxy-tools { margin-left: auto; display: flex; gap: var(--size-8); pointer-events: auto; }
 .galaxy-tools .btn { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.16); color: #fff; backdrop-filter: blur(12px); }
 .galaxy-tools .btn:hover { background: rgba(255, 255, 255, 0.16); }
-.galaxy-legend { position: absolute; left: 28px; bottom: 20px; display: flex; gap: var(--size-16); font-size: var(--text-sm); color: rgba(235, 235, 245, 0.55); pointer-events: none; }
-.galaxy-legend span { display: inline-flex; align-items: center; gap: var(--size-8); }
+.galaxy-legend { position: absolute; left: 28px; bottom: 36px; display: flex; gap: var(--size-16); font-size: var(--text-sm); color: rgba(235, 235, 245, 0.55); pointer-events: none; }
+.galaxy-legend span, .galaxy-legend button { display: inline-flex; align-items: center; gap: var(--size-8); }
+.galaxy-legend button { pointer-events: auto; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.galaxy-legend button[aria-pressed="false"] { opacity: 0.45; text-decoration: line-through; }
 .galaxy-legend i { display: inline-block; width: 22px; height: 0; border-top: 1.5px solid rgba(200, 210, 255, 0.8); }
 .galaxy-legend i.dashed { border-top-style: dashed; }
 .galaxy-legend i.ring { width: 16px; height: 6px; border: 1.5px solid rgba(220, 200, 255, 0.8); border-radius: 50%; }
@@ -1078,6 +1080,11 @@ button.review-card:hover { background: var(--surface-hover); }
 .book-more { position: absolute; top: 8px; right: 8px; opacity: 0; transition: opacity 0.15s; background: rgba(0, 0, 0, 0.55); color: #fff; }
 .book-tile:hover .book-more, .book-more:focus-visible { opacity: 1; }
 @media (hover: none) { .book-more { opacity: 1; } }
+.book-pin { position: absolute; top: 8px; left: 8px; opacity: 0; transition: opacity 0.15s; background: rgba(0, 0, 0, 0.55); color: #fff; }
+.book-tile:hover .book-pin, .book-pin.on, .book-pin:focus-visible { opacity: 1; }
+.book-pin.on svg { fill: currentColor; }
+@media (hover: none) { .book-pin { opacity: 1; } }
+.book-tile .btn.icon-btn:hover { background: rgba(0, 0, 0, 0.75); }
 .book-sheet { position: relative; width: min(560px, calc(100vw - 40px)); display: flex; flex-direction: column; gap: var(--size-16); padding: var(--size-24); }
 .sheet-head { display: grid; grid-template-columns: 56px 1fr; gap: var(--size-16); align-items: center; padding-right: var(--size-32); }
 .sheet-head .cover { width: 56px; height: 80px; padding: 6px; border-radius: 6px; }

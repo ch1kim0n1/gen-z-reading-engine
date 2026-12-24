@@ -77,6 +77,7 @@ import {
   ShieldCheck,
   LifeBuoy,
   NotebookPen,
+  Pin,
   SunMoon,
 } from "lucide-react";
 import Notebook from "./Notebook";
@@ -839,6 +840,12 @@ function Library({
   const [all, setAll] = useState(false);
   const [managing, setManaging] = useState<BookCard | null>(null);
   const [picked, setFilter] = useState<string | null>(null);
+  const [pins, setPins] = useState(pinnedIds);
+  const pin = (id: string) => {
+    const next = pins.includes(id) ? pins.filter((x) => x !== id) : [...pins, id];
+    localStorage.setItem(PINNED, JSON.stringify(next));
+    setPins(next);
+  };
   const [seen, setSeen] = useState(guideSeen);
 
   useEffect(() => {
@@ -894,12 +901,12 @@ function Library({
   ];
   // A label can go while it filters the shelf (its last book left it); then show every book.
   const filter = labels.some(([kind, name]) => kind + name === picked) ? picked : null;
-  // Last opened first, then books with progress; the rest keep the library's order.
+  // Pinned first, then last opened, then books with progress; the rest keep the library's order.
   const order = recentIds();
   const rank = (b: BookCard) => (order.indexOf(b.id) + 1 || order.length + 1);
   const matching = books
     .filter((b) => filter === null || (filter.startsWith("#") ? b.tags.includes(filter.slice(1)) : b.collections.includes(filter)))
-    .sort((a, b) => rank(a) - rank(b) || Number(b.passed > 0) - Number(a.passed > 0));
+    .sort((a, b) => Number(pins.includes(b.id)) - Number(pins.includes(a.id)) || rank(a) - rank(b) || Number(b.passed > 0) - Number(a.passed > 0));
   const shown = all ? matching : matching.slice(0, FIRST);
   const sheet = managing && (
     <BookSheet
@@ -1038,7 +1045,7 @@ function Library({
         </div>
         <div className="shelf">
           {shown.map((b) => (
-            <BookTile key={b.id} book={b} onOpen={openBook} onManage={setManaging} />
+            <BookTile key={b.id} book={b} onOpen={openBook} onManage={setManaging} pinned={pins.includes(b.id)} onPin={() => pin(b.id)} />
           ))}
         </div>
         {shown.length < matching.length && (
@@ -1127,12 +1134,20 @@ const recentIds = (): string[] => JSON.parse(localStorage.getItem(RECENT) ?? "[]
 const touchBook = (id: string) =>
   localStorage.setItem(RECENT, JSON.stringify([id, ...recentIds().filter((x) => x !== id)].slice(0, 50)));
 
+// Books the reader keeps first on the shelf.
+const PINNED = "pinnedBooks";
+const pinnedIds = (): string[] => JSON.parse(localStorage.getItem(PINNED) ?? "[]");
+
 function BookTile({
   book: b,
   onOpen,
   onManage,
+  pinned,
+  onPin,
 }: {
   book: BookCard;
+  pinned: boolean;
+  onPin: () => void;
   onOpen: (b: BookCard) => void;
   onManage: (b: BookCard) => void;
 }) {
@@ -1161,6 +1176,9 @@ function BookTile({
               ? "EPUB"
               : `${b.pages} pages`}
         </div>
+      </button>
+      <button className={`btn icon-btn book-pin${pinned ? " on" : ""}`} aria-label={`Pin ${b.title} to the top`} aria-pressed={pinned} onClick={onPin}>
+        <Pin size={14} />
       </button>
       <button className="btn icon-btn book-more" aria-label={`Organize or remove ${b.title}`} onClick={() => onManage(b)}>
         <MoreHorizontal size={15} />
