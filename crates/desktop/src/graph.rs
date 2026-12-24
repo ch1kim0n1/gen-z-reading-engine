@@ -85,6 +85,11 @@ pub(crate) enum Correction {
         idea: String,
         name: String,
     },
+    /// Two shared ideas are one: move the concepts of `idea` into `into`.
+    Merge {
+        idea: String,
+        into: String,
+    },
 }
 
 fn slug(name: &str, taken: &[String]) -> String {
@@ -306,6 +311,23 @@ impl Graph {
                     .ok_or("Shared idea not found.")?;
                 let was = std::mem::replace(&mut i.name, name.clone());
                 format!("Renamed \"{was}\" to \"{name}\"")
+            }
+            Correction::Merge { idea, into } => {
+                let from = self.ideas.iter().position(|i| i.id == idea);
+                let from = from.filter(|_| idea != into && self.ideas.iter().any(|i| i.id == into));
+                let gone = self.ideas.remove(from.ok_or("Shared idea not found.")?);
+                let target = self.ideas.iter_mut().find(|i| i.id == into).unwrap();
+                target.members.extend(gone.members);
+                let name = target.name.clone();
+                // What you took out of either stays out of the joined one.
+                let kept: Vec<_> = self
+                    .split
+                    .iter()
+                    .filter(|(id, _)| *id == idea)
+                    .map(|(_, c)| (into.clone(), c.clone()))
+                    .collect();
+                self.split.extend(kept);
+                format!("Merged \"{}\" into \"{name}\"", gone.name)
             }
         };
         self.log("you", what, at);
@@ -791,6 +813,32 @@ mod tests {
             mine.split[1..],
             [("monopoly".to_string(), "c/4.0".to_string())]
         );
+    }
+
+    #[test]
+    fn two_ideas_merge_into_one() {
+        let idea = |id: &str, concept: &str| Idea {
+            id: id.into(),
+            name: id.into(),
+            members: vec![Member {
+                concept: concept.into(),
+                view: String::new(),
+            }],
+        };
+        let mut g = Graph {
+            ideas: vec![idea("a", "x/0.0"), idea("b", "y/0.0")],
+            split: vec![("b".into(), "z/0.0".into())],
+            ..Graph::default()
+        };
+        let merge = |idea: &str, into: &str| Correction::Merge {
+            idea: idea.into(),
+            into: into.into(),
+        };
+        assert!(g.apply(merge("a", "a"), "t").is_err());
+        assert!(g.apply(merge("b", "none"), "t").is_err());
+        g.apply(merge("b", "a"), "t").unwrap();
+        assert_eq!((g.ideas.len(), g.ideas[0].members.len()), (1, 2));
+        assert!(g.split.contains(&("a".to_string(), "z/0.0".to_string())));
     }
 
     #[test]

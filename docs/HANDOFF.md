@@ -10,6 +10,7 @@ Date: 2026-12-22. Phase: 0.8 started, A01 tester side and alpha stats built (#51
 - Later the same day: `deny.toml`, license fields and notices at release (#262), a rerun of the failure cases (#263), note export and search widening (#264).
 - Pinned books and galaxy link filters (#266).
 - A lesson can be saved as a Markdown file, within the quote limit (#268). Not tried in the app.
+- Two shared ideas can be merged.
 - Search also finds words in lessons and opens the lesson.
 - A teaching character can be described under Settings, You. The reader's Highlights panel lists notebook notes linked to the page.
 - Stored records were sorted by timestamp text, which is not time order. A shared copy could then carry an old lesson version; one test failed on it once. Sorting now uses the time itself. Story and step lessons suggest a comic (not seen in the app: no AI lesson there).

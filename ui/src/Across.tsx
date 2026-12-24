@@ -53,6 +53,7 @@ export default function Across({
   const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState<string>("all");
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [merging, setMerging] = useState<{ idea: string; into: string } | null>(null);
   const [draft, setDraft] = useState({ from: "", to: "", kind: "agrees" as LinkKind, why: "" });
 
   const load = useCallback(() => api.graphView(scope).then(setView, fail), [scope, fail]);
@@ -158,6 +159,27 @@ export default function Across({
                     <button className="btn ghost icon-btn" aria-label={`Rename ${i.name}`} onClick={() => setRenaming(i.id)}>
                       <Pencil size={13} />
                     </button>
+                    {view.ideas.length > 1 && (
+                      <select
+                        aria-label={`Merge ${i.name} into another idea`}
+                        value={merging?.idea === i.id ? merging.into : ""}
+                        onChange={(e) => setMerging(e.target.value ? { idea: i.id, into: e.target.value } : null)}
+                      >
+                        <option value="">Merge into…</option>
+                        {view.ideas
+                          .filter((other) => other.id !== i.id)
+                          .map((other) => (
+                            <option key={other.id} value={other.id}>
+                              {other.name}
+                            </option>
+                          ))}
+                      </select>
+                    )}
+                    {merging?.idea === i.id && (
+                      <button className="btn" onClick={() => (setMerging(null), edit({ op: "merge", ...merging }))}>
+                        Merge (cannot be undone)
+                      </button>
+                    )}
                   </div>
                 )}
                 <div className="idea-takes">
