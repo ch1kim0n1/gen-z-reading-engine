@@ -159,14 +159,41 @@ pub(crate) async fn export_note(
             .find(|b| b.record_id == id)
             .map(|b| gzre_teaching::clean_title(&b.title))
     });
-    let name: String = note
-        .title
+    save_markdown(app, &note.title, "note", text).await
+}
+
+/// Save one lesson where the reader chooses.
+#[tauri::command]
+pub(crate) async fn export_lesson(
+    app: tauri::AppHandle,
+    state: State<'_, Shared>,
+    book_id: String,
+    lesson: gzre_teaching::Lesson,
+) -> CmdResult<Option<String>> {
+    let title = list_books(&*state.storage()?)
+        .map_err(err)?
+        .iter()
+        .find(|b| b.record_id == book_id)
+        .map(|b| gzre_teaching::clean_title(&b.title))
+        .ok_or("That book is no longer in the library.")?;
+    let text = gzre_teaching::lesson_markdown(&lesson, &title);
+    save_markdown(app, &lesson.concept, "lesson", text).await
+}
+
+/// Ask where to save. Returns the path, or nothing when cancelled.
+async fn save_markdown(
+    app: tauri::AppHandle,
+    title: &str,
+    otherwise: &str,
+    text: String,
+) -> CmdResult<Option<String>> {
+    let name: String = title
         .chars()
         .filter(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_'))
         .take(60)
         .collect();
     let name = name.trim();
-    let name = format!("{}.md", if name.is_empty() { "note" } else { name });
+    let name = format!("{}.md", if name.is_empty() { otherwise } else { name });
     let picked = tauri::async_runtime::spawn_blocking(move || {
         use tauri_plugin_dialog::DialogExt;
         app.dialog()

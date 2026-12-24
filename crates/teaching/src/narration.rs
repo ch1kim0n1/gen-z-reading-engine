@@ -193,6 +193,80 @@ fn pieces(text: &str, max: usize) -> Vec<String> {
     out
 }
 
+/// The lesson as a Markdown file (decision 76): the words a narrator would read,
+/// with each part's passage and page. Quiz answers and flashcards stay out, and
+/// quotations stop at the limit every export keeps.
+pub fn lesson_markdown(lesson: &Lesson, book_title: &str) -> String {
+    let mut out = format!(
+        "# {}\n\nFrom {book_title}\n\n{}\n",
+        lesson.concept,
+        strip_emphasis(&lesson.hook)
+    );
+    let mut room = EXPORT_MAX_QUOTED_WORDS;
+    let mut quotable = |text: &str| {
+        let words = word_count(text);
+        let fits = words <= EXPORT_MAX_PASSAGE_WORDS && words <= room;
+        if fits {
+            room -= words;
+        }
+        fits
+    };
+    const LEFT_OUT: &str = "(A quotation is left out here to keep within the quote limit.)\n";
+    for block in &lesson.blocks {
+        out.push('\n');
+        // The claim is the lesson's wording of the author, so no quote marks.
+        if let Block::Counterpoint {
+            claim,
+            page,
+            counter,
+        } = block
+        {
+            if quotable(claim) {
+                let page = page.map(|p| format!(" (p. {p})")).unwrap_or_default();
+                out.push_str(&format!(
+                    "The claim: {}{page}\n\nAgainst it: {}\n",
+                    strip_emphasis(claim),
+                    strip_emphasis(counter)
+                ));
+            } else {
+                out.push_str(LEFT_OUT);
+            }
+            continue;
+        }
+        if let Block::Quote {
+            text,
+            page,
+            verified,
+        } = block
+        {
+            if !quotable(text) {
+                out.push_str(LEFT_OUT);
+                continue;
+            }
+            match (verified, page) {
+                (true, Some(p)) => out.push_str(&format!("> \u{201c}{text}\u{201d} (p. {p})\n")),
+                (true, None) => out.push_str(&format!("> \u{201c}{text}\u{201d}\n")),
+                _ => out.push_str(&format!(
+                    "> \u{201c}{text}\u{201d} (not found in the book)\n"
+                )),
+            }
+            continue;
+        }
+        for (item, text) in spoken(block) {
+            let mark = if item.is_some() { "- " } else { "" };
+            out.push_str(&format!("{mark}{text}\n"));
+            if item.is_none() {
+                out.push('\n');
+            }
+        }
+        if let Some(e) = passage(block).filter(|e| quotable(&e.text)) {
+            let page = e.page.map(|p| format!(" (p. {p})")).unwrap_or_default();
+            out.push_str(&format!("\n> \u{201c}{}\u{201d}{page}\n", e.text));
+        }
+    }
+    out
+}
+
 /// The lesson word for word: title and hook, then every part in order.
 pub fn exact_script(lesson: &Lesson) -> Vec<Segment> {
     let opening = strip_emphasis(&join(&lesson.concept, &lesson.hook));
@@ -369,6 +443,38 @@ pub fn parse_script(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_saved_lesson_keeps_pages_and_leaves_answers_out() {
+        let lesson: Lesson = serde_json::from_value(serde_json::json!({
+            "concept": "Terrain",
+            "hook": "Where you stand matters.",
+            "blocks": [
+                {"type": "key_idea", "text": "Ground **shapes** the fight.",
+                 "evidence": [{"text": "Know the ground", "page": 7}]},
+                {"type": "quote", "text": "All warfare is deception.", "verified": false},
+                {"type": "flashcards", "cards": [{"front": "Q", "back": "SECRET"}]}
+            ]
+        }))
+        .unwrap();
+        let text = lesson_markdown(&lesson, "The Art of War");
+        assert!(text.starts_with("# Terrain\n\nFrom The Art of War\n"));
+        assert!(text.contains("Ground shapes the fight."));
+        assert!(text.contains("Know the ground\u{201d} (p. 7)"));
+        assert!(text.contains("(not found in the book)"));
+        assert!(!text.contains("SECRET"));
+
+        let long = vec!["word"; 50].join(" ");
+        let quote = serde_json::json!({"type": "quote", "text": long, "verified": true});
+        let lesson: Lesson = serde_json::from_value(serde_json::json!({
+            "concept": "C", "hook": "H", "blocks": [quote, quote, quote,
+                {"type": "counterpoint", "claim": "They say so", "page": 3, "counter": "Maybe not"}]
+        }))
+        .unwrap();
+        let text = lesson_markdown(&lesson, "B");
+        assert_eq!(text.matches(long.as_str()).count(), 2);
+        assert!(text.contains("left out") && text.contains("The claim: They say so (p. 3)"));
+    }
 
     fn lesson() -> Lesson {
         serde_json::from_value(serde_json::json!({

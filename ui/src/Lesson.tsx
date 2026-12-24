@@ -719,6 +719,9 @@ export function LessonView({
                           <Keyboard size={14} /> Keyboard shortcuts <kbd>?</kbd>
                         </button>
                         <hr />
+                        <button onClick={act(() => api.exportLesson(bookId, lesson).then((path) => path && setPartNote("Lesson saved."), fail))}>
+                          <Download size={14} /> Save as a file
+                        </button>
                         <button onClick={act(() => toggle(filming, setFilming, "[aria-label='Find a video']"))}>
                           <Film size={14} /> {filming ? "Close video search" : "Find a video"}
                         </button>
