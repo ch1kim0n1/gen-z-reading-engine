@@ -368,9 +368,10 @@ impl Storage {
             .map_err(Into::into)
     }
 
+    // Order by julianday, not text: RFC 3339 drops trailing zeros ("0.5Z" sorts after "0.512Z").
     pub fn records_by_kind(&self, kind: &str) -> StorageResult<Vec<Record>> {
         let mut statement = self.conn.prepare(
-            "SELECT id,kind,schema_version,payload_json,created_at,updated_at FROM records WHERE kind=?1 ORDER BY created_at ASC",
+            "SELECT id,kind,schema_version,payload_json,created_at,updated_at FROM records WHERE kind=?1 ORDER BY julianday(created_at) ASC, rowid ASC",
         )?;
         let rows = statement.query_map(params![kind], |row| {
             Ok(Record {
@@ -393,7 +394,7 @@ impl Storage {
     /// Every record of every kind, oldest first.
     pub fn records(&self) -> StorageResult<Vec<Record>> {
         let mut statement = self.conn.prepare(
-            "SELECT id,kind,schema_version,payload_json,created_at,updated_at FROM records ORDER BY created_at ASC, rowid ASC",
+            "SELECT id,kind,schema_version,payload_json,created_at,updated_at FROM records ORDER BY julianday(created_at) ASC, rowid ASC",
         )?;
         let rows = statement.query_map([], |row| {
             Ok(Record {
@@ -586,7 +587,7 @@ impl Storage {
 
     pub fn asset_references(&self, digest: &AssetDigest) -> StorageResult<Vec<AssetReference>> {
         let mut stmt = self.conn.prepare(
-            "SELECT id,digest,owner_kind,owner_id,created_at FROM asset_references WHERE digest=?1 ORDER BY created_at ASC",
+            "SELECT id,digest,owner_kind,owner_id,created_at FROM asset_references WHERE digest=?1 ORDER BY julianday(created_at) ASC, rowid ASC",
         )?;
         let rows = stmt.query_map(params![digest.as_str()], |row| {
             Ok(AssetReference {
@@ -1003,6 +1004,30 @@ mod tests {
         let key = secrets.create_database_key().expect("key");
         let storage = Storage::open(temp.path().join("test.db"), &key).expect("open");
         (storage, key)
+    }
+
+    /// RFC 3339 drops trailing zeros, so text order is not time order.
+    #[test]
+    fn records_come_back_in_time_order_however_the_time_is_written() {
+        let temp = tempfile::tempdir().expect("temp");
+        let key = StorageKey::generate();
+        let mut storage = Storage::open(temp.path().join("test.db"), &key).expect("open");
+        let times = ["2026-01-01T00:00:00.5Z", "2026-01-01T00:00:00.512Z"];
+        for at in times {
+            let record = Record {
+                id: RecordId::new(),
+                kind: "note".into(),
+                schema_version: RECORD_VERSION,
+                payload_json: "{}".into(),
+                created_at: at.into(),
+                updated_at: at.into(),
+            };
+            storage.insert_record(&record).expect("insert");
+        }
+        for found in [storage.records(), storage.records_by_kind("note")] {
+            let found: Vec<_> = found.unwrap().into_iter().map(|r| r.created_at).collect();
+            assert_eq!(found, times);
+        }
     }
 
     #[test]
