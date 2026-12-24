@@ -180,18 +180,29 @@ pub(crate) async fn export_note(
     let Some(picked) = picked else {
         return Ok(None);
     };
-    let mut path = picked.into_path().map_err(err)?;
+    let path = write_note(picked.into_path().map_err(err)?, &text)?;
+    Ok(Some(path.display().to_string()))
+}
+
+/// Write to the picked place. The dialog asked about replacing that name only,
+/// so a name that gets `.md` added must not replace anything.
+fn write_note(path: std::path::PathBuf, text: &str) -> CmdResult<std::path::PathBuf> {
+    use std::io::Write;
+    let failed = |e: std::io::Error| format!("Couldn't save the file: {e}");
     if path
         .extension()
-        .is_none_or(|e| !e.eq_ignore_ascii_case("md"))
+        .is_some_and(|e| e.eq_ignore_ascii_case("md"))
     {
-        // Appended, so the dialog's overwrite question stays true for other names.
-        let mut full = path.into_os_string();
-        full.push(".md");
-        path = full.into();
+        std::fs::write(&path, text).map_err(failed)?;
+        return Ok(path);
     }
-    std::fs::write(&path, text).map_err(|e| format!("Couldn't save the file: {e}"))?;
-    Ok(Some(path.display().to_string()))
+    let mut full = path.into_os_string();
+    full.push(".md");
+    let full = std::path::PathBuf::from(full);
+    std::fs::File::create_new(&full)
+        .and_then(|mut f| f.write_all(text.as_bytes()))
+        .map_err(failed)?;
+    Ok(full)
 }
 
 #[cfg(test)]
@@ -221,6 +232,23 @@ mod tests {
             out,
             "# Untitled\n\nBody\n\n## Pages\n\n- A Book, page 3\n- Removed book, page 1\n"
         );
+    }
+
+    #[test]
+    fn an_added_extension_never_replaces_a_file() {
+        let dir = std::env::temp_dir().join(format!("gzre-note-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("notes.md"), "mine").unwrap();
+        assert!(write_note(dir.join("notes"), "new").is_err());
+        assert_eq!(
+            std::fs::read_to_string(dir.join("notes.md")).unwrap(),
+            "mine"
+        );
+        assert_eq!(
+            write_note(dir.join("other"), "new").unwrap(),
+            dir.join("other.md")
+        );
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
