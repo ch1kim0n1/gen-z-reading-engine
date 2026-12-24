@@ -178,7 +178,8 @@ export type GraphEdit =
   | { op: "edit_link"; id: string; kind: LinkKind; why: string }
   | { op: "remove_link"; id: string }
   | { op: "split"; idea: string; concept: string }
-  | { op: "rename"; idea: string; name: string };
+  | { op: "rename"; idea: string; name: string }
+  | { op: "merge"; idea: string; into: string };
 export type RemovalPreview = {
   lessons: number;
   highlights: number;

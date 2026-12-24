@@ -158,6 +158,22 @@ export default function Across({
                     <button className="btn ghost icon-btn" aria-label={`Rename ${i.name}`} onClick={() => setRenaming(i.id)}>
                       <Pencil size={13} />
                     </button>
+                    {view.ideas.length > 1 && (
+                      <select
+                        aria-label={`Merge ${i.name} into another idea`}
+                        value=""
+                        onChange={(e) => e.target.value && edit({ op: "merge", idea: i.id, into: e.target.value })}
+                      >
+                        <option value="">Merge into…</option>
+                        {view.ideas
+                          .filter((other) => other.id !== i.id)
+                          .map((other) => (
+                            <option key={other.id} value={other.id}>
+                              {other.name}
+                            </option>
+                          ))}
+                      </select>
+                    )}
                   </div>
                 )}
                 <div className="idea-takes">
