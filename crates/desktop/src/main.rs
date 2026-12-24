@@ -829,9 +829,9 @@ struct SearchResult {
     kind: &'static str,
     /// Verbatim text with the matched words between `<` and `>`.
     snippet: String,
-    /// For a lesson: where to open it.
     #[serde(skip_serializing_if = "Option::is_none")]
-    lesson: Option<(usize, usize)>,
+    /// Chapter, concept and whether it is the read-first one.
+    lesson: Option<(usize, usize, bool)>,
 }
 
 #[derive(Serialize)]
@@ -869,13 +869,13 @@ fn lesson_hits(
     if words.is_empty() {
         return Ok(Vec::new());
     }
-    let latest: BTreeMap<(String, usize, usize), Lesson> =
+    let latest: BTreeMap<(String, usize, usize, bool), Lesson> =
         cached::<LessonRecord>(storage, LESSON_KIND, |r| in_scope(&r.book_id))?
             .into_iter()
-            .map(|r| ((r.book_id, r.chapter, r.concept), r.lesson))
+            .map(|r| ((r.book_id, r.chapter, r.concept, r.read_first), r.lesson))
             .collect();
     let mut hits = Vec::new();
-    for ((book_id, chapter, concept), lesson) in latest {
+    for ((book_id, chapter, concept, read_first), lesson) in latest {
         let text: Vec<char> = gzre_teaching::lesson_markdown(&lesson, "")
             .chars()
             .collect();
@@ -899,7 +899,7 @@ fn lesson_hits(
             page: 0,
             kind: "lesson",
             snippet: format!("{}: {}", lesson.concept, around.replace(['\n', '#'], " ")),
-            lesson: Some((chapter, concept)),
+            lesson: Some((chapter, concept, read_first)),
         });
         if hits.len() == 8 {
             break;
@@ -4354,10 +4354,14 @@ mod tests {
                 let lesson = serde_json::from_value(lesson).unwrap();
                 save_lesson(&mut storage, &a, 1, 2, false, &lesson, "Generated").unwrap();
             }
+            let lesson =
+                serde_json::json!({ "concept": "Spots", "hook": "Leopards hide", "blocks": [] });
+            let lesson = serde_json::from_value(lesson).unwrap();
+            save_lesson(&mut storage, &a, 1, 2, true, &lesson, "Generated").unwrap();
         }
         let storage = state.storage().unwrap();
         let hits = lesson_hits(&storage, "CONFUSE flies", |_| true).unwrap();
-        assert_eq!((hits.len(), hits[0].lesson), (1, Some((1, 2))));
+        assert_eq!((hits.len(), hits[0].lesson), (1, Some((1, 2, false))));
         assert!(hits[0].snippet.contains("<confuse>"), "{}", hits[0].snippet);
         assert!(
             lesson_hits(&storage, "zebras", |_| true)
