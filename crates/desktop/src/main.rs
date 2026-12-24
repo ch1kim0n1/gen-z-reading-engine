@@ -4363,6 +4363,8 @@ mod tests {
         let hits = lesson_hits(&storage, "CONFUSE flies", |_| true).unwrap();
         assert_eq!((hits.len(), hits[0].lesson), (1, Some((1, 2, false))));
         assert!(hits[0].snippet.contains("<confuse>"), "{}", hits[0].snippet);
+        let first = lesson_hits(&storage, "leopards", |_| true).unwrap();
+        assert_eq!(first[0].lesson, Some((1, 2, true)));
         assert!(
             lesson_hits(&storage, "zebras", |_| true)
                 .unwrap()

@@ -38,7 +38,7 @@ export default function Search({
   /** The book open right now, to search just it. */
   book: { id: string; title: string } | null;
   onOpen: (bookId: string, bookTitle: string, page: number, find: string) => void;
-  onLesson: (bookId: string, bookTitle: string, chapter: number, concept: number) => void;
+  onLesson: (bookId: string, bookTitle: string, chapter: number, concept: number, readFirst: boolean) => void;
   onClose: () => void;
 }) {
   const focusBack = useFocusBack();
