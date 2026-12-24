@@ -3715,6 +3715,7 @@ fn main() {
             models::download_model,
             models::cancel_model_download,
             models::delete_model,
+            models::test_model_speed,
             models::models_folder,
             models::memory_gb,
             voice::speak,

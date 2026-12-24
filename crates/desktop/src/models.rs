@@ -496,6 +496,50 @@ pub fn delete_model(state: State<'_, Shared>, id: String) -> CmdResult<()> {
     Ok(())
 }
 
+/// Time a short answer from a downloaded AI model on this computer (decision
+/// 85). The first run includes loading the model.
+#[tauri::command]
+pub async fn test_model_speed(state: State<'_, Shared>, id: String) -> CmdResult<String> {
+    if !is_llm(&id) {
+        return Err("That is not an AI model.".into());
+    }
+    let path = llm_path(&models_dir(&state), &id);
+    let shared = std::sync::Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut pool = shared
+            .local
+            .lock()
+            .map_err(|_| "local model lock poisoned")?;
+        // Only the tested model is loaded, and it is unloaded afterwards, so
+        // testing several in a row cannot fill the memory.
+        pool.shutdown();
+        let started = std::time::Instant::now();
+        let reply = pool.execute(&path, "In about 100 words, say why people forget.", 160);
+        let seconds = started.elapsed().as_secs_f64();
+        pool.shutdown();
+        let reply = reply.map_err(err)?;
+        Ok(speed_line(
+            seconds,
+            reply.usage.map_or(0, |u| u.completion_tokens),
+            reply.wall_ms,
+        ))
+    })
+    .await
+    .map_err(err)?
+}
+
+fn speed_line(seconds: f64, tokens: i64, engine_ms: f64) -> String {
+    let rate = if tokens > 0 && engine_ms > 0.0 {
+        format!(
+            ", {:.0} tokens a second",
+            tokens as f64 / (engine_ms / 1000.0)
+        )
+    } else {
+        String::new()
+    };
+    format!("A short answer took {seconds:.1} s{rate}.")
+}
+
 /// Where models live, to show the user.
 #[tauri::command]
 pub fn models_folder(state: State<'_, Shared>) -> String {
@@ -504,6 +548,15 @@ pub fn models_folder(state: State<'_, Shared>) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn speed_line_leaves_out_an_unknown_rate() {
+        assert_eq!(
+            super::speed_line(3.24, 100, 2000.0),
+            "A short answer took 3.2 s, 50 tokens a second."
+        );
+        assert_eq!(super::speed_line(1.0, 0, 0.0), "A short answer took 1.0 s.");
+    }
+
     #[test]
     fn a_download_that_is_not_the_expected_file_is_not_installed() {
         let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
