@@ -45,12 +45,13 @@ export default function Search({
   const [collections, setCollections] = useState<string[]>([]);
   const [found, setFound] = useState<SearchResults | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // The chosen book or collection had nothing, so these are from every book.
-  const [widened, setWidened] = useState(false);
   const [asked, setAsked] = useState<SearchAnswer | "asking" | null>(null);
   const asking = asked === "asking";
   const places = query.trim() ? commands.filter((c) => c.name.toLowerCase().includes(query.trim().toLowerCase())) : [];
   const wanted = JSON.stringify([query, scope]);
+  // The words and scope that had nothing, so their results are from every book.
+  const [widenedFor, setWidenedFor] = useState("");
+  const widened = widenedFor === wanted;
   // An answer belongs to the words and scope it was asked with.
   const latest = useRef(wanted);
   useEffect(() => {
@@ -76,7 +77,7 @@ export default function Search({
     if (query.trim().length < 2) return setFound(null);
     let live = true;
     const t = setTimeout(() => {
-      const show = (r: SearchResults, all: boolean) => live && (setFound(r), setWidened(all), setError(null));
+      const show = (r: SearchResults, all: boolean) => live && (setFound(r), setWidenedFor(all ? wanted : ""), setError(null));
       const no = (e: unknown) => live && setError(String(e));
       api.search(query, ...inScope()).then((r) => {
         if (r.results.length || scope.kind === "all") return show(r, false);
@@ -87,7 +88,7 @@ export default function Search({
       live = false;
       clearTimeout(t);
     };
-  }, [query, scope]);
+  }, [query, scope, wanted]);
 
   const chip = (s: Scope, label: string) => {
     const on = JSON.stringify(s) === JSON.stringify(scope);
