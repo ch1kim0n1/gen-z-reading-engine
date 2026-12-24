@@ -197,7 +197,7 @@ impl JobScheduler {
     pub fn list_jobs(&self, limit: usize) -> JobResult<Vec<Job>> {
         let mut stmt = self.storage.raw_connection().prepare(
             "SELECT id,kind,state,control,payload_json,checkpoint_json,result_json,error,priority,attempts,max_attempts,created_at,updated_at
-             FROM jobs ORDER BY created_at DESC LIMIT ?1",
+             FROM jobs ORDER BY julianday(created_at) DESC, rowid DESC LIMIT ?1",
         )?;
         let rows = stmt.query_map(params![limit as i64], row_to_job)?;
         rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
@@ -377,7 +377,7 @@ impl JobScheduler {
             .query_row(
                 "UPDATE jobs
                  SET state='running', attempts=attempts+1, error=NULL, updated_at=?1
-                 WHERE id=(SELECT id FROM jobs WHERE state='queued' ORDER BY priority DESC, created_at ASC LIMIT 1)
+                 WHERE id=(SELECT id FROM jobs WHERE state='queued' ORDER BY priority DESC, julianday(created_at) ASC, rowid ASC LIMIT 1)
                    AND state='queued'
                  RETURNING id",
                 params![utc_now_iso()],

@@ -4069,6 +4069,48 @@ mod tests {
         assert!(ask_prompt("B", "C", Some("x"), "why?", source).contains("No em dashes"));
     }
 
+    /// The quote check on hand-written cases (decisions 105 and 132): how a book's
+    /// words may be copied, and the ways a model gets them wrong.
+    #[test]
+    fn quote_check_accepts_copies_and_refuses_changes() {
+        let source = "[p. 3]\nThe general who loses a battle makes but few calcu-\nlations beforehand. \u{201C}Know the enemy,\u{201D} he said \u{2014} and know yourself.\n[p. 4]\nSupreme excellence consists in breaking the enemy's resistance without fighting.";
+        let right = [
+            (
+                "The general who loses a battle makes but few calculations beforehand.",
+                3,
+            ),
+            ("\"Know the enemy,\" he said - and know yourself.", 3),
+            ("supreme   excellence consists in breaking", 4),
+            ("breaking the enemy\u{2019}s resistance without fighting", 4),
+        ];
+        let wrong = [
+            "The general who wins a battle makes but few calculations beforehand.",
+            "The general who loses a battle makes few calculations beforehand.",
+            "Supreme excellence consists in breaking the enemy's resistance by fighting.",
+            "Supreme excellence consists in not breaking the enemy's resistance.",
+            "All warfare is based on deception.",
+            "the enemy",
+        ];
+        for (text, page) in right {
+            let mut q = super::AnswerQuote {
+                text: text.into(),
+                verified: false,
+                page: None,
+            };
+            super::verify_quote(&mut q, &super::haystack_of(source));
+            assert_eq!((q.verified, q.page), (true, Some(page)), "{text}");
+        }
+        for text in wrong {
+            let mut q = super::AnswerQuote {
+                text: text.into(),
+                verified: true,
+                page: Some(3),
+            };
+            super::verify_quote(&mut q, &super::haystack_of(source));
+            assert_eq!((q.verified, q.page), (false, None), "{text}");
+        }
+    }
+
     #[test]
     fn quote_pages_come_from_matched_text() {
         let source = "[p. 1]\nThe lake froze in December.\n[p. 2]\nThe boats returned in spring.\n[p. 4]\nThe lake froze in December.";

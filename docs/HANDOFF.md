@@ -8,6 +8,9 @@ Date: 2026-12-22. Phase: 0.8 started, A01 tester side and alpha stats built (#51
 - Merged: release files and checklist (#254), import without holding the library lock (#255), light theme and density (#256), cited answers and commands in search (#257), notebook (#258), a line in prompts that book text is not instructions (#259), and fixes for a Notebook page that crashed on open and for the study scoring prompt (#261).
 - What is left, and who does it: [the 1.0 checklist](release/1.0-CHECKLIST.md). Dependency check: [r02](evidence/r02/audit.md).
 - Later the same day: `deny.toml`, license fields and notices at release (#262), a rerun of the failure cases (#263), note export and search widening (#264).
+- Pinned books and galaxy link filters (#266).
+- Stored records were sorted by timestamp text, which is not time order. A shared copy could then carry an old lesson version; one test failed on it once. Sorting now uses the time itself. Story and step lessons suggest a comic (not seen in the app: no AI lesson there).
+- Workspace tests after that fix: 346 passed, 13 ignored.
 - Workspace tests after #264: 344 passed, 13 ignored.
 - Workspace tests after #259: 341 passed, 13 ignored. Seen in a debug test app: light theme, compact density, a 900-page book import. Also seen: the notebook creates and keeps a note, and search offers a place to go. Not tried in the app: cited answers, highlights in the notebook. No real AI answer seen.
 - Earlier milestone acceptance cases were not run again.
