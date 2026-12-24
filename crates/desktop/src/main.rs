@@ -887,9 +887,16 @@ fn lesson_hits(
         let Some(start) = at(&words[0]) else { continue };
         let end = start + words[0].len();
         let part = |a: usize, b: usize| text[a..b].iter().collect::<String>();
+        // Start the snippet at a word, not in the middle of one.
+        let mut from = start.saturating_sub(60);
+        if from > 0
+            && let Some(space) = text[from..start].iter().position(|c| c.is_whitespace())
+        {
+            from += space + 1;
+        }
         let around = format!(
             "{}<{}>{}",
-            part(start.saturating_sub(60), start),
+            part(from, start),
             part(start, end),
             part(end, (end + 100).min(text.len()))
         );
@@ -901,7 +908,7 @@ fn lesson_hits(
             snippet: format!("{}: {}", lesson.concept, around.replace(['\n', '#'], " ")),
             lesson: Some((chapter, concept, read_first)),
         });
-        if hits.len() == 8 {
+        if hits.len() == 3 {
             break;
         }
     }
@@ -949,7 +956,14 @@ fn find(
             .map(|e| gzre_teaching::clean_title(&e.title))
             .unwrap_or_default()
     };
-    let results = hits
+    // Lessons first: there are few, and after 25 pages nobody would see them.
+    let mut results = lesson_hits(&storage, query, |book| {
+        allowed.contains(book) && only.as_ref().is_none_or(|b| b == book)
+    })?;
+    for r in &mut results {
+        r.book_title = title(&r.book_id);
+    }
+    let pages = hits
         .into_iter()
         .filter(|h| allowed.contains(h.book_record_id.as_str()))
         .filter_map(|h| {
@@ -965,19 +979,8 @@ fn find(
                 book_id: h.book_record_id,
                 lesson: None,
             })
-        })
-        .take(25)
-        .chain(
-            lesson_hits(&storage, query, |book| {
-                allowed.contains(book) && only.as_ref().is_none_or(|b| b == book)
-            })?
-            .into_iter()
-            .map(|mut r| {
-                r.book_title = title(&r.book_id);
-                r
-            }),
-        )
-        .collect();
+        });
+    results.extend(pages.take(25));
     Ok(SearchResults { results, meaning })
 }
 
