@@ -2128,6 +2128,7 @@ function ModelsSettings({
   const [progress, setProgress] = useState<Record<string, ModelProgress>>({});
   const [busy, setBusy] = useState<Record<string, boolean>>({});
   const [problem, setProblem] = useState<Record<string, string>>({});
+  const [speed, setSpeed] = useState<Record<string, string>>({});
   const [folder, setFolder] = useState("");
   const refresh = useCallback(() => api.voiceModels().then(setModels, () => setModels([])), []);
   useEffect(() => {
@@ -2214,6 +2215,7 @@ function ModelsSettings({
                     </div>
                   )}
                   {problem[m.id] && <p className="problem small" role="alert">{problem[m.id]}</p>}
+                  {speed[m.id] && <p className="muted small" role="status">{speed[m.id]}</p>}
                 </div>
                 <div className="model-actions">
                   {busy[m.id] ? (
@@ -2229,6 +2231,21 @@ function ModelsSettings({
                           onClick={() => onChoose(m.id)}
                         >
                           {chosen === m.id ? <><Check size={13} /> In use</> : "Use this"}
+                        </button>
+                      )}
+                      {kind === "llm" && (
+                        <button
+                          className="btn ghost"
+                          disabled={speed[m.id] === "Testing…"}
+                          onClick={() => {
+                            setSpeed((s) => ({ ...s, [m.id]: "Testing…" }));
+                            api.testModelSpeed(m.id).then(
+                              (line) => setSpeed((s) => ({ ...s, [m.id]: line })),
+                              (e) => setSpeed((s) => ({ ...s, [m.id]: String(e) })),
+                            );
+                          }}
+                        >
+                          Test speed
                         </button>
                       )}
                       <button

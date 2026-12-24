@@ -714,6 +714,7 @@ export const api = {
   downloadModel: (id: string) => invoke<void>("download_model", { id }),
   cancelModelDownload: (id: string) => invoke<void>("cancel_model_download", { id }),
   deleteModel: (id: string) => invoke<void>("delete_model", { id }),
+  testModelSpeed: (id: string) => invoke<string>("test_model_speed", { id }),
   modelsFolder: () => invoke<string>("models_folder"),
   memoryGb: () => invoke<number>("memory_gb"),
   /** A WAV file of `text` read by installed voice model `id`. */
