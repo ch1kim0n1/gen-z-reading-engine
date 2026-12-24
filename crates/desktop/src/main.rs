@@ -3768,6 +3768,7 @@ fn main() {
             notebook::notebook,
             notebook::save_note,
             notebook::delete_note,
+            notebook::export_note,
             path::edit_path,
             path::create_path,
             profile::save_profile,

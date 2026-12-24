@@ -130,9 +130,98 @@ pub(crate) fn delete_note(state: State<'_, Shared>, id: String) -> CmdResult<()>
     storage.set_setting(NOTEBOOK_KEY, &notes).map_err(err)
 }
 
+/// A note as a Markdown file, with the pages it is about.
+fn markdown(note: &Note, title_of: impl Fn(&str) -> Option<String>) -> String {
+    let title = note.title.trim();
+    let title = if title.is_empty() { "Untitled" } else { title };
+    let mut out = format!("# {title}\n\n{}\n", note.body.trim_end());
+    if !note.sources.is_empty() {
+        out.push_str("\n## Pages\n\n");
+        for s in &note.sources {
+            let book = title_of(&s.book_id).unwrap_or_else(|| "Removed book".to_string());
+            out.push_str(&format!("- {book}, page {}\n", s.page));
+        }
+    }
+    out
+}
+
+/// Save one note where the reader chooses. Returns the path, or nothing when cancelled.
+#[tauri::command]
+pub(crate) async fn export_note(
+    app: tauri::AppHandle,
+    state: State<'_, Shared>,
+    note: Note,
+) -> CmdResult<Option<String>> {
+    let books = list_books(&*state.storage()?).map_err(err)?;
+    let text = markdown(&note, |id| {
+        books
+            .iter()
+            .find(|b| b.record_id == id)
+            .map(|b| gzre_teaching::clean_title(&b.title))
+    });
+    let name: String = note
+        .title
+        .chars()
+        .filter(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_'))
+        .take(60)
+        .collect();
+    let name = name.trim();
+    let name = format!("{}.md", if name.is_empty() { "note" } else { name });
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        use tauri_plugin_dialog::DialogExt;
+        app.dialog()
+            .file()
+            .add_filter("Markdown", &["md"])
+            .set_file_name(name)
+            .blocking_save_file()
+    })
+    .await
+    .map_err(err)?;
+    let Some(picked) = picked else {
+        return Ok(None);
+    };
+    let mut path = picked.into_path().map_err(err)?;
+    if path
+        .extension()
+        .is_none_or(|e| !e.eq_ignore_ascii_case("md"))
+    {
+        // Appended, so the dialog's overwrite question stays true for other names.
+        let mut full = path.into_os_string();
+        full.push(".md");
+        path = full.into();
+    }
+    std::fs::write(&path, text).map_err(|e| format!("Couldn't save the file: {e}"))?;
+    Ok(Some(path.display().to_string()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_exported_note_names_its_pages() {
+        let note = Note {
+            id: "n".into(),
+            title: " ".into(),
+            body: "Body\n".into(),
+            sources: vec![
+                Source {
+                    book_id: "a".into(),
+                    page: 3,
+                },
+                Source {
+                    book_id: "gone".into(),
+                    page: 1,
+                },
+            ],
+            updated_at: String::new(),
+        };
+        let out = markdown(&note, |id| (id == "a").then(|| "A Book".to_string()));
+        assert_eq!(
+            out,
+            "# Untitled\n\nBody\n\n## Pages\n\n- A Book, page 3\n- Removed book, page 1\n"
+        );
+    }
 
     #[test]
     fn saving_replaces_a_note_and_a_copy_never_overwrites() {

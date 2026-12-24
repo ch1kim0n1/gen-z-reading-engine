@@ -922,6 +922,7 @@ export const api = {
   notebook: () => invoke<Note[]>("notebook"),
   saveNote: (note: Note) => invoke<Note>("save_note", { note }),
   deleteNote: (id: string) => invoke<void>("delete_note", { id }),
+  exportNote: (note: Note) => invoke<string | null>("export_note", { note }),
   allHighlights: () => invoke<Marked[]>("all_highlights"),
   highlights: (bookId: string) => invoke<Highlight[]>("highlights", { bookId }),
   addHighlight: (bookId: string, page: number, text: string) =>
