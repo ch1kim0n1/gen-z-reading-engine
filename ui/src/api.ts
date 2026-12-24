@@ -923,6 +923,7 @@ export const api = {
   saveNote: (note: Note) => invoke<Note>("save_note", { note }),
   deleteNote: (id: string) => invoke<void>("delete_note", { id }),
   exportNote: (note: Note) => invoke<string | null>("export_note", { note }),
+  exportLesson: (bookId: string, lesson: Lesson) => invoke<string | null>("export_lesson", { bookId, lesson }),
   allHighlights: () => invoke<Marked[]>("all_highlights"),
   highlights: (bookId: string) => invoke<Highlight[]>("highlights", { bookId }),
   addHighlight: (bookId: string, page: number, text: string) =>

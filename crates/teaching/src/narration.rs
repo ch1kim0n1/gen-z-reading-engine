@@ -193,6 +193,46 @@ fn pieces(text: &str, max: usize) -> Vec<String> {
     out
 }
 
+/// The lesson as a Markdown file (decision 76): the words a narrator would read,
+/// with each part's passage and page. Quiz answers and flashcards stay out.
+pub fn lesson_markdown(lesson: &Lesson, book_title: &str) -> String {
+    let mut out = format!(
+        "# {}\n\nFrom {book_title}\n\n{}\n",
+        lesson.concept,
+        strip_emphasis(&lesson.hook)
+    );
+    for block in &lesson.blocks {
+        out.push('\n');
+        if let Block::Quote {
+            text,
+            page,
+            verified,
+        } = block
+        {
+            match (verified, page) {
+                (true, Some(p)) => out.push_str(&format!("> \u{201c}{text}\u{201d} (p. {p})\n")),
+                (true, None) => out.push_str(&format!("> \u{201c}{text}\u{201d}\n")),
+                _ => out.push_str(&format!(
+                    "> \u{201c}{text}\u{201d} (not found in the book)\n"
+                )),
+            }
+            continue;
+        }
+        for (item, text) in spoken(block) {
+            let mark = if item.is_some() { "- " } else { "" };
+            out.push_str(&format!("{mark}{text}\n"));
+            if item.is_none() {
+                out.push('\n');
+            }
+        }
+        if let Some(e) = passage(block) {
+            let page = e.page.map(|p| format!(" (p. {p})")).unwrap_or_default();
+            out.push_str(&format!("\n> \u{201c}{}\u{201d}{page}\n", e.text));
+        }
+    }
+    out
+}
+
 /// The lesson word for word: title and hook, then every part in order.
 pub fn exact_script(lesson: &Lesson) -> Vec<Segment> {
     let opening = strip_emphasis(&join(&lesson.concept, &lesson.hook));
@@ -369,6 +409,27 @@ pub fn parse_script(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_saved_lesson_keeps_pages_and_leaves_answers_out() {
+        let lesson: Lesson = serde_json::from_value(serde_json::json!({
+            "concept": "Terrain",
+            "hook": "Where you stand matters.",
+            "blocks": [
+                {"type": "key_idea", "text": "Ground **shapes** the fight.",
+                 "evidence": [{"text": "Know the ground", "page": 7}]},
+                {"type": "quote", "text": "All warfare is deception.", "verified": false},
+                {"type": "flashcards", "cards": [{"front": "Q", "back": "SECRET"}]}
+            ]
+        }))
+        .unwrap();
+        let text = lesson_markdown(&lesson, "The Art of War");
+        assert!(text.starts_with("# Terrain\n\nFrom The Art of War\n"));
+        assert!(text.contains("Ground shapes the fight."));
+        assert!(text.contains("Know the ground\u{201d} (p. 7)"));
+        assert!(text.contains("(not found in the book)"));
+        assert!(!text.contains("SECRET"));
+    }
 
     fn lesson() -> Lesson {
         serde_json::from_value(serde_json::json!({
