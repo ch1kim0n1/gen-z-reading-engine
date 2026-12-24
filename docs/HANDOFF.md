@@ -3,6 +3,13 @@
 Date: 2026-12-22. Phase: 0.8 started, A01 tester side and alpha stats built (#51), A02 study protocol accepted and study mode built (#52). Milestone 0.7 accepted on 2026-12-20 ("Accept 0.7"), open checks in #193. Milestones 0.1 to 0.3 and 0.5 to 0.7 signed off (gates #1, #2, #3, #5, #6 and #7 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
 
 
+## 2026-12-23: work toward 1.0
+
+- Merged: release files and checklist (#254), import without holding the library lock (#255), light theme and density (#256), cited answers and commands in search (#257), notebook (#258), a line in prompts that book text is not instructions (#259).
+- What is left, and who does it: [the 1.0 checklist](release/1.0-CHECKLIST.md). Dependency check: [r02](evidence/r02/audit.md).
+- Workspace tests: 341 passed, 13 ignored. Seen in a debug test app: light theme, compact density, a 900-page book import. Not tried in the app: cited answers, commands in search, the notebook. No real AI answer seen.
+- Earlier milestone acceptance cases were not run again.
+
 ## 2026-12-22: Explain selected text in the reader (#252, UX09)
 
 - Selected text in the Text view offers Explain. It opens the lesson chat for that chapter and asks about the passage.
