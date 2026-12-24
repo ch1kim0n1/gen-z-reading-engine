@@ -40,6 +40,7 @@ export default function Notebook({ onOpen, fail }: { onOpen: Open; fail: (e: unk
   const [titles, setTitles] = useState<Record<string, string>>({});
   const [openId, setOpenId] = useState<string | null>(null);
   const [words, setWords] = useState("");
+  const adding = useRef(false);
 
   useEffect(() => {
     api.notebook().then((all) => setNotes(all.map((n) => drafts.get(n.id) ?? n)), fail);
@@ -53,7 +54,6 @@ export default function Notebook({ onOpen, fail }: { onOpen: Open; fail: (e: unk
   const has = (...parts: string[]) => parts.join(" ").toLowerCase().includes(words.trim().toLowerCase());
   const shown = notes.filter((n) => has(n.title, n.body));
 
-  const adding = useRef(false);
   const add = (from: Note) => {
     if (adding.current) return;
     adding.current = true;
