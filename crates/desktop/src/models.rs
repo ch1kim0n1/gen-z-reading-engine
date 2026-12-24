@@ -506,15 +506,20 @@ pub async fn test_model_speed(state: State<'_, Shared>, id: String) -> CmdResult
     let path = llm_path(&models_dir(&state), &id);
     let shared = std::sync::Arc::clone(state.inner());
     tauri::async_runtime::spawn_blocking(move || {
-        let started = std::time::Instant::now();
-        let reply = shared
+        let mut pool = shared
             .local
             .lock()
-            .map_err(|_| "local model lock poisoned")?
-            .execute(&path, "In about 100 words, say why people forget.", 160)
-            .map_err(err)?;
+            .map_err(|_| "local model lock poisoned")?;
+        // Only the tested model is loaded, and it is unloaded afterwards, so
+        // testing several in a row cannot fill the memory.
+        pool.shutdown();
+        let started = std::time::Instant::now();
+        let reply = pool.execute(&path, "In about 100 words, say why people forget.", 160);
+        let seconds = started.elapsed().as_secs_f64();
+        pool.shutdown();
+        let reply = reply.map_err(err)?;
         Ok(speed_line(
-            started.elapsed().as_secs_f64(),
+            seconds,
             reply.usage.map_or(0, |u| u.completion_tokens),
             reply.wall_ms,
         ))

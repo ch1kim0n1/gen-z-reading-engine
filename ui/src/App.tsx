@@ -2233,7 +2233,7 @@ function ModelsSettings({
                           {chosen === m.id ? <><Check size={13} /> In use</> : "Use this"}
                         </button>
                       )}
-                      {kind === "llm" && (
+                      {kind === "llm" && f !== "no" && (
                         <button
                           className="btn ghost"
                           disabled={speed[m.id] === "Testing…"}
