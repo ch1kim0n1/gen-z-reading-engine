@@ -621,6 +621,12 @@ export default function App() {
           ]}
           book={openBook}
           onClose={() => setSearching(false)}
+          onLesson={(id, title, chapter, concept, readFirst) => {
+            setSearching(false);
+            touchBook(id);
+            setHue(bookHue(title));
+            setRoute({ view: "lesson", id, chapter, concept, readFirst });
+          }}
           onOpen={(id, title, page, find) => {
             setSearching(false);
             touchBook(id);

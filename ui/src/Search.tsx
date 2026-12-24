@@ -1,5 +1,5 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import { CornerDownRight, FileText, Highlighter, Search as SearchIcon, X } from "lucide-react";
+import { GraduationCap, CornerDownRight, FileText, Highlighter, Search as SearchIcon, X } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { api, type BookCard, type SearchAnswer, type SearchResults } from "./api";
 import { useFocusBack } from "./Comfort";
@@ -30,6 +30,7 @@ export default function Search({
   commands,
   book,
   onOpen,
+  onLesson,
   onClose,
 }: {
   /** Places the same field can jump to. */
@@ -37,6 +38,7 @@ export default function Search({
   /** The book open right now, to search just it. */
   book: { id: string; title: string } | null;
   onOpen: (bookId: string, bookTitle: string, page: number, find: string) => void;
+  onLesson: (bookId: string, bookTitle: string, chapter: number, concept: number, readFirst: boolean) => void;
   onClose: () => void;
 }) {
   const focusBack = useFocusBack();
@@ -169,10 +171,24 @@ export default function Search({
               )}
               {found && found.results.length === 0 && <p className="muted">Nothing found. Try other words.</p>}
               {found?.results.map((r, i) => (
-                <button key={i} className="search-hit" onClick={() => onOpen(r.book_id, r.book_title, r.page, findText(r.snippet))}>
+                <button
+                  key={i}
+                  className="search-hit"
+                  onClick={() =>
+                    r.lesson
+                      ? onLesson(r.book_id, r.book_title, ...r.lesson)
+                      : onOpen(r.book_id, r.book_title, r.page, findText(r.snippet))
+                  }
+                >
                   <span className="search-where">
-                    {r.kind === "note" ? <Highlighter size={13} aria-label="Your highlight" /> : <FileText size={13} aria-label="Page" />}
-                    {r.book_title} · page {r.page}
+                    {r.kind === "lesson" ? (
+                      <GraduationCap size={13} aria-label="Lesson" />
+                    ) : r.kind === "note" ? (
+                      <Highlighter size={13} aria-label="Your highlight" />
+                    ) : (
+                      <FileText size={13} aria-label="Page" />
+                    )}
+                    {r.book_title} · {r.lesson ? "lesson" : `page ${r.page}`}
                   </span>
                   <span className="search-snippet">
                     <Snippet text={r.snippet} />

@@ -824,10 +824,14 @@ struct SearchResult {
     book_id: String,
     book_title: String,
     page: usize,
-    /// "page" (the book's text) or "note" (a highlight or your note on it).
+    /// "page" (the book's text), "note" (a highlight or your note on it) or
+    /// "lesson" (a lesson made from the book; `page` is 0).
     kind: &'static str,
     /// Verbatim text with the matched words between `<` and `>`.
     snippet: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    /// Chapter, concept and whether it is the read-first one.
+    lesson: Option<(usize, usize, bool)>,
 }
 
 #[derive(Serialize)]
@@ -850,6 +854,65 @@ async fn search(
     find(&state, &query, book_id, collection)
 }
 
+/// Lessons whose text holds every word typed, the newest version of each.
+// shortcut: reads every lesson on each search; index them if that gets slow.
+fn lesson_hits(
+    storage: &Storage,
+    query: &str,
+    in_scope: impl Fn(&str) -> bool,
+) -> CmdResult<Vec<SearchResult>> {
+    let words: Vec<Vec<char>> = query
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| w.chars().count() > 2)
+        .map(|w| w.chars().map(lower).collect())
+        .collect();
+    if words.is_empty() {
+        return Ok(Vec::new());
+    }
+    let latest: BTreeMap<(String, usize, usize, bool), Lesson> =
+        cached::<LessonRecord>(storage, LESSON_KIND, |r| in_scope(&r.book_id))?
+            .into_iter()
+            .map(|r| ((r.book_id, r.chapter, r.concept, r.read_first), r.lesson))
+            .collect();
+    let mut hits = Vec::new();
+    for ((book_id, chapter, concept, read_first), lesson) in latest {
+        let text: Vec<char> = gzre_teaching::lesson_markdown(&lesson, "")
+            .chars()
+            .collect();
+        let plain: Vec<char> = text.iter().copied().map(lower).collect();
+        let at = |w: &[char]| plain.windows(w.len()).position(|s| s == w);
+        if !words.iter().all(|w| at(w).is_some()) {
+            continue;
+        }
+        let Some(start) = at(&words[0]) else { continue };
+        let end = start + words[0].len();
+        let part = |a: usize, b: usize| text[a..b].iter().collect::<String>();
+        let around = format!(
+            "{}<{}>{}",
+            part(start.saturating_sub(60), start),
+            part(start, end),
+            part(end, (end + 100).min(text.len()))
+        );
+        hits.push(SearchResult {
+            book_id,
+            book_title: String::new(),
+            page: 0,
+            kind: "lesson",
+            snippet: format!("{}: {}", lesson.concept, around.replace(['\n', '#'], " ")),
+            lesson: Some((chapter, concept, read_first)),
+        });
+        if hits.len() == 8 {
+            break;
+        }
+    }
+    Ok(hits)
+}
+
+/// One lowercase letter for one letter, so positions stay the same.
+fn lower(c: char) -> char {
+    c.to_lowercase().next().unwrap_or(c)
+}
+
 fn find(
     state: &AppState,
     query: &str,
@@ -868,6 +931,7 @@ fn find(
         })
         .map(|e| e.record_id.as_str())
         .collect();
+    let only = book_id.clone();
     let scope = gzre_retrieval::SearchScope {
         book_record_id: book_id,
         kinds: Vec::new(),
@@ -899,9 +963,20 @@ fn find(
                 },
                 snippet: h.snippet,
                 book_id: h.book_record_id,
+                lesson: None,
             })
         })
         .take(25)
+        .chain(
+            lesson_hits(&storage, query, |book| {
+                allowed.contains(book) && only.as_ref().is_none_or(|b| b == book)
+            })?
+            .into_iter()
+            .map(|mut r| {
+                r.book_title = title(&r.book_id);
+                r
+            }),
+        )
         .collect();
     Ok(SearchResults { results, meaning })
 }
@@ -4266,6 +4341,41 @@ mod tests {
             out.extend(found.map(Result::unwrap).filter(|r| r.contains(book)));
         }
         out
+    }
+
+    #[test]
+    fn search_finds_the_newest_lesson_of_a_book_in_scope() {
+        let (dir, state, [a, b]) = two_books("lesson-search");
+        {
+            let mut storage = state.storage().unwrap();
+            for hook in ["Why zebras?", "Why do stripes confuse flies?"] {
+                let lesson =
+                    serde_json::json!({ "concept": "Stripes", "hook": hook, "blocks": [] });
+                let lesson = serde_json::from_value(lesson).unwrap();
+                save_lesson(&mut storage, &a, 1, 2, false, &lesson, "Generated").unwrap();
+            }
+            let lesson =
+                serde_json::json!({ "concept": "Spots", "hook": "Leopards hide", "blocks": [] });
+            let lesson = serde_json::from_value(lesson).unwrap();
+            save_lesson(&mut storage, &a, 1, 2, true, &lesson, "Generated").unwrap();
+        }
+        let storage = state.storage().unwrap();
+        let hits = lesson_hits(&storage, "CONFUSE flies", |_| true).unwrap();
+        assert_eq!((hits.len(), hits[0].lesson), (1, Some((1, 2, false))));
+        assert!(hits[0].snippet.contains("<confuse>"), "{}", hits[0].snippet);
+        let first = lesson_hits(&storage, "leopards", |_| true).unwrap();
+        assert_eq!(first[0].lesson, Some((1, 2, true)));
+        assert!(
+            lesson_hits(&storage, "zebras", |_| true)
+                .unwrap()
+                .is_empty()
+        );
+        assert!(
+            lesson_hits(&storage, "flies", |id| id == b)
+                .unwrap()
+                .is_empty()
+        );
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     /// Issue #157: the book goes while something is made for it, and then the
