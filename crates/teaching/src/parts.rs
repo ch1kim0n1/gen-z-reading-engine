@@ -128,7 +128,7 @@ fn book_words(value: &serde_json::Value, out: &mut Vec<usize>) {
 
 /// Words, with each Chinese, Japanese or Korean character counted as one,
 /// since those scripts do not put spaces between words.
-fn word_count(text: &str) -> usize {
+pub(crate) fn word_count(text: &str) -> usize {
     let cjk = |c: &char| matches!(*c, '\u{3040}'..='\u{30ff}' | '\u{3400}'..='\u{9fff}' | '\u{ac00}'..='\u{d7af}' | '\u{f900}'..='\u{faff}');
     text.split_whitespace()
         .map(|w| w.chars().filter(cjk).count().max(1))
