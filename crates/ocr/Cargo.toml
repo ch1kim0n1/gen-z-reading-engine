@@ -1,4 +1,5 @@
 [package]
+license.workspace = true
 name = "gzre-ocr"
 description = "OCR for scanned document pages: macOS Vision and Windows.Media.Ocr backends, honest degradation elsewhere"
 version.workspace = true

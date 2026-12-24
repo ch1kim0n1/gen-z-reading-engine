@@ -23,6 +23,9 @@ export SHERPA_ONNX_ARCHIVE_DIR="$ROOT/vendor/sherpa"
 [ -d ui/node_modules ] || npm --prefix ui ci
 npm --prefix ui ls > /dev/null || { echo "ui/node_modules is out of date: run npm --prefix ui ci" >&2; exit 1; }
 
+# The bundle carries these; write them again so an old copy never ships.
+python3 -I scripts/third-party-notices.py
+
 # The compiler writes source paths into the app; keep the builder's home folder out of it.
 case "$ROOT$HOME" in *" "*) echo "The folder path contains a space, which the build flags below cannot carry." >&2; exit 1 ;; esac
 MAP="$ROOT=/src $HOME=/home"
