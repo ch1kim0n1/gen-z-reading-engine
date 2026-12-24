@@ -13,4 +13,13 @@
 
 Commands: `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo test --workspace` 332 passed, 12 ignored; ignored full-disk, move, voice-list and keychain tests passed.
 
+## Rerun, 2026-12-23
+
+macOS arm64, main after PR 262, debug builds.
+
+- `an_import_that_is_killed_again_and_again_loses_nothing` (20 kills) and `a_full_disk_refuses_new_work_and_keeps_the_library`: PASS.
+- A debug copy of the app was force-killed and reopened once: a note typed before was still there. No import was running.
+- Failed provider: `a_failed_provider_says_what_to_check` now tests the message for no answer and for no saved key. What is recorded as spent after a timeout is still untested.
+- Denied network: unchanged, PARTIAL. The Mac's network was not turned off.
+
 Not run: these cases by hand in the app, a release build, Windows and Linux, other ignored tests that need downloaded models or keys, and the educational regression named in #58 (it needs a model and a reviewed corpus).
