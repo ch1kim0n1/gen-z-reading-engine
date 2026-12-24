@@ -1445,6 +1445,8 @@ pub struct Learner {
     pub formats: Vec<String>,
     /// Teaching voice: "warm", "direct" or "socratic".
     pub style: String,
+    /// Who teaches, in the learner's words: a name, a manner.
+    pub teacher: String,
     /// What the app noticed, only when the learner opted in.
     pub observed: Vec<String>,
 }
@@ -1483,6 +1485,12 @@ pub fn learner_section(l: &Learner) -> String {
         "socratic" => lines.push("- Prefers being led by questions: open explain blocks with a question the paragraph then answers.".into()),
         "warm" => lines.push("- Prefers a warm, encouraging voice.".into()),
         _ => {}
+    }
+    if !l.teacher.trim().is_empty() {
+        lines.push(format!(
+            "- Asked to be taught by this character, in voice and manner only: {}",
+            l.teacher.trim()
+        ));
     }
     for o in &l.observed {
         lines.push(format!("- Noticed: {o}"));
@@ -3026,6 +3034,13 @@ mod tests {
     #[test]
     fn the_learner_section_adapts_presentation_only_and_is_empty_by_default() {
         assert_eq!(learner_section(&Learner::default()), "");
+        let taught = Learner {
+            teacher: "Ada, a patient engineer".into(),
+            ..Learner::default()
+        };
+        assert!(
+            learner_section(&taught).contains("voice and manner only: Ada, a patient engineer")
+        );
         let c = Concept {
             title: "C".into(),
             why: "w".into(),
@@ -3050,6 +3065,7 @@ mod tests {
             interests: vec!["football".into()],
             formats: vec!["diagrams".into()],
             style: "socratic".into(),
+            teacher: String::new(),
             observed: vec!["Often asks for simpler explanations.".into()],
         };
         let s = learner_section(&l);

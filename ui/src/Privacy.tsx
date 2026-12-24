@@ -123,7 +123,7 @@ export function PrivacySettings({ reason, onStorage }: { reason?: string; onStor
           <span>
             <strong>Let a cloud AI use my learning profile</strong>
             <span className="muted">
-              Sends your goals, level, interests, how you like to learn and what the app noticed you misunderstood with each lesson request.
+              Sends your goals, level, interests, how you like to learn, the teacher you described and what the app noticed you misunderstood with each lesson request.
               Off: lessons from a cloud AI are written without it. An AI on this computer always uses it.
               A lesson already written with it can hold an example from your interests, and goes along when you ask for a change to that lesson.
             </span>

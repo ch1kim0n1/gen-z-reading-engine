@@ -28,6 +28,7 @@ import {
   pageWord,
   type ConceptLink,
   type Highlight,
+  type Note,
   type Outline,
   type Passage,
 } from "./api";
@@ -141,6 +142,7 @@ export function Reader({
 }) {
   const [links, setLinks] = useState<ConceptLink[]>([]);
   const [highlights, setHighlights] = useState<Highlight[]>([]);
+  const [notebook, setNotebook] = useState<Note[]>([]);
   const [showList, setShowList] = useState(false);
   // The side chat, held to the chapter it was opened in while pages turn.
   const [chat, setChat] = useState<{ chapter: number; seed: ChatSeed } | null>(null);
@@ -163,6 +165,7 @@ export function Reader({
 
   useEffect(() => {
     api.pageConcepts(bookId).then(setLinks, () => {});
+    api.notebook().then(setNotebook, () => {});
     const refresh = () => api.highlights(bookId).then(
       (all) => setHighlights(all.filter((h) => !h.lesson)),
       () => {},
@@ -342,6 +345,7 @@ export function Reader({
   const text = texts.get(page);
   const here = links.filter((l) => page >= l.start && page <= l.end);
   const onPage = highlights.filter((h) => h.page === page);
+  const pageNotes = notebook.filter((n) => n.sources.some((s) => s.book_id === bookId && s.page === page));
   const found: Tint[] =
     find && page === start
       ? [{ key: "found", text: find, wrap: (inner) => <mark className="found" ref={(el) => el?.scrollIntoView({ block: "center" })}>{inner}</mark> }]
@@ -506,6 +510,17 @@ export function Reader({
                   Select text in the Text view and choose Highlight. Your
                   passages and notes collect here.
                 </p>
+              )}
+              {pageNotes.length > 0 && (
+                <>
+                  <h4>Notebook notes on this {word}</h4>
+                  {pageNotes.map((n) => (
+                    <p key={n.id} className="hl-row">
+                      <strong>{n.title || "Untitled"}</strong>
+                      <span className="hl-note">{n.body.length > 280 ? `${n.body.slice(0, 280)}…` : n.body}</span>
+                    </p>
+                  ))}
+                </>
               )}
               {[...highlights]
                 .sort((a, b) => a.page - b.page)
