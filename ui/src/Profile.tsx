@@ -119,7 +119,7 @@ export function ProfileSettings({ onPrivacy }: { onPrivacy: () => void }) {
           </label>
         </div>
         <label className="field">
-          <span>Your teacher, if you want a particular character</span>
+          <span>Your teacher, if you want a particular character (sent with your profile if you let a cloud AI have it)</span>
           <input
             maxLength={500}
             value={p.teacher}
