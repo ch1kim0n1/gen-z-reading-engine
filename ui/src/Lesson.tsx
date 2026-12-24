@@ -778,6 +778,18 @@ export function LessonView({
                         </span>
                       </Tip>
                     )}
+                    {/* Stories and steps read well as panels; drawing still needs approval below. */}
+                    {lesson.shape!.some((s) => s === "story" || s === "process") && (
+                      <>
+                        {" "}
+                        <button
+                          className="link-btn inline"
+                          onClick={() => document.getElementById("lesson-comic")?.scrollIntoView({ block: "start" })}
+                        >
+                          Good as a comic
+                        </button>
+                      </>
+                    )}
                   </p>
                 )}
                 {arm === "standard" && (
@@ -1040,7 +1052,7 @@ export function LessonView({
                   fail={fail}
                 />
 
-                <section className="block">
+                <section className="block" id="lesson-comic">
                   <ComicSection
                     key={`${bookId}:${chapter}:${concept}`}
                     bookId={bookId}
