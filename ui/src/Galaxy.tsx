@@ -870,7 +870,7 @@ export function Galaxy({
             {pick.kind === "planet" && planetById.get(pick.id) && (
               <PlanetCard
                 hit={planetById.get(pick.id)!}
-                links={data.links.filter((l) => l.from === pick.id || l.to === pick.id)}
+                links={links.filter((l) => l.from === pick.id || l.to === pick.id)}
                 name={(id) => planetById.get(id)?.pl.p.title ?? id}
                 onPlanet={toPlanet}
                 onLesson={onLesson}
