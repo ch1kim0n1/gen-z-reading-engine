@@ -65,7 +65,7 @@ Finally, open the app and tell me what you did, which version is installed and w
 is. If macOS asks for my keychain password, I will answer it myself.
 ```
 
-An independent, Rust-first, local-first, open-source personal knowledge and education operating system for nonfiction books, research papers and authorized multimedia. Books are the input; understanding is the output.
+Gen Z Reading Engine is a free, local-first reading app written in Rust. Its source is public under [MITNC-1.0](LICENSE).
 
 > Product design baseline: 2026-12-13. Discovery complete (134 decisions); primary UI/UX direction approved (24 decisions), refined by VD01 (cosmos / book worlds). Educational effectiveness is not yet validated.
 
@@ -90,14 +90,16 @@ An independent, Rust-first, local-first, open-source personal knowledge and educ
 | [UX and multimedia](docs/UX.md) | User journeys, chapter workspaces, UI, rendering and media |
 | [Roadmap and backlog](docs/ROADMAP.md) | Internal milestones, work packages, acceptance gates |
 | [Evaluation](docs/EVALUATION.md) | Technical and educational verification |
-| [Governance and ecosystem](docs/GOVERNANCE.md) | Open source, business, distribution, rights |
+| [Governance and ecosystem](docs/GOVERNANCE.md) | Licensing, business, distribution, rights |
 | [Open decisions and risks](docs/OPEN-DECISIONS.md) | Proposed additions, unresolved tradeoffs, research gates |
 
 ## Status
 **Public beta.** 1.0.0 beta 1 for macOS is the first public build. It runs lessons, review, learning paths, search, narration, comics, papers, backups and library copies, with AI on your Mac or through your own API key. The [progress dashboard](docs/PROGRESS.md) says what is checked and what is open. Educational effectiveness is not yet validated. To run it from source, see [BUILD](docs/BUILD.md).
 
 ## License
-[AGPL-3.0](LICENSE). Libraries inside the app: [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). Books, generated lessons and AI models keep their own terms.
+The current source uses [MIT + NO CLAUDE (MITNC-1.0)](LICENSE). You can use, change and sell the code under its terms. Keep the notices and the exclusion of Anthropic and the other parties defined in section 2.
+
+[Beta 1.1.7](https://github.com/ch1kim0n1/gen-z-reading-engine/blob/v1.0.0-beta.1.1.7/LICENSE) and earlier published betas keep their AGPL-3.0-only terms. [Third-party libraries](THIRD-PARTY-NOTICES.txt), books, generated lessons and AI models keep their own terms. See [ADR 0026](docs/adr/0026-mitnc-license.md) before distributing a build with the voice library.
 
 Education adapts to the individual, not the individual to education.
 

@@ -1,7 +1,7 @@
 # Mandatory engineering rules
 
 ## Product invariants
-- Independent open-source project; licensed under AGPL-3.0 (ADR 0015). All first-party backend, storage, inference, validation and file-access code Rust; the presentation layer in `ui/` may be TypeScript/React (owner amendment, ADR 0006); mature native dependencies allowed; cross-platform UI, macOS first. No unnecessary microservices or speculative rewrites.
+- Independent project with source available under MITNC-1.0 (ADR 0026). All first-party backend, storage, inference, validation and file-access code Rust; the presentation layer in `ui/` may be TypeScript/React (owner amendment, ADR 0006); mature native dependencies allowed; cross-platform UI, macOS first. No unnecessary microservices or speculative rewrites.
 - Local-first, no mandatory account/internet/subscription, explicit provider/collection permissions and budget. Offline core must remain functional on supported hardware. No silent fallback or transmission.
 - Source truth stays immutable: edition/page/passage anchors, verified quotations, author claims vs AI interpretation vs fictional scenarios vs external evidence vs user notes. Abstain when evidence is absent. Preserve contradictions and uncertainty. Never use generated derivative as independent primary evidence.
 - Personalization adapts presentation, not truth. Optional assessment, evidence-based mastery separate from exploration, editable opt-in learner memory. No streaks/mandatory daily learning. Persist user work and unlimited follow-up branches, avoid forced regeneration.
