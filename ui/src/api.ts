@@ -882,6 +882,7 @@ export const api = {
   undoUpdate: () => invoke<void>("undo_update"),
   updateView: () => invoke<UpdateView>("update_view"),
   whatsNew: () => invoke<WhatsNew | null>("whats_new"),
+  releaseNotes: () => invoke<WhatsNew>("release_notes"),
   setUpdateChannel: (channel: UpdateView["channel"]) => invoke<UpdateView>("set_update_channel", { channel }),
   openPage: (url: string) => invoke<void>("open_page", { url }),
   outsidePicture: (service: OutsideService, id: string) => invoke<string>("outside_picture", { service, id }),

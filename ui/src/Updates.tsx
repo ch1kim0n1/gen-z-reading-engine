@@ -15,17 +15,19 @@ const EVERY = 6 * 60 * 60 * 1000;
 
 export function VersionMark() {
   const [version, setVersion] = useState("");
+  const [news, setNews] = useState<WhatsNew | null>(null);
   useEffect(() => {
     getVersion().then(setVersion, () => {});
   }, []);
   return (
     <div className="version-mark">
       {version && (
-        <span>
-          <span className="sr-only">Version </span>
+        <button type="button" title="What's new" onClick={() => api.releaseNotes().then(setNews, () => {})}>
+          <span className="sr-only">What's new in version </span>
           {version}
-        </span>
+        </button>
       )}
+      {news && <News news={news} onClose={() => setNews(null)} />}
     </div>
   );
 }
@@ -153,14 +155,17 @@ function Notes({ notes }: { notes: string[] }) {
 
 /** Once after the app changed version: what is new in it. Not on a new library, where the guide shows. */
 export function WhatsNewDialog() {
-  const focusBack = useFocusBack();
   const [news, setNews] = useState<WhatsNew | null>(null);
   useEffect(() => {
     api.whatsNew().then((n) => n && (!n.first || guideSeen()) && setNews(n), () => {});
   }, []);
-  if (!news) return null;
+  return news && <News news={news} onClose={() => setNews(null)} />;
+}
+
+function News({ news, onClose }: { news: WhatsNew; onClose: () => void }) {
+  const focusBack = useFocusBack();
   return (
-    <Dialog.Root open onOpenChange={(o) => !o && setNews(null)}>
+    <Dialog.Root open onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal>
         <Dialog.Overlay className="overlay">
           <Dialog.Content onCloseAutoFocus={focusBack} className="modal update-dialog">

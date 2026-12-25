@@ -225,6 +225,16 @@ fn shown_once(
     }))
 }
 
+/// The same list on request, from the version text. Empty when nothing is written down.
+#[tauri::command]
+pub(crate) fn release_notes() -> WhatsNew {
+    WhatsNew {
+        version: install::VERSION.to_string(),
+        notes: notes(CHANGELOG, install::VERSION),
+        first: false,
+    }
+}
+
 /// None when this version's changes were shown, or are not written down.
 #[tauri::command]
 pub(crate) fn whats_new(state: State<'_, Shared>) -> CmdResult<Option<WhatsNew>> {
