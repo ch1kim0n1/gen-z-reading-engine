@@ -1184,6 +1184,12 @@ mark.cited { background: hsl(var(--hue) 100% 64% / 0.28); color: inherit; border
 .continue-text strong { -webkit-line-clamp: 2; font-size: var(--text-lg); line-height: 20px; }
 .continue-text .muted { font-size: var(--text-sm); line-height: var(--leading-sm); }
 
+.how-do-i { width: min(520px, 92vw); max-height: 80vh; overflow: auto; padding: var(--size-24); position: relative; }
+.how-do-i h2 { margin: 0 0 var(--size-12); }
+.how-do-i details { border-top: 0.5px solid var(--hairline); padding: var(--size-12) 0; }
+.how-do-i summary { cursor: pointer; font-weight: 600; }
+.how-do-i ol { margin: var(--size-8) 0 0; padding-left: var(--size-24); display: grid; gap: var(--size-4); }
+
 /* What an empty page needs first. */
 .start-steps { max-width: 560px; padding: var(--size-24); margin: var(--size-16) 0; }
 .start-steps ol { margin: var(--size-12) 0 var(--size-16); padding-left: var(--size-24); display: grid; gap: var(--size-8); }

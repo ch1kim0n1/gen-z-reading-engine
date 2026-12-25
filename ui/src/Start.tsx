@@ -41,6 +41,13 @@ const HIDDEN = "guide-to-manga-hidden";
 export function GettingStarted({ books, onSetUpAi, onAdd }: { books: number; onSetUpAi: () => void; onAdd: () => void }) {
   const [hidden, setHidden] = useState(() => !!localStorage.getItem(HIDDEN));
   const [have, setHave] = useState<{ ai: boolean; concepts: boolean; manga: boolean } | null>(null);
+  // Settings opens over the Library, so read again when it closes.
+  const [settled, setSettled] = useState(0);
+  useEffect(() => {
+    const again = () => setSettled((n) => n + 1);
+    window.addEventListener("settings-closed", again);
+    return () => window.removeEventListener("settings-closed", again);
+  }, []);
   useEffect(() => {
     if (hidden) return;
     Promise.all([api.getSettings(), api.knowledgeProfile(), api.mangaLibrary()]).then(
@@ -48,10 +55,10 @@ export function GettingStarted({ books, onSetUpAi, onAdd }: { books: number; onS
       ([s, k, m]) => setHave({ ai: !!s.local_model || (!!s.base_url && !!s.budget_usd), concepts: k.concepts.length > 0, manga: m.length > 0 }),
       () => {},
     );
-  }, [hidden, books]);
+  }, [hidden, books, settled]);
   if (hidden || !have || have.manga) return null;
   const steps: [string, boolean][] = [
-    ["Connect an AI: press Settings, then AI", have.ai],
+    ["Connect an AI: press Settings, then AI provider", have.ai],
     ["Add a book (PDF or EPUB)", books > 0],
     ["Open the book, pick a chapter and press Map the concepts", have.concepts],
     ["On the book page press Make a comic, then Plan a storyboard", false],

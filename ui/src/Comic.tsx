@@ -362,8 +362,14 @@ export function ComicSection({
       (r) => live.current && setRec(r),
       () => live.current && setRec(null),
     );
-    api.mangaSettings().then((m) => live.current && setManga(m), () => {});
-    return () => void (live.current = false);
+    const settings = () => void api.mangaSettings().then((m) => live.current && setManga(m), () => {});
+    settings();
+    // Drawing is set up in Settings, over this card.
+    window.addEventListener("settings-closed", settings);
+    return () => {
+      live.current = false;
+      window.removeEventListener("settings-closed", settings);
+    };
   }, [bookId, chapter, concept]);
   // Pages follow the newest version: an edit can leave a drawing out of date.
   const version = rec?.approved ? rec.at : null;

@@ -33,6 +33,7 @@ import markSvg from "./assets/brand/mark.svg?raw";
 import { play, setSoundsOn, soundsOn } from "./sound";
 import Across from "./Across";
 import {
+  CircleHelp,
   Headphones,
   ArrowLeft,
   AudioLines,
@@ -91,6 +92,7 @@ import { Paths } from "./Paths";
 import { Knowledge } from "./Knowledge";
 import Audiobook from "./Audiobook";
 import { GettingStarted } from "./Start";
+import HowDoI from "./HowDoI";
 import { AudioStorage, MiniPlayer } from "./Narration";
 import { player } from "./player";
 import { palette, themeVars, type Palette } from "./palette";
@@ -213,6 +215,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
+  const [help, setHelp] = useState(false);
   // The open book, so search can be scoped to it.
   const [openBook, setOpenBook] = useState<{ id: string; title: string } | null>(null);
   const openId = "id" in route ? route.id : null;
@@ -358,6 +361,10 @@ export default function App() {
               <span className="nav-label">{name}</span>
             </button>
           ))}
+          <button className="btn ghost" aria-label="How do I?" onClick={() => setHelp(true)}>
+            <CircleHelp size={15} />
+            <span className="nav-label">How do I?</span>
+          </button>
           <button className="btn ghost" aria-label="Settings" onClick={() => setSettingsReason("")}>
             <Settings size={15} />
             <span className="nav-label">Settings</span>
@@ -365,6 +372,7 @@ export default function App() {
         </nav>
         {IS_WINDOWS && <WindowControls />}
       </header>
+      {help && <HowDoI onClose={() => setHelp(false)} />}
 
       <main
         ref={page}
