@@ -38,6 +38,7 @@ import {
   ImagePlus,
   Film,
   Presentation,
+  Orbit,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { PlayControls, SpokenItem, usePlayer } from "./Play";
@@ -82,6 +83,8 @@ import {
   type ScenarioChoice,
   type ScenarioStep,
   type Lesson,
+  type LessonSection,
+  type LessonSpot,
   type SourcePage,
 } from "./api";
 import { ComfortButton, Pop } from "./Comfort";
@@ -135,6 +138,10 @@ const SHORTCUTS: [string, string][] = [
 /** Objectives are often saved as "The learner will be able to explain ...", under a heading that already says it. */
 const goal = (text: string) => Cap(text.replace(/^(the (learner|reader|student)s? (will be able to|can|will)|you (will be able to|can|will)) (?=\S)/i, ""));
 
+/** Parts after the lesson's own text: jumping there passes text that was not read. */
+const AFTER_LESSON: Partial<Record<LessonSection, string>> = { comic: "lesson-comic", notes: "lesson-notes", teach_back: "lesson-teach-back", check: "lesson-check" };
+const IN_LESSON: Partial<Record<LessonSection, string>> = { audio: ".narration", video: ".lesson-videos", picture: ".lesson-picture" };
+
 export function LessonView({
   bookId,
   format: given,
@@ -146,6 +153,8 @@ export function LessonView({
   onFullLesson,
   readFirst = false,
   comic,
+  spot,
+  onPlanet,
   fail,
 }: {
   bookId: string;
@@ -156,6 +165,10 @@ export function LessonView({
   readFirst?: boolean;
   /** Open at the comic card. */
   comic?: boolean;
+  /** Open at this part, coming from the concept's planet. */
+  spot?: LessonSpot;
+  /** Show the concept's planet. */
+  onPlanet: () => void;
   /** Switch from the after-reading lesson to the full one. */
   onFullLesson: () => void;
   onNext: (concept: number) => void;
@@ -576,8 +589,8 @@ export function LessonView({
     const el = scroller.current;
     if (!el) return;
     setProgress(el.scrollTop / Math.max(1, el.scrollHeight - el.clientHeight));
-    // Back above the comic means reading again.
-    const card = document.getElementById("lesson-comic");
+    // Back above the part jumped to means reading again.
+    const card = document.getElementById(landed.current);
     if (jumped.current && card && card.getBoundingClientRect().top > el.getBoundingClientRect().bottom)
       jumped.current = null;
     // Remember the part on screen, to resume there next time.
@@ -640,10 +653,40 @@ export function LessonView({
   const ready = !!lesson && !!learnt;
   // Jumping to the comic passes the end of the lesson without reading it, so that must not count.
   const jumped = useRef<string | null>(null);
-  const toComic = () => {
+  const landed = useRef("lesson-comic");
+  const jumpTo = (id: string) => {
     jumped.current = doneKey;
-    document.getElementById("lesson-comic")?.scrollIntoView({ block: "start" });
+    landed.current = id;
+    document.getElementById(id)?.scrollIntoView({ block: "start" });
   };
+  const toComic = () => jumpTo("lesson-comic");
+  useEffect(() => {
+    if (!ready || !spot) return;
+    if ("section" in spot && spot.section === "audio") setListening(true);
+    const after = "section" in spot ? AFTER_LESSON[spot.section] : undefined;
+    const reading = () => void (jumped.current = null);
+    const el = scroller.current;
+    // Saved pictures, videos and notes load after the lesson. Stops looking after 3 seconds.
+    let tries = 0;
+    const timer = setInterval(() => {
+      const target = after
+        ? document.getElementById(after)
+        : el?.querySelector("block" in spot ? `[data-block="${spot.block}"]` : (IN_LESSON[spot.section] ?? ""));
+      if (!target && ++tries < 10) return;
+      clearInterval(timer);
+      if (!target) return;
+      if (after) return jumpTo(after);
+      // Not read by landing here; read once the reader moves on from it.
+      jumped.current = doneKey;
+      target.scrollIntoView({ block: "start" });
+      for (const e of ["wheel", "pointerdown", "keydown"]) el?.addEventListener(e, reading, { once: true, passive: true });
+    }, 300);
+    return () => {
+      clearInterval(timer);
+      for (const e of ["wheel", "pointerdown", "keydown"]) el?.removeEventListener(e, reading);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, spot]);
   useEffect(() => {
     if (!ready || !comic) return;
     // After the lesson's own scroll to where the reader was.
@@ -729,6 +772,9 @@ export function LessonView({
                       <div className="menu">
                         <button onClick={act(onRead)}>
                           <BookOpen size={14} /> Read the pages myself
+                        </button>
+                        <button onClick={act(onPlanet)}>
+                          <Orbit size={14} /> Explore planet
                         </button>
                         <button onClick={act(() => setPresenting(true))}>
                           <Presentation size={14} /> Present <kbd>P</kbd>
@@ -1083,7 +1129,7 @@ export function LessonView({
                   />
                 </section>
 
-                <section className="block">
+                <section className="block" id="lesson-teach-back">
                   <ExplainBack
                     bookId={bookId}
                     chapter={chapter}
@@ -1092,7 +1138,7 @@ export function LessonView({
                   />
                 </section>
 
-                <section className="block">
+                <section className="block" id="lesson-check">
                   <CheckUnderstanding bookId={bookId} chapter={chapter} concept={concept} onSource={openSource} />
                 </section>
 
@@ -2479,7 +2525,7 @@ function MyHighlights({
   }, [bookId, chapter, concept]);
   if (mine.length === 0 && notes.length === 0) return null;
   return (
-    <section className="block seen">
+    <section className="block seen" id="lesson-notes">
       <div className="card my-highlights">
         <div className="kicker">Your notes</div>
         {[...notes, ...mine].map((h) => (

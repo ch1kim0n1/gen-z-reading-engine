@@ -14,6 +14,7 @@ import {
   type BookCard,
   type BookFormat,
   type ChapterPlan,
+  type LessonSpot,
   type Outline,
   type Settings as SettingsData,
   type ReviewQueue,
@@ -85,6 +86,7 @@ import Notebook from "./Notebook";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { useMotionSetting } from "./Play";
 import { Galaxy } from "./Galaxy";
+import { PlanetView } from "./PlanetView";
 import { Constellation } from "./Charts";
 import { Stats } from "./Stats";
 import { Paths } from "./Paths";
@@ -124,22 +126,23 @@ const IS_MAC = navigator.userAgent.includes("Mac");
 type Route =
   | { view: "library" }
   | { view: "study" }
-  | { view: "review" }
+  | { view: "review"; back?: Route }
   | { view: "stats" }
-  | { view: "notebook" }
+  | { view: "notebook"; back?: Route }
   | { view: "paths" }
   | { view: "knowledge" }
   | { view: "kit" }
-  | { view: "galaxy"; focus?: string }
+  | { view: "galaxy"; focus?: string; restore?: boolean }
   | { view: "across" }
   | { view: "papers" }
   | { view: "discover"; topic: string; why: string }
   | { view: "research"; id: string; chapter: number }
   | { view: "book"; id: string; chapter: number }
-  | { view: "map"; id: string; chapter: number }
+  | { view: "map"; id: string; chapter: number; restore?: boolean }
+  | { view: "planet"; id: string; chapter: number; concept: number; back: Route }
   | { view: "recap"; id: string; chapter: number }
   | { view: "audiobook"; id: string; chapter: number }
-  | { view: "lesson"; id: string; chapter: number; concept: number; format?: BookFormat; readFirst?: boolean; comic?: boolean }
+  | { view: "lesson"; id: string; chapter: number; concept: number; format?: BookFormat; readFirst?: boolean; comic?: boolean; spot?: LessonSpot; back?: Route }
   | { view: "reader"; id: string; chapter: number; concept: number | null; page?: number; find?: string; back: Route };
 
 const PAGES = [
@@ -167,6 +170,7 @@ const PAGE_NAMES: Record<Route["view"], string> = {
   research: "Paper",
   book: "Book",
   map: "Book map",
+  planet: "Planet",
   recap: "Chapter recap",
   lesson: "Lesson",
   reader: "Book pages",
@@ -181,6 +185,8 @@ function routeKey(r: Route): string {
       return `lesson/${r.id}/${r.chapter}/${r.concept}/${r.readFirst ?? false}`;
     case "reader":
       return `reader/${r.id}/${r.concept}`;
+    case "planet":
+      return `planet/${r.id}/${r.chapter}/${r.concept}`;
     case "library":
     case "review":
     case "stats":
@@ -325,7 +331,7 @@ export default function App() {
             aria-label="Back"
             onClick={() =>
               setRoute(
-                route.view === "reader"
+                "back" in route && route.back
                   ? route.back
                   : route.view === "lesson" || route.view === "map" || route.view === "recap" || route.view === "research" || route.view === "audiobook"
                     ? { view: "book", id: route.id, chapter: route.chapter }
@@ -439,8 +445,37 @@ export default function App() {
             {(route.view === "map" || route.view === "galaxy") && (
               <Galaxy
                 focus={route.view === "map" ? route.id : route.focus}
+                restore={route.restore}
+                onExplore={(id, title, chapter, concept) => {
+                  touchBook(id);
+                  setHue(bookHue(title));
+                  setRoute({ view: "planet", id, chapter, concept, back: { ...route, restore: true } });
+                }}
                 onLesson={(id, chapter, concept) => setRoute({ view: "lesson", id, chapter, concept })}
                 fail={failOrSetup}
+              />
+            )}
+            {route.view === "planet" && (
+              <PlanetView
+                key={`${route.id}/${route.chapter}/${route.concept}`}
+                bookId={route.id}
+                chapter={route.chapter}
+                concept={route.concept}
+                onBack={() => setRoute(route.back)}
+                onLesson={(to) => {
+                  touchBook(to.id);
+                  setRoute({ view: "lesson", ...to, back: route });
+                }}
+                onRead={(page, find) =>
+                  setRoute({ view: "reader", id: route.id, chapter: route.chapter, concept: page === undefined ? route.concept : null, page, find, back: route })
+                }
+                onReview={() => setRoute({ view: "review", back: route })}
+                onNotebook={() => setRoute({ view: "notebook", back: route })}
+                onTravel={(c) => {
+                  touchBook(c.book_id);
+                  setHue(bookHue(c.book_title));
+                  setRoute({ view: "planet", id: c.book_id, chapter: c.chapter, concept: c.concept, back: route });
+                }}
               />
             )}
             {route.view === "study" && (
@@ -462,12 +497,16 @@ export default function App() {
                 format={route.format}
                 chapter={route.chapter}
                 concept={route.concept}
-                onNext={(concept) => setRoute({ ...route, concept, comic: false })}
+                onNext={(concept) => setRoute({ ...route, concept, comic: false, spot: undefined, back: undefined })}
                 onBack={() => setRoute({ view: "book", id: route.id, chapter: route.chapter })}
                 readFirst={route.readFirst}
                 comic={route.comic}
+                spot={route.spot}
+                onPlanet={() =>
+                  setRoute({ view: "planet", id: route.id, chapter: route.chapter, concept: route.concept, back: { ...route, comic: false, spot: undefined } })
+                }
                 onFullLesson={() => setRoute({ ...route, readFirst: false })}
-                onRead={() => setRoute({ ...route, view: "reader", back: { ...route, comic: false } })}
+                onRead={() => setRoute({ ...route, view: "reader", back: { ...route, comic: false, spot: undefined } })}
                 fail={failOrSetup}
               />
             )}
@@ -564,7 +603,7 @@ export default function App() {
                 fail={fail}
               />
             )}
-            {route.view === "review" && <Review onDone={() => setRoute({ view: "library" })} fail={fail} />}
+            {route.view === "review" && <Review onDone={() => setRoute(route.back ?? { view: "library" })} fail={fail} />}
             {route.view === "reader" && (
               <Reader
                 key={`${route.id}/${route.chapter}/${route.concept}`}

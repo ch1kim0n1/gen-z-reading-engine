@@ -339,8 +339,85 @@ export type BookMap = {
   links: { from: string; to: string; why: string }[];
   stale: boolean;
 };
+/** How a world is drawn (crates/desktop/src/planet.rs). `mastery` is the learning claim; `stage` is only the look. */
+export type PlanetFamily = "technological" | "historical" | "organic" | "mathematical" | "philosophical" | "economic" | "neutral";
+export type TerrainStage = "undiscovered" | "explored" | "developing" | "mastered";
+export type PlanetLook = {
+  mastery: Mastery;
+  stage: TerrainStage;
+  review_suggested: boolean;
+  family: PlanetFamily;
+  /** 16 hex digits: everything drawn comes from this. */
+  seed: string;
+  generator_version: number;
+};
+/** A mapped concept that is not complete yet. Never counted as a planet. */
+export type Silhouette = PlanetLook & {
+  id: string;
+  chapter: number;
+  concept: number;
+  chapter_title: string;
+  title: string;
+  why: string;
+  difficulty: number;
+};
+export type LandmarkKind = "library" | "observatory" | "training" | "theater" | "broadcast" | "archive";
+export type LessonSection = "comic" | "picture" | "audio" | "video" | "notes" | "teach_back" | "check";
+/** Where in a lesson to open it. A place that is gone opens the lesson at the top. */
+export type LessonSpot = { block: number } | { section: LessonSection };
+export type LandmarkItem = {
+  label: string;
+  kind: string;
+  /** Older or only related: listed, not counted. */
+  aside: boolean;
+  open:
+    | { to: "lesson" }
+    | { to: "block"; block: number }
+    | { to: "section"; section: LessonSection }
+    | { to: "page"; page: number; find: string | null }
+    | { to: "review" }
+    | { to: "notebook" };
+};
+export type Landmark = { landmark: LandmarkKind; populated: boolean; count: number; items: LandmarkItem[]; has_more: boolean };
+export type PlanetRelation = "agrees" | "disagrees" | "builds_on" | "example_of" | "shared_idea" | "ai" | "keywords";
+export type PlanetConnection = {
+  id: string;
+  book_id: string;
+  book_title: string;
+  chapter: number;
+  concept: number;
+  title: string;
+  family: PlanetFamily;
+  relation: PlanetRelation;
+  /** This concept builds on, or is an example of, the other one. */
+  outgoing: boolean;
+  why: string;
+  by: string;
+};
+export type PlanetDetail = PlanetLook & {
+  id: string;
+  book_id: string;
+  book_title: string;
+  chapter: number;
+  concept: number;
+  chapter_title: string;
+  title: string;
+  why: string;
+  format: BookFormat;
+  source_available: boolean;
+  text_available: boolean;
+  /** Complete in the lesson's sense, which is not mastery. */
+  completed: boolean;
+  read_first: boolean | null;
+  evidence: ConceptEvidence;
+  remapped: boolean;
+  rich: boolean;
+  inventory: Landmark[];
+  connections: PlanetConnection[];
+  connection_count: number;
+};
 /** One completed concept, drawn as a planet in its book's galaxy. */
-export type Planet = {
+export type Planet = PlanetLook & {
   id: string;
   chapter: number;
   concept: number;
@@ -362,6 +439,8 @@ export type GalaxyBook = {
   concepts: number;
   mapped: number;
   planets: Planet[];
+  /** The mapped concepts that are not complete yet. */
+  silhouettes: Silhouette[];
   /** One per mapped chapter: its star system. Completed concepts orbit it as planets. */
   systems?: { chapter: number; title: string; concepts: number }[];
   themes: string[];
@@ -928,6 +1007,7 @@ export const api = {
     invoke<(Lesson | null)[]>("chapter_lessons", { bookId, chapter }),
   pageConcepts: (bookId: string) => invoke<ConceptLink[]>("page_concepts", { bookId }),
   galaxy: () => invoke<Galaxy>("galaxy"),
+  planetDetail: (bookId: string, chapter: number, concept: number) => invoke<PlanetDetail>("planet_detail", { bookId, chapter, concept }),
   bookCover: (bookId: string) => invoke<string>("book_cover", { bookId }),
   pagePassages: (bookId: string, page: number) => invoke<Passage[]>("page_passages", { bookId, page }),
   notebook: () => invoke<Note[]>("notebook"),
