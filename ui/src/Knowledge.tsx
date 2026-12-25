@@ -1,3 +1,4 @@
+import Help from "./Help";
 import Start from "./Start";
 import { CircleDashed, RotateCcw, Search, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -86,7 +87,7 @@ export function Knowledge({
     <div className="page knowledge">
       <div className="hero hero-row">
         <div>
-          <h1>What you know</h1>
+          <h1>What you know <Help of="knowledge" /></h1>
           <p>
             {k.concepts.length > 0 && `${count(["demonstrated"])} of ${k.concepts.length} concepts demonstrated. `}Reading a lesson
             counts as read; only a check counts as demonstrated.

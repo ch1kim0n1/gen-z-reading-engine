@@ -1,3 +1,4 @@
+import Help from "./Help";
 import { BookOpen, Brush, Check, History, Loader2, PenLine, Plus, RefreshCw, Sparkles, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -427,7 +428,7 @@ export function ComicSection({
         {status}
       </p>
       <div className="kicker">Comic</div>
-      <h2 className="block-title">{comic ? comic.title : "Learn it as a comic"}</h2>
+      <h2 className="block-title">{comic ? comic.title : "Learn it as a comic"} <Help of="comic" /></h2>
       {!comic && (
         <>
           <p className="muted">
@@ -674,7 +675,7 @@ export function MangaSettingsPane({ reason }: { reason: string }) {
   const live = m.engine;
   return (
     <>
-      <h3>Comics and pictures</h3>
+      <h3>Comics and pictures <Help of="manga" /></h3>
       <p className="sub">
         Storyboards are written by your AI provider, from the chapter text. To draw them as black-and-white manga pages,
         connect an image engine. It gets only the storyboard: the cast, captions and dialogue, never the chapter text. Lesson pictures use the

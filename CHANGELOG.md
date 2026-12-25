@@ -5,7 +5,7 @@ The app shows the list under its own version once, the first time that version o
 ## Unreleased
 
 - On Windows, the app uses the system's voices and Credential Manager, isolates book parsing and can save audiobooks as files.
-- A How do I? button on every screen answers where things are.
+- A ? next to the main pages and cards shows a short animated guide when you hover, focus or press it.
 - The comic card and the Library steps update as soon as Settings closes.
 - The Library shows the steps from an empty app to a drawn comic and ticks them off.
 - Empty pages now list what to do first, and a book's page has a Make a comic button.

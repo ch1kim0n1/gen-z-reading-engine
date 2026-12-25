@@ -1,3 +1,4 @@
+import Help from "./Help";
 import Start from "./Start";
 import { useEffect, useState } from "react";
 import { api, type BookCard, type EvaluationView, type Galaxy, type Progress } from "./api";
@@ -105,7 +106,7 @@ export function Stats({ onLibrary, onBook, fail }: { onLibrary: () => void; onBo
   return (
     <div className="page stats-page">
       <div className="hero">
-        <h1>Your stats</h1>
+        <h1>Your stats <Help of="stats" /></h1>
         <p>What you have read and what you have shown you understand. Nothing to keep up with.</p>
       </div>
 

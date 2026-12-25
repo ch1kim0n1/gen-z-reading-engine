@@ -1,3 +1,4 @@
+import Help from "./Help";
 import { BookOpen, Download, Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, type Marked, type Note } from "./api";
@@ -89,7 +90,7 @@ export default function Notebook({ onOpen, fail }: { onOpen: Open; fail: (e: unk
 
   return (
     <div className="page notebook">
-      <h1>Notebook</h1>
+      <h1>Notebook <Help of="notebook" /></h1>
       <div className="notebook-cols">
         <nav aria-label="Notes">
           <button className="btn primary" onClick={() => add(BLANK)}>

@@ -1,5 +1,6 @@
 // A whole book to listen to: each chapter's own text, and the lessons made from
 // it, read with a voice on this computer. Recordings are made one at a time.
+import Help from "./Help";
 import { listen } from "@tauri-apps/api/event";
 import { Download, Loader2, Pause, Play, RefreshCw, Square } from "lucide-react";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
@@ -185,7 +186,7 @@ export default function Audiobook({ bookId, fail }: { bookId: string; fail: (e: 
 
   return (
     <div className="audiobook">
-      <h1>Listen to {outline.title}</h1>
+      <h1>Listen to {outline.title} <Help of="audiobook" /></h1>
       <p className="muted">
         A voice on this computer reads the book and your lessons, so their text is not sent anywhere. A whole book can take hours to make. You can stop and go on later. Writing a lesson that does not exist yet uses your AI model, and a cloud model may cost money.
       </p>

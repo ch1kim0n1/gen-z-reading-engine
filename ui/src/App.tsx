@@ -33,7 +33,6 @@ import markSvg from "./assets/brand/mark.svg?raw";
 import { play, setSoundsOn, soundsOn } from "./sound";
 import Across from "./Across";
 import {
-  CircleHelp,
   Headphones,
   ArrowLeft,
   AudioLines,
@@ -92,7 +91,7 @@ import { Paths } from "./Paths";
 import { Knowledge } from "./Knowledge";
 import Audiobook from "./Audiobook";
 import { GettingStarted } from "./Start";
-import HowDoI from "./HowDoI";
+import Help from "./Help";
 import { AudioStorage, MiniPlayer } from "./Narration";
 import { player } from "./player";
 import { palette, themeVars, type Palette } from "./palette";
@@ -215,7 +214,6 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
-  const [help, setHelp] = useState(false);
   // The open book, so search can be scoped to it.
   const [openBook, setOpenBook] = useState<{ id: string; title: string } | null>(null);
   const openId = "id" in route ? route.id : null;
@@ -361,10 +359,6 @@ export default function App() {
               <span className="nav-label">{name}</span>
             </button>
           ))}
-          <button className="btn ghost" aria-label="How do I?" onClick={() => setHelp(true)}>
-            <CircleHelp size={15} />
-            <span className="nav-label">How do I?</span>
-          </button>
           <button className="btn ghost" aria-label="Settings" onClick={() => setSettingsReason("")}>
             <Settings size={15} />
             <span className="nav-label">Settings</span>
@@ -372,7 +366,6 @@ export default function App() {
         </nav>
         {IS_WINDOWS && <WindowControls />}
       </header>
-      {help && <HowDoI onClose={() => setHelp(false)} />}
 
       <main
         ref={page}
@@ -971,7 +964,7 @@ function Library({
           <div className="icon" aria-hidden>
             <LibraryIcon size={36} />
           </div>
-          <h2>Your library is a blank universe</h2>
+          <h2>Your library is a blank universe <Help of="library" /></h2>
           <p>
             Add a nonfiction book as a PDF or EPUB. We'll find its chapters, break them into
             concepts, and teach each one as an interactive lesson, every quote linked back to the
@@ -989,7 +982,7 @@ function Library({
   return (
     <div className="page">
       <div className="hero hero-row">
-        <h1>Your library</h1>
+        <h1>Your library <Help of="library" /></h1>
         <div className="hero-actions">
           <Pop
             name="Explore library"
@@ -1450,7 +1443,7 @@ function BookView({
             <div className="eyebrow">
               Chapter {chapter + 1} · {pageWord(outline.format, true)} {current.start_page + 1}–{current.end_page}
             </div>
-            <h1>{current.title}</h1>
+            <h1>{current.title} <Help of="chapter" /></h1>
             {plan && <p className="summary">{plan.summary}</p>}
             {plan && (
               <div className="panel-actions">
@@ -1837,7 +1830,7 @@ function SettingsModal({
               <ReportSettings onStudy={onStudy} />
             ) : (
             <>
-            <h3>AI provider</h3>
+            <h3>AI provider <Help of="ai" /></h3>
             <div className="segmented" role="radiogroup" aria-label="Where the AI runs">
               <button role="radio" aria-checked={!local} className={!local ? "on" : ""} onClick={() => setLocal(false)}>
                 <Cloud size={14} /> Cloud provider
