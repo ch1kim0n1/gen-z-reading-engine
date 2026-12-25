@@ -141,6 +141,7 @@ fn kind(bytes: &[u8]) -> Option<&'static str> {
             b'E',
             ..,
         ] => "audio/wav",
+        [_, _, _, _, b'f', b't', b'y', b'p', ..] => "audio/mp4",
         _ => return None,
     })
 }

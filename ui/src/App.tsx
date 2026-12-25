@@ -33,6 +33,7 @@ import markSvg from "./assets/brand/mark.svg?raw";
 import { play, setSoundsOn, soundsOn } from "./sound";
 import Across from "./Across";
 import {
+  Headphones,
   ArrowLeft,
   AudioLines,
   Download,
@@ -88,6 +89,7 @@ import { Constellation } from "./Charts";
 import { Stats } from "./Stats";
 import { Paths } from "./Paths";
 import { Knowledge } from "./Knowledge";
+import Audiobook from "./Audiobook";
 import { AudioStorage, MiniPlayer } from "./Narration";
 import { player } from "./player";
 import { palette, themeVars, type Palette } from "./palette";
@@ -134,6 +136,7 @@ type Route =
   | { view: "book"; id: string; chapter: number }
   | { view: "map"; id: string; chapter: number }
   | { view: "recap"; id: string; chapter: number }
+  | { view: "audiobook"; id: string; chapter: number }
   | { view: "lesson"; id: string; chapter: number; concept: number; format?: BookFormat; readFirst?: boolean }
   | { view: "reader"; id: string; chapter: number; concept: number | null; page?: number; find?: string; back: Route };
 
@@ -153,6 +156,7 @@ const PAGE_NAMES: Record<Route["view"], string> = {
   stats: "Stats",
   notebook: "Notebook",
   review: "Review",
+  audiobook: "Audiobook",
   kit: "Component library",
   galaxy: "Galaxy",
   across: "Across your books",
@@ -321,7 +325,7 @@ export default function App() {
               setRoute(
                 route.view === "reader"
                   ? route.back
-                  : route.view === "lesson" || route.view === "map" || route.view === "recap" || route.view === "research"
+                  : route.view === "lesson" || route.view === "map" || route.view === "recap" || route.view === "research" || route.view === "audiobook"
                     ? { view: "book", id: route.id, chapter: route.chapter }
                     : { view: route.view === "discover" ? "knowledge" : "library" },
               )
@@ -424,6 +428,7 @@ export default function App() {
                   setRoute({ view: "reader", id: route.id, chapter: route.chapter, concept, back: route })
                 }
                 onMap={() => setRoute({ ...route, view: "map" })}
+                onListen={() => setRoute({ ...route, view: "audiobook" })}
                 onRecap={() => setRoute({ ...route, view: "recap" })}
                 onResearch={() => setRoute({ ...route, view: "research" })}
                 fail={failOrSetup}
@@ -446,6 +451,7 @@ export default function App() {
                 onEnd={() => setStudying(null)}
               />
             )}
+            {route.view === "audiobook" && <Audiobook key={route.id} bookId={route.id} fail={failOrSetup} />}
             {route.view === "recap" && <Recap bookId={route.id} chapter={route.chapter} fail={failOrSetup} />}
             {route.view === "lesson" && (
               <LessonView
@@ -594,7 +600,11 @@ export default function App() {
         onOpen={(n) => {
           touchBook(n.book_id);
           setHue(bookHue(n.book_title));
-          setRoute({ view: "lesson", id: n.book_id, chapter: n.chapter, concept: n.concept, readFirst: n.read_first });
+          setRoute(
+            n.book
+              ? { view: "audiobook", id: n.book_id, chapter: n.chapter }
+              : { view: "lesson", id: n.book_id, chapter: n.chapter, concept: n.concept, readFirst: n.read_first },
+          );
         }}
       />
 
@@ -1229,6 +1239,7 @@ function BookView({
   onLesson,
   onRead,
   onMap,
+  onListen,
   onRecap,
   onResearch,
   fail,
@@ -1236,6 +1247,7 @@ function BookView({
   id: string;
   chapter: number;
   onMap: () => void;
+  onListen: () => void;
   onRecap: () => void;
   onResearch: () => void;
   onHue: (h: number) => void;
@@ -1360,6 +1372,9 @@ function BookView({
         )}
         <button className="btn read-book" onClick={onMap}>
           <Orbit size={14} /> Book galaxy
+        </button>
+        <button className="btn read-book" onClick={onListen}>
+          <Headphones size={14} /> Audiobook
         </button>
         {isPaper && (
           <button className="btn read-book" onClick={onResearch}>

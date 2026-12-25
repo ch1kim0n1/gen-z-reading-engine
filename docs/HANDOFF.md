@@ -3,6 +3,12 @@
 Date: 2026-12-22. Phase: 0.8 started, A01 tester side and alpha stats built (#51), A02 study protocol accepted and study mode built (#52). Milestone 0.7 accepted on 2026-12-20 ("Accept 0.7"), open checks in #193. Milestones 0.1 to 0.3 and 0.5 to 0.7 signed off (gates #1, #2, #3, #5, #6 and #7 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
 
 
+## 2026-12-25: audiobook (#277)
+
+- Owner asked for an audiobook of whole books and their lessons, then file export, then a natural voice. Design: [ADR 0025](adr/0025-audiobook.md), proposed, approval with the owner.
+- Built: book text recordings, a per book page, playing on to the next recording, export to .m4a, voice picker with a Kokoro download.
+- Not done: page headers and footnotes are only partly removed; recordings made with another voice are replaced one chapter at a time.
+
 ## 2026-12-23: work toward 1.0
 
 - Merged: release files and checklist (#254), import without holding the library lock (#255), light theme and density (#256), cited answers and commands in search (#257), notebook (#258), a line in prompts that book text is not instructions (#259), and fixes for a Notebook page that crashed on open and for the study scoring prompt (#261).

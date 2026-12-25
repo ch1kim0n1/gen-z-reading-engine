@@ -56,6 +56,9 @@ pub(crate) struct Narration {
     read_first: bool,
     title: String,
     mode: NarrationMode,
+    /// A chapter's own text, not a lesson: `concept` and `lesson` are unused.
+    #[serde(default)]
+    pub(crate) book: bool,
     /// Hash of the lesson's words when this was recorded.
     lesson: String,
     clips: Vec<Clip>,
@@ -137,7 +140,8 @@ fn lesson_hash(lesson: &Lesson) -> CmdResult<String> {
     Ok(digest(&script))
 }
 
-/// Where a recording has its place among the library's files.
+/// Where a recording has its place among the library's files. The name says
+/// `.wav`, but book chapters hold AAC: the player goes by the content.
 pub(crate) fn place(digest: &str) -> String {
     format!("narration/{digest}.wav")
 }
@@ -217,7 +221,7 @@ fn views(storage: &Storage, narrations: Vec<Narration>) -> CmdResult<Vec<Narrati
             };
             let (clip, seconds) = resume.at.get(&n.id).copied().unwrap_or_default();
             Ok(NarrationView {
-                stale: now.get(&n.key()) != Some(&n.lesson),
+                stale: !n.book && now.get(&n.key()) != Some(&n.lesson),
                 clip: clip.min(n.clips.len().saturating_sub(1)),
                 seconds,
                 book_title,
@@ -238,7 +242,7 @@ pub(crate) fn narrations(
 ) -> CmdResult<Vec<NarrationView>> {
     let storage = state.storage()?;
     let key = (book_id, chapter, concept, read_first);
-    let mine = cached::<Narration>(&storage, NARRATION_KIND, |n| n.key() == key)?;
+    let mine = cached::<Narration>(&storage, NARRATION_KIND, |n| !n.book && n.key() == key)?;
     views(&storage, mine)
 }
 
@@ -350,7 +354,12 @@ const MAC_VOICES: [&str; 7] = [
 /// speakers are numbered.
 enum Voices {
     Mac(Vec<Option<String>>),
-    Model { id: String, dir: PathBuf },
+    /// `first` is the speaker picked for one reader; others follow it.
+    Model {
+        id: String,
+        dir: PathBuf,
+        first: i32,
+    },
 }
 
 /// Voice names in `say -v ?`: "Daniel              en_GB    # Hello! ...".
@@ -404,6 +413,7 @@ fn voices(state: &Shared, engine: &str, voice: &str, people: usize) -> CmdResult
         return Ok(Voices::Model {
             id: engine.to_string(),
             dir,
+            first: voice.parse().unwrap_or(0),
         });
     }
     if !cfg!(target_os = "macos") {
@@ -455,7 +465,9 @@ fn read_aloud(
     line: usize,
 ) -> CmdResult<Vec<u8>> {
     match voices {
-        Voices::Model { id, dir } => voice::synth(id, dir, text, 1.0, person as i32),
+        Voices::Model { id, dir, first } => {
+            voice::synth(id, dir, text, 1.0, first.saturating_add(person as i32))
+        }
         Voices::Mac(cast) => {
             let (script, wav) = (
                 scratch.join(format!("{line}.txt")),
@@ -561,43 +573,369 @@ pub(crate) async fn narrate(
                 gzre_teaching::parse_script(&output, &lesson, mode).map_err(err)
             })?
         };
-        let made = record(&state, &voices, script, |done, total| {
+        let made = record(&state, &voices, script, false, |done, total| {
             let _ = app.emit("narration-progress", Progress { done, total });
         });
-        let mut storage = state.storage()?;
-        let clips = match made {
-            Ok(clips) => clips,
-            Err(why) => {
-                prune(&storage, &state.assets)?;
-                return Err(why);
-            }
-        };
-        let at = utc_now_iso();
-        let narration = Narration {
-            id: digest(
-                format!("{book_id}/{chapter}/{concept}/{read_first}/{mode:?}/{at}").as_bytes(),
-            )[..16]
-                .to_string(),
+        let hash = lesson_hash(&lesson)?;
+        keep(&state, made, |clips, at| Narration {
+            id: String::new(),
             book_id,
             chapter,
             concept,
             read_first,
             title: title.1,
             mode,
-            lesson: lesson_hash(&lesson)?,
+            book: false,
+            lesson: hash,
             clips,
             at,
+        })
+    })
+    .await
+    .map_err(err)?
+}
+
+/// Save what was recorded in place of the recording it replaces, or delete the
+/// files of a run that failed.
+fn keep(
+    state: &Shared,
+    made: CmdResult<Vec<Clip>>,
+    narration: impl FnOnce(Vec<Clip>, String) -> Narration,
+) -> CmdResult<NarrationView> {
+    let mut storage = state.storage()?;
+    let clips = match made {
+        Ok(clips) => clips,
+        Err(why) => {
+            prune(&storage, &state.assets)?;
+            return Err(why);
+        }
+    };
+    let mut narration = narration(clips, utc_now_iso());
+    narration.id = digest(
+        format!(
+            "{:?}/{:?}/{}/{}",
+            narration.key(),
+            narration.mode,
+            narration.book,
+            narration.at
+        )
+        .as_bytes(),
+    )[..16]
+        .to_string();
+    storage
+        .put_record(NARRATION_KIND, &narration)
+        .map_err(err)?;
+    forget(&mut storage, &state.assets, |n| {
+        n.key() == narration.key()
+            && n.mode == narration.mode
+            && n.book == narration.book
+            && n.id != narration.id
+    })?;
+    views(&storage, vec![narration])?
+        .pop()
+        .ok_or_else(|| "The audio was not saved.".into())
+}
+
+// ------------------------------------------------------------- whole books
+
+/// Characters read into one file of a chapter.
+const PIECE: usize = 1200;
+
+/// A chapter's pages as one run of text, without page numbers and the headers
+/// and footers that repeat, cut at sentence ends.
+/// shortcut: only a page's first and last lines are checked; footnotes are read.
+fn book_lines(pages: &[&str]) -> Vec<String> {
+    let lines = |page: &str| -> Vec<String> {
+        page.lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .map(String::from)
+            .collect()
+    };
+    let bare = |line: &str| {
+        line.chars()
+            .filter(|c| !c.is_ascii_digit())
+            .collect::<String>()
+            .trim()
+            .to_lowercase()
+    };
+    let pages: Vec<Vec<String>> = pages.iter().map(|p| lines(p)).collect();
+    let mut seen: HashMap<String, usize> = HashMap::new();
+    for page in pages.iter().filter(|p| p.len() > 1) {
+        for line in [&page[0], &page[page.len() - 1]] {
+            *seen.entry(bare(line)).or_default() += 1;
+        }
+    }
+    let mut text = String::new();
+    for page in &pages {
+        for (i, line) in page.iter().enumerate() {
+            let edge = page.len() > 1 && (i == 0 || i + 1 == page.len());
+            let key = bare(line);
+            if edge && (key.is_empty() || seen.get(&key).is_some_and(|n| *n >= 3)) {
+                continue;
+            }
+            // A word broken over two lines is one word again.
+            let broken = text.ends_with('-')
+                && text.chars().rev().nth(1).is_some_and(char::is_alphabetic)
+                && line.starts_with(char::is_lowercase);
+            if broken {
+                text.pop();
+            } else if !text.is_empty() {
+                text.push(' ');
+            }
+            text.push_str(line);
+        }
+    }
+    let mut pieces = Vec::new();
+    let mut piece = String::new();
+    for word in text.split_whitespace() {
+        if !piece.is_empty() {
+            piece.push(' ');
+        }
+        piece.push_str(word);
+        let ends = word.ends_with(['.', '?', '!', '。']);
+        if (ends && piece.len() >= PIECE / 2) || piece.len() >= PIECE {
+            pieces.push(std::mem::take(&mut piece));
+        }
+    }
+    if !piece.is_empty() {
+        pieces.push(piece);
+    }
+    pieces
+}
+
+/// Read one chapter of the book itself, word for word.
+#[tauri::command]
+pub(crate) async fn narrate_chapter(
+    app: AppHandle,
+    state: State<'_, Shared>,
+    book_id: String,
+    chapter: usize,
+    engine: String,
+    voice: String,
+) -> CmdResult<NarrationView> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _one = busy()?;
+        let (title, script) = {
+            let storage = state.storage()?;
+            let record = load(&storage, &book_id)?;
+            let ch = chapter_of(&record, chapter)?;
+            let pages: Vec<&str> = record
+                .units
+                .iter()
+                .filter(|u| {
+                    u.anchor
+                        .parse::<usize>()
+                        .is_ok_and(|p| p >= ch.start_page && p < ch.end_page)
+                })
+                .map(|u| u.text.as_str())
+                .collect();
+            let script: Vec<Segment> = book_lines(&pages)
+                .into_iter()
+                .map(|text| Segment {
+                    part: None,
+                    item: None,
+                    speaker: String::new(),
+                    text,
+                    evidence: None,
+                })
+                .collect();
+            (ch.title, script)
         };
-        storage
-            .put_record(NARRATION_KIND, &narration)
-            .map_err(err)?;
-        // The new one is kept; the one it replaces goes with its files.
-        forget(&mut storage, &state.assets, |n| {
-            n.key() == narration.key() && n.mode == mode && n.id != narration.id
-        })?;
-        views(&storage, vec![narration])?
-            .pop()
-            .ok_or_else(|| "The audio was not saved.".into())
+        if script.is_empty() {
+            return Err("This chapter has no text to read.".into());
+        }
+        let voices = voices(&state, &engine, &voice, 1)?;
+        let made = record(&state, &voices, script, true, |done, total| {
+            let _ = app.emit("narration-progress", Progress { done, total });
+        });
+        keep(&state, made, |clips, at| Narration {
+            id: String::new(),
+            book_id,
+            chapter,
+            concept: 0,
+            read_first: false,
+            title,
+            mode: NarrationMode::Exact,
+            book: true,
+            lesson: String::new(),
+            clips,
+            at,
+        })
+    })
+    .await
+    .map_err(err)?
+}
+
+/// Run the Mac's own audio converter.
+fn convert(args: &[&str], from: &Path, to: &Path) -> CmdResult<()> {
+    let mut child = std::process::Command::new("/usr/bin/afconvert")
+        .args(args)
+        .arg(from)
+        .arg(to)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(err)?;
+    if finished(&mut child, SAY_LIMIT)? {
+        Ok(())
+    } else {
+        Err("The audio could not be converted.".into())
+    }
+}
+
+const TO_AAC: [&str; 6] = ["-f", "m4af", "-d", "aac", "-b", "48000"];
+
+/// A WAV file as AAC, about a seventh of the size. Other systems keep the WAV.
+fn smaller(wav: Vec<u8>, scratch: &Path, line: usize) -> CmdResult<Vec<u8>> {
+    if !cfg!(target_os = "macos") {
+        return Ok(wav);
+    }
+    let (from, to) = (
+        scratch.join(format!("{line}-full.wav")),
+        scratch.join(format!("{line}.m4a")),
+    );
+    std::fs::write(&from, wav).map_err(err)?;
+    convert(&TO_AAC, &from, &to)?;
+    std::fs::read(&to).map_err(err)
+}
+
+/// The sound itself in a WAV file.
+fn wav_data(wav: &[u8]) -> Option<&[u8]> {
+    let mut at = 12;
+    loop {
+        let size = u32::from_le_bytes(wav.get(at + 4..at + 8)?.try_into().ok()?) as usize;
+        if wav.get(at..at + 4)? == b"data" {
+            return wav.get(at + 8..(at + 8).checked_add(size)?);
+        }
+        at += 8 + size + (size & 1);
+    }
+}
+
+/// Saved files keep the natural voices' own rate.
+const SAVE_RATE: u32 = 24_000;
+
+/// A WAV file around 16-bit mono sound at `SAVE_RATE`.
+fn wav_of(data: &[u8]) -> CmdResult<Vec<u8>> {
+    let size = u32::try_from(data.len())
+        .ok()
+        .filter(|s| *s < u32::MAX - 36)
+        .ok_or("This chapter is too long to save as one file.")?;
+    let mut wav = b"RIFF".to_vec();
+    wav.extend((size + 36).to_le_bytes());
+    wav.extend(b"WAVEfmt ");
+    wav.extend(16u32.to_le_bytes());
+    wav.extend([1, 0, 1, 0]);
+    wav.extend(SAVE_RATE.to_le_bytes());
+    wav.extend((SAVE_RATE * 2).to_le_bytes());
+    wav.extend([2, 0, 16, 0]);
+    wav.extend(b"data");
+    wav.extend(size.to_le_bytes());
+    wav.extend(data);
+    Ok(wav)
+}
+
+/// The clips of one recording as a single AAC file.
+fn join(clips: &[Vec<u8>], out: &Path, scratch: &Path) -> CmdResult<()> {
+    let (from, plain, whole) = (
+        scratch.join("clip"),
+        scratch.join("clip.wav"),
+        scratch.join("whole.wav"),
+    );
+    let format = format!("LEI16@{SAVE_RATE}");
+    let mut data = Vec::new();
+    for clip in clips {
+        std::fs::write(&from, clip).map_err(err)?;
+        convert(&["-f", "WAVE", "-d", &format, "-c", "1"], &from, &plain)?;
+        let wav = std::fs::read(&plain).map_err(err)?;
+        data.extend_from_slice(wav_data(&wav).ok_or("The audio could not be read.")?);
+    }
+    std::fs::write(&whole, wav_of(&data)?).map_err(err)?;
+    convert(&TO_AAC, &whole, out)
+}
+
+/// A title as a file name.
+fn file_name(title: &str) -> String {
+    let name: String = title
+        .chars()
+        .map(|c| {
+            if c == '/' || c == ':' || c == '\\' || c.is_control() {
+                ' '
+            } else {
+                c
+            }
+        })
+        .take(80)
+        .collect();
+    let name = name.trim().trim_start_matches('.').trim();
+    if name.is_empty() { "Untitled" } else { name }.to_string()
+}
+
+/// Save a book's word-for-word audio as one file per chapter and lesson, in a
+/// folder the learner picks. None when they close the dialog. These copies are
+/// not encrypted: they are for other players.
+#[tauri::command]
+pub(crate) async fn export_audiobook(
+    app: AppHandle,
+    state: State<'_, Shared>,
+    book_id: String,
+) -> CmdResult<Option<String>> {
+    if !cfg!(target_os = "macos") {
+        return Err("Saving audio as files works on a Mac only.".into());
+    }
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri_plugin_dialog::DialogExt;
+        let _one = busy()?;
+        let (title, mut mine) = {
+            let storage = state.storage()?;
+            let book = load(&storage, &book_id)?;
+            let mine = cached::<Narration>(&storage, NARRATION_KIND, |n| {
+                n.book_id == book_id && n.mode == NarrationMode::Exact
+            })?;
+            (gzre_teaching::clean_title(&book.title), mine)
+        };
+        if mine.is_empty() {
+            return Err("Make some word for word audio first.".into());
+        }
+        let Some(picked) = app.dialog().file().blocking_pick_folder() else {
+            return Ok(None);
+        };
+        // A new folder each time: nothing already there is written over.
+        let parent = picked.into_path().map_err(err)?;
+        let base = file_name(&format!("{title} audio"));
+        let folder = std::iter::once(parent.join(&base))
+            .chain((2..).map(|i| parent.join(format!("{base} {i}"))))
+            .find(|f| !f.exists())
+            .ok_or("No free folder name.")?;
+        std::fs::create_dir_all(&folder).map_err(|e| format!("The files weren't saved: {e}"))?;
+        mine.sort_by_key(|n| (n.chapter, !n.book, n.concept, n.read_first));
+        for n in &mine {
+            let name = if n.book {
+                format!("{:02} {}", n.chapter + 1, file_name(&n.title))
+            } else {
+                format!(
+                    "{:02}.{:02} {} (lesson{})",
+                    n.chapter + 1,
+                    n.concept + 1,
+                    file_name(&n.title),
+                    if n.read_first { ", read first" } else { "" }
+                )
+            };
+            let clips = n
+                .clips
+                .iter()
+                .map(|clip| {
+                    state
+                        .assets
+                        .read(&place(&clip.digest))
+                        .map_err(|_| "An audio file is missing. Make it again.".to_string())
+                })
+                .collect::<CmdResult<Vec<_>>>()?;
+            join(&clips, &folder.join(format!("{name}.m4a")), &tempdir()?.0)?;
+        }
+        Ok(Some(folder.display().to_string()))
     })
     .await
     .map_err(err)?
@@ -608,6 +946,7 @@ fn record(
     state: &Shared,
     voices: &Voices,
     script: Vec<Segment>,
+    compress: bool,
     progress: impl Fn(usize, usize),
 ) -> CmdResult<Vec<Clip>> {
     let (limit, mut space) = {
@@ -620,7 +959,7 @@ fn record(
     progress(0, total);
     let lines: Vec<(usize, Segment)> = script.into_iter().enumerate().collect();
     for group in lines.chunks(AT_ONCE) {
-        let read: Vec<CmdResult<Vec<u8>>> = std::thread::scope(|threads| {
+        let read: Vec<CmdResult<(u32, Vec<u8>)>> = std::thread::scope(|threads| {
             let started: Vec<_> = group
                 .iter()
                 .map(|(i, segment)| {
@@ -629,7 +968,16 @@ fn record(
                         .position(|(n, _)| *n == segment.speaker)
                         .unwrap_or(0);
                     let scratch = &scratch.0;
-                    threads.spawn(move || read_aloud(voices, person, &segment.text, scratch, *i))
+                    threads.spawn(move || {
+                        let wav = read_aloud(voices, person, &segment.text, scratch, *i)?;
+                        let ms = wav_ms(&wav).ok_or("The voice gave no audio.")?;
+                        let sound = if compress {
+                            smaller(wav, scratch, *i)?
+                        } else {
+                            wav
+                        };
+                        Ok((ms, sound))
+                    })
                 })
                 .collect();
             started
@@ -641,8 +989,7 @@ fn record(
                 .collect()
         });
         for ((_, segment), wav) in group.iter().zip(read) {
-            let wav = wav?;
-            let ms = wav_ms(&wav).ok_or("The voice gave no audio.")?;
+            let (ms, wav) = wav?;
             let digest = digest(&wav);
             let place = place(&digest);
             if !state.assets.good(&place) {
@@ -709,6 +1056,7 @@ mod tests {
             read_first: false,
             title: "Cost of war".into(),
             mode: NarrationMode::Exact,
+            book: false,
             lesson: String::new(),
             clips: digests
                 .iter()
@@ -796,6 +1144,34 @@ mod tests {
     }
 
     #[test]
+    fn book_text_loses_page_furniture() {
+        let pages = [
+            "THE ART OF WAR 1\nWar is vital to the state and can-\nnot be neglected.\n2",
+            "THE ART OF WAR 3\nIt is a matter of life and death.\n4",
+            "THE ART OF WAR 5\nA road to safety or to ruin.\n6",
+        ];
+        assert_eq!(
+            book_lines(&pages),
+            [
+                "War is vital to the state and cannot be neglected. It is a matter of life and death. A road to safety or to ruin."
+            ]
+        );
+        let long = "Word. ".repeat(1000);
+        let pieces = book_lines(&[&long]);
+        assert!(pieces.len() > 1 && pieces.iter().all(|p| p.len() <= PIECE + 8));
+        assert_eq!(pieces.join(" "), long.trim());
+    }
+
+    #[test]
+    fn joined_audio_is_a_wav_and_names_are_safe() {
+        let wav = wav_of(&[1, 2, 3, 4]).unwrap();
+        assert_eq!(wav_data(&wav), Some(&[1u8, 2, 3, 4][..]));
+        assert_eq!(wav_data(&wav[..45]), None);
+        assert_eq!(file_name("../a/b: c"), "a b  c");
+        assert_eq!(file_name(" . "), "Untitled");
+    }
+
+    #[test]
     fn wav_length_skips_other_chunks() {
         let mut wav = b"RIFF\0\0\0\0WAVEfmt ".to_vec();
         wav.extend(16u32.to_le_bytes());
@@ -830,6 +1206,12 @@ mod tests {
             let wav = read_aloud(&voices, person, "War costs silver.", &scratch.0, person).unwrap();
             assert!(wav_ms(&wav).unwrap() > 500);
             assert!(seen.insert(digest(&wav)), "each person sounds different");
+            // Compressed for a book, then two clips joined into a saved file.
+            let small = smaller(wav.clone(), &scratch.0, person).unwrap();
+            assert!(small.len() * 3 < wav.len() && &small[4..8] == b"ftyp");
+            let out = scratch.0.join("saved.m4a");
+            join(&[small.clone(), small.clone()], &out, &scratch.0).unwrap();
+            assert!(std::fs::metadata(&out).unwrap().len() as usize > small.len() * 3 / 2);
         }
     }
 }

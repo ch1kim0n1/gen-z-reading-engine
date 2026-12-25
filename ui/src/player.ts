@@ -21,6 +21,8 @@ let loaded = "";
 /** Counts requests, so a slow load never plays over a newer choice. */
 let turn = 0;
 let saved = 0;
+/** What plays after this one, when the learner is listening to a whole book. */
+let queue: Narration[] = [];
 let onFail: (e: unknown) => void = () => {};
 const watchers = new Set<() => void>();
 
@@ -46,6 +48,13 @@ function element(): HTMLAudioElement {
     if (!state.n) return;
     if (state.clip + 1 < state.n.clips.length) start(state.clip + 1, 0);
     else {
+      const i = queue.findIndex((n) => n.id === state.n?.id);
+      const next = i < 0 ? undefined : queue[i + 1];
+      if (next) {
+        player.load(next, queue);
+        start(0, 0);
+        return;
+      }
       // The end: the next press of play begins again.
       set({ playing: false, clip: 0, at: 0 });
       loaded = "";
@@ -94,13 +103,18 @@ export const player = {
     onFail = f;
   },
   /** Put a narration in the player at its saved place, paused. */
-  load(n: Narration) {
+  load(n: Narration, then: Narration[] = []) {
+    queue = then;
     turn++;
     audio?.pause();
     loaded = "";
     set({ n, clip: n.clip, at: n.seconds, playing: false, rate: voicePrefs().rate });
   },
   holds: (id: string) => state.n?.id === id,
+  /** What plays after the current one, if it is in the list. */
+  follow(list: Narration[]) {
+    if (list.some((n) => n.id === state.n?.id)) queue = list;
+  },
   /** A removed book takes its audio with it. */
   forgetBook(bookId: string) {
     if (state.n?.book_id === bookId) player.close();
