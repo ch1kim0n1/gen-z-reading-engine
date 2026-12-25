@@ -3,6 +3,13 @@
 Date: 2026-12-22. Phase: 0.8 started, A01 tester side and alpha stats built (#51), A02 study protocol accepted and study mode built (#52). Milestone 0.7 accepted on 2026-12-20 ("Accept 0.7"), open checks in #193. Milestones 0.1 to 0.3 and 0.5 to 0.7 signed off (gates #1, #2, #3, #5, #6 and #7 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
 
 
+## 2026-12-25. First-party license (#282)
+
+- The owner requested the Anthropic exclusion. [ADR 0026](adr/0026-mitnc-license.md) records MITNC-1.0. The four published beta tags keep AGPL-3.0-only.
+- On macOS 27.2.1 arm64, the changes in `98967bc` passed `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (353 passed, 13 ignored), `cargo build --workspace`, `npm --prefix ui ls` and `npm --prefix ui run build`. All exited 0.
+- `cargo deny --offline check licenses` exited 0 with an unused BSL-1.0 allowance. `cargo metadata --locked --offline --no-deps --format-version 1` showed LicenseRef-MITNC-1.0 on all 13 crates. `python3 -I scripts/third-party-notices.py` reproduced the same file twice (643 libraries, 328 license texts). Both exited 0.
+- Independent review found no source blockers. Chrome showed separate source and beta links in the footer at 390 and 1100 pixels. No desktop UI changed. No installer or release run. Resolve the native eSpeak NG license conflict in #57 before distributing a binary.
+
 ## 2026-12-25: beta 1.1.7 released
 
 - The owner reported that the update button in their installed 1.0.0-beta.1.1.6 installed 1.0.0-beta.1.1.7 ("Yes, updated"). First real use of the one-button update, on one Mac.
