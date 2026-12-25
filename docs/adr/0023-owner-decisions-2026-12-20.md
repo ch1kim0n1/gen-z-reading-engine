@@ -14,6 +14,8 @@ Several owner decisions blocked release, scope, visual acceptance and decision r
 
 All initial features stay in scope before public macOS 1.0. Windows, hosted services, mobile, publisher partnerships and marketplace or educator ecosystem work are tracked separately after 1.0. The current public beta scope is Apple silicon only. Intel Mac and Windows support are excluded from the current beta and tracked separately under #216.
 
+Changed on 2026-12-25: the owner made Windows part of the beta from 1.0.0-beta.1.1.8 (https://github.com/ch1kim0n1/gen-z-reading-engine/pull/295#issuecomment-8063228366). See ADR 0028. Intel Mac stays excluded.
+
 ### TOC-less import and essential additions (#66, O04 and O07)
 
 The TOC fallback in OPEN-DECISIONS.md is approved as written: keep the authoritative original TOC; let AI suggest boundaries only with user correction and approval. The proposed P0 essential additions in OPEN-DECISIONS.md are approved as the proposed scope for the listed product, knowledge, adaptive learning, multimedia, technical and discovery areas. Milestone assignment follows the existing roadmap and backlog order.

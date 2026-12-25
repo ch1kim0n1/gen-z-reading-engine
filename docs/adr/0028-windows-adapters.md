@@ -17,11 +17,11 @@ The desktop app still had macOS tools in several platform edges: voices and audi
 5. **Find Codex on the Windows PATH.** A `codex.exe` executable is used directly. For an npm installation, the app does not run `codex.cmd`. It finds `node_modules/@openai/codex/bin/codex.js` behind that batch file and runs it with `node.exe`, either beside the installation or from PATH. Windows already gives the app its PATH, so no login shell is started.
 6. **Use the `windows` crate at 0.61.3.** The direct Windows dependencies use the version already pinned in `Cargo.lock` and used by `gzre-ocr` and the Tauri stack, with only the features needed by speech, Media Foundation, file replacement, job objects and AppContainer isolation.
 
-7. **Bundle XCharter for reading text and headings.** The design uses Charter, which only macOS has. XCharter is an extension of Bitstream Charter under the same free license, and the style sheet already named it. A Mac finds its own Charter first and never loads these files.
+7. **Bundle XCharter for reading text and headings.** The design uses Charter, which only macOS has. XCharter is an extension of Bitstream Charter under the same free license, and the style sheet already named it. A Mac finds its own Charter first and never loads these files. Interface text uses Segoe UI on Windows, because the license of the San Francisco font does not allow it there.
 
 ## Limits
 
-- This is Windows x64 work. It does not cover Intel Mac. It does not change the scope recorded in ADR 0023: the current public beta is Apple silicon only, and Windows release scope is after 1.0.
+- This is Windows x64 work. It does not cover Intel Mac. The owner made Windows part of the public beta from 1.0.0-beta.1.1.8, which changes the scope recorded in ADR 0023.
 - The file boundary is weaker than on a Mac in one way. The Mac profile denies all of `/Users`. An AppContainer can still open a file whose own access list names all app packages, wherever it is. Windows puts such entries on its own folders and on Program Files, rarely on a person's files.
 - Folder entries are not flushed after a rename, as `gzre-assets` already did on Windows. The order of renames then rests on the journal of NTFS.
 - The AppContainer profile and its access entries can remain on the machine. They name only the app container, the program and `pdfium.dll`.
@@ -45,4 +45,4 @@ Remove the Windows-only branches and direct `windows` dependencies. macOS keeps 
 
 ## Owner approval evidence
 
-On 2026-12-25 the owner wrote on pull request #289: "I approve ADR 0028, including the XCharter font" (https://github.com/ch1kim0n1/gen-z-reading-engine/pull/289#issuecomment-8063122450).
+On 2026-12-25 the owner wrote on pull request #289: "I approve ADR 0028, including the XCharter font" (https://github.com/ch1kim0n1/gen-z-reading-engine/pull/289#issuecomment-8063122450). The same day the owner wrote on pull request #295: "I approve Windows being part of the 1.1.8 beta, and Segoe UI for the interface text on Windows." (https://github.com/ch1kim0n1/gen-z-reading-engine/pull/295#issuecomment-8063228366).
