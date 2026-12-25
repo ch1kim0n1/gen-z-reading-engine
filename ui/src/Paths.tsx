@@ -1,3 +1,4 @@
+import Help from "./Help";
 import Start from "./Start";
 import {
   ArrowDown,
@@ -121,7 +122,7 @@ export function Paths({
   return (
     <div className="page paths">
       <div className="hero">
-        <h1>Learning paths</h1>
+        <h1>Learning paths <Help of="paths" /></h1>
         <p>Say what you want to be able to do. The path picks concepts from your mapped chapters and puts what each one needs first.</p>
       </div>
 

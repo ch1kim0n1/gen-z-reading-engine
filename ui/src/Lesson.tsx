@@ -1,3 +1,4 @@
+import Help from "./Help";
 import { play } from "./sound";
 import { Balance, Describe, Dial, Equation, Plot, Scene } from "./Figures";
 import {
@@ -2335,7 +2336,7 @@ function ExplainBack({
   return (
     <div className="card explain-back">
       <div className="kicker">Explain it back</div>
-      <h3 className="block-title">Say it in your own words</h3>
+      <h3 className="block-title">Say it in your own words <Help of="explain" /></h3>
       <p className="muted">
         Two or three sentences, as if telling a friend. The AI compares it with
         the chapter and shows what you missed.
@@ -2634,7 +2635,7 @@ function CheckUnderstanding({
   const kind = { explain: "Explain", apply: "Apply it", scenario: "Scenario" };
   return (
     <div className="card mastery-check">
-      <div className="kicker">Check your understanding (optional)</div>
+      <div className="kicker">Check your understanding (optional) <Help of="check" /></div>
       {view && (
         <p className={`mastery-state ${view.state}`}>
           <strong>{MASTERY_LABEL[view.state]}</strong>
