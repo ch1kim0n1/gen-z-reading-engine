@@ -1198,6 +1198,7 @@ mark.cited { background: hsl(var(--hue) 100% 64% / 0.28); color: inherit; border
 
 /* What an empty page needs first. */
 .start-steps { max-width: 560px; padding: var(--size-24); margin: var(--size-16) 0; }
+.empty + .start-steps { margin-inline: auto; }
 .start-steps ol { margin: var(--size-12) 0 var(--size-16); padding-left: var(--size-24); display: grid; gap: var(--size-8); }
 .start-steps li.done { color: var(--fg-2); }
 .start-steps li svg { margin-left: var(--size-8); vertical-align: -2px; color: var(--good, #34c759); }
