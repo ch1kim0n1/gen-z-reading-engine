@@ -1,4 +1,4 @@
-//! The parser's sandbox on Windows (ADR 0027), for what `sandbox-exec` does on
+//! The parser's sandbox on Windows (ADR 0028), for what `sandbox-exec` does on
 //! a Mac. The child runs in an app container without any capability: no network,
 //! and only files that Windows shows to every app container, plus the program
 //! and the PDF library. A job object ends it with the app, caps its memory and

@@ -32,20 +32,20 @@ jobs:
           echo "PERL=C:/Strawberry/perl/bin/perl.exe" >> "$GITHUB_ENV"
       - name: Fetch pinned pdfium
         run: ./scripts/fetch-pdfium.sh
-      - name: Fetch pinned sherpa-onnx
-        if: runner.os == 'Windows'
+      - name: Fetch pinned speech libraries
         run: |
           ./scripts/fetch-sherpa.sh
-          # A cached build may hold a library downloaded without the check.
           rm -rf target/sherpa-onnx-prebuilt
-          cargo clean -p sherpa-onnx-sys
-          ARCHIVE_DIR="$(cygpath -m "$PWD/vendor/sherpa")"
-          echo "SHERPA_ONNX_ARCHIVE_DIR=$ARCHIVE_DIR" >> "$GITHUB_ENV"
+          cargo clean --release -p sherpa-onnx-sys
+          echo "SHERPA_ONNX_ARCHIVE_DIR=${GITHUB_WORKSPACE}/vendor/sherpa" >> "$GITHUB_ENV"
       - name: Install UI dependencies
         run: npm --prefix ui ci
       - name: Build installers
         working-directory: crates/desktop
         run: ../../ui/node_modules/.bin/tauri build
+      - name: Verify linked voice libraries
+        if: runner.os == 'macOS'
+        run: ./scripts/check-voice-link.sh "target/release/bundle/macos/Gen Z Reading Engine.app/Contents/MacOS/gzre-desktop"
       - name: Check pdfium is inside the bundle
         run: |
           if [ "$RUNNER_OS" = "macOS" ]; then

@@ -39,3 +39,5 @@ jobs:
         run: cargo test --workspace
       - name: Build
         run: cargo build --workspace --locked
+      - name: Verify linked voice libraries
+        run: ./scripts/check-voice-link.sh target/debug/gzre-desktop

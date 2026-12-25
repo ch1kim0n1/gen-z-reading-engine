@@ -11,18 +11,15 @@ import subprocess
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 NAMES = ("LICENSE", "LICENCE", "COPYING", "NOTICE", "UNLICENSE", "COPYRIGHT")
 # Libraries inside the prebuilt sherpa-onnx archive, which carries no license files of its own.
-# The two commits are in its cmake folder; check them when the version changes.
-VOICE_VERSION = "1.13.8"
-VOICE = """The voice features link a prebuilt sherpa-onnx library. It contains:
-  sherpa-onnx, kaldi-native-fbank, kaldi-decoder, kaldifst, OpenFst, simple-sentencepiece: Apache-2.0, https://github.com/k2-fsa/sherpa-onnx
-  ONNX Runtime: MIT, Copyright (c) Microsoft Corporation, https://github.com/microsoft/onnxruntime
-  espeak-ng: GPL-3.0-or-later, https://github.com/espeak-ng/espeak-ng
-  piper-phonemize: MIT, Copyright (c) 2023 Michael Hansen, https://github.com/rhasspy/piper-phonemize
-The GPL-3.0 text is below. The source that sherpa-onnx VERSION builds from:
+VOICE_VERSION = "2.0.4"
+VOICE = """Local speech uses sherpa-onnx VERSION.
+  sherpa-onnx, kaldi-native-fbank, kaldi-native-io, kaldi-hmm-gmm, kaldi-decoder, kaldifst, OpenFst, simple-sentencepiece: Apache-2.0
   https://github.com/k2-fsa/sherpa-onnx/tree/vVERSION
-  https://github.com/csukuangfj/espeak-ng/tree/ed530aa113046142eb5115cf2fc9157854d0ffe1
-  https://github.com/csukuangfj/piper-phonemize/tree/f3ff95afc03640bc1399e113e83361192a2fafb4
-Source of this app: https://github.com/ch1kim0n1/gen-z-reading-engine
+  ONNX Runtime: MIT, https://github.com/microsoft/onnxruntime
+  Kiss FFT: BSD-3-Clause, https://github.com/mborgerding/kissfft
+  utf8proc: MIT and Unicode data terms, https://github.com/JuliaStrings/utf8proc
+  English pronunciation uses text-to-phonemes and the CMU Pronouncing Dictionary. See their notices below.
+Voice models downloaded separately keep their publishers' terms.
 """
 
 
@@ -79,7 +76,10 @@ def main():
     assert any(name == f"sherpa-onnx-sys {VOICE_VERSION}" for name, *_ in entries), "sherpa-onnx changed: check VOICE"
     out += ["", "Voice", "", VOICE.replace("VERSION", VOICE_VERSION), "Font", "", FONT, "", "PDF rendering", ""]
     shared.setdefault((ROOT / "ui/src/fonts/LICENSE.txt").read_text().strip(), []).append("XCharter")
-    shared.setdefault((ROOT / "scripts/licenses/GPL-3.0.txt").read_text().strip(), []).append("espeak-ng (GPL-3.0-or-later)")
+    # Upstream versions from Sherpa's cmake files for the pinned native build.
+    for name in ("onnxruntime", "kissfft", "utf8proc"):
+        notice = (ROOT / "scripts/licenses" / f"{name}.txt").read_text().strip()
+        shared.setdefault(notice, []).append(name)
     pdfium = ROOT / "vendor/pdfium/licenses"
     for f in sorted(pdfium.iterdir()):
         shared.setdefault(f.read_text(errors="replace").strip(), []).append(f"pdfium ({f.stem})")
@@ -87,7 +87,7 @@ def main():
     for text, users in shared.items():
         out += ["", "=" * 80, "Used by: " + ", ".join(users), "=" * 80, "", text]
     result = "\n".join(out) + "\n"
-    for must in ("ZETETIC", "espeak-ng", "PDFium"):
+    for must in ("ZETETIC", "Carnegie Mellon University", "Mark Borgerding", "Public Software Group", "PDFium"):
         assert must in result, f"no license for {must}"
     (ROOT / "THIRD-PARTY-NOTICES.txt").write_text(result)
     print(f"{len(entries)} libraries, {len(shared)} license texts")

@@ -77,6 +77,7 @@ turns it off, and that updates are still installed by hand.
 ```sh
 ./scripts/fetch-pdfium.sh            # macOS arm64 or Windows x64 (Git Bash)
 ./scripts/fetch-sherpa.sh            # the same systems; Windows from Git Bash
+export SHERPA_ONNX_ARCHIVE_DIR="$PWD/vendor/sherpa"
 npm --prefix ui ci
 cd crates/desktop && ../../ui/node_modules/.bin/tauri build
 ```
@@ -87,6 +88,8 @@ checked copy, set `SHERPA_ONNX_ARCHIVE_DIR` to `<checkout>/vendor/sherpa` after
 Bash `/c/` form. Delete `sherpa-onnx-prebuilt` under the target directory and
 run `cargo clean -p sherpa-onnx-sys` once. `scripts/release-macos.sh` does all
 of this on a Mac.
+
+For a local macOS bundle, run `./scripts/check-voice-link.sh "target/release/bundle/macos/Gen Z Reading Engine.app/Contents/MacOS/gzre-desktop"` from the repository root. The check looks for synthesis and recognition symbols and rejects eSpeak NG or piper-phonemize. [ADR 0027](adr/0027-local-speech.md) explains the pronunciation inputs.
 
 A release build run outside its bundle needs `GZRE_PDFIUM_PATH`; only debug builds
 look in `vendor/pdfium`. The same holds for `cargo test --release`.

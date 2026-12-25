@@ -4,7 +4,7 @@
 //! The two versions change places in one step, so there is always a whole app
 //! where the learner keeps it. Windows can't do that with folders: there the
 //! files change places one by one, the program last, and a step that fails takes
-//! back the ones before it (ADR 0027). Going back is the same again. All of it is
+//! back the ones before it (ADR 0028). Going back is the same again. All of it is
 //! off in a build without `GZRE_UPDATE_KEY`.
 
 use std::fs::{self, File};

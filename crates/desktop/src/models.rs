@@ -88,7 +88,7 @@ pub const CATALOG: &[Model] = &[
     Model { id: "parakeet-tdt-v2", license: "CC BY 4.0, from NVIDIA", kind: "stt", name: "Parakeet TDT 0.6B", by: "NVIDIA", languages: "English",
         blurb: "The most accurate here. Largest download, needs a decent computer.", quality: 5, speed: 3,
         download: 460 * MB, ram_gb: 0, url: sherpa!("asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2"),
-        sha256: "6fc4426b54aa549a0019b8a75b8dea59164e71790a37ac56a045ad57f915f714" },
+        sha256: "381a776f53fb80ae6153984e6327a65802b43bcc58f1e157a1a3dddcf7fe327c" },
 
     Model { id: "kitten-nano", license: "Apache-2.0", kind: "tts", name: "KittenTTS Nano", by: "KittenML", languages: "English, 8 voices",
         blurb: "Tiny and fast. A little robotic.", quality: 3, speed: 5,
@@ -178,6 +178,11 @@ fn models_dir(state: &Shared) -> PathBuf {
 /// The search model, when downloaded.
 pub fn embed_path(models: &Path) -> Option<PathBuf> {
     Some(llm_path(models, "nomic-embed")).filter(|p| p.is_file())
+}
+
+#[cfg(test)]
+pub(crate) fn model_ids(kind: &str) -> impl Iterator<Item = &'static str> {
+    CATALOG.iter().filter(move |m| m.kind == kind).map(|m| m.id)
 }
 
 /// The kind ("stt", "tts", "llm" or "embed") of a catalog model id.
@@ -437,7 +442,12 @@ fn install(emit: &Emit, model: &Model, report: &str, dir: &Path, staging: &Path)
         unpack.clone()
     } else {
         // ponytail: the system's tar; a Rust tar/zip crate if some system lacks it.
-        let status = tar()
+        let mut unpacker = tar();
+        if model.kind == "tts" {
+            // Older archives also carry unused pronunciation data for Sherpa 1.
+            unpacker.arg("--exclude=*/espeak-ng-data");
+        }
+        let status = unpacker
             .arg("-xf")
             .arg(&archive)
             .arg("-C")

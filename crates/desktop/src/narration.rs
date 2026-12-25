@@ -1270,6 +1270,39 @@ mod tests {
         assert_eq!(wav_ms(b"not audio"), None);
     }
 
+    #[test]
+    #[cfg(any(target_os = "macos", windows))]
+    #[ignore = "needs kokoro-en in GZRE_MODELS_DIR"]
+    fn kokoro_narration_and_audiobook_export() {
+        let root = PathBuf::from(std::env::var_os("GZRE_MODELS_DIR").unwrap());
+        let voices = Voices::Model {
+            id: "kokoro-en".into(),
+            dir: root.join("kokoro-en"),
+            first: 10,
+        };
+        let scratch = tempdir().unwrap();
+        let mut clips = Vec::new();
+        let mut seen = HashSet::new();
+        for person in 0..3 {
+            let wav = read_aloud(
+                &voices,
+                person,
+                "The reader learns one idea at a time.",
+                &scratch.0,
+                person,
+            )
+            .unwrap();
+            assert!(wav_ms(&wav).unwrap() > 500);
+            assert!(seen.insert(digest(&wav)));
+            clips.push(smaller(wav, &scratch.0, person).unwrap());
+        }
+        let out = scratch.0.join("saved.m4a");
+        join(&clips, &out, &scratch.0).unwrap();
+        let saved = std::fs::read(out).unwrap();
+        assert_eq!(&saved[4..8], b"ftyp");
+        assert!(saved.len() > clips[0].len() * 2);
+    }
+
     #[cfg(windows)]
     #[test]
     fn a_voice_picked_in_the_page_is_found_in_windows() {

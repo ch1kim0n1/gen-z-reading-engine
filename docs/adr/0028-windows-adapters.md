@@ -1,4 +1,4 @@
-# ADR 0027: Windows adapters
+# ADR 0028: Windows adapters
 
 Date: 2026-12-25
 Status: Proposed. Owner approval pending.
