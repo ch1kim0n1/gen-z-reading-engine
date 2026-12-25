@@ -1,3 +1,4 @@
+import Help from "./Help";
 import Start from "./Start";
 import { BookOpen, Pencil, Scissors, Sparkles, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
@@ -107,7 +108,7 @@ export default function Across({ onLibrary,
     <div className="page across">
       <div className="hero hero-row">
         <div>
-          <h1>Across your books</h1>
+          <h1>Across your books <Help of="across" /></h1>
           <p>Ideas your books share, and where they agree or disagree. Each book keeps its own take.</p>
         </div>
         <div className="hero-actions">
