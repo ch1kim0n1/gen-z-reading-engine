@@ -1,4 +1,4 @@
-//! The parser's sandbox on Windows (ADR 0026), for what `sandbox-exec` does on
+//! The parser's sandbox on Windows (ADR 0027), for what `sandbox-exec` does on
 //! a Mac. The child runs in an app container without any capability: no network,
 //! and only files that Windows shows to every app container, plus the program
 //! and the PDF library. A job object ends it with the app, caps its memory and
@@ -12,6 +12,7 @@ use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::os::windows::process::ExitStatusExt;
 use std::path::Path;
 use std::process::{Command, ExitStatus};
+use std::sync::{Mutex, PoisonError};
 
 use windows::Win32::Foundation::{
     HANDLE, HANDLE_FLAG_INHERIT, HLOCAL, LocalFree, SetHandleInformation, WAIT_OBJECT_0,
@@ -45,13 +46,22 @@ struct Sid(PSID);
 impl Sid {
     fn new() -> io::Result<Self> {
         let name = HSTRING::from(NAME);
-        // Windows wants to know a container before it starts anything in it. It
-        // remembers it, so all but the first time this says it is there already.
+        // Windows wants to know a container before it starts anything in it, and
+        // remembers it. Asked twice at once, it takes the container away for a
+        // moment and a child starting then fails, so this asks once, one at a time.
+        static KNOWN: Mutex<bool> = Mutex::new(false);
+        let mut known = KNOWN.lock().unwrap_or_else(PoisonError::into_inner);
         // SAFETY: the names live through the calls; `drop` frees the answer.
-        Ok(Self(unsafe {
-            CreateAppContainerProfile(&name, &name, &name, None)
-                .or_else(|_| DeriveAppContainerSidFromAppContainerName(&name))?
-        }))
+        let sid = Self(unsafe {
+            if *known {
+                DeriveAppContainerSidFromAppContainerName(&name)?
+            } else {
+                CreateAppContainerProfile(&name, &name, &name, None)
+                    .or_else(|_| DeriveAppContainerSidFromAppContainerName(&name))?
+            }
+        });
+        *known = true;
+        Ok(sid)
     }
 }
 

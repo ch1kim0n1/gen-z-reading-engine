@@ -2,6 +2,8 @@
 
 One row per decision. Rows 1 to 134 are docs/DECISIONS.md, UX01 to UX24 are docs/UI-UX-DESIGN.md, VD01 is docs/VISUAL-DIRECTION.md. Method and ranked gaps: [README.md](README.md).
 
+This table records the original audit. [ADR 0026](../../adr/0026-mitnc-license.md) supersedes its license findings for 111, 113, 114 and 115.
+
 Test names mean the test was read, not run.
 
 | ID | Decision (short) | Status | Evidence | Gap and cover |

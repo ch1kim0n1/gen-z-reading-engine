@@ -122,6 +122,8 @@ Baseline: 2026-12-13. All numbered entries below are confirmed user selections, 
 109. Local structured logs and optional anonymized crash reports.
 110. Storage dashboard, quotas, selective cleanup and important asset protection.
 
+The owner changed the license on 2026-12-25. [ADR 0026](adr/0026-mitnc-license.md) replaces the open source and copyleft terms in 111, 113, 114 and 115 with MITNC-1.0. The original decisions follow for reference.
+
 ## Round 6 — Strategy (111–134)
 111. Independent personal open-source project, separate from Affective.
 112. Genuinely useful personal tool first; broader adoption second.

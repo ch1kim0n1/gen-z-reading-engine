@@ -492,6 +492,19 @@ mod windows_tests {
     }
 
     #[test]
+    fn children_that_start_together_all_run() {
+        std::thread::scope(|s| {
+            for _ in 0..8 {
+                s.spawn(|| {
+                    for _ in 0..5 {
+                        run(child(&["runs"]), b"", b"", bounds(20_000)).unwrap();
+                    }
+                });
+            }
+        });
+    }
+
+    #[test]
     fn the_sandbox_writes_nothing_reads_no_home_file_and_has_no_network() {
         let home = PathBuf::from(std::env::var_os("USERPROFILE").unwrap());
         let secret = home.join(format!(".gzre-sandbox-check-{}", std::process::id()));

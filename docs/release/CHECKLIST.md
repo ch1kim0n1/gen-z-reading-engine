@@ -4,6 +4,8 @@ Date: 2026-12-20. Use this with `docs/release/SIGNING.md` before publishing a ma
 
 ## Build inputs
 
+- [ ] Before distributing any new binary, resolve the GPL eSpeak NG conflict in the linked voice library and record the result in #57. See [ADR 0026](../adr/0026-mitnc-license.md).
+
 - [ ] Owner supplies or installs the Developer ID Application identity.
 - [ ] Owner stores the notarization profile with `xcrun notarytool store-credentials`.
 - [ ] Owner generates the production update key and keeps the private key outside the repository.

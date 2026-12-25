@@ -6,7 +6,7 @@ The 134 selections in DECISIONS.md are approved. Items below are proposals/engin
 | ID | Question | Proposed approach |
 |---|---|---|
 | O01 | Final project/product name | Repository slug gen-z-reading-engine; consumer name not chosen |
-| O02 | Exact copyleft license | Resolved 2026-12-19: AGPL-3.0, [ADR 0015](adr/0015-agpl-license.md) |
+| O02 | Project license | MITNC-1.0 from 2026-12-25 under [ADR 0026](adr/0026-mitnc-license.md). Earlier betas retain AGPL-3.0-only. |
 | O03 | Public release boundary | Resolved 2026-12-20: all initial features before public macOS 1.0; Windows, hosted, mobile, publisher partnerships and marketplace or educator ecosystem tracked separately after 1.0. Current public beta scope is Apple silicon only. Decided 2026-12-19: v1.0.0-beta.1 for macOS as a pre-release first. Mobile decided 2026-12-16: post-MVP companion with desktop sync (X01, #122) |
 | O04 | TOC absent/unreadable | Resolved 2026-12-20: authoritative original TOC; AI suggests boundaries only with user correction/approval |
 | O05 | UI/storage/inference libraries | Benchmark candidates before committing |

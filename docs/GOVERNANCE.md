@@ -1,7 +1,9 @@
-# Open source, distribution and ecosystem
+# Licensing, distribution and ecosystem
 
 ## Ownership and license
-Independent personal project, not Affective. All application code including intelligence engines open source. Copyleft requirement for distributed derivatives confirmed; the license is AGPL-3.0 since 2026-12-19 ([ADR 0015](adr/0015-agpl-license.md)). New dependencies, native libraries and models must be compatible with it; app stores need their own review. Code license does not grant rights over imported books, generated assets or model weights. Record licenses in manifests and audit dependencies. No private information or copyrighted sample books in public repo.
+This personal project is independent of Affective. The first-party code, including the intelligence engines, is available under [MITNC-1.0](../LICENSE). [ADR 0026](adr/0026-mitnc-license.md) covers the change from AGPL and the unresolved voice library restriction.
+
+Record and audit the licenses of dependencies, native libraries and models before distribution. Review app store terms separately. Books, generated assets and model weights keep their own terms. Keep private information and copyrighted sample books out of the public repository.
 
 ## Sustainability
 Core free, no mandatory account/subscription. Optional paid convenience: managed inference, hosted compute, encrypted sync/backups and services, authorized ebooks. Do not artificially lock core capabilities. Hosted service eventual; self-host option and portability remain. Paid tier prices and commercial terms not chosen.

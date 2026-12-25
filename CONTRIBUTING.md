@@ -26,6 +26,6 @@ npm --prefix ui run build
 cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
 ```
 
-Say what you ran and what you did not. Use only books you are allowed to share in tests and screenshots. Contributions are under AGPL-3.0, like the rest of the project.
+Say what you ran and what you did not. Use only books you are allowed to share in tests and screenshots. By submitting a contribution, you agree to license it under [MIT + NO CLAUDE (MITNC-1.0)](LICENSE).
 
 [rules.md](rules.md) has the engineering rules and [docs/writing-requirements.md](docs/writing-requirements.md) the writing rules.

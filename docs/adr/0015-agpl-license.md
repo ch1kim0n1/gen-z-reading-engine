@@ -4,6 +4,8 @@ Date: 2026-12-19
 Status: Accepted by the owner on 2026-12-19 (answer "AGPL-3.0" to the question which license the first release carries).
 Related: issue #64 (DEC01), open decision O02, GOVERNANCE.md
 
+[ADR 0026](0026-mitnc-license.md) supersedes this decision for current source as of 2026-12-25.
+
 ## Problem
 
 The repository was public without a license, so nobody could legally reuse the code. The owner had approved copyleft and left the exact license open.
