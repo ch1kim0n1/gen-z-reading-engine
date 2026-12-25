@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Reading Engine for Mac</title>
-<meta name="description" content="A Mac app that turns the chapters of a nonfiction book into short lessons, with quotes you can check against the page.">
+<title>Reading Engine for Mac and Windows</title>
+<meta name="description" content="An app for Mac and Windows that turns the chapters of a nonfiction book into short lessons, with quotes you can check against the page.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
 /* Night Chart, the app's own design system: docs/design/DESIGN-SYSTEM.md. */
@@ -51,6 +51,12 @@ h1 { max-width: 17ch; font-size: clamp(38px, 6vw, 64px); line-height: 1.08; }
 .btn.main { border-color: transparent; background: var(--star); color: var(--n1); }
 .btn.main:hover { background: var(--star-hi); }
 .say .btn.main { margin-top: 24px; }
+
+/* Mac or Windows: only with JavaScript, which can hide the other system's steps. */
+.systems { display: none; }
+.js .systems { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 20px; }
+.systems [aria-pressed="true"] { border-color: var(--star); color: var(--star-ink); }
+.systems p { flex-basis: 100%; font-size: 15px; line-height: 22px; }
 
 .js .install { gap: 0; }
 .js .step[hidden] { display: none; }
@@ -144,14 +150,18 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; padding-block: 24p
   </div>
 
   <section class="wrap install" aria-label="Install the app">
+    <div class="systems" role="group" aria-label="Your computer">
+      <button class="btn" type="button" data-for="mac">Mac</button>
+      <button class="btn" type="button" data-for="win">Windows</button>
+      <p id="other" hidden>This looks like a different system. The app runs on a Mac or a Windows 11 computer.</p>
+    </div>
     <ol class="rail" aria-label="Steps"></ol>
 
-    <div class="step" data-name="Download">
+    <div class="step" data-os="mac" data-name="Download">
       <div class="say">
         <h2 tabindex="-1">Download the beta for Mac</h2>
         <p>For a Mac with Apple silicon (M1 or later) and macOS 13.3 or later.</p>
-        <p class="small" id="other" hidden>This looks like a different system. The installer only works on a Mac.</p>
-        <a class="btn main" id="get" href="https://github.com/ch1kim0n1/gen-z-reading-engine/releases/download/v1.0.0-beta.1.1.8/Reading-Engine-1.0.0-beta.1.1.8-mac-arm64.dmg">Download version 1.0.0 beta 1.1.8</a>
+        <a class="btn main get" href="https://github.com/ch1kim0n1/gen-z-reading-engine/releases/download/v1.0.0-beta.1.1.8/Reading-Engine-1.0.0-beta.1.1.8-mac-arm64.dmg">Download version 1.0.0 beta 1.1.8</a>
         <p class="small">About 21 MB</p>
         <details>
           <summary>Check the file</summary>
@@ -171,7 +181,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; padding-block: 24p
       </div>
     </div>
 
-    <div class="step" data-name="Install">
+    <div class="step" data-os="mac" data-name="Install">
       <div class="say">
         <h2 tabindex="-1">Drag it onto Applications</h2>
         <p>Open the file you downloaded. A window shows the app next to the Applications folder. Drag the app onto the folder, then close the window.</p>
@@ -190,7 +200,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; padding-block: 24p
       </div>
     </div>
 
-    <div class="step" data-name="Allow">
+    <div class="step" data-os="mac" data-name="Allow">
       <div class="say">
         <h2 tabindex="-1">Allow it once</h2>
         <p>In Applications, open Gen Z Reading Engine. macOS blocks it, because this beta has no paid Apple certificate and Apple has not checked it. Press Done or Cancel.</p>
@@ -218,11 +228,83 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; padding-block: 24p
       </div>
     </div>
 
+    <div class="step" data-os="win" data-name="Download">
+      <div class="say">
+        <h2 tabindex="-1">Download the beta for Windows</h2>
+        <p>For Windows 11 on a 64-bit Intel or AMD computer.</p>
+        <a class="btn main get" href="https://github.com/ch1kim0n1/gen-z-reading-engine/releases/download/v1.0.0-beta.1.1.8/Reading-Engine-1.0.0-beta.1.1.8-windows-x64-setup.exe">Download version 1.0.0 beta 1.1.8</a>
+        <p class="small">About 17 MB</p>
+        <details>
+          <summary>Check the file</summary>
+          <p>In PowerShell, run this. The result must match <a href="https://github.com/ch1kim0n1/gen-z-reading-engine/releases/download/v1.0.0-beta.1.1.8/Reading-Engine-1.0.0-beta.1.1.8-windows-x64-setup.exe.sha256">the published checksum</a>. Capital and small letters do not matter.</p>
+          <code>Get-FileHash "$HOME\Downloads\Reading-Engine-1.0.0-beta.1.1.8-windows-x64-setup.exe"</code>
+        </details>
+        <div class="move"></div>
+      </div>
+      <div class="show" aria-hidden="true">
+        <svg viewBox="0 0 560 440">
+          <ellipse class="line orbit" pathLength="1" cx="280" cy="196" rx="206" ry="74" transform="rotate(-22 280 196)"/>
+          <g class="gold"><circle cx="472" cy="118" r="5"/></g>
+          <g fill="#b9bec7" opacity=".7"><circle cx="92" cy="90" r="2"/><circle cx="196" cy="50" r="3"/><circle cx="420" cy="52" r="2"/><circle cx="500" cy="240" r="3"/><circle cx="70" cy="320" r="2.5"/></g>
+          <g class="drop"><image href="icon.svg" x="205" y="140" width="150" height="150"/></g>
+          <path class="line" d="M170 330h220"/><text x="280" y="358" text-anchor="middle">Downloads</text>
+        </svg>
+      </div>
+    </div>
+
+    <div class="step" data-os="win" data-name="Allow">
+      <div class="say">
+        <h2 tabindex="-1">Allow it once</h2>
+        <p>Open the file you downloaded. Windows may show “Windows protected your PC”, because this beta has no paid signing certificate.</p>
+        <p>Press More info, then Run anyway.</p>
+        <p class="small">Do this only for a file you got from this project's GitHub page. You can also read the code and build the app yourself.</p>
+        <div class="move"></div>
+      </div>
+      <div class="show" aria-hidden="true">
+        <svg viewBox="0 0 560 440">
+          <g class="first">
+            <rect class="panel" x="90" y="90" width="380" height="260" rx="8"/>
+            <text class="strong" x="118" y="136" style="font-size:19px">Windows protected your PC</text>
+            <text x="118" y="176">The app was not started.</text><text x="118" y="206" style="fill:#f2cc7e;text-decoration:underline">More info</text>
+            <rect class="key" x="342" y="296" width="100" height="32" rx="4"/><text class="name" x="392" y="317" text-anchor="middle">Don't run</text>
+          </g>
+          <g class="open">
+            <rect class="panel" x="90" y="90" width="380" height="260" rx="8"/>
+            <text class="strong" x="118" y="136" style="font-size:19px">Windows protected your PC</text>
+            <text x="118" y="176">The app was not started.</text>
+            <text x="118" y="214">Publisher: Unknown publisher</text>
+            <rect class="gold press" x="222" y="294" width="110" height="36" rx="4"/><text x="277" y="317" text-anchor="middle" style="fill:#0c1421;font-weight:600">Run anyway</text>
+            <rect class="key" x="342" y="294" width="100" height="36" rx="4"/><text class="name" x="392" y="317" text-anchor="middle">Don't run</text>
+          </g>
+        </svg>
+      </div>
+    </div>
+
+    <div class="step" data-os="win" data-name="Install">
+      <div class="say">
+        <h2 tabindex="-1">Follow the installer</h2>
+        <p>Press Next through the steps, then Finish. It installs for your user account only.</p>
+        <p class="small">Already have an older copy? Quit it first. Your library is stored apart from the app and stays as it is.</p>
+        <div class="move"></div>
+      </div>
+      <div class="show" aria-hidden="true">
+        <svg viewBox="0 0 560 440">
+          <rect class="panel" x="70" y="80" width="420" height="280" rx="8"/><path class="line" d="M70 114h420M70 304h420" style="stroke:#3d4553"/>
+          <text x="88" y="102">Gen Z Reading Engine Setup</text><path d="M462 92l10 10m0-10l-10 10" style="stroke:#b9bec7;stroke-width:1.5"/>
+          <g class="drop"><image href="icon.svg" x="98" y="152" width="104" height="104"/></g>
+          <text class="strong" x="228" y="178" style="font-size:17px">Ready to install</text>
+          <g class="text"><rect x="228" y="198" width="220" height="8" rx="4"/><rect x="228" y="218" width="180" height="8" rx="4"/><rect x="228" y="238" width="204" height="8" rx="4"/></g>
+          <rect class="gold press" x="282" y="316" width="90" height="32" rx="4"/><text x="327" y="337" text-anchor="middle" style="fill:#0c1421;font-weight:600">Next</text>
+          <rect class="key" x="382" y="316" width="90" height="32" rx="4"/><text class="name" x="427" y="337" text-anchor="middle">Cancel</text>
+        </svg>
+      </div>
+    </div>
+
     <div class="step" data-name="Start reading">
       <div class="say">
         <h2 tabindex="-1">Add your first book</h2>
         <p>A short guide opens the first time. It shows how a chapter becomes lessons and lets you choose where the AI runs.</p>
-        <p>On your Mac it is free and private, after one model download. A cloud provider is faster and clearer: you use your own API key and pay the provider. Without any AI you can still read your books.</p>
+        <p>On your computer it is free and private, after one model download. A cloud provider is faster and clearer: you use your own API key and pay the provider. Without any AI you can still read your books.</p>
         <p class="small">No book at hand? <a href="https://www.gutenberg.org/">Project Gutenberg</a> has free ones as EPUB.</p>
         <div class="move"></div>
       </div>
@@ -262,15 +344,15 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; padding-block: 24p
     <section class="facts" aria-label="Before you install">
       <div>
         <h2>What it needs</h2>
-        <ul><li>A Mac with Apple silicon, macOS 13.3 or later.</li><li>Books as PDF or EPUB without copy protection.</li><li>For AI on your Mac: 8 GB of memory and a 2.3 GB download for the smallest model. 16 GB or more gives better lessons.</li></ul>
+        <ul><li>A Mac with Apple silicon and macOS 13.3 or later, or a 64-bit Intel or AMD computer with Windows 11.</li><li>Books as PDF or EPUB without copy protection.</li><li>For AI on your computer: 8 GB of memory and a 2.3 GB download for the smallest model. 16 GB or more gives better lessons.</li></ul>
       </div>
       <div>
-        <h2>What leaves your Mac</h2>
+        <h2>What leaves your computer</h2>
         <ul><li>The app asks GitHub for new versions at the start and every 6 hours, until you turn that off in Settings, Internet.</li><li>Downloading a model contacts GitHub and Hugging Face.</li><li>With a cloud provider: text from your book, your learning profile and what you write.</li><li>Drawing comics or lesson pictures sends the scene to OpenAI, through your ChatGPT plan or API key.</li><li>The app sends no usage data.</li></ul>
       </div>
       <div>
         <h2>What to expect from a beta</h2>
-        <ul><li>Later versions can be installed from inside the app, when you press the update button.</li><li>There has been no outside security audit.</li><li>AI can get things wrong. Quotes are matched against the book; explanations are not.</li><li>Keep a backup: Settings, Backups.</li></ul>
+        <ul><li>On a Mac, later versions can be installed from inside the app, when you press the update button. On Windows you may have to download and run the new installer.</li><li>There has been no outside security audit.</li><li>AI can get things wrong. Quotes are matched against the book; explanations are not.</li><li>Keep a backup: Settings, Backups.</li></ul>
       </div>
     </section>
   </div>
@@ -279,10 +361,11 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; padding-block: 24p
 <footer><div class="wrap"><a href="https://github.com/ch1kim0n1/gen-z-reading-engine/blob/main/LICENSE">Source license (MITNC-1.0)</a><a href="https://github.com/ch1kim0n1/gen-z-reading-engine/blob/v1.0.0-beta.1.1.7/LICENSE">Beta 1.1.7 license (AGPL-3.0)</a><a href="https://github.com/ch1kim0n1/gen-z-reading-engine/releases">All versions</a><a href="https://github.com/ch1kim0n1/gen-z-reading-engine/issues">Report a problem</a></div></footer>
 
 <script>
-const steps = [...document.querySelectorAll(".step")], rail = document.querySelector(".rail");
+const all = [...document.querySelectorAll(".step")], rail = document.querySelector(".rail"), systems = [...document.querySelectorAll("[data-for]")];
+let steps = [];
 document.documentElement.classList.add("js");
 function go(n, focus = true) {
-  steps.forEach((s, i) => (s.hidden = i !== n));
+  all.forEach((s) => (s.hidden = s !== steps[n]));
   [...rail.children].forEach((li, i) => {
     li.className = i < n ? "done" : "";
     i === n ? li.firstChild.setAttribute("aria-current", "step") : li.firstChild.removeAttribute("aria-current");
@@ -294,21 +377,30 @@ const button = (text, kind, n) => {
   b.onclick = () => go(n);
   return b;
 };
-steps.forEach((s, i) => {
-  const li = document.createElement("li"), b = document.createElement("button");
-  b.type = "button";
-  b.append(document.createElement("i"), s.dataset.name);
-  b.onclick = () => go(i);
-  li.append(b);
-  rail.append(li);
-  const move = s.querySelector(".move");
-  if (i) move.append(button("Back", "", i - 1));
-  if (i < steps.length - 1) move.append(button(i ? "Next" : "I have the file", "next", i + 1));
-});
-go(0, false);
+// The steps of one system. The last step is the same for both.
+function show(os) {
+  systems.forEach((b) => b.setAttribute("aria-pressed", b.dataset.for === os));
+  steps = all.filter((s) => !s.dataset.os || s.dataset.os === os);
+  rail.replaceChildren(...steps.map((s, i) => {
+    const li = document.createElement("li"), b = document.createElement("button");
+    b.type = "button";
+    b.append(document.createElement("i"), s.dataset.name);
+    b.onclick = () => go(i);
+    li.append(b);
+    return li;
+  }));
+  steps.forEach((s, i) => s.querySelector(".move").replaceChildren(
+    ...(i ? [button("Back", "", i - 1)] : []),
+    ...(i < steps.length - 1 ? [button(i ? "Next" : "I have the file", "next", i + 1)] : []),
+  ));
+  go(0, false);
+}
+systems.forEach((b) => (b.onclick = () => show(b.dataset.for)));
 // The download starts on its own; the page moves on to what comes after it.
-document.getElementById("get").addEventListener("click", () => setTimeout(() => go(1), 600));
-document.getElementById("other").hidden = /Mac/.test(navigator.platform) && !navigator.maxTouchPoints;
+document.querySelectorAll(".get").forEach((a) => a.addEventListener("click", () => setTimeout(() => go(1), 600)));
+const windows = /Win/.test(navigator.platform), mac = /Mac/.test(navigator.platform) && !navigator.maxTouchPoints;
+document.getElementById("other").hidden = windows || mac;
+show(windows ? "win" : "mac");
 </script>
 </body>
 </html>
