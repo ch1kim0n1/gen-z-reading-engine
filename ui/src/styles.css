@@ -101,7 +101,9 @@ h1 { letter-spacing: -0.02em; }
 .update-notice .turning { animation: spin 3s linear infinite; }
 /* Takes no room: it sits over the bottom left corner, above the player. Its own background keeps it readable over a list or a page. */
 .version-mark { position: relative; flex: none; height: 0; z-index: 1; pointer-events: none; }
-.version-mark > span { position: absolute; left: 6px; bottom: 4px; padding: var(--size-4) var(--size-8); border-radius: var(--radius-xs); background: var(--bg); font-size: var(--text-xs); line-height: 1; color: var(--muted); }
+.version-mark > button { pointer-events: auto; border: 0; font: inherit; cursor: pointer; }
+.version-mark > button:hover { color: var(--fg); text-decoration: underline; }
+.version-mark > button { position: absolute; left: 6px; bottom: 4px; padding: var(--size-4) var(--size-8); border-radius: var(--radius-xs); background: var(--bg); font-size: var(--text-xs); line-height: 1; color: var(--muted); }
 .spacer { flex: 1; }
 .scroll { flex: 1; overflow-y: auto; min-height: 0; }
 .page { max-width: 1120px; margin: 0 auto; padding: var(--size-32) var(--size-32) var(--size-64); }
