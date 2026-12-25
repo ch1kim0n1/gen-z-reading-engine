@@ -1,3 +1,4 @@
+import Start from "./Start";
 import { BookOpen, Pencil, Scissors, Sparkles, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { KeptBack } from "./Privacy";
@@ -40,10 +41,10 @@ function Concept({ c, onRead }: { c: ConceptRef; onRead: (c: ConceptRef) => void
  * reader's corrections. A collection works as a workspace: books outside it
  * are left out of everything here.
  */
-export default function Across({
+export default function Across({ onLibrary,
   onRead,
   fail,
-}: {
+}: { onLibrary: () => void;
   onRead: (bookId: string, bookTitle: string, page: number) => void;
   fail: (e: unknown) => void;
 }) {
@@ -116,6 +117,7 @@ export default function Across({
         </div>
       </div>
       <KeptBack />
+      {view.books.length < 2 && <Start title="This page compares two or more books" books={2} then="Map a chapter in each, then press Find shared ideas here" onLibrary={onLibrary} />}
       {collections.length > 0 && (
         <div className="chips" role="group" aria-label="Books to include">
           <button className={`chip${scope === null ? " on" : ""}`} aria-pressed={scope === null} onClick={() => setScope(null)}>

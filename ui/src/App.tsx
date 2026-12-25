@@ -90,6 +90,7 @@ import { Stats } from "./Stats";
 import { Paths } from "./Paths";
 import { Knowledge } from "./Knowledge";
 import Audiobook from "./Audiobook";
+import { wantComic } from "./Comic";
 import { AudioStorage, MiniPlayer } from "./Narration";
 import { player } from "./player";
 import { palette, themeVars, type Palette } from "./palette";
@@ -503,6 +504,7 @@ export default function App() {
             )}
             {route.view === "across" && (
               <Across
+                onLibrary={() => setRoute({ view: "library" })}
                 fail={failOrSetup}
                 onRead={(id, title, page) => {
                   touchBook(id);
@@ -513,6 +515,7 @@ export default function App() {
             )}
             {route.view === "paths" && (
               <Paths
+                onLibrary={() => setRoute({ view: "library" })}
                 onOpen={(s) => {
                   touchBook(s.book_id);
                   setHue(bookHue(s.book_title));
@@ -526,6 +529,7 @@ export default function App() {
             {route.view === "kit" && <Kit />}
             {route.view === "knowledge" && (
               <Knowledge
+                onLibrary={() => setRoute({ view: "library" })}
                 onOpen={(c) => {
                   touchBook(c.book_id);
                   setHue(bookHue(c.book_title));
@@ -549,6 +553,7 @@ export default function App() {
             )}
             {route.view === "stats" && (
               <Stats
+                onLibrary={() => setRoute({ view: "library" })}
                 onBook={(id, title) => {
                   touchBook(id);
                   setHue(bookHue(title));
@@ -1381,6 +1386,17 @@ function BookView({
             <FileText size={14} /> Research view
           </button>
         )}
+        <button
+          className="btn read-book"
+          disabled={!plan}
+          onClick={() => {
+            wantComic.on = true;
+            onLesson(0, outline.format);
+          }}
+        >
+          <Sparkles size={14} /> Make a comic
+        </button>
+        <p className="muted small">{plan ? "Turns a concept of this chapter into a comic." : "To make a comic, first map this chapter's concepts."}</p>
         <MangaShelf bookId={id} titles={{ [id]: outline.title }} />
         <div className="label">Chapters</div>
         <nav>

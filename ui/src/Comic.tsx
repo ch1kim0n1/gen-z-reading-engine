@@ -126,6 +126,9 @@ function Backdrop({ setting }: { setting: ComicSetting }) {
 }
 
 /** One panel's art: the backdrop and the characters who speak in it. */
+/** Set by the book page's Make a comic button: the lesson opens at its comic. */
+export const wantComic = { on: false };
+
 function Art({ comic, panel }: { comic: Comic; panel: ComicPanel }) {
   const speakers = [...new Set(panel.lines.map((l) => l.speaker))];
   const xs = speakers.length === 1 ? [150] : speakers.length === 2 ? [95, 205] : [70, 150, 230];

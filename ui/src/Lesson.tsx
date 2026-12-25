@@ -85,7 +85,7 @@ import {
 } from "./api";
 import { ComfortButton, Pop } from "./Comfort";
 import { Cap, ChatPanel, MicButton, SourceDrawer, Sources, Unit, type ChatSeed } from "./LessonChat";
-import { ComicSection } from "./Comic";
+import { ComicSection, wantComic } from "./Comic";
 import { ExportPart, HiddenParts, exportApi, partPage } from "./Parts";
 import { PresentView, TRANSLATABLE, TranslatePart } from "./Present";
 import type { ExportRights } from "./api";
@@ -629,6 +629,16 @@ export function LessonView({
   }, [next, concept, keys, focus, onNext, lesson]);
 
   // Wait for progress too: quizzes restore earlier answers when they mount.
+  const ready = !!lesson && !!learnt;
+  useEffect(() => {
+    if (!ready || !wantComic.on) return;
+    // After the lesson's own scroll to the top.
+    const t = setTimeout(() => {
+      wantComic.on = false;
+      document.getElementById("lesson-comic")?.scrollIntoView({ block: "start" });
+    }, 300);
+    return () => clearTimeout(t);
+  }, [ready]);
   if (!lesson || !learnt) {
     return failed ? (
       <div className="thinking">
@@ -782,17 +792,13 @@ export function LessonView({
                       </Tip>
                     )}
                     {/* Stories and steps read well as panels; drawing still needs approval below. */}
-                    {lesson.shape!.some((s) => s === "story" || s === "process") && (
-                      <>
-                        {" "}
-                        <button
-                          className="link-btn inline"
-                          onClick={() => document.getElementById("lesson-comic")?.scrollIntoView({ block: "start" })}
-                        >
-                          Good as a comic
-                        </button>
-                      </>
-                    )}
+                    {" "}
+                    <button
+                      className="link-btn inline"
+                      onClick={() => document.getElementById("lesson-comic")?.scrollIntoView({ block: "start" })}
+                    >
+                      {lesson.shape!.some((s) => s === "story" || s === "process") ? "Good as a comic" : "Make it a comic"}
+                    </button>
                   </p>
                 )}
                 {arm === "standard" && (

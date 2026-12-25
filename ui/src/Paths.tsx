@@ -1,3 +1,4 @@
+import Start from "./Start";
 import {
   ArrowDown,
   ArrowUp,
@@ -49,9 +50,11 @@ const GAP_LABEL: Record<GapKind, [string, string]> = {
 export function Paths({
   onOpen,
   onHue,
+  onLibrary,
   fail,
   failOrSetup,
 }: {
+  onLibrary: () => void;
   onOpen: (step: PathStepView) => void;
   onHue: () => void;
   fail: (e: unknown) => void;
@@ -146,7 +149,7 @@ export function Paths({
       </form>
 
       <KeptBack />
-      {!path && <p className="muted">No paths yet. Map a few chapters, then build one from an objective.</p>}
+      {!path && <Start title="No paths yet" then="Come back here, say what you want to be able to do and press Build path" onLibrary={onLibrary} />}
 
       <div className={`path-layout${paths.length > 1 ? "" : " alone"}`}>
         {paths.length > 1 && (

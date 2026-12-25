@@ -1,3 +1,4 @@
+import Start from "./Start";
 import { useEffect, useState } from "react";
 import { api, type BookCard, type EvaluationView, type Galaxy, type Progress } from "./api";
 import { Cover } from "./App";
@@ -21,7 +22,7 @@ type Data = {
 
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
 
-export function Stats({ onBook, fail }: { onBook: (id: string, title: string) => void; fail: (e: unknown) => void }) {
+export function Stats({ onLibrary, onBook, fail }: { onLibrary: () => void; onBook: (id: string, title: string) => void; fail: (e: unknown) => void }) {
   const [d, setD] = useState<Data | null>(null);
   useEffect(() => {
     (async () => {
@@ -118,7 +119,7 @@ export function Stats({ onBook, fail }: { onBook: (id: string, title: string) =>
 
       <section>
         <h2 className="shelf-name">By book</h2>
-        {reading.length === 0 && <p className="muted">Start a book and it shows up here.</p>}
+        {reading.length === 0 && <Start title="No reading yet" then="Read a lesson, and your progress shows up here" onLibrary={onLibrary} />}
         {reading.map((b) => {
           const done = d.progress.get(b.id)?.done.length ?? 0;
           const ps = d.galaxy.books.find((g) => g.id === b.id)?.planets ?? [];
