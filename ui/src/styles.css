@@ -1185,10 +1185,10 @@ mark.cited { background: hsl(var(--hue) 100% 64% / 0.28); color: inherit; border
 .continue-text .muted { font-size: var(--text-sm); line-height: var(--leading-sm); }
 
 /* Check your understanding (M01) */
-.check .mastery-state { margin: var(--size-4) 0 var(--size-12); }
-.check .mastery-state.demonstrated strong { color: var(--good, #34c759); }
-.check .mastery-state.review_suggested strong,
-.check .mastery-state.developing strong { color: var(--warn, #ff9f0a); }
+.mastery-check .mastery-state { margin: var(--size-4) 0 var(--size-12); }
+.mastery-check .mastery-state.demonstrated strong { color: var(--good, #34c759); }
+.mastery-check .mastery-state.review_suggested strong,
+.mastery-check .mastery-state.developing strong { color: var(--warn, #ff9f0a); }
 .check-q { margin: var(--size-16) 0; }
 .check-q textarea { width: 100%; }
 .rubric { list-style: none; padding: 0; margin: var(--size-8) 0; }

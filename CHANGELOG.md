@@ -7,6 +7,8 @@ The app shows the list under its own version once, the first time that version o
 - Each book has an Audiobook page that reads its chapters and your lessons aloud, one chapter at a time or the whole book.
 - A natural sounding voice can be downloaded for it, and it runs on your computer.
 - On a Mac, a book's word for word audio can be saved as files for other players.
+- You can choose who reads and hear a voice before using it.
+- The Check your understanding card on a lesson lays out correctly again.
 
 ## 1.0.0-beta.1.1.6
 

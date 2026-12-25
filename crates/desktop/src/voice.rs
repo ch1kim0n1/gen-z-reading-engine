@@ -162,6 +162,7 @@ pub async fn speak(
     id: String,
     text: String,
     speed: f32,
+    speaker: Option<i32>,
 ) -> CmdResult<String> {
     if kind_of(&id) != Some("tts") {
         return Err(format!("Unknown voice {id}"));
@@ -169,7 +170,7 @@ pub async fn speak(
     let dir = installed_dir(&state, &id).ok_or("That voice isn't downloaded yet.")?;
     let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let wav = synth(&id, &dir, &text, speed, 0)?;
+        let wav = synth(&id, &dir, &text, speed, speaker.unwrap_or(0))?;
         Ok(state
             .shown
             .bytes(&gzre_domain::RecordId::new().to_string(), wav))

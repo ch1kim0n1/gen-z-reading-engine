@@ -1801,23 +1801,42 @@ fn chapter_lessons(
     book_id: String,
     chapter: usize,
 ) -> CmdResult<Vec<Option<Lesson>>> {
-    let storage = state.storage()?;
-    let plan = cached::<PlanRecord>(&storage, PLAN_KIND, |r| {
+    let found = newest_lessons(&*state.storage()?, &book_id, chapter)?;
+    Ok(found.into_iter().map(|r| r.map(|r| r.lesson)).collect())
+}
+
+/// Whether each concept's lesson is the read-first one; None without a lesson.
+#[tauri::command]
+fn lesson_forms(
+    state: State<'_, Shared>,
+    book_id: String,
+    chapter: usize,
+) -> CmdResult<Vec<Option<bool>>> {
+    let found = newest_lessons(&*state.storage()?, &book_id, chapter)?;
+    Ok(found.into_iter().map(|r| r.map(|r| r.read_first)).collect())
+}
+
+fn newest_lessons(
+    storage: &Storage,
+    book_id: &str,
+    chapter: usize,
+) -> CmdResult<Vec<Option<LessonRecord>>> {
+    let plan = cached::<PlanRecord>(storage, PLAN_KIND, |r| {
         r.book_id == book_id && r.chapter == chapter
     })?
     .pop()
     .ok_or("Map this chapter first.")?
     .plan;
-    let records = cached::<LessonRecord>(&storage, LESSON_KIND, |r| {
+    let mut records = cached::<LessonRecord>(storage, LESSON_KIND, |r| {
         r.book_id == book_id && r.chapter == chapter
     })?;
     Ok((0..plan.concepts.len())
         .map(|k| {
-            let mine = || records.iter().rev().filter(|r| r.concept == k);
-            mine()
-                .find(|r| !r.read_first)
-                .or_else(|| mine().next())
-                .map(|r| r.lesson.clone())
+            let at = records
+                .iter()
+                .rposition(|r| r.concept == k && !r.read_first)
+                .or_else(|| records.iter().rposition(|r| r.concept == k));
+            at.map(|i| records.remove(i))
         })
         .collect())
 }
@@ -3750,6 +3769,7 @@ fn main() {
             page_concepts,
             book_map,
             chapter_lessons,
+            lesson_forms,
             highlights,
             add_highlight,
             edit_highlight,

@@ -111,6 +111,10 @@ export const player = {
     set({ n, clip: n.clip, at: n.seconds, playing: false, rate: voicePrefs().rate });
   },
   holds: (id: string) => state.n?.id === id,
+  /** What plays after the current one, if it is in the list. */
+  follow(list: Narration[]) {
+    if (list.some((n) => n.id === state.n?.id)) queue = list;
+  },
   /** A removed book takes its audio with it. */
   forgetBook(bookId: string) {
     if (state.n?.book_id === bookId) player.close();

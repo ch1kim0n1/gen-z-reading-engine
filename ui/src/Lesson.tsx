@@ -2617,7 +2617,7 @@ function CheckUnderstanding({
 
   const kind = { explain: "Explain", apply: "Apply it", scenario: "Scenario" };
   return (
-    <div className="card check">
+    <div className="card mastery-check">
       <div className="kicker">Check your understanding (optional)</div>
       {view && (
         <p className={`mastery-state ${view.state}`}>

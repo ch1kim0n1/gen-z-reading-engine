@@ -354,7 +354,12 @@ const MAC_VOICES: [&str; 7] = [
 /// speakers are numbered.
 enum Voices {
     Mac(Vec<Option<String>>),
-    Model { id: String, dir: PathBuf },
+    /// `first` is the speaker picked for one reader; others follow it.
+    Model {
+        id: String,
+        dir: PathBuf,
+        first: i32,
+    },
 }
 
 /// Voice names in `say -v ?`: "Daniel              en_GB    # Hello! ...".
@@ -408,6 +413,7 @@ fn voices(state: &Shared, engine: &str, voice: &str, people: usize) -> CmdResult
         return Ok(Voices::Model {
             id: engine.to_string(),
             dir,
+            first: voice.parse().unwrap_or(0),
         });
     }
     if !cfg!(target_os = "macos") {
@@ -459,7 +465,9 @@ fn read_aloud(
     line: usize,
 ) -> CmdResult<Vec<u8>> {
     match voices {
-        Voices::Model { id, dir } => voice::synth(id, dir, text, 1.0, person as i32),
+        Voices::Model { id, dir, first } => {
+            voice::synth(id, dir, text, 1.0, first.saturating_add(person as i32))
+        }
         Voices::Mac(cast) => {
             let (script, wav) = (
                 scratch.join(format!("{line}.txt")),
@@ -894,21 +902,24 @@ pub(crate) async fn export_audiobook(
         let Some(picked) = app.dialog().file().blocking_pick_folder() else {
             return Ok(None);
         };
-        let folder = picked
-            .into_path()
-            .map_err(err)?
-            .join(file_name(&format!("{title} audio")));
+        // A new folder each time: nothing already there is written over.
+        let parent = picked.into_path().map_err(err)?;
+        let base = file_name(&format!("{title} audio"));
+        let folder = std::iter::once(parent.join(&base))
+            .chain((2..).map(|i| parent.join(format!("{base} {i}"))))
+            .find(|f| !f.exists())
+            .ok_or("No free folder name.")?;
         std::fs::create_dir_all(&folder).map_err(|e| format!("The files weren't saved: {e}"))?;
         mine.sort_by_key(|n| (n.chapter, !n.book, n.concept, n.read_first));
         for n in &mine {
             let name = if n.book {
-                format!("{:02} {}", n.chapter + 1, n.title)
+                format!("{:02} {}", n.chapter + 1, file_name(&n.title))
             } else {
                 format!(
                     "{:02}.{:02} {} (lesson{})",
                     n.chapter + 1,
                     n.concept + 1,
-                    n.title,
+                    file_name(&n.title),
                     if n.read_first { ", read first" } else { "" }
                 )
             };
@@ -922,11 +933,7 @@ pub(crate) async fn export_audiobook(
                         .map_err(|_| "An audio file is missing. Make it again.".to_string())
                 })
                 .collect::<CmdResult<Vec<_>>>()?;
-            join(
-                &clips,
-                &folder.join(format!("{}.m4a", file_name(&name))),
-                &tempdir()?.0,
-            )?;
+            join(&clips, &folder.join(format!("{name}.m4a")), &tempdir()?.0)?;
         }
         Ok(Some(folder.display().to_string()))
     })

@@ -720,7 +720,7 @@ export const api = {
   modelsFolder: () => invoke<string>("models_folder"),
   memoryGb: () => invoke<number>("memory_gb"),
   /** A WAV file of `text` read by installed voice model `id`. */
-  speak: (id: string, text: string, speed: number) => invoke<string>("speak", { id, text, speed }),
+  speak: (id: string, text: string, speed: number, speaker?: number) => invoke<string>("speak", { id, text, speed, speaker }),
   /** Text from 16 kHz mono samples, by installed speech model `id`. */
   transcribe: (id: string, samples: number[]) => invoke<string>("transcribe", { id, samples }),
   books: () => invoke<BookCard[]>("books"),
@@ -921,6 +921,8 @@ export const api = {
   expandPhrase: (bookId: string, chapter: number, concept: number, phrase: string, after: number, readFirst = false) =>
     invoke<Lesson>("expand_phrase", { bookId, chapter, concept, phrase, after, readFirst }),
   bookMap: (bookId: string, build: boolean) => invoke<BookMap>("book_map", { bookId, build }),
+  lessonForms: (bookId: string, chapter: number) =>
+    invoke<(boolean | null)[]>("lesson_forms", { bookId, chapter }),
   chapterLessons: (bookId: string, chapter: number) =>
     invoke<(Lesson | null)[]>("chapter_lessons", { bookId, chapter }),
   pageConcepts: (bookId: string) => invoke<ConceptLink[]>("page_concepts", { bookId }),
