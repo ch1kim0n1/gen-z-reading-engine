@@ -35,6 +35,16 @@ pub(crate) struct Illustration {
     at: String,
 }
 
+impl Illustration {
+    pub(crate) fn is_of(&self, book_id: &str, chapter: usize, concept: usize) -> bool {
+        self.book_id == book_id && self.chapter == chapter && self.concept == concept
+    }
+
+    pub(crate) fn alt(&self) -> &str {
+        &self.scene.alt
+    }
+}
+
 /// Where the learner agreed to send the picture, as the quote showed it.
 #[derive(Deserialize)]
 pub(crate) struct Agreed {

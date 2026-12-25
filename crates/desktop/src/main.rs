@@ -23,6 +23,7 @@ mod notebook;
 mod outside;
 mod parts;
 mod path;
+mod planet;
 mod plugins;
 mod portable;
 mod privacy;
@@ -1431,6 +1432,23 @@ struct Planet {
     questions: usize,
     /// Explanations the learner added (go deeper, accepted chat answers).
     additions: usize,
+    #[serde(flatten)]
+    look: planet::Look,
+}
+
+/// A mapped concept that is not complete yet. Never counted as a planet.
+#[derive(Serialize)]
+struct Silhouette {
+    /// "book/chapter.concept"
+    id: String,
+    chapter: usize,
+    concept: usize,
+    chapter_title: String,
+    title: String,
+    why: String,
+    difficulty: u8,
+    #[serde(flatten)]
+    look: planet::Look,
 }
 
 #[derive(Serialize)]
@@ -1444,6 +1462,8 @@ struct GalaxyBook {
     mapped: usize,
     /// One per completed concept.
     planets: Vec<Planet>,
+    /// The mapped concepts that are not complete yet.
+    silhouettes: Vec<Silhouette>,
     /// One per mapped chapter: its star system.
     systems: Vec<StarSystem>,
     /// Top words of the book's mapped concepts, for the galaxy card.
@@ -1485,56 +1505,84 @@ struct Galaxy {
     bridges: Vec<Bridge>,
 }
 
-/// Every book as a galaxy: completed concepts are its planets, linked by the
+/// Every book as a galaxy: completed concepts are its planets, the other mapped
+/// ones its silhouettes. Planets are linked by the
 /// AI's connections or by shared key words; books sharing themes are bridged.
 // ponytail: themes and "theme" links are keyword overlap, not meaning; the
 // AI links (Find connections) are the meaningful ones.
 #[tauri::command]
 fn galaxy(state: State<'_, Shared>) -> CmdResult<Galaxy> {
-    let storage = state.storage()?;
+    galaxy_of(&*state.storage()?)
+}
+
+fn galaxy_of(storage: &Storage) -> CmdResult<Galaxy> {
+    // Maps, lessons and evidence in one pass each, however many books there are.
+    let mut maps = planet::maps(storage)?;
+    let learning = mastery::Library::load(storage, None)?;
     let mut books = Vec::new();
     let mut links = Vec::new();
     // Per book: stem -> (word, how many concepts use it), over all mapped concepts.
     let mut vocab: Vec<(String, Vocab)> = Vec::new();
     // Per planet: its stems, for theme links.
     let mut planet_terms: Vec<(String, Vec<(String, String)>)> = Vec::new();
-    for entry in list_books(&storage).map_err(err)? {
+    for entry in list_books(storage).map_err(err)? {
         let id = entry.record_id.clone();
-        let Ok(record) = load(&storage, &id) else {
+        let Ok(record) = load(storage, &id) else {
             continue;
         };
         let progress: Progress = storage
             .setting(&progress_key(&id))
             .map_err(err)?
             .unwrap_or_default();
-        let plans: BTreeMap<usize, ChapterPlan> =
-            cached::<PlanRecord>(&storage, PLAN_KIND, |r| r.book_id == id)?
-                .into_iter()
-                .map(|r| (r.chapter, r.plan))
-                .collect();
-        let lessons = cached::<LessonRecord>(&storage, LESSON_KIND, |r| r.book_id == id)?;
-        let qas = cached::<QaRecord>(&storage, QA_KIND, |r| r.book_id == id)?;
-        let notes = load_highlights(&storage, &id)?;
+        let plans = maps.remove(&id).unwrap_or_default();
+        let qas = cached::<QaRecord>(storage, QA_KIND, |r| r.book_id == id)?;
+        let notes = load_highlights(storage, &id)?;
         let titles: BTreeMap<usize, String> = chapters(&record.toc, record.page_or_chapter_count)
             .into_iter()
             .map(|c| (c.index, c.title))
             .collect();
+        // Looked up for every mapped concept, so not scanned as a list.
+        let passed: HashSet<(usize, usize)> = progress
+            .passed
+            .iter()
+            .filter_map(|p| p.split_once('/'))
+            .filter_map(|(c, k)| Some((c.parse().ok()?, k.parse().ok()?)))
+            .collect();
         let mut words: BTreeMap<String, (String, usize)> = BTreeMap::new();
         let mut planets = Vec::new();
-        for (&ch, plan) in &plans {
-            for (k, c) in plan.concepts.iter().enumerate() {
+        let mut silhouettes = Vec::new();
+        for (&ch, map) in &plans {
+            for (k, c) in map.plan.concepts.iter().enumerate() {
                 let terms = gzre_teaching::concept_words(c);
                 for (stem, word) in &terms {
                     words.entry(stem.clone()).or_insert((word.clone(), 0)).1 += 1;
                 }
-                if !progress.passed.contains(&format!("{ch}/{k}")) {
+                let pid = path::concept_id(&id, ch, k);
+                let key = (id.clone(), ch, k);
+                let evidence = learning.evidence(&progress, &key, map.since[k].as_deref());
+                let look = planet::look(&pid, c, &entry, &evidence);
+                let chapter_title = titles.get(&ch).cloned().unwrap_or_default();
+                if !passed.contains(&(ch, k)) {
+                    silhouettes.push(Silhouette {
+                        id: pid,
+                        chapter: ch,
+                        concept: k,
+                        chapter_title,
+                        title: c.title.clone(),
+                        why: c.why.clone(),
+                        difficulty: c.difficulty,
+                        look,
+                    });
                     continue;
                 }
                 // The full lesson if there is one, else the after-reading one.
-                let lesson = lessons
-                    .iter()
+                let lesson = learning
+                    .lessons
+                    .get(&key)
+                    .into_iter()
+                    .flatten()
                     .rev()
-                    .filter(|l| l.chapter == ch && l.concept == k)
+                    .map(|(_, l)| l)
                     .min_by_key(|l| l.read_first)
                     .map(|l| &l.lesson);
                 let (mut quizzes, mut first_try, mut additions) = (0, 0, 0);
@@ -1555,13 +1603,12 @@ fn galaxy(state: State<'_, Shared>) -> CmdResult<Galaxy> {
                         _ => {}
                     }
                 }
-                let pid = format!("{id}/{ch}.{k}");
                 planet_terms.push((pid.clone(), terms));
                 planets.push(Planet {
                     id: pid,
                     chapter: ch,
                     concept: k,
-                    chapter_title: titles.get(&ch).cloned().unwrap_or_default(),
+                    chapter_title,
                     title: c.title.clone(),
                     why: c.why.clone(),
                     difficulty: c.difficulty,
@@ -1573,11 +1620,12 @@ fn galaxy(state: State<'_, Shared>) -> CmdResult<Galaxy> {
                         .filter(|q| q.chapter == ch && q.concept == Some(k))
                         .count(),
                     additions,
+                    look,
                 });
             }
         }
         let ids: Vec<&str> = planets.iter().map(|p| p.id.as_str()).collect();
-        for l in cached::<MapRecord>(&storage, MAP_KIND, |r| r.book_id == id)?
+        for l in cached::<MapRecord>(storage, MAP_KIND, |r| r.book_id == id)?
             .pop()
             .map(|r| r.links)
             .unwrap_or_default()
@@ -1594,21 +1642,22 @@ fn galaxy(state: State<'_, Shared>) -> CmdResult<Galaxy> {
         }
         let mut themes: Vec<&(String, usize)> = words.values().filter(|(_, n)| *n > 1).collect();
         themes.sort_by_key(|t| std::cmp::Reverse(t.1));
-        let progress = book_progress(&storage, &id).ok();
+        let progress = book_progress(storage, &id).ok();
         books.push(GalaxyBook {
             id: id.clone(),
             title: gzre_teaching::clean_title(&entry.title),
-            creators: entry.creators,
+            creators: entry.creators.clone(),
             pages: entry.page_or_chapter_count,
             concepts: progress.as_ref().map_or(0, |p| p.concepts),
-            mapped: plans.values().map(|p| p.concepts.len()).sum(),
+            mapped: plans.values().map(|p| p.plan.concepts.len()).sum(),
             planets,
+            silhouettes,
             systems: plans
                 .iter()
                 .map(|(&ch, p)| StarSystem {
                     chapter: ch,
                     title: titles.get(&ch).cloned().unwrap_or_default(),
-                    concepts: p.concepts.len(),
+                    concepts: p.plan.concepts.len(),
                 })
                 .collect(),
             themes: themes.iter().take(5).map(|(w, _)| w.clone()).collect(),
@@ -3928,6 +3977,7 @@ fn main() {
             page_passages,
             book_cover,
             galaxy,
+            planet::planet_detail,
             explanations,
             explain_back,
             review_missed,

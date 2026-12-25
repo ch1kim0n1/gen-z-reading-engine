@@ -211,7 +211,7 @@ pub(crate) fn clear_sent(state: State<'_, Shared>) -> CmdResult<PrivacyView> {
 
 /// Quiz answers, checks, explanations, review questions and what the app
 /// noticed. Books, lessons, notes and reading progress stay.
-fn forget_learning(storage: &mut Storage) -> CmdResult<usize> {
+pub(crate) fn forget_learning(storage: &mut Storage) -> CmdResult<usize> {
     storage
         .all_or_nothing(|s| -> Result<usize, portable::Trouble> {
             let mut gone = 0;

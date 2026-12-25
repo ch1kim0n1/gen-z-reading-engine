@@ -449,6 +449,57 @@ pub(crate) fn live_links(storage: &Storage) -> CmdResult<Vec<(String, String, St
         .collect())
 }
 
+/// A link as one of its concepts sees it.
+pub(crate) struct Said {
+    pub(crate) other: String,
+    pub(crate) outgoing: bool,
+    pub(crate) kind: String,
+    pub(crate) why: String,
+    pub(crate) by: String,
+    pub(crate) at: String,
+}
+
+/// What the graph holds about one concept.
+pub(crate) struct About {
+    pub(crate) links: Vec<Said>,
+    /// (idea, the other concept in it, how that book frames it)
+    pub(crate) ideas: Vec<(String, String, String)>,
+}
+
+/// The links and shared ideas of one concept, without removed ones.
+pub(crate) fn about(storage: &Storage, concept: &str) -> CmdResult<About> {
+    let g = load_graph(storage)?;
+    let links = g
+        .links
+        .into_iter()
+        .filter(|l| !l.removed && (l.from == concept || l.to == concept))
+        .map(|l| {
+            let outgoing = l.from == concept;
+            Said {
+                other: if outgoing { l.to } else { l.from },
+                outgoing,
+                kind: l.kind,
+                why: l.why,
+                by: l.by,
+                at: l.at,
+            }
+        })
+        .collect();
+    let ideas = g
+        .ideas
+        .into_iter()
+        .filter(|i| i.members.iter().any(|m| m.concept == concept))
+        .flat_map(|i| {
+            let name = i.name;
+            i.members
+                .into_iter()
+                .filter(|m| m.concept != concept)
+                .map(move |m| (name.clone(), m.concept, m.view))
+        })
+        .collect();
+    Ok(About { links, ideas })
+}
+
 pub(crate) fn load_graph(storage: &Storage) -> CmdResult<Graph> {
     Ok(storage.setting(GRAPH_KEY).map_err(err)?.unwrap_or_default())
 }
