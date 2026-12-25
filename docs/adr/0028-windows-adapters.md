@@ -1,14 +1,14 @@
 # ADR 0028: Windows adapters
 
 Date: 2026-12-25
-Status: Proposed. Owner approval pending.
+Status: Accepted.
 Related: issue #216, decisions 83, 103 and 104, ADR 0008, ADR 0020, ADR 0024, ADR 0025
 
 ## Problem
 
 The desktop app still had macOS tools in several platform edges: voices and audio conversion, the parser sandbox, the local model server's watchdog, self-update installation and finding Codex. Windows support is tracked outside the current beta under #216. These edges need explicit choices, not a collection of conditionals.
 
-## Decision proposed
+## Decision
 
 1. **Use Windows itself for system voices and AAC.** `Windows.Media.SpeechSynthesis` lists installed voices and reads plain text. Text is not sent as SSML, so book text cannot give the voice commands. Media Foundation decodes sound for joining and writes AAC in an MPEG-4 file at 44.1 kHz. The Windows AAC encoder's lowest rate is 96 kbit/s. The Mac converter uses 48 kbit/s, so the Windows files are about twice as big. System voices and saving recordings as files are available on macOS and Windows. On other systems narration needs a downloaded voice, recordings stay WAV and file export is not offered.
 2. **Run the Windows parser child in an AppContainer and a job object.** The container has no capabilities, so it has no network access. Apart from what Windows shows every AppContainer, the starter tries to add one access entry to the program and one to `pdfium.dll`, each for generic read and execute. The added entries grant no write access. Where Windows already shows the program, adding it can fail without harm. The child's environment carries only `GZRE_PDFIUM_PATH`, `LOCALAPPDATA`, `SystemRoot`, `TEMP` and `TMP`. The job object ends the child with the app, caps its memory, allows only one active process and ends it on an unhandled exception. The child is always created with these attributes. If the program itself cannot be read, the child does not start; there is no unsandboxed fallback.
@@ -45,4 +45,4 @@ Remove the Windows-only branches and direct `windows` dependencies. macOS keeps 
 
 ## Owner approval evidence
 
-None yet. This record is proposed and waits for the owner.
+On 2026-12-25 the owner wrote on pull request #289: "I approve ADR 0028, including the XCharter font" (https://github.com/ch1kim0n1/gen-z-reading-engine/pull/289#issuecomment-8063122450).
