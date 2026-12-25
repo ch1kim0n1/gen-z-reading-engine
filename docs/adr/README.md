@@ -10,3 +10,4 @@ First candidates: UI framework, local inference backend, storage/encryption and 
 
 - [ADR 0025: Audiobook of a book and its lessons](0025-audiobook.md)
 - [ADR 0028: Windows adapters](0028-windows-adapters.md)
+- [ADR 0029: Planet worlds and Three.js](0029-planet-worlds.md)

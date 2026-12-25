@@ -3,6 +3,16 @@
 Date: 2026-12-22. Phase: 0.8 started, A01 tester side and alpha stats built (#51), A02 study protocol accepted and study mode built (#52). Milestone 0.7 accepted on 2026-12-20 ("Accept 0.7"), open checks in #193. Milestones 0.1 to 0.3 and 0.5 to 0.7 signed off (gates #1, #2, #3, #5, #6 and #7 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
 
 
+## 2026-12-25: Planet worlds in the Galaxy (#297)
+
+- Branch `agent/planet-worlds` from 08dcf0c. [ADR 0029](adr/0029-planet-worlds.md) is proposed: the owner has not approved Three.js yet, nor seen the look of the worlds. Both are needed before a merge.
+- Explore planet, on a planet's card in the Galaxy or in a lesson's More menu, opens one concept as a world to turn and zoom. Six landmarks list saved material and open it where it already lives. Related worlds come from stored links only.
+- Mapped concepts that are not complete show up close in the Galaxy as dark outlines and are in no count. The legend turns them off.
+- Backend: `crates/desktop/src/planet.rs`, read only, nothing stored. `mastery::Library` reads the learning records of a whole library in one pass; a test compares it with the per-concept reading.
+- UI: `ui/src/PlanetView.tsx` and `ui/src/planet/`. `ui/check-planets.mjs` checks the generator and runs in `npm run build`. A change that moves land or landmarks fails it and needs a new GENERATOR_VERSION.
+- To look at it: the ignored test `smoke_library` in `crates/desktop/src/planet/tests.rs` makes a library of seven synthetic books; its comment has the command.
+- Evidence and the list of checks not run (macOS, a screen reader, modest hardware, a graded check by a real AI): [docs/evidence/planets](evidence/planets/README.md).
+
 ## 2026-12-25: Windows adapters (#216)
 
 - Branch `agent/216-windows` adds the Windows edges described in [ADR 0028](adr/0028-windows-adapters.md), approved by the owner on 2026-12-25: system voices and AAC, the parser's AppContainer and job object, a job object for `llama-server`, file-by-file update swapping, and Codex through Node.
