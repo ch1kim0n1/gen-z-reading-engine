@@ -83,10 +83,10 @@ macOS 26.7.3, on GitHub's virtual machines:
 Windows installers built from 146496b, on GitHub's virtual machine, which draws without a graphics card:
 
 - The setup program and the MSI installed, the app started from both, and both were removed again. The library stayed after the setup version was removed.
-- In the installed app, all 38 items of one book opened and Back returned. Keys, reset, travel, a lost 3D context and a drag let go outside the world worked. Looking changed no data.
-- With the network adapters off, the 38 items opened and looking changed no data.
-- Dragging took 78.1 ms a frame at the median there.
-- Two checks are being run again. The tour of all 35 worlds met the 80 second limit of the test script. "A drag selects nothing" failed in a run where an earlier script may have left a row open; the cause is not proven yet.
+- In the installed app, all 35 worlds and all 38 items of one book opened and Back returned. Keys, reset, travel, a lost 3D context and a drag let go outside the world worked. Looking changed no data.
+- With the network adapters off, 5 worlds and the 38 items opened and looking changed no data.
+- Dragging was slow there: 78.1 and 140.7 ms a frame at the median in two runs.
+- An earlier run had two failures from the test scripts. The tour met the script's own 80 second limit, and a drag check expected no open row although an earlier script had left one open. Both passed after the scripts were corrected, with the same installers.
 - The repository's own package workflow fails on Windows after building both installers, because it looks for `pdfium.dll` in a folder where it no longer is. The installed app does contain the file. This change does not touch that workflow.
 
 ## Not run
