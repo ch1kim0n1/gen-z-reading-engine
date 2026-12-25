@@ -6,11 +6,11 @@ const ANSWERS: [string, string[]][] = [
   ["Start from nothing", ["Press Settings, then AI provider, and connect an AI.", "Press Library, then Add a book, and pick a PDF or EPUB."]],
   ["Get lessons from a book", ["Open the book from your Library.", "Pick a chapter on the left.", "Press Map the concepts, then click a concept."]],
   ["Turn a book into a comic", ["Open the book and pick a chapter that has concepts.", "Press Make a comic, then Plan a storyboard.", "Press Approve storyboard. The simple figures are only a draft."]],
-  ["Draw the comic as manga", ["Press Settings, then Comics and pictures, and connect Codex or an OpenAI key.", "Go back to the concept's comic card and press Draw with.", "Drawn pages also collect on the book's page and in your Library."]],
+  ["Draw the comic as manga", ["On the concept's comic card, press Set up drawing.", "Press Connect Codex, or choose OpenAI API key, paste your key and set a spending limit above 0.", "Close Settings and press Draw with.", "Drawn pages also collect on the book's page and in your Library."]],
   ["Listen to a book", ["Open the book and press Audiobook.", "Pick a voice, then make a chapter or the whole book."]],
   ["Plan what to learn", ["Map a few chapters first.", "Press Paths, say what you want to be able to do and press Build path."]],
-  ["Compare books", ["Add two books and map a chapter in each.", "Press Library, then Explore, then Across your books, then Find shared ideas."]],
-  ["Keep notes", ["Select text while you read to highlight it.", "Press Notebook to see highlights and write notes."]],
+  ["Compare books", ["Add two books and map a chapter in each.", "Press Library, then Explore, then Across books, then Find shared ideas."]],
+  ["Keep notes", ["Select text while you read, then press Highlight.", "Press Notebook to see highlights and write notes."]],
   ["Back up your library", ["Press Settings, then Backups."]],
 ];
 

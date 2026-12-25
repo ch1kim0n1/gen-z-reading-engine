@@ -62,7 +62,7 @@ export function GettingStarted({ books, onSetUpAi, onAdd }: { books: number; onS
     ["Add a book (PDF or EPUB)", books > 0],
     ["Open the book, pick a chapter and press Map the concepts", have.concepts],
     ["On the book page press Make a comic, then Plan a storyboard", false],
-    ["Press Approve storyboard, then draw it as manga (needs Codex or an OpenAI key)", false],
+    ["Press Approve storyboard, then press Set up drawing to draw it as manga (needs Codex or an OpenAI key)", false],
   ];
   return (
     <section className="card start-steps" aria-label="How to turn a book into a comic">
