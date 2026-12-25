@@ -11,7 +11,7 @@ Date: 2026-12-22. Phase: 0.8 started, A01 tester side and alpha stats built (#51
 - Backend: `crates/desktop/src/planet.rs`, read only, nothing stored. `mastery::Library` reads the learning records of a whole library in one pass; a test compares it with the per-concept reading.
 - UI: `ui/src/PlanetView.tsx` and `ui/src/planet/`. `ui/check-planets.mjs` checks the generator and runs in `npm run build`. A change that moves land or landmarks fails it and needs a new GENERATOR_VERSION.
 - To look at it: the ignored test `smoke_library` in `crates/desktop/src/planet/tests.rs` makes a library of seven synthetic books; its comment has the command.
-- Evidence and the list of checks not run (macOS, a screen reader, modest hardware, a graded check by a real AI): [docs/evidence/planets](evidence/planets/README.md).
+- Checked on Windows 11 and on a virtual Mac, with NVDA, and with a graded check by a local AI. Not run: a Mac that is not virtual, and VoiceOver. Two checks of the installed Windows app are being run again. Evidence: [docs/evidence/planets](evidence/planets/README.md).
 
 ## 2026-12-25: Windows adapters (#216)
 

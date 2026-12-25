@@ -62,12 +62,35 @@ Reading the code again found four faults, now fixed: a world jumped when one of 
 - Optimized program, RTX 5080: a frame while dragging took 5.9 ms median and 6.0 ms at the 95th percentile. Opening took 330 to 345 ms median. After 105 times open and close, no canvas was left over, listeners and page nodes had not grown since the fifth, and the heap went from 7.3 to 8.7 MB.
 - Optimized program, software drawing: 35.3 ms median, 58.7 ms at the 95th percentile.
 
+## Third round, on 1f42967 and 146496b
+
+The change after 1f42967 separates the name and the kind of a landmark item for a screen reader. A tour of 5 worlds and 38 items passed again after it.
+
+Windows, on the same computer:
+
+- NVDA 2026.3.3 read a world page in a sensible order. It first ran the name and the kind of an item together. That is fixed and was heard again.
+- The built-in AMD Radeon graphics of the processor: a frame while dragging took 5.9 ms median and 6.0 ms at the 95th percentile.
+- A graded check with a local Qwen3 4B and the public domain text of The Art of War, through the app's own screens. Weak answers got 0 of 12 and the world was developing. Good answers got 12 of 12 and the world was mastered. No paid service was used.
+- A copy of the library was saved and brought into another library. All 35 worlds were the same there, and the 9 worlds it already had did not change.
+
+macOS 26.7.3, on GitHub's virtual machines:
+
+- The repository's Mac checks passed on 1f42967 and again on 146496b: 370 passed, 0 failed, 16 ignored. The `.dmg` was built, and the app from it was installed and started to its welcome screen.
+- In a test build, all 35 worlds and all 38 items of one book opened. Keys, reset, a real click, a real drag, travel, Escape, review suggested and a lost 3D context worked. The app's process had no network connection, and looking changed no data.
+- 60 times open and close: about 522 to 548 ms median to open, 713 to 767 ms at the 95th percentile. A frame took 17 to 18 ms.
+- [mac.jpg](mac.jpg) holds the families and stages as drawn there. This virtual Mac shows no WebGL on its screen, not even a plain colored square, so the drawing was copied to a flat canvas for the picture.
+
+Windows installers built from 146496b, on GitHub's virtual machine, which draws without a graphics card:
+
+- The setup program and the MSI installed, the app started from both, and both were removed again. The library stayed after the setup version was removed.
+- In the installed app, all 38 items of one book opened and Back returned. Keys, reset, travel, a lost 3D context and a drag let go outside the world worked. Looking changed no data.
+- With the network adapters off, the 38 items opened and looking changed no data.
+- Dragging took 78.1 ms a frame at the median there.
+- Two checks are being run again. The tour of all 35 worlds met the 80 second limit of the test script. "A drag selects nothing" failed in a run where an earlier script may have left a row open; the cause is not proven yet.
+- The repository's own package workflow fails on Windows after building both installers, because it looks for `pdfium.dll` in a folder where it no longer is. The installed app does contain the file. This change does not touch that workflow.
+
 ## Not run
 
-- macOS: no build, test or picture.
-- A screen reader.
-- A computer with a modest graphics card. Software drawing is the only slow case measured.
-- A check graded by a real AI.
-- The computer with its internet switched off. Only the app's web traffic was cut.
-- A library copy with worlds in the running app.
-- The release program exactly as shipped, and an installer.
+- A Mac that is not virtual. A person still has to see the worlds on its screen.
+- VoiceOver.
+- An older or weaker graphics card than the two above.
