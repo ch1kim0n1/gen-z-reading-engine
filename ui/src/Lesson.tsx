@@ -577,7 +577,7 @@ export function LessonView({
     setProgress(el.scrollTop / Math.max(1, el.scrollHeight - el.clientHeight));
     // Back above the comic means reading again.
     const card = document.getElementById("lesson-comic");
-    if (jumped.current && card && card.getBoundingClientRect().top > el.getBoundingClientRect().top + 200)
+    if (jumped.current && card && card.getBoundingClientRect().top > el.getBoundingClientRect().bottom)
       jumped.current = null;
     // Remember the part on screen, to resume there next time.
     clearTimeout(saveSpot.current);

@@ -90,6 +90,7 @@ import { Stats } from "./Stats";
 import { Paths } from "./Paths";
 import { Knowledge } from "./Knowledge";
 import Audiobook from "./Audiobook";
+import { GettingStarted } from "./Start";
 import { AudioStorage, MiniPlayer } from "./Narration";
 import { player } from "./player";
 import { palette, themeVars, type Palette } from "./palette";
@@ -460,12 +461,12 @@ export default function App() {
                 format={route.format}
                 chapter={route.chapter}
                 concept={route.concept}
-                onNext={(concept) => setRoute({ ...route, concept })}
+                onNext={(concept) => setRoute({ ...route, concept, comic: false })}
                 onBack={() => setRoute({ view: "book", id: route.id, chapter: route.chapter })}
                 readFirst={route.readFirst}
                 comic={route.comic}
                 onFullLesson={() => setRoute({ ...route, readFirst: false })}
-                onRead={() => setRoute({ ...route, view: "reader", back: route })}
+                onRead={() => setRoute({ ...route, view: "reader", back: { ...route, comic: false } })}
                 fail={failOrSetup}
               />
             )}
@@ -972,6 +973,7 @@ function Library({
             + Add a book
           </button>
         </div>
+        <GettingStarted books={books.length} onSetUpAi={() => onSetUpAi(false)} onAdd={add} />
         {tour}
       </div>
     );
@@ -1025,6 +1027,7 @@ function Library({
           <ChevronRight size={18} />
         </button>
       )}
+      <GettingStarted books={books.length} onSetUpAi={() => onSetUpAi(false)} onAdd={add} />
       {scanning.map((b) => (
         <div key={b.id} className="review-card glass scanning" role="status">
           <span className="review-icon" aria-hidden>
