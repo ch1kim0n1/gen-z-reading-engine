@@ -11,16 +11,10 @@ allow = [
     "Unicode-3.0", "Unlicense", "Zlib", "blessing",
 ]
 # libtomcrypt inside SQLCipher is offered as public domain or WTFPL.
-exceptions = [{ allow = ["WTFPL"], crate = "sqlcipher-src" }]
-
-[advisories]
-ignore = [
-    { id = "RUSTSEC-2026-0367", reason = "build script of sherpa-onnx-sys only (zip 2.6.1, pinned by it); the app uses zip 9.8.1. Recheck when sherpa-onnx is upgraded." },
-    { id = "RUSTSEC-2026-0368", reason = "build script of sherpa-onnx-sys only (zip 2.6.1, pinned by it); the app uses zip 9.8.1. Recheck when sherpa-onnx is upgraded." },
-    { id = "RUSTSEC-2026-0369", reason = "build script of sherpa-onnx-sys only (zip 2.6.1, pinned by it); the app uses zip 9.8.1. Recheck when sherpa-onnx is upgraded." },
-    { id = "RUSTSEC-2026-0429", reason = "build script of sherpa-onnx-sys only (zip 2.6.1, pinned by it); the app uses zip 9.8.1. Recheck when sherpa-onnx is upgraded." },
-    { id = "RUSTSEC-2026-0545", reason = "build script of sherpa-onnx-sys only (zip 2.6.1, pinned by it); the app uses zip 9.8.1. Recheck when sherpa-onnx is upgraded." },
-    { id = "RUSTSEC-2026-0548", reason = "build script of sherpa-onnx-sys only (zip 2.6.1, pinned by it); the app uses zip 9.8.1. Recheck when sherpa-onnx is upgraded." },
+exceptions = [
+    { allow = ["WTFPL"], crate = "sqlcipher-src" },
+    # Sherpa's build script uses zip 9 with bzip2 decompression.
+    { allow = ["bzip2-1.0.6"], crate = "libbz2-rs-sys@0.2.8" },
 ]
 
 [bans]

@@ -38,8 +38,10 @@ tauri-plugin-dialog = "2"
 tauri-plugin-notification = "2"
 ureq.workspace = true
 zip = { version = "=9.8.1", default-features = false, features = ["deflate"] }
-# 1.13 is the last line with espeak built in; the published voice models need it (2.x wants a lexicon).
-sherpa-onnx = "=1.13.8"
+# Supply pronunciations locally so older downloads still work without eSpeak NG.
+sherpa-onnx = "=2.0.4"
+text-to-phonemes = "=0.1.0"
+deunicode = "=1.6.2"
 
 [target.'cfg(unix)'.dependencies]
 # Already here through `zip`. Only for `fsync`, see `settle` in src/main.rs.
