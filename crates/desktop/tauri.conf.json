@@ -41,8 +41,8 @@
     "targets": "all",
     "category": "Education",
     "shortDescription": "Turns nonfiction books into interactive lessons",
-    "copyright": "Copyright 2026 Gen Z Reading Engine contributors. AGPL-3.0.",
-    "license": "AGPL-3.0-only",
+    "copyright": "Copyright 2026 Gen Z Reading Engine contributors. MITNC-1.0.",
+    "license": "LicenseRef-MITNC-1.0",
     "homepage": "https://github.com/ch1kim0n1/gen-z-reading-engine",
     "resources": {
       "../../LICENSE": "LICENSE.txt",

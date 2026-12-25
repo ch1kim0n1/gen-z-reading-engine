@@ -18,8 +18,7 @@ VOICE = """The voice features link a prebuilt sherpa-onnx library. It contains:
   ONNX Runtime: MIT, Copyright (c) Microsoft Corporation, https://github.com/microsoft/onnxruntime
   espeak-ng: GPL-3.0-or-later, https://github.com/espeak-ng/espeak-ng
   piper-phonemize: MIT, Copyright (c) 2023 Michael Hansen, https://github.com/rhasspy/piper-phonemize
-Section 13 of the AGPL-3.0, the license of this app (LICENSE.txt), allows it to be combined with
-GPL-3.0 code. The GPL-3.0 text is below. The source that sherpa-onnx VERSION builds from:
+The GPL-3.0 text is below. The source that sherpa-onnx VERSION builds from:
   https://github.com/k2-fsa/sherpa-onnx/tree/vVERSION
   https://github.com/csukuangfj/espeak-ng/tree/ed530aa113046142eb5115cf2fc9157854d0ffe1
   https://github.com/csukuangfj/piper-phonemize/tree/f3ff95afc03640bc1399e113e83361192a2fafb4

@@ -1761,7 +1761,14 @@
       "issue": 64,
       "id": "DEC01",
       "status": "resolved",
-      "title": "Resolve exact copyleft license and dependency policy"
+      "title": "Resolve exact copyleft license and dependency policy",
+      "evidence": [
+        {
+          "type": "decision",
+          "date": "2026-12-25",
+          "note": "Owner changed the first-party license to MITNC-1.0 in #282. See ADR 0026 and the voice library review in #57."
+        }
+      ]
     },
     {
       "issue": 65,
