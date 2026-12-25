@@ -7,7 +7,8 @@
 use super::*;
 
 pub const COMIC_MIN_PANELS: usize = 4;
-pub const COMIC_MAX_PANELS: usize = 12;
+/// Six panels to a drawn page: up to four pages.
+pub const COMIC_MAX_PANELS: usize = 24;
 const MAX_CAST: usize = 4;
 const MAX_LINES: usize = 3;
 const MAX_LINE_CHARS: usize = 160;
@@ -168,7 +169,7 @@ Concept: {title}. {why}
 {cast}
 Rules:
 - 2 to 4 characters. Each has a name, a role (a few words) and a look: "color" 0-5, "hair" one of short, long, bun, none, "extra" one of none, glasses, hat, scarf. Give characters different looks.
-- 6 to 8 panels that tell one story from setup to payoff. Each panel has a "setting" (room, office, field, camp, road, hall, market, night), a "caption" of one short sentence, 1 to 3 "lines" of dialogue (speaker is a character name, each line under 25 words), and "evidence": one passage copied word for word from the chapter text (8 to 40 words) that the panel acts out.
+- 20 to 24 panels that tell one story from setup to payoff. Give each step of the idea its own scene: the problem, a first attempt, what goes wrong, what changes and what it leads to. Each panel has a "setting" (room, office, field, camp, road, hall, market, night), a "caption" of one short sentence, 1 to 3 "lines" of dialogue (speaker is a character name, each line under 25 words), and "evidence": one passage copied word for word from the chapter text (8 to 40 words) that the panel acts out.
 - The last panel states the idea plainly.
 
 Reply with JSON only:
@@ -185,7 +186,7 @@ CHAPTER TEXT:
     )
 }
 
-/// Parse and check a storyboard: a known cast, 4 to 12 panels, dialogue only
+/// Parse and check a storyboard: a known cast, 4 to 24 panels, dialogue only
 /// from the cast, every citation found in the chapter, and at least half of
 /// the panels standing on a verified passage. Characters already drawn in this
 /// book keep their look.
@@ -379,6 +380,12 @@ mod tests {
         assert!(!p.lines[0].text.contains('\u{2014}'));
         assert_eq!(p.evidence[0].page, Some(3));
         assert_eq!(comic.panels[1].evidence[0].page, Some(4));
+    }
+
+    #[test]
+    fn keeps_four_pages_of_panels() {
+        let comic = parse_comic(&output(30, 30), SOURCE, &[]).unwrap();
+        assert_eq!(comic.panels.len(), 24);
     }
 
     #[test]
