@@ -7,7 +7,7 @@ use super::*;
 use gzre_teaching::{Character, Comic, Line};
 
 pub(crate) const COMIC_KIND: &str = "teaching-comic";
-const COMIC_MAX_TOKENS: u32 = 4096;
+const COMIC_MAX_TOKENS: u32 = 8192;
 
 #[derive(Serialize, Deserialize, Clone)]
 pub(crate) struct ComicRecord {

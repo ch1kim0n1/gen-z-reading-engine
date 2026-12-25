@@ -4,6 +4,8 @@ The app shows the list under its own version once, the first time that version o
 
 ## Unreleased
 
+- A new comic of a concept is longer, up to four drawn pages instead of two, and drawing it costs about twice as much.
+
 ## 1.0.0-beta.1.1.7
 
 - Each book has an Audiobook page that reads its chapters and your lessons aloud, one chapter at a time or the whole book.
