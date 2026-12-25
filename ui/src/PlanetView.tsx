@@ -205,7 +205,7 @@ export function PlanetView({
                   <div className="planet-items">
                     <p className="muted">{i.items.length ? info.holds : info.empty}</p>
                     {i.items.map((item, n) => (
-                      <button key={n} className={`planet-item ${item.aside ? "aside" : ""}`} onClick={() => open(item.open)}>
+                      <button key={n} className={`planet-item ${item.aside ? "aside" : ""}`} aria-label={item.kind === item.label ? item.label : `${item.label}, ${item.kind}`} onClick={() => open(item.open)}>
                         <span>{item.label}</span>
                         {item.kind !== item.label && <span className="muted">{item.kind}</span>}
                       </button>
