@@ -310,6 +310,7 @@ impl Search {
         (size, unreadable)
     }
 
+    #[cfg(not(windows))]
     fn is_new(&self, meta: &std::fs::Metadata) -> bool {
         use std::os::unix::fs::MetadataExt;
         let since = self
@@ -317,6 +318,11 @@ impl Search {
             .duration_since(SystemTime::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs() as i64);
         meta.mtime().max(meta.ctime()) >= since
+    }
+
+    #[cfg(windows)]
+    fn is_new(&self, meta: &std::fs::Metadata) -> bool {
+        meta.modified().is_ok_and(|t| t >= self.since)
     }
 
     fn report(&self, path: &Path, bytes: &[u8], label: &str) {
@@ -541,6 +547,10 @@ fn serve(app: &Arc<App>, listener: &TcpListener) {
 }
 
 fn main() {
+    if cfg!(windows) {
+        println!("This check is only for macOS.");
+        return;
+    }
     let files = known();
     let only_search = std::env::args().any(|a| a == "--search");
     let start = SystemTime::now() - Duration::from_secs(1);

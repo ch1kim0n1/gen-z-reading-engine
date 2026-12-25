@@ -4,6 +4,8 @@ The app shows the list under its own version once, the first time that version o
 
 ## Unreleased
 
+- On Windows, the app uses the system's voices and Credential Manager, isolates book parsing and can save audiobooks as files.
+
 ## 1.0.0-beta.1.1.7
 
 - Each book has an Audiobook page that reads its chapters and your lessons aloud, one chapter at a time or the whole book.

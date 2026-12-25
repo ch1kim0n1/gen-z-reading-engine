@@ -3,6 +3,7 @@ import { DatabaseBackup, FolderOpen, History, Trash2, Wrench } from "lucide-reac
 import { api, errorText, type Backups, type CheckedBackup } from "./api";
 import { count, size } from "./Copy";
 import { VersionBefore } from "./Updates";
+import { COMPUTER, KEYCHAIN } from "./os";
 
 const when = (date: string | number) => new Date(date).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
@@ -80,10 +81,10 @@ export function BackupSettings({ fail }: { fail: (e: unknown) => void }) {
             )}
           </>
         ) : (
-          <p className="muted">Choose a folder to start. An external disk also helps when this Mac's disk fails.</p>
+          <p className="muted">Choose a folder to start. An external disk also helps when this {COMPUTER}'s disk fails.</p>
         )}
         <p className="muted">
-          Backups open only on this Mac, because their key is in its keychain. If you lose this Mac or its keychain, they
+          Backups open only on this {COMPUTER}, because their key is in its {KEYCHAIN}. If you lose this {COMPUTER} or its {KEYCHAIN}, they
           can't be opened. For another computer, use Library copy. The app keeps one backup for each of the last 7 days
           with a backup, so a book you remove stays in them until those days have passed.
         </p>

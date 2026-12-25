@@ -27,6 +27,9 @@ Source of this app: https://github.com/ch1kim0n1/gen-z-reading-engine
 """
 
 
+FONT = "XCharter 1.26, an extension of Bitstream Charter, https://ctan.org/pkg/xcharter. Its license is below."
+
+
 def texts(folder):
     found = [f for f in sorted(folder.iterdir()) if f.is_file() and f.name.upper().startswith(NAMES)]
     return [f.read_text(errors="replace").strip() for f in found]
@@ -75,7 +78,8 @@ def main():
         for text in found:
             shared.setdefault(text, []).append(name)
     assert any(name == f"sherpa-onnx-sys {VOICE_VERSION}" for name, *_ in entries), "sherpa-onnx changed: check VOICE"
-    out += ["", "Voice", "", VOICE.replace("VERSION", VOICE_VERSION), "PDF rendering", ""]
+    out += ["", "Voice", "", VOICE.replace("VERSION", VOICE_VERSION), "Font", "", FONT, "", "PDF rendering", ""]
+    shared.setdefault((ROOT / "ui/src/fonts/LICENSE.txt").read_text().strip(), []).append("XCharter")
     shared.setdefault((ROOT / "scripts/licenses/GPL-3.0.txt").read_text().strip(), []).append("espeak-ng (GPL-3.0-or-later)")
     pdfium = ROOT / "vendor/pdfium/licenses"
     for f in sorted(pdfium.iterdir()):

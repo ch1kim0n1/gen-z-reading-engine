@@ -660,9 +660,32 @@ GPL-3.0 code. The GPL-3.0 text is below. The source that sherpa-onnx 1.13.8 buil
   https://github.com/csukuangfj/piper-phonemize/tree/f3ff95afc03640bc1399e113e83361192a2fafb4
 Source of this app: https://github.com/ch1kim0n1/gen-z-reading-engine
 
+Font
+
+XCharter 1.26, an extension of Bitstream Charter, https://ctan.org/pkg/xcharter. Its license is below.
+
 PDF rendering
 
 PDFium, https://pdfium.googlesource.com/pdfium. Its license and those of the code inside it are below.
+
+================================================================================
+Used by: XCharter
+================================================================================
+
+Original Bitstream Free font license:
+
+  (c) Copyright 1989-1992, Bitstream Inc., Cambridge, MA.
+
+  You are hereby granted permission under all Bitstream propriety rights
+  to use, copy, modify, sublicense, sell, and redistribute the 4
+  Bitstream Charter (r) Type 1 outline fonts for any purpose and without
+  restriction; provided, that this notice is left intact on all copies
+  of such fonts and that Bitstream's trademark is acknowledged as shown
+  below on all unmodified copies of the 4 Charter Type 1 fonts.
+
+    BITSTREAM CHARTER is a registered trademark of Bitstream Inc.
+
+Portions of the font modifications are Copyright (c) 2009--2012, Andrey Panov; Copyright (c) 2013--2024, Michael Sharpe.
 
 ================================================================================
 Used by: @floating-ui/core 1.8.0, @floating-ui/dom 1.8.0, @floating-ui/react-dom 2.1.9, @floating-ui/utils 0.2.12

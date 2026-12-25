@@ -237,7 +237,7 @@ mod tests {
         assets.put("outside/b.jpg", b"<svg onload='x()'>").unwrap();
         let shown = Shown::default();
         let path = |address: String| {
-            let path = address.strip_prefix("sealed://localhost");
+            let path = address.strip_prefix(super::address("").trim_end_matches('/'));
             path.expect("an own address").to_string()
         };
         let get = |path: &str, headers: &[(&'static str, &str)]| {
@@ -311,7 +311,9 @@ mod tests {
         let (dir, assets) = store("shown-size");
         let shown = Shown::default();
         let there = |address: &str| {
-            let path = address.strip_prefix("sealed://localhost").unwrap();
+            let path = address
+                .strip_prefix(super::address("").trim_end_matches('/'))
+                .unwrap();
             shown.read(&assets, path).is_some()
         };
         let page = |n: usize| shown.bytes(&format!("page {n}"), vec![0; KEPT_BYTES / 6]);

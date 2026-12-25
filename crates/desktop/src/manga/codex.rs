@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 /// Codex agent runs take longer than API calls.
 const TIMEOUT: Duration = Duration::from_secs(600);
-/// Finding Codex runs the login shell, which runs the learner's rc files.
+/// Finding Codex on a Mac runs the login shell, which runs the learner's rc files.
 const QUICK: Duration = Duration::from_secs(10);
 
 /// Tools Codex turns off for a drawing. Image generation goes through its
@@ -63,7 +63,7 @@ fn run(
     let out = dir.join("stdout");
     let err = dir.join("stderr");
     let file = |p: &Path| std::fs::File::create(p).map_err(|e| e.to_string());
-    let mut child = cmd
+    let mut child = crate::windowless(&mut cmd)
         .stdin(Stdio::null())
         .stdout(file(&out)?)
         .stderr(file(&err)?)
@@ -93,13 +93,56 @@ fn run(
 
 pub(crate) struct Cli {
     path: PathBuf,
+    /// Codex's own script, when `path` is the Node that runs it.
+    script: Option<PathBuf>,
     /// The login shell's PATH: Codex is a Node script and the app, opened
     /// from Finder, has no `node` on its own PATH.
     env_path: String,
 }
 
+/// Codex, if it is on the PATH, which Windows gives every program. npm puts a
+/// batch file there. That one is not run: a batch file can't be handed a prompt
+/// of several lines. Node gets the script behind it instead.
+#[cfg(windows)]
+pub(crate) fn find() -> Option<Cli> {
+    let env_path = std::env::var("PATH").ok()?;
+    find_on(&env_path)
+}
+
+#[cfg(windows)]
+fn find_on(env_path: &str) -> Option<Cli> {
+    let folders: Vec<PathBuf> = std::env::split_paths(env_path)
+        .filter(|f| f.is_absolute())
+        .collect();
+    let first = |name: &str| folders.iter().map(|f| f.join(name)).find(|p| p.is_file());
+    folders.iter().find_map(|folder| {
+        let exe = folder.join("codex.exe");
+        if exe.is_file() {
+            return Some(Cli {
+                path: exe,
+                script: None,
+                env_path: env_path.into(),
+            });
+        }
+        let script = folder.join("node_modules/@openai/codex/bin/codex.js");
+        if !folder.join("codex.cmd").is_file() || !script.is_file() {
+            return None;
+        }
+        let beside = folder.join("node.exe");
+        Some(Cli {
+            path: beside
+                .is_file()
+                .then_some(beside)
+                .or_else(|| first("node.exe"))?,
+            script: Some(script),
+            env_path: env_path.into(),
+        })
+    })
+}
+
 /// Codex, if the learner's login shell finds it within a few seconds.
 /// Blocking: call it off the async runtime and without the storage lock.
+#[cfg(not(windows))]
 pub(crate) fn find() -> Option<Cli> {
     let dir = Scratch::new().ok()?;
     let mut cmd = Command::new("/bin/zsh");
@@ -119,6 +162,7 @@ pub(crate) fn find() -> Option<Cli> {
     let path = PathBuf::from(field("GZRE_CODEX=")?);
     path.is_file().then(|| Cli {
         path,
+        script: None,
         env_path: field("GZRE_PATH=").unwrap_or_default(),
     })
 }
@@ -127,6 +171,7 @@ impl Cli {
     fn command(&self) -> Command {
         let mut c = Command::new(&self.path);
         c.env("PATH", &self.env_path);
+        c.args(&self.script);
         c
     }
 
@@ -145,10 +190,12 @@ impl Cli {
     }
 }
 
+const HOME: &str = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+
 fn codex_home() -> Option<PathBuf> {
     std::env::var_os("CODEX_HOME")
         .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| Path::new(&h).join(".codex")))
+        .or_else(|| std::env::var_os(HOME).map(|h| Path::new(&h).join(".codex")))
 }
 
 /// The image type from its first bytes: Codex answers PNG, the API WebP.
@@ -298,8 +345,17 @@ not json
     fn a_slow_command_is_stopped_and_its_folder_removed() {
         let dir = Scratch::new().unwrap();
         let path = dir.0.clone();
-        let mut cmd = Command::new("/bin/sleep");
+        #[cfg(not(windows))]
+        let (mut cmd, mut echo) = (Command::new("/bin/sleep"), Command::new("/bin/echo"));
+        #[cfg(not(windows))]
         cmd.arg("5");
+        #[cfg(windows)]
+        let (mut cmd, mut echo) = (Command::new("ping"), Command::new("cmd"));
+        #[cfg(windows)]
+        {
+            cmd.args(["-n", "6", "127.0.0.1"]);
+            echo.args(["/d", "/c", "echo"]);
+        }
         let started = Instant::now();
         assert!(
             run(cmd, &path, Duration::from_millis(300))
@@ -307,10 +363,33 @@ not json
                 .contains("stopped")
         );
         assert!(started.elapsed() < Duration::from_secs(3));
-        let mut echo = Command::new("/bin/echo");
         echo.arg("hi");
-        assert_eq!(run(echo, &path, QUICK).unwrap().1, "hi\n");
+        assert_eq!(run(echo, &path, QUICK).unwrap().1.trim_end(), "hi");
         drop(dir);
         assert!(!path.exists());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn codex_from_npm_runs_through_node_without_its_batch_file() {
+        let dir = Scratch::new().unwrap();
+        let put = |name: &str| {
+            let path = dir.0.join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, "").unwrap();
+            path
+        };
+        let on = std::env::join_paths([dir.0.join("npm"), dir.0.join("node")]).unwrap();
+        let on = on.to_str().unwrap();
+        put("npm/codex.cmd");
+        assert!(find_on(on).is_none(), "nothing behind the batch file");
+        let script = put("npm/node_modules/@openai/codex/bin/codex.js");
+        assert!(find_on(on).is_none(), "no Node");
+        let node = put("node/node.exe");
+        let found = find_on(on).unwrap();
+        assert_eq!((found.path, found.script), (node, Some(script)));
+        let exe = put("npm/codex.exe");
+        let found = find_on(on).unwrap();
+        assert_eq!((found.path, found.script), (exe, None));
     }
 }

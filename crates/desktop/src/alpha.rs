@@ -142,6 +142,10 @@ fn system() -> String {
             return format!("macOS {version}, {arch}");
         }
     }
+    #[cfg(windows)]
+    if let Ok(version) = sysinfo::System::os_version() {
+        return format!("Windows {version}, {arch}");
+    }
     format!("{}, {arch}", std::env::consts::OS)
 }
 

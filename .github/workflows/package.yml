@@ -32,6 +32,15 @@ jobs:
           echo "PERL=C:/Strawberry/perl/bin/perl.exe" >> "$GITHUB_ENV"
       - name: Fetch pinned pdfium
         run: ./scripts/fetch-pdfium.sh
+      - name: Fetch pinned sherpa-onnx
+        if: runner.os == 'Windows'
+        run: |
+          ./scripts/fetch-sherpa.sh
+          # A cached build may hold a library downloaded without the check.
+          rm -rf target/sherpa-onnx-prebuilt
+          cargo clean -p sherpa-onnx-sys
+          ARCHIVE_DIR="$(cygpath -m "$PWD/vendor/sherpa")"
+          echo "SHERPA_ONNX_ARCHIVE_DIR=$ARCHIVE_DIR" >> "$GITHUB_ENV"
       - name: Install UI dependencies
         run: npm --prefix ui ci
       - name: Build installers

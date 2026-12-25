@@ -219,7 +219,9 @@ fn save_provider_settings(
             secrets
                 .provider_secret(&provider)
                 .map_err(err)?
-                .ok_or("The earlier key isn't in your keychain any more. Paste it again.")?,
+                .ok_or_else(|| {
+                    here("The earlier key isn't in your keychain any more. Paste it again.")
+                })?,
         )
     } else {
         Some(input.api_key.trim().to_string()).filter(|k| !k.is_empty())
@@ -273,7 +275,8 @@ fn save_provider_settings(
 pub(crate) fn not_saved(e: StorageError) -> String {
     match e {
         StorageError::SecretStore { detail, .. } => {
-            format!("Your keychain refused the key, so nothing was changed. ({detail})")
+            let why = here("Your keychain refused the key, so nothing was changed.");
+            format!("{why} ({detail})")
         }
         e => e.to_string(),
     }

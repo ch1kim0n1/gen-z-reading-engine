@@ -21,5 +21,9 @@ ureq.workspace = true
 sysinfo.workspace = true
 url.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+# Already here through `ocr`. Ends the model's server with the app.
+windows = { version = "=0.61.3", features = ["Win32_Security", "Win32_System_JobObjects"] }
+
 [dev-dependencies]
 tempfile.workspace = true

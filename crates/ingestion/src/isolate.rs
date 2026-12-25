@@ -1,14 +1,17 @@
 //! Books are parsed in a child process (ADR 0024). The app starts its own
 //! binary again with the argument `parse`, sends the file's bytes to it and
 //! reads the result back. A fault or a runaway file ends the child, not the app.
-//! The child gets no library, no key and, on macOS, no network and no writes.
+//! The child gets no library, no key and, on macOS and Windows, no network and
+//! no writes.
 //!
 //! ponytail: one child for each request. Keep one running for an open book if
 //! turning pages feels slow.
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
+#[cfg(not(windows))]
+use std::process::Stdio;
 use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -226,17 +229,22 @@ pub(crate) fn send(exe: &Path, job: Job, bytes: &[u8]) -> IngestionResult<(Reply
     Ok((head?, body.to_vec()))
 }
 
-fn run(
-    mut command: Command,
-    request: &[u8],
-    bytes: &[u8],
-    bounds: Bounds,
-) -> IngestionResult<Vec<u8>> {
-    let mut child = command
+#[cfg(not(windows))]
+fn start(mut command: Command, _: &Bounds) -> std::io::Result<std::process::Child> {
+    command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
-        .spawn()?;
+        .spawn()
+}
+
+#[cfg(windows)]
+fn start(command: Command, bounds: &Bounds) -> std::io::Result<crate::jail::Child> {
+    crate::jail::start(&command, bounds.memory)
+}
+
+fn run(command: Command, request: &[u8], bytes: &[u8], bounds: Bounds) -> IngestionResult<Vec<u8>> {
+    let mut child = start(command, &bounds)?;
     let (stdin, stdout) = (child.stdin.take(), child.stdout.take());
     std::thread::scope(|scope| {
         // Both ways at once, so neither side waits on a full pipe.
@@ -292,6 +300,7 @@ fn run(
     })
 }
 
+/// On Windows `jail` puts it in a sandbox when it starts.
 #[cfg(not(target_os = "macos"))]
 fn command(exe: &Path) -> Command {
     Command::new(exe)
@@ -406,5 +415,102 @@ mod tests {
             runs && !read && !write && !network && !starts,
             "{runs} {read} {write} {network} {starts}"
         );
+    }
+}
+
+#[cfg(all(test, windows))]
+mod windows_tests {
+    use super::*;
+
+    const CHILD: &str = "isolate::windows_tests::the_child";
+
+    /// What the tests below run in the sandbox. The words after the name of
+    /// this test say what to try; the exit code is the answer.
+    #[test]
+    #[ignore = "started by the tests after it"]
+    fn the_child() {
+        let words: Vec<String> = std::env::args().skip_while(|a| a != "--").skip(1).collect();
+        let words: Vec<&str> = words.iter().map(String::as_str).collect();
+        let worked = match words[..] {
+            ["runs"] => true,
+            ["hangs"] => loop {
+                std::thread::sleep(Duration::from_secs(1));
+            },
+            ["dies"] => std::process::abort(),
+            ["echoes"] => {
+                std::io::copy(&mut std::io::stdin(), &mut std::io::stdout()).unwrap();
+                true
+            }
+            ["grows"] => {
+                let much = vec![1u8; 256 << 20];
+                std::hint::black_box(&much).len() > 1
+            }
+            ["reads", path] => std::fs::read(path).is_ok(),
+            ["writes", path] => std::fs::write(path, "x").is_ok(),
+            ["connects", port] => {
+                std::net::TcpStream::connect(("127.0.0.1", port.parse().unwrap())).is_ok()
+            }
+            ["starts"] => Command::new("C:/Windows/System32/whoami.exe")
+                .status()
+                .is_ok(),
+            _ => return,
+        };
+        std::process::exit(if worked { 0 } else { 7 });
+    }
+
+    fn child(words: &[&str]) -> Command {
+        let mut command = Command::new(std::env::current_exe().unwrap());
+        command.args(["--ignored", "--exact", "--nocapture", CHILD, "--"]);
+        command.args(words);
+        command
+    }
+
+    fn bounds(ms: u64) -> Bounds {
+        Bounds {
+            time: Duration::from_millis(ms),
+            memory: MAX_MEMORY,
+        }
+    }
+
+    #[test]
+    fn a_child_that_hangs_or_dies_is_an_error_not_a_wait() {
+        let big = vec![0u8; 8 << 20];
+        let slow = run(child(&["hangs"]), b"x\n", &big, bounds(1000)).unwrap_err();
+        assert!(slow.to_string().contains("too long"), "{slow}");
+        let dead = run(child(&["dies"]), b"x\n", &big, bounds(20_000)).unwrap_err();
+        assert!(dead.to_string().contains("stopped"), "{dead}");
+        // Reads and writes more than a pipe holds, at once.
+        let echo = run(child(&["echoes"]), b"x\n", &big, bounds(20_000)).unwrap();
+        assert!(echo.len() >= big.len() + 2);
+        // Past its memory it ends by itself.
+        let little = Bounds {
+            memory: 64 << 20,
+            ..bounds(20_000)
+        };
+        assert!(run(child(&["grows"]), b"", b"", little).is_err());
+        assert!(run(child(&["grows"]), b"", b"", bounds(20_000)).is_ok());
+    }
+
+    #[test]
+    fn the_sandbox_writes_nothing_reads_no_home_file_and_has_no_network() {
+        let home = PathBuf::from(std::env::var_os("USERPROFILE").unwrap());
+        let secret = home.join(format!(".gzre-sandbox-check-{}", std::process::id()));
+        std::fs::write(&secret, "private").unwrap();
+        let path = secret.to_str().unwrap();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port().to_string();
+        let tries: [&[&str]; 5] = [
+            &["runs"],
+            &["reads", path],
+            &["writes", path],
+            &["connects", &port],
+            &["starts"],
+        ];
+        let inside = tries.map(|words| run(child(words), b"", b"", bounds(20_000)).is_ok());
+        // The same tries work without the sandbox, so they prove something.
+        let outside = tries.map(|words| child(words).output().unwrap().status.success());
+        std::fs::remove_file(&secret).unwrap();
+        assert_eq!(outside, [true; 5]);
+        assert_eq!(inside, [true, false, false, false, false]);
     }
 }

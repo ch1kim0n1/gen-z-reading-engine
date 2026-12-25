@@ -8,6 +8,8 @@
 mod arxiv;
 mod epub;
 mod isolate;
+#[cfg(windows)]
+mod jail;
 mod pdf;
 
 pub use arxiv::{ArxivPaper, arxiv_id, parse_arxiv_feed};

@@ -907,7 +907,7 @@ pub fn verify_local_model(
 
 struct LlamaCppServer {
     child: Child,
-    watchdog: Option<Child>,
+    watchdog: Option<Watchdog>,
     port: u16,
     /// `Bearer <key>`, so other programs on this computer cannot use the model.
     bearer: String,
@@ -942,11 +942,16 @@ impl LlamaCppServer {
         if embeddings {
             command.arg("--embeddings");
         }
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        }
         let child = command
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()?;
-        let watchdog = spawn_parent_watchdog(child.id()).ok();
+        let watchdog = spawn_parent_watchdog(&child).ok();
         let mut server = Self {
             child,
             watchdog,
@@ -1079,6 +1084,9 @@ impl LlamaCppServer {
     fn shutdown(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
+        #[cfg(windows)]
+        drop(self.watchdog.take());
+        #[cfg(not(windows))]
         if let Some(mut watchdog) = self.watchdog.take() {
             let _ = watchdog.kill();
             let _ = watchdog.wait();
@@ -1092,7 +1100,40 @@ impl Drop for LlamaCppServer {
     }
 }
 
-fn spawn_parent_watchdog(child_pid: u32) -> std::io::Result<Child> {
+/// Ends the model's server when the app is gone, however it went.
+#[cfg(windows)]
+type Watchdog = std::os::windows::io::OwnedHandle;
+#[cfg(not(windows))]
+type Watchdog = Child;
+
+/// A job that ends what is in it when its last handle closes. The app holds the
+/// only one, so Windows does this also after a crash.
+#[cfg(windows)]
+fn spawn_parent_watchdog(child: &Child) -> std::io::Result<Watchdog> {
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::System::JobObjects::*;
+    let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    // SAFETY: the new handle gets one owner at once, `limits` lives through its
+    // call with its own size, and `child` keeps its handle open.
+    unsafe {
+        let job = OwnedHandle::from_raw_handle(CreateJobObjectW(None, None)?.0);
+        let handle = HANDLE(job.as_raw_handle());
+        SetInformationJobObject(
+            handle,
+            JobObjectExtendedLimitInformation,
+            (&raw const limits).cast(),
+            size_of_val(&limits) as u32,
+        )?;
+        AssignProcessToJobObject(handle, HANDLE(child.as_raw_handle()))?;
+        Ok(job)
+    }
+}
+
+#[cfg(not(windows))]
+fn spawn_parent_watchdog(child: &Child) -> std::io::Result<Watchdog> {
+    let child_pid = child.id();
     Command::new("/bin/sh")
         .arg("-c")
         .arg(
@@ -1435,6 +1476,26 @@ mod tests {
         assert!(validate_cloud_base_url("http://127.0.0.1:1234").is_ok());
         assert!(validate_cloud_base_url("http://example.com").is_err());
         assert!(validate_cloud_base_url("https://user:pass@example.com").is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_server_ends_when_the_app_lets_go_of_it() {
+        let mut child = Command::new("ping")
+            .args(["-n", "60", "127.0.0.1"])
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        let watchdog = spawn_parent_watchdog(&child).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        assert!(child.try_wait().unwrap().is_none());
+        drop(watchdog);
+        let ended = (0..100).any(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            child.try_wait().unwrap().is_some()
+        });
+        let _ = child.kill();
+        assert!(ended);
     }
 
     #[test]

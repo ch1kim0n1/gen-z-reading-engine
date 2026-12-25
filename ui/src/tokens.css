@@ -4,6 +4,12 @@
    (.cover-tint) they are mixed from the cover palette (palette.ts), so every component
    works on any cover. */
 
+/* Charter, for systems without it. A Mac has its own and never loads these. */
+@font-face { font-family: "XCharter"; src: url("./fonts/XCharter-Roman.otf") format("opentype"); font-weight: 400 500; font-style: normal; }
+@font-face { font-family: "XCharter"; src: url("./fonts/XCharter-Italic.otf") format("opentype"); font-weight: 400 500; font-style: italic; }
+@font-face { font-family: "XCharter"; src: url("./fonts/XCharter-Bold.otf") format("opentype"); font-weight: 600 900; font-style: normal; }
+@font-face { font-family: "XCharter"; src: url("./fonts/XCharter-BoldItalic.otf") format("opentype"); font-weight: 600 900; font-style: italic; }
+
 :root {
   /* ---- primitives: night (OKLCH hue 262), Radix step jobs ---- */
   --night-1: #0c1421;

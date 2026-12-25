@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { api, errorText, type Newer, type UpdateView, type WhatsNew } from "./api";
 import { useFocusBack } from "./Comfort";
 import { guideSeen } from "./Guide";
+import { COMPUTER, WINDOWS } from "./os";
 import { AskFirst } from "./Privacy";
 import { Tip } from "./Tip";
 
@@ -107,8 +108,8 @@ function InstallDialog({ newer, onPage, onClose }: { newer: Newer; onPage: () =>
               sees your internet address, as any website does.
             </Dialog.Description>
             <p>
-              A copy of your library is set aside first, and this version stays on your Mac. You can go back in Settings, Backups. macOS
-              may ask for your password once, so the new version can open your library.
+              A copy of your library is set aside first, and this version stays on your {COMPUTER}. You can go back in Settings, Backups.
+              {!WINDOWS && " macOS may ask for your password once, so the new version can open your library."}
             </p>
             {problem && (
               <p className="problem" role="alert">

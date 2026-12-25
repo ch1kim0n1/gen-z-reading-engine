@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { studyOnScreen } from "./Report";
 import { api, errorText, type StudyAnswer, type StudyCondition, type StudyQuestion, type StudyRun, type StudyView } from "./api";
+import { COMPUTER } from "./os";
 
 const WAYS: Record<StudyCondition, string> = {
   reading: "Read the chapter",
@@ -86,7 +87,7 @@ function Consent({ onStart, busy }: { onStart: (tester: number) => void; busy: b
       <ul>
         <li>You learn three chapters, at most one a day. Each takes about 10 to 20 minutes, plus a few questions before and after.</li>
         <li>Seven days after each chapter, the app asks a few more questions. You have four days to answer them.</li>
-        <li>Your answers and minutes stay on this Mac.</li>
+        <li>Your answers and minutes stay on this {COMPUTER}.</li>
         <li>The person who invited you reads your written answers without knowing which way you learnt each chapter.</li>
         <li>You can stop at any time. Nothing is sent.</li>
       </ul>

@@ -38,6 +38,8 @@ mod translate;
 mod updates;
 mod videos;
 mod voice;
+#[cfg(windows)]
+mod winaudio;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -84,8 +86,11 @@ type Shared = Arc<AppState>;
 
 fn err(error: impl std::fmt::Display) -> String {
     let text = error.to_string();
-    // What macOS and SQLite say when there is no room.
-    if text.contains("No space left on device") || text.contains("database or disk is full") {
+    // What macOS, SQLite and Windows (in any language) say when there is no room.
+    if text.contains("No space left on device")
+        || text.contains("database or disk is full")
+        || cfg!(windows) && text.contains("(os error 112)")
+    {
         return "The disk is full, so this was not saved. Make room and try again.".into();
     }
     text
@@ -108,6 +113,26 @@ fn settle(file: &std::fs::File) -> std::io::Result<()> {
     }
     #[cfg(not(unix))]
     file.sync_all()
+}
+
+/// A text that names the Mac or its keychain, in the words of this system.
+fn here(text: &str) -> String {
+    if cfg!(windows) {
+        text.replace("Mac", "PC")
+            .replace("keychain", "Credential Manager")
+    } else {
+        text.into()
+    }
+}
+
+/// No console window opens for this program. Only Windows would open one.
+fn windowless(command: &mut std::process::Command) -> &mut std::process::Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    command
 }
 
 struct AppState {
@@ -4401,6 +4426,9 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+        // Windows deletes no file that is still open.
+        drop(storage);
+        drop(state);
         std::fs::remove_dir_all(dir).unwrap();
     }
 

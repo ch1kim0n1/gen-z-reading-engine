@@ -4,9 +4,10 @@ Status: provisional foundation instructions for milestone 0.1. No public release
 
 ## Requirements
 
-- macOS first development environment
-- Rust toolchain with `rustfmt` and `clippy`
-- Xcode command line tools / Apple clang
+- macOS arm64 or Windows 11 x64 development environment
+- Rust toolchain with `rustfmt` and `clippy`; on Windows use the MSVC toolchain (`x86_64-pc-windows-msvc`)
+- macOS: Xcode command line tools / Apple clang
+- Windows: Microsoft C++ Build Tools, Git Bash, Strawberry Perl and NASM
 - Optional local inference: `llama-server` and a licensed GGUF model visible to the user
 
 ## Commands
@@ -75,24 +76,27 @@ turns it off, and that updates are still installed by hand.
 
 ```sh
 ./scripts/fetch-pdfium.sh            # macOS arm64 or Windows x64 (Git Bash)
+./scripts/fetch-sherpa.sh            # the same systems; Windows from Git Bash
 npm --prefix ui ci
 cd crates/desktop && ../../ui/node_modules/.bin/tauri build
 ```
 
 A plain `cargo build` downloads the voice library without a check. To use the
-checked copy, run `./scripts/fetch-sherpa.sh`, set `SHERPA_ONNX_ARCHIVE_DIR` to
-`<checkout>/vendor/sherpa`, delete `target/sherpa-onnx-prebuilt` and run
-`cargo clean -p sherpa-onnx-sys` once. `scripts/release-macos.sh` does all of this.
+checked copy, set `SHERPA_ONNX_ARCHIVE_DIR` to `<checkout>/vendor/sherpa` after
+`./scripts/fetch-sherpa.sh`. On Windows write it as a `C:/` path, not the Git
+Bash `/c/` form. Delete `sherpa-onnx-prebuilt` under the target directory and
+run `cargo clean -p sherpa-onnx-sys` once. `scripts/release-macos.sh` does all
+of this on a Mac.
 
 A release build run outside its bundle needs `GZRE_PDFIUM_PATH`; only debug builds
 look in `vendor/pdfium`. The same holds for `cargo test --release`.
 
-Output: `target/release/bundle/` (`dmg/` on macOS, `msi/` and `nsis/` on
-Windows). pdfium ships inside the bundle; the app finds it next to the
-executable (Windows) or in `Contents/Resources` (macOS). The *Package desktop
-app* workflow builds both on GitHub runners and uploads them as artifacts.
-Builds are unsigned: macOS Gatekeeper and Windows SmartScreen will warn until
-signing is set up.
+Output: `target/release/bundle/`, or `$CARGO_TARGET_DIR/release/bundle/` when
+that is set (`dmg/` on macOS, `msi/` and `nsis/` on Windows). pdfium ships
+inside the bundle; the app finds it next to the executable (Windows) or in
+`Contents/Resources` (macOS). The *Package desktop app* workflow builds both on
+GitHub runners and uploads them as artifacts. Builds are unsigned: macOS
+Gatekeeper and Windows SmartScreen will warn until signing is set up.
 
 ### Local models (free, private)
 
@@ -110,12 +114,40 @@ hosted models.
 
 ### Windows notes
 
-- pdfium: `./scripts/fetch-pdfium.sh` from Git Bash (pinned sha256), or set
-  `GZRE_PDFIUM_PATH`.
-- SQLCipher on Windows builds a vendored OpenSSL, which needs Strawberry Perl
-  (Git Bash's perl lacks required modules) and NASM:
-  `export PERL=C:/Strawberry/perl/bin/perl.exe` before `cargo build`.
-- API keys go to Windows Credential Manager (`keyring` `windows-native`).
+Use the MSVC toolchain (`x86_64-pc-windows-msvc`). Run the pinned, sha256-checked
+dependency fetches from Git Bash:
+
+```sh
+./scripts/fetch-pdfium.sh
+./scripts/fetch-sherpa.sh
+```
+
+SQLCipher builds a vendored OpenSSL. Point both Perl variables at Strawberry
+Perl, put NASM on PATH and keep Cargo's target directory outside OneDrive. Use
+`C:/` paths for variables read by Windows build tools:
+
+```sh
+export PERL=C:/Strawberry/perl/bin/perl.exe
+export OPENSSL_SRC_PERL=C:/Strawberry/perl/bin/perl.exe
+export PATH="/c/Program Files/NASM:$PATH"
+export SHERPA_ONNX_ARCHIVE_DIR=C:/path/to/checkout/vendor/sherpa
+export CARGO_TARGET_DIR=C:/gzre-target
+```
+
+Then run the usual cargo commands. The checks recorded for #216 used
+`--workspace --all-targets` for clippy. The `webkit_cache` example does nothing on
+Windows. A quicker check without the examples:
+
+```sh
+cargo test --workspace --lib --bins --tests
+cargo clippy --workspace --lib --bins --tests -- -D warnings
+```
+
+pdfium can come from `./scripts/fetch-pdfium.sh`, or `GZRE_PDFIUM_PATH` can
+name a `pdfium.dll`; debug builds read the variable first.
+
+API keys go to Windows Credential Manager. The audiobook page uses the voices
+installed in Windows and can save recordings as files there, as on macOS.
 
 ## Workspace boundaries
 

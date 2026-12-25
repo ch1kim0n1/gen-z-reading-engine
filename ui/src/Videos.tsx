@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, errorText, type AttachedVideo, type VideoSegment } from "./api";
 import { clock } from "./Narration";
 import { OutsideGate, OutsidePicture, PageLink } from "./Outside";
+import { KEYCHAIN } from "./os";
 
 const at = (s: VideoSegment) => `https://www.youtube.com/watch?v=${s.video}&t=${s.start}s`;
 const span = (s: VideoSegment) =>
@@ -165,7 +166,7 @@ export function LessonVideos({
                 <summary>Search needs your own YouTube key</summary>
                 <p className="small">
                   Make a free YouTube Data API key in Google Cloud and paste it here. It is sent to Google once to
-                  check it, then with each search, and is kept in your keychain. Google allows about 100 searches a
+                  check it, then with each search, and is kept in your {KEYCHAIN}. Google allows about 100 searches a
                   day for free.
                 </p>
                 <form

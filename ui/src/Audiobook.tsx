@@ -44,8 +44,8 @@ const systemVoice = () => localVoices().find((x) => x.voiceURI === voicePrefs().
 const NATURAL = "kokoro-en";
 /** Kokoro's speakers, in the model's own order. */
 const SPEAKERS = ["Default, American woman", "Bella, American woman", "Nicole, American woman", "Sarah, American woman", "Sky, American woman", "Adam, American man", "Michael, American man", "Emma, British woman", "Isabella, British woman", "George, British man", "Lewis, British man"];
-/** The system voice and saved files are Mac only. */
-const MAC = /Mac/.test(navigator.userAgent);
+/** The system voice and saved files need what macOS and Windows bring with them. */
+const NATIVE = /Mac|Windows/.test(navigator.userAgent);
 const SAMPLE = "This is how I will read your book to you.";
 /** The voice for a book: the one picked, else a natural one if there is one. */
 const readers = (all: VoiceModel[]) => all.filter((m) => m.kind === "tts" && m.installed);
@@ -206,10 +206,10 @@ export default function Audiobook({ bookId, fail }: { bookId: string; fail: (e: 
                     </option>,
                   ],
             )}
-            <option value="">{MAC ? "This computer's own voice" : "Download a voice first"}</option>
+            <option value="">{NATIVE ? "This computer's own voice" : "Download a voice first"}</option>
           </select>
         </label>
-        <button className="btn ghost" disabled={hearing || (!MAC && !engine)} onClick={hear}>
+        <button className="btn ghost" disabled={hearing || (!NATIVE && !engine)} onClick={hear}>
           {hearing ? <Loader2 size={13} className="spin" /> : <Play size={13} />} Hear it
         </button>
         {natural && !natural.installed && (
@@ -230,13 +230,13 @@ export default function Audiobook({ bookId, fail }: { bookId: string; fail: (e: 
         <button className="btn primary" disabled={busy || !everything.length} onClick={() => run(bookId, everything, fail)}>
           Make the whole audiobook
         </button>
-        {MAC && (
+        {NATIVE && (
           <button className="btn" disabled={busy || !made.length} onClick={save}>
             {saving ? <Loader2 size={13} className="spin" /> : <Download size={13} />} Save as files
           </button>
         )}
       </div>
-      {MAC && <p className="muted small">Saved files play in other apps and are not encrypted.</p>}
+      {NATIVE && <p className="muted small">Saved files play in other apps and are not encrypted.</p>}
       {saved && <p role="status">Saved to {saved}</p>}
       {now && (
         <div className="row" role="status">
