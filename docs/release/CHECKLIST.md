@@ -4,7 +4,7 @@ Date: 2026-12-20. Use this with `docs/release/SIGNING.md` before publishing a ma
 
 ## Build inputs
 
-- [ ] Before distributing any new binary, resolve the GPL eSpeak NG conflict in the linked voice library and record the result in #57. See [ADR 0026](../adr/0026-mitnc-license.md).
+- [ ] Verify the pinned voice archive and run `scripts/check-voice-link.sh` on the bundled macOS executable. Check downloaded model terms separately under #57. See [ADR 0027](../adr/0027-local-speech.md).
 
 - [ ] Owner supplies or installs the Developer ID Application identity.
 - [ ] Owner stores the notarization profile with `xcrun notarytool store-credentials`.

@@ -3,6 +3,12 @@
 Date: 2026-12-22. Phase: 0.8 started, A01 tester side and alpha stats built (#51), A02 study protocol accepted and study mode built (#52). Milestone 0.7 accepted on 2026-12-20 ("Accept 0.7"), open checks in #193. Milestones 0.1 to 0.3 and 0.5 to 0.7 signed off (gates #1, #2, #3, #5, #6 and #7 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
 
 
+## 2026-12-25. Offline speech (#284)
+
+- [ADR 0027](adr/0027-local-speech.md) covers the switch to Sherpa 2.0.4 and local pronunciation. Existing voice folders still work. Names may sound different.
+- [Checks on 416ca47](evidence/q03/voice.md) covered 75 speakers, five recognizers, Mandarin, Mac voices, narration and M4A export. The Apple silicon app passed the linked library check. No release or upgrade of the installed app.
+- Keep #57 open for downloaded model terms, including Piper Amy and Ryan. Intel Mac and Windows still need runtime tests.
+
 ## 2026-12-25. First-party license (#282)
 
 - The owner requested the Anthropic exclusion. [ADR 0026](adr/0026-mitnc-license.md) records MITNC-1.0. The four published beta tags keep AGPL-3.0-only.

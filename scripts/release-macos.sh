@@ -45,6 +45,7 @@ cargo clean --release -p sherpa-onnx-sys
 
 BUNDLE="$CARGO_TARGET_DIR/release/bundle"
 APP="$BUNDLE/macos/Gen Z Reading Engine.app"
+./scripts/check-voice-link.sh "$APP/Contents/MacOS/gzre-desktop"
 codesign --verify --deep --strict "$APP"
 if [ -n "${APPLE_SIGNING_IDENTITY:-}" ] && codesign -dv --verbose=4 "$APP" 2>&1 | grep -q "Signature=adhoc"; then
     echo "APPLE_SIGNING_IDENTITY is set but the app is ad hoc signed." >&2

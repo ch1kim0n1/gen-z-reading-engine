@@ -1660,6 +1660,11 @@
           "type": "verification",
           "date": "2026-12-22",
           "note": "First audit pass in docs/evidence/q03, fixes in PR #248. Findings remain open"
+        },
+        {
+          "type": "verification",
+          "date": "2026-12-25",
+          "note": "Checked the desktop voice library and all ten speech models in #284. See docs/evidence/q03/voice.md. Downloaded model terms remain open in #57."
         }
       ]
     },

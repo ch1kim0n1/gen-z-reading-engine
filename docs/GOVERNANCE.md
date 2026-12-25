@@ -1,7 +1,7 @@
 # Licensing, distribution and ecosystem
 
 ## Ownership and license
-This personal project is independent of Affective. The first-party code, including the intelligence engines, is available under [MITNC-1.0](../LICENSE). [ADR 0026](adr/0026-mitnc-license.md) covers the change from AGPL and the unresolved voice library restriction.
+This personal project is independent of Affective. The first-party code, including the intelligence engines, is available under [MITNC-1.0](../LICENSE). [ADR 0026](adr/0026-mitnc-license.md) covers the change from AGPL. [ADR 0027](adr/0027-local-speech.md) covers the replacement voice library.
 
 Record and audit the licenses of dependencies, native libraries and models before distribution. Review app store terms separately. Books, generated assets and model weights keep their own terms. Keep private information and copyrighted sample books out of the public repository.
 

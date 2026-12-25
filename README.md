@@ -99,7 +99,7 @@ Gen Z Reading Engine is a free, local-first reading app written in Rust. Its sou
 ## License
 The current source uses [MIT + NO CLAUDE (MITNC-1.0)](LICENSE). You can use, change and sell the code under its terms. Keep the notices and the exclusion of Anthropic and the other parties defined in section 2.
 
-[Beta 1.1.7](https://github.com/ch1kim0n1/gen-z-reading-engine/blob/v1.0.0-beta.1.1.7/LICENSE) and earlier published betas keep their AGPL-3.0-only terms. [Third-party libraries](THIRD-PARTY-NOTICES.txt), books, generated lessons and AI models keep their own terms. See [ADR 0026](docs/adr/0026-mitnc-license.md) before distributing a build with the voice library.
+[Beta 1.1.7](https://github.com/ch1kim0n1/gen-z-reading-engine/blob/v1.0.0-beta.1.1.7/LICENSE) and earlier published betas keep their AGPL-3.0-only terms. [Third-party libraries](THIRD-PARTY-NOTICES.txt), books, generated lessons and AI models keep their own terms. See [ADR 0027](docs/adr/0027-local-speech.md) for the local voice engine and its license checks.
 
 Education adapts to the individual, not the individual to education.
 

@@ -12,4 +12,6 @@ Keep the notices and the exclusion when redistributing the work. The AGPL requir
 
 Earlier releases keep the licenses they shipped with. This change grants no rights to third-party code, books, generated lessons or model weights. No provider settings or runtime behavior change.
 
-The macOS build links sherpa-onnx 1.13.8 with GPL-3.0-or-later eSpeak NG. [GPLv3 sections 5 and 10](https://spdx.org/licenses/GPL-3.0-only.html) require GPL terms for the combined work and forbid additional restrictions. The old AGPL compatibility provision no longer applies. Hold distribution of that linked binary until the project can document compatible terms or ship without the conflicting code (#57). Cargo's license check does not cover the native archive.
+The macOS build at the time of this change linked sherpa-onnx 1.13.8 with GPL-3.0-or-later eSpeak NG. [GPLv3 sections 5 and 10](https://spdx.org/licenses/GPL-3.0-only.html) require GPL terms for the combined work and forbid additional restrictions. The old AGPL compatibility provision no longer applies. Hold distribution of that linked binary until the project can document compatible terms or ship without the conflicting code (#57). Cargo's license check does not cover the native archive.
+
+[ADR 0027](0027-local-speech.md) documents the replacement voice engine and the native library checks.
