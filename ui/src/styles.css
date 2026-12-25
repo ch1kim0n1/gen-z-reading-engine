@@ -1715,6 +1715,9 @@ img.manga-img { height: auto; aspect-ratio: auto; }
 .audio-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--size-12); padding: var(--size-8) 0; border-top: 1px solid var(--line); }
 .audio-list li > span:first-child { display: grid; min-width: 0; }
 .audio-list li > .btn { text-align: left; }
+.audiobook { max-width: 760px; margin: 0 auto; padding: var(--size-24); overflow-y: auto; height: 100%; box-sizing: border-box; }
+.audiobook .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--size-8); }
+.audiobook .audio-list li { flex-wrap: wrap; }
 @media (max-width: 640px) {
   .player { grid-template-columns: 1fr; }
   .player-source { grid-row: auto; }

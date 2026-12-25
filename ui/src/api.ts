@@ -565,6 +565,8 @@ export type Narration = {
   read_first: boolean;
   title: string;
   mode: NarrationMode;
+  /** A chapter's own text, not a lesson. */
+  book: boolean;
   clips: Clip[];
   at: string;
   /** The lesson changed after this was recorded. */
@@ -852,6 +854,9 @@ export const api = {
     invoke<Narration[]>("narrations", { bookId, chapter, concept, readFirst }),
   narrate: (bookId: string, chapter: number, concept: number, readFirst: boolean, mode: NarrationMode, engine: string, voice: string) =>
     invoke<Narration>("narrate", { bookId, chapter, concept, readFirst, mode, engine, voice }),
+  narrateChapter: (bookId: string, chapter: number, engine: string, voice: string) =>
+    invoke<Narration>("narrate_chapter", { bookId, chapter, engine, voice }),
+  exportAudiobook: (bookId: string) => invoke<string | null>("export_audiobook", { bookId }),
   narrationAudio: (digest: string) => invoke<string>("narration_audio", { digest }),
   audioLibrary: () => invoke<AudioLibrary>("audio_library"),
   saveAudioLimit: (limitMb: number) => invoke<void>("save_audio_limit", { limitMb }),

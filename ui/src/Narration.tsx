@@ -16,6 +16,7 @@ const MODES: [NarrationMode, string, string][] = [
   ["discussion", "Discussion", "Three invented people, a Guide, a Skeptic and a Learner, talk it through. The AI writes the script from this lesson only."],
 ];
 const modeName = (m: NarrationMode) => MODES.find(([id]) => id === m)![1];
+const kind = (n: Narration) => (n.book ? "book text" : modeName(n.mode).toLowerCase());
 
 export const clock = (ms: number) => {
   const s = Math.round(ms / 1000);
@@ -190,14 +191,14 @@ export function MiniPlayer({ onOpen }: { onOpen: (n: Narration) => void }) {
   const c = n.clips[p.clip];
   return (
     <aside className="player" aria-label="Audio player">
-      <button className="player-source" onClick={() => onOpen(n)} title="Open this lesson">
+      <button className="player-source" onClick={() => onOpen(n)} title={n.book ? "Open the audiobook" : "Open this lesson"}>
         <span className="player-cover">
           <Cover bookId={n.book_id} title={n.book_title} />
         </span>
         <span className="player-names">
           <strong>{n.title}</strong>
           <span className="muted">
-            {n.book_title}, {modeName(n.mode).toLowerCase()}
+            {n.book_title}, {kind(n)}
           </span>
         </span>
       </button>
@@ -295,7 +296,7 @@ export function AudioStorage() {
               <span>
                 {n.title}
                 <span className="muted small">
-                  {n.book_title}, {modeName(n.mode).toLowerCase()}, {clock(length(n))}
+                  {n.book_title}, {kind(n)}, {clock(length(n))}
                   {n.stale ? ", the lesson changed since" : ""}
                 </span>
               </span>
@@ -309,7 +310,7 @@ export function AudioStorage() {
                   </button>
                 </span>
               ) : (
-                <button className="btn ghost icon-btn" aria-label={`Delete the audio of ${n.title}, ${modeName(n.mode).toLowerCase()}`} onClick={() => setAsking(n.id)}>
+                <button className="btn ghost icon-btn" aria-label={`Delete the audio of ${n.title}, ${kind(n)}`} onClick={() => setAsking(n.id)}>
                   <Trash2 size={14} />
                 </button>
               )}

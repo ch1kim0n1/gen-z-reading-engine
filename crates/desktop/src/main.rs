@@ -3725,6 +3725,8 @@ fn main() {
             voice::transcribe,
             narration::narrations,
             narration::narrate,
+            narration::narrate_chapter,
+            narration::export_audiobook,
             narration::narration_audio,
             narration::audio_library,
             narration::save_audio_limit,
