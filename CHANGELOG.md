@@ -4,7 +4,9 @@ The app shows the list under its own version once, the first time that version o
 
 ## Unreleased
 
-- On Windows, the app uses the system's voices and Credential Manager, isolates book parsing and can save audiobooks as files.
+## 1.0.0-beta.1.1.8
+
+- The app also runs on Windows 11, with the voices of Windows and the same features as on a Mac.
 - A ? next to the main pages and cards shows a short animated guide when you hover, focus or press it.
 - The comic card and the Library steps update as soon as Settings closes.
 - The Library shows the steps from an empty app to a drawn comic and ticks them off.
