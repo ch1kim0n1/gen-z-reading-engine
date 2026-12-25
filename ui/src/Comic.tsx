@@ -126,9 +126,6 @@ function Backdrop({ setting }: { setting: ComicSetting }) {
 }
 
 /** One panel's art: the backdrop and the characters who speak in it. */
-/** Set by the book page's Make a comic button: the lesson opens at its comic. */
-export const wantComic = { on: false };
-
 function Art({ comic, panel }: { comic: Comic; panel: ComicPanel }) {
   const speakers = [...new Set(panel.lines.map((l) => l.speaker))];
   const xs = speakers.length === 1 ? [150] : speakers.length === 2 ? [95, 205] : [70, 150, 230];
@@ -314,6 +311,9 @@ function DrawCard({
   return (
     <div className="manga-draw">
       <p>
+        <strong>The simple figures below are only a rough draft.</strong> Drawn manga pages replace them.
+      </p>
+      <p>
         <strong>Draw it as a manga.</strong> {pages > 1 ? `${pages} pages` : "One page"} in black-and-white ink,
         with the same cast on every page. {cost}
       </p>
@@ -448,7 +448,7 @@ export function ComicSection({
           {!rec.approved ? (
             <>
               <p className="muted">
-                Storyboard, not drawn yet. Check the story and its passages, then approve it to draw the panels.
+                Storyboard, not drawn yet. Check the story and its passages, then approve it. After that you can have it drawn as manga.
               </p>
               <ol className="storyboard">
                 {comic.panels.map((p) => (
@@ -473,7 +473,7 @@ export function ComicSection({
                   disabled={!!busy}
                   onClick={() => run("approve", api.approveComic(bookId, chapter, concept, rec.at))}
                 >
-                  <Check size={13} /> Approve and draw
+                  <Check size={13} /> Approve storyboard
                 </button>
                 <button
                   className="btn ghost"

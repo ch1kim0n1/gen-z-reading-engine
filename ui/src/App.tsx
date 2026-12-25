@@ -90,7 +90,6 @@ import { Stats } from "./Stats";
 import { Paths } from "./Paths";
 import { Knowledge } from "./Knowledge";
 import Audiobook from "./Audiobook";
-import { wantComic } from "./Comic";
 import { AudioStorage, MiniPlayer } from "./Narration";
 import { player } from "./player";
 import { palette, themeVars, type Palette } from "./palette";
@@ -138,7 +137,7 @@ type Route =
   | { view: "map"; id: string; chapter: number }
   | { view: "recap"; id: string; chapter: number }
   | { view: "audiobook"; id: string; chapter: number }
-  | { view: "lesson"; id: string; chapter: number; concept: number; format?: BookFormat; readFirst?: boolean }
+  | { view: "lesson"; id: string; chapter: number; concept: number; format?: BookFormat; readFirst?: boolean; comic?: boolean }
   | { view: "reader"; id: string; chapter: number; concept: number | null; page?: number; find?: string; back: Route };
 
 const PAGES = [
@@ -422,8 +421,8 @@ export default function App() {
                 chapter={route.chapter}
                 onHue={setHue}
                 onChapter={(chapter) => setRoute({ ...route, chapter })}
-                onLesson={(concept, format) =>
-                  setRoute({ view: "lesson", id: route.id, chapter: route.chapter, concept, format })
+                onLesson={(concept, format, comic) =>
+                  setRoute({ view: "lesson", id: route.id, chapter: route.chapter, concept, format, comic })
                 }
                 onRead={(concept) =>
                   setRoute({ view: "reader", id: route.id, chapter: route.chapter, concept, back: route })
@@ -464,6 +463,7 @@ export default function App() {
                 onNext={(concept) => setRoute({ ...route, concept })}
                 onBack={() => setRoute({ view: "book", id: route.id, chapter: route.chapter })}
                 readFirst={route.readFirst}
+                comic={route.comic}
                 onFullLesson={() => setRoute({ ...route, readFirst: false })}
                 onRead={() => setRoute({ ...route, view: "reader", back: route })}
                 fail={failOrSetup}
@@ -1257,7 +1257,7 @@ function BookView({
   onResearch: () => void;
   onHue: (h: number) => void;
   onChapter: (c: number) => void;
-  onLesson: (concept: number, format: BookFormat) => void;
+  onLesson: (concept: number, format: BookFormat, comic?: boolean) => void;
   /** Manual reading: a concept's pages, or null for the whole book. */
   onRead: (concept: number | null) => void;
   fail: (e: unknown) => void;
@@ -1388,11 +1388,8 @@ function BookView({
         )}
         <button
           className="btn read-book"
-          disabled={!plan}
-          onClick={() => {
-            wantComic.on = true;
-            onLesson(0, outline.format);
-          }}
+          disabled={!plan?.concepts.length}
+          onClick={() => onLesson(Math.max(0, plan!.concepts.findIndex((_, k) => !isDone(k))), outline.format, true)}
         >
           <Sparkles size={14} /> Make a comic
         </button>

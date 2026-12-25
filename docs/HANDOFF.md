@@ -6,7 +6,7 @@ Date: 2026-12-22. Phase: 0.8 started, A01 tester side and alpha stats built (#51
 ## 2026-12-25. Empty pages and the comic button
 
 - A reader did not find how to fill empty pages or where comics are (reported by the owner). Paths, Knowledge, Stats and Across your books now list the steps with a button to the Library. A book page has a Make a comic button that opens the first concept at its comic card.
-- `npm --prefix ui run build` and `node ui/check-styles.mjs` passed. In a macOS debug app: cards seen on Paths, Knowledge and Stats with an empty library; Make a comic reached the comic card with a sample book. Across your books with fewer than two books: not seen on screen. No storyboard was planned or drawn.
+- `npm --prefix ui run build` and `node ui/check-styles.mjs` passed. In a macOS debug app: cards seen on Paths, Knowledge and Stats with an empty library; Make a comic reached the comic card with a sample book. Across your books with fewer than two books: not seen on screen. The draft-figures note and "Approve storyboard" wording on an existing storyboard: not seen on screen. Review found the jump could mark a concept read and could carry over to another lesson; both fixed. No storyboard was planned or drawn.
 
 ## 2026-12-25. Offline speech (#284)
 
