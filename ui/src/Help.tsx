@@ -19,7 +19,7 @@ const GUIDES = {
   },
   comic: {
     title: "Turn this concept into a comic",
-    steps: [["Write the story", "Plan a storyboard"], ["Read it, edit any panel, then accept it", "Approve storyboard"], ["Connect a drawing engine once", "Set up drawing"], ["Draw the manga pages", "Draw with"]],
+    steps: [["Write the story", "Plan a storyboard"], ["Read it, then accept it. Panels can be edited afterwards", "Approve storyboard"], ["Connect a drawing engine once", "Set up drawing"], ["Draw the manga pages", "Draw with"]],
     best: "Fix the dialogue before drawing. Redrawing a page takes time.",
   },
   explain: {
@@ -64,15 +64,18 @@ const GUIDES = {
   },
   ai: {
     title: "Connect an AI",
-    steps: [["Pick where the AI runs"], ["Cloud: paste your provider key and set a spending limit"], ["On this computer: download a model in Models"], ["Keep your choice", "Save"]],
+    steps: [["Pick where the AI runs"], ["Cloud: paste your provider key, then set a spending limit above 0 under", "Advanced: model, endpoint, prices, spending limit"], ["On this computer: download a model in Models"], ["Keep your choice", "Save"]],
     best: "A cloud model writes better lessons. A local one keeps everything on your computer.",
   },
   manga: {
     title: "Set up drawing",
-    steps: [["Use your ChatGPT plan", "Connect Codex"], ["Or paste an OpenAI key and set a spending limit"], ["Close Settings and draw from the comic card", "Draw with"]],
+    steps: [["Use your ChatGPT plan", "Connect Codex"], ["Or choose OpenAI API key, paste it, set a spending limit and press", "Save and use OpenAI"], ["Close Settings and draw from the comic card", "Draw with"]],
     best: "Codex has no separate charge. A key is billed per page.",
   },
 } satisfies Record<string, Guide>;
+
+// Saving audio as files is offered on a Mac only.
+if (!navigator.userAgent.includes("Mac")) GUIDES.audiobook.steps.pop();
 
 export default function Help({ of }: { of: keyof typeof GUIDES }) {
   const guide: Guide = GUIDES[of];
