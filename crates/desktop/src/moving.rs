@@ -281,7 +281,6 @@ pub(crate) mod tests {
         no_plain_files(dir, files);
     }
 
-    /// Every file under `assets` is in `sealed` and holds none of the bytes.
     /// Windows deletes no file that is still open, and a thread that `start`
     /// began can hold the library a little longer.
     fn clear<T>(state: T, dir: &Path) {
@@ -295,6 +294,7 @@ pub(crate) mod tests {
         assert!(gone, "{dir:?} is still in use");
     }
 
+    /// Every file under `assets` is in `sealed` and holds none of the bytes.
     #[track_caller]
     fn no_plain_files(dir: &Path, files: &[(String, Vec<u8>)]) {
         for path in gzre_assets::files_in(&dir.join("assets")) {
@@ -590,7 +590,7 @@ pub(crate) mod tests {
         };
         let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work));
         hdiutil(&["detach".as_ref(), "-force".as_ref(), disk.as_os_str()]);
-        clear(state, &dir);
+        std::fs::remove_dir_all(dir).unwrap();
         done.unwrap();
     }
 }
