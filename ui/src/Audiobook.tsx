@@ -111,12 +111,12 @@ export default function Audiobook({ bookId, fail }: { bookId: string; fail: (e: 
     setSpeaker(Number(n));
   };
   const hear = () => {
+    player.pause();
     if (!engine) {
       speechSynthesis.cancel();
       return speechSynthesis.speak(utterance(SAMPLE));
     }
     setHearing(true);
-    player.pause();
     api
       .speak(engine, SAMPLE, 1, engine === NATURAL ? speaker : 0)
       .then((url) => new Audio(url).play())
@@ -209,7 +209,7 @@ export default function Audiobook({ bookId, fail }: { bookId: string; fail: (e: 
             <option value="">{MAC ? "This computer's own voice" : "Download a voice first"}</option>
           </select>
         </label>
-        <button className="btn ghost" disabled={hearing} onClick={hear}>
+        <button className="btn ghost" disabled={hearing || (!MAC && !engine)} onClick={hear}>
           {hearing ? <Loader2 size={13} className="spin" /> : <Play size={13} />} Hear it
         </button>
         {natural && !natural.installed && (
