@@ -621,6 +621,11 @@ export function createWorld(
     hold = { x: e.clientX, y: e.clientY, moved: fingers.size > 1, spread: spread() };
   };
   const move = (e: PointerEvent) => {
+    // The button was let go outside the world, before the drag was held to it.
+    if (hold && e.pointerType === "mouse" && !e.buttons) {
+      hold = null;
+      fingers.clear();
+    }
     if (!hold || !fingers.has(e.pointerId)) {
       canvas.style.cursor = under(e) ? "pointer" : "grab";
       return;
@@ -647,7 +652,9 @@ export function createWorld(
   const up = (e: PointerEvent) => {
     const was = hold;
     fingers.delete(e.pointerId);
-    if (fingers.size) return;
+    // The finger still down goes on from where it is.
+    const [rest] = fingers.values();
+    if (rest) return void (hold = { ...rest, moved: true, spread: spread() });
     hold = null;
     canvas.style.cursor = "grab";
     if (e.type === "pointerup" && was && !was.moved) o.onPick(under(e));

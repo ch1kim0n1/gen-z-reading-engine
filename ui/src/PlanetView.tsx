@@ -19,6 +19,7 @@ import "./planet/planet.css";
 const PlanetCanvas = lazy(() => import("./planet/PlanetCanvas"));
 
 const ICONS: Record<LandmarkKind, LucideIcon> = { library: Landmark, observatory: Telescope, training: GraduationCap, theater: Clapperboard, broadcast: Radio, archive: NotebookPen };
+const FIRST_LINKS = 5;
 /** What was open on each world, for coming back from a lesson. */
 const chosen = new Map<string, Target | null>();
 
@@ -61,11 +62,14 @@ export function PlanetView({
         if (mine !== asked.current) return;
         setDetail(d);
         setProblem(null);
+        // Coming back to a connection that is not among the first ones.
+        const was = chosen.get(id);
+        if (was && "world" in was && d.connections.findIndex((c) => c.id === was.world) >= FIRST_LINKS) setAllLinks(true);
         coverHue(bookId).then((h) => mine === asked.current && setHue(h ?? bookHue(d.book_title)), () => mine === asked.current && setHue(bookHue(d.book_title)));
       },
       (e) => mine === asked.current && setProblem(errorText(e)),
     );
-  }, [bookId, chapter, concept]);
+  }, [id, bookId, chapter, concept]);
   useEffect(() => {
     load();
     const again = ["settings-closed", "history-deleted"];
@@ -132,7 +136,7 @@ export function PlanetView({
     else onNotebook();
   };
   const hasLesson = detail.read_first !== null;
-  const links = allLinks ? detail.connections : detail.connections.slice(0, 5);
+  const links = allLinks ? detail.connections : detail.connections.slice(0, FIRST_LINKS);
 
   return (
     <div className="planet-view" ref={page}>
@@ -257,9 +261,9 @@ export function PlanetView({
             })}
           </ul>
         )}
-        {detail.connections.length > 5 && (
+        {detail.connections.length > FIRST_LINKS && (
           <button className="btn" onClick={() => setAllLinks(!allLinks)}>
-            {allLinks ? "Show fewer" : `See all ${detail.connection_count} connections`}
+            {allLinks ? "Show fewer" : detail.connection_count > detail.connections.length ? `See ${detail.connections.length} of ${detail.connection_count} connections` : `See all ${detail.connection_count} connections`}
           </button>
         )}
       </section>
