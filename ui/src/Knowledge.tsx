@@ -1,3 +1,4 @@
+import Start from "./Start";
 import { CircleDashed, RotateCcw, Search, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, type AcceptedSource, type ConceptState, type KnowledgeView, type Mastery } from "./api";
@@ -41,8 +42,10 @@ export function Knowledge({
   onReview,
   onProfile,
   onDiscover,
+  onLibrary,
   fail,
 }: {
+  onLibrary: () => void;
   onOpen: (c: ConceptState) => void;
   onReview: () => void;
   onProfile: () => void;
@@ -98,6 +101,7 @@ export function Knowledge({
           </button>
         </div>
       </div>
+      {k.concepts.length === 0 && <Start title="Nothing to show yet" then="Read a lesson and take its check, and what you know appears here" onLibrary={onLibrary} />}
 
       <section>
         <h2 className="shelf-name">Study next</h2>

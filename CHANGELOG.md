@@ -4,6 +4,11 @@ The app shows the list under its own version once, the first time that version o
 
 ## Unreleased
 
+- A How do I? button on every screen answers where things are.
+- The comic card and the Library steps update as soon as Settings closes.
+- The Library shows the steps from an empty app to a drawn comic and ticks them off.
+- Empty pages now list what to do first, and a book's page has a Make a comic button.
+
 - A new comic of a concept is longer, up to four drawn pages instead of two, and drawing it costs about twice as much.
 
 ## 1.0.0-beta.1.1.7

@@ -311,6 +311,9 @@ function DrawCard({
   return (
     <div className="manga-draw">
       <p>
+        <strong>The simple figures below are only a rough draft.</strong> Drawn manga pages replace them.
+      </p>
+      <p>
         <strong>Draw it as a manga.</strong> {pages > 1 ? `${pages} pages` : "One page"} in black-and-white ink,
         with the same cast on every page. {cost}
       </p>
@@ -359,8 +362,14 @@ export function ComicSection({
       (r) => live.current && setRec(r),
       () => live.current && setRec(null),
     );
-    api.mangaSettings().then((m) => live.current && setManga(m), () => {});
-    return () => void (live.current = false);
+    const settings = () => void api.mangaSettings().then((m) => live.current && setManga(m), () => {});
+    settings();
+    // Drawing is set up in Settings, over this card.
+    window.addEventListener("settings-closed", settings);
+    return () => {
+      live.current = false;
+      window.removeEventListener("settings-closed", settings);
+    };
   }, [bookId, chapter, concept]);
   // Pages follow the newest version: an edit can leave a drawing out of date.
   const version = rec?.approved ? rec.at : null;
@@ -445,7 +454,7 @@ export function ComicSection({
           {!rec.approved ? (
             <>
               <p className="muted">
-                Storyboard, not drawn yet. Check the story and its passages, then approve it to draw the panels.
+                Storyboard, not drawn yet. Check the story and its passages, then approve it. After that you can have it drawn as manga.
               </p>
               <ol className="storyboard">
                 {comic.panels.map((p) => (
@@ -470,7 +479,7 @@ export function ComicSection({
                   disabled={!!busy}
                   onClick={() => run("approve", api.approveComic(bookId, chapter, concept, rec.at))}
                 >
-                  <Check size={13} /> Approve and draw
+                  <Check size={13} /> Approve storyboard
                 </button>
                 <button
                   className="btn ghost"

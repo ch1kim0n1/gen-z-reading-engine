@@ -33,6 +33,7 @@ import markSvg from "./assets/brand/mark.svg?raw";
 import { play, setSoundsOn, soundsOn } from "./sound";
 import Across from "./Across";
 import {
+  CircleHelp,
   Headphones,
   ArrowLeft,
   AudioLines,
@@ -90,6 +91,8 @@ import { Stats } from "./Stats";
 import { Paths } from "./Paths";
 import { Knowledge } from "./Knowledge";
 import Audiobook from "./Audiobook";
+import { GettingStarted } from "./Start";
+import HowDoI from "./HowDoI";
 import { AudioStorage, MiniPlayer } from "./Narration";
 import { player } from "./player";
 import { palette, themeVars, type Palette } from "./palette";
@@ -137,7 +140,7 @@ type Route =
   | { view: "map"; id: string; chapter: number }
   | { view: "recap"; id: string; chapter: number }
   | { view: "audiobook"; id: string; chapter: number }
-  | { view: "lesson"; id: string; chapter: number; concept: number; format?: BookFormat; readFirst?: boolean }
+  | { view: "lesson"; id: string; chapter: number; concept: number; format?: BookFormat; readFirst?: boolean; comic?: boolean }
   | { view: "reader"; id: string; chapter: number; concept: number | null; page?: number; find?: string; back: Route };
 
 const PAGES = [
@@ -212,6 +215,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
+  const [help, setHelp] = useState(false);
   // The open book, so search can be scoped to it.
   const [openBook, setOpenBook] = useState<{ id: string; title: string } | null>(null);
   const openId = "id" in route ? route.id : null;
@@ -357,6 +361,10 @@ export default function App() {
               <span className="nav-label">{name}</span>
             </button>
           ))}
+          <button className="btn ghost" aria-label="How do I?" onClick={() => setHelp(true)}>
+            <CircleHelp size={15} />
+            <span className="nav-label">How do I?</span>
+          </button>
           <button className="btn ghost" aria-label="Settings" onClick={() => setSettingsReason("")}>
             <Settings size={15} />
             <span className="nav-label">Settings</span>
@@ -364,6 +372,7 @@ export default function App() {
         </nav>
         {IS_WINDOWS && <WindowControls />}
       </header>
+      {help && <HowDoI onClose={() => setHelp(false)} />}
 
       <main
         ref={page}
@@ -421,8 +430,8 @@ export default function App() {
                 chapter={route.chapter}
                 onHue={setHue}
                 onChapter={(chapter) => setRoute({ ...route, chapter })}
-                onLesson={(concept, format) =>
-                  setRoute({ view: "lesson", id: route.id, chapter: route.chapter, concept, format })
+                onLesson={(concept, format, comic) =>
+                  setRoute({ view: "lesson", id: route.id, chapter: route.chapter, concept, format, comic })
                 }
                 onRead={(concept) =>
                   setRoute({ view: "reader", id: route.id, chapter: route.chapter, concept, back: route })
@@ -460,11 +469,12 @@ export default function App() {
                 format={route.format}
                 chapter={route.chapter}
                 concept={route.concept}
-                onNext={(concept) => setRoute({ ...route, concept })}
+                onNext={(concept) => setRoute({ ...route, concept, comic: false })}
                 onBack={() => setRoute({ view: "book", id: route.id, chapter: route.chapter })}
                 readFirst={route.readFirst}
+                comic={route.comic}
                 onFullLesson={() => setRoute({ ...route, readFirst: false })}
-                onRead={() => setRoute({ ...route, view: "reader", back: route })}
+                onRead={() => setRoute({ ...route, view: "reader", back: { ...route, comic: false } })}
                 fail={failOrSetup}
               />
             )}
@@ -503,6 +513,7 @@ export default function App() {
             )}
             {route.view === "across" && (
               <Across
+                onLibrary={() => setRoute({ view: "library" })}
                 fail={failOrSetup}
                 onRead={(id, title, page) => {
                   touchBook(id);
@@ -513,6 +524,7 @@ export default function App() {
             )}
             {route.view === "paths" && (
               <Paths
+                onLibrary={() => setRoute({ view: "library" })}
                 onOpen={(s) => {
                   touchBook(s.book_id);
                   setHue(bookHue(s.book_title));
@@ -526,6 +538,7 @@ export default function App() {
             {route.view === "kit" && <Kit />}
             {route.view === "knowledge" && (
               <Knowledge
+                onLibrary={() => setRoute({ view: "library" })}
                 onOpen={(c) => {
                   touchBook(c.book_id);
                   setHue(bookHue(c.book_title));
@@ -549,6 +562,7 @@ export default function App() {
             )}
             {route.view === "stats" && (
               <Stats
+                onLibrary={() => setRoute({ view: "library" })}
                 onBook={(id, title) => {
                   touchBook(id);
                   setHue(bookHue(title));
@@ -967,6 +981,7 @@ function Library({
             + Add a book
           </button>
         </div>
+        <GettingStarted books={books.length} onSetUpAi={() => onSetUpAi(false)} onAdd={add} />
         {tour}
       </div>
     );
@@ -1020,6 +1035,7 @@ function Library({
           <ChevronRight size={18} />
         </button>
       )}
+      <GettingStarted books={books.length} onSetUpAi={() => onSetUpAi(false)} onAdd={add} />
       {scanning.map((b) => (
         <div key={b.id} className="review-card glass scanning" role="status">
           <span className="review-icon" aria-hidden>
@@ -1252,7 +1268,7 @@ function BookView({
   onResearch: () => void;
   onHue: (h: number) => void;
   onChapter: (c: number) => void;
-  onLesson: (concept: number, format: BookFormat) => void;
+  onLesson: (concept: number, format: BookFormat, comic?: boolean) => void;
   /** Manual reading: a concept's pages, or null for the whole book. */
   onRead: (concept: number | null) => void;
   fail: (e: unknown) => void;
@@ -1381,6 +1397,14 @@ function BookView({
             <FileText size={14} /> Research view
           </button>
         )}
+        <button
+          className="btn read-book"
+          disabled={!plan?.concepts.length}
+          onClick={() => onLesson(Math.max(0, plan!.concepts.findIndex((_, k) => !isDone(k))), outline.format, true)}
+        >
+          <Sparkles size={14} /> Make a comic
+        </button>
+        <p className="muted small">{plan ? "Turns a concept of this chapter into a comic." : "To make a comic, first map this chapter's concepts."}</p>
         <MangaShelf bookId={id} titles={{ [id]: outline.title }} />
         <div className="label">Chapters</div>
         <nav>
