@@ -22,8 +22,17 @@ pub enum StorageError {
     Io(#[from] std::io::Error),
     #[error("secret store operation `{operation}` failed: {detail}")]
     SecretStore { operation: String, detail: String },
-    #[error(
-        "The key to this library is no longer in the keychain. No new key was made and the library was not changed."
+    #[cfg_attr(
+        not(windows),
+        error(
+            "The key to this library is no longer in the keychain. No new key was made and the library was not changed."
+        )
+    )]
+    #[cfg_attr(
+        windows,
+        error(
+            "The key to this library is no longer in the Credential Manager. No new key was made and the library was not changed."
+        )
     )]
     KeyMissing,
     #[error("no platform data directory available")]

@@ -281,6 +281,19 @@ pub(crate) mod tests {
         no_plain_files(dir, files);
     }
 
+    /// Windows deletes no file that is still open, and a thread that `start`
+    /// began can hold the library a little longer.
+    fn clear<T>(state: T, dir: &Path) {
+        drop(state);
+        let gone = (0..200).any(|_| {
+            std::fs::remove_dir_all(dir).is_ok() || {
+                std::thread::sleep(Duration::from_millis(10));
+                false
+            }
+        });
+        assert!(gone, "{dir:?} is still in use");
+    }
+
     /// Every file under `assets` is in `sealed` and holds none of the bytes.
     #[track_caller]
     fn no_plain_files(dir: &Path, files: &[(String, Vec<u8>)]) {
@@ -315,7 +328,7 @@ pub(crate) mod tests {
         assert!(pass(&state).unwrap().is_empty());
         let record = load(&state.storage().unwrap(), &book).unwrap();
         assert!(book_file(&state.assets, &record).is_ok());
-        std::fs::remove_dir_all(dir).unwrap();
+        clear(state, &dir);
     }
 
     /// The app was stopped between the last file and the covers.
@@ -339,7 +352,7 @@ pub(crate) mod tests {
         drop(storage);
         start(&state);
         assert!(wait());
-        std::fs::remove_dir_all(dir).unwrap();
+        clear(state, &dir);
     }
 
     /// What the disk holds if the app stops after each step, built by hand.
@@ -377,7 +390,7 @@ pub(crate) mod tests {
         );
         std::fs::remove_dir_all(&tmp).unwrap();
         all_encrypted(&dir, assets, &files);
-        std::fs::remove_dir_all(dir).unwrap();
+        clear(state, &dir);
     }
 
     /// The child of the next test.
@@ -427,7 +440,7 @@ pub(crate) mod tests {
         println!("killed {kills} times");
         std::fs::remove_dir_all(dir.join("assets/tmp")).unwrap();
         all_encrypted(&dir, &state.assets, &files);
-        std::fs::remove_dir_all(dir).unwrap();
+        clear(state, &dir);
     }
 
     #[test]
@@ -455,7 +468,7 @@ pub(crate) mod tests {
         let now = view(&state).unwrap();
         assert!(now.left == 0 && now.damaged.is_empty());
         all_encrypted(&dir, &state.assets, &files);
-        std::fs::remove_dir_all(dir).unwrap();
+        clear(state, &dir);
     }
 
     #[test]
@@ -477,7 +490,7 @@ pub(crate) mod tests {
             assert!(!state.assets.has(place), "{place}");
         }
         assert!(gzre_assets::files_in(&dir.join("assets")).is_empty());
-        std::fs::remove_dir_all(dir).unwrap();
+        clear(state, &dir);
     }
 
     #[test]
@@ -505,8 +518,9 @@ pub(crate) mod tests {
             done.store(true, std::sync::atomic::Ordering::Relaxed);
             assert!(first.unwrap().is_empty() && second.unwrap().unwrap().is_empty());
         });
+        drop(other);
         all_encrypted(&dir, &state.assets, &files);
-        std::fs::remove_dir_all(dir).unwrap();
+        clear(state, &dir);
     }
 
     /// On a small disk image, so it needs macOS. Run with --ignored.

@@ -3004,6 +3004,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "sherpa-onnx",
+ "sysinfo",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
@@ -3012,6 +3013,7 @@ dependencies = [
  "ureq 3.5.2",
  "wasmi",
  "wat",
+ "windows 0.61.3",
  "zip",
 ]
 
@@ -3043,6 +3045,7 @@ dependencies = [
  "ureq 3.5.2",
  "url",
  "uuid",
+ "windows 0.61.3",
 ]
 
 [[package]]
@@ -3058,6 +3061,7 @@ dependencies = [
  "sysinfo",
  "tempfile",
  "thiserror 2.0.21",
+ "windows 0.61.3",
  "zip",
 ]
 

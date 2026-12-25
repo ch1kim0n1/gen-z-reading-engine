@@ -3,6 +3,10 @@
 // ponytail: kept in localStorage per device; move to the settings store when accounts arrive.
 
 import { api } from "./api";
+import { WINDOWS } from "./os";
+
+// Windows starts looking for its voices when it is first asked, and says none until then.
+if (WINDOWS) speechSynthesis.getVoices();
 
 export type VoicePrefs = {
   listen: boolean;

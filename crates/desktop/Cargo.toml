@@ -51,6 +51,11 @@ nix = { version = "=0.32.0", default-features = false, features = ["fs"] }
 # Already here through other libraries. Only to swap two versions of the app in one step, see src/install.rs.
 rustix = { version = "=1.1.6", default-features = false, features = ["std", "fs"] }
 
+[target.'cfg(windows)'.dependencies]
+sysinfo.workspace = true
+# Already here through `ocr`. The system's voices and sound files (src/winaudio.rs), and swapping two versions of the app (src/install.rs).
+windows = { version = "=0.61.3", features = ["Foundation_Collections", "Media_Core", "Media_SpeechSynthesis", "Storage_Streams", "Win32_Media_MediaFoundation", "Win32_Storage_FileSystem", "Win32_System_Com"] }
+
 [features]
 # Serve the built `ui/dist` from inside the binary. Disable for hot reload
 # against the Vite dev server: `cargo run -p gzre-desktop --no-default-features`.

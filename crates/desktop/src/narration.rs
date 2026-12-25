@@ -1,12 +1,15 @@
 //! D01 narration: a lesson read word for word, explained by one tutor, or
 //! discussed by three invented people, kept as audio files on this computer.
-//! The voices run here too: the Mac's own (`say`) or a downloaded model. Only
+//! The voices run here too: the system's own (`say` on a Mac, see `winaudio`
+//! for Windows) or a downloaded model. Only
 //! the two written modes ask the active model for a script.
 
 use super::*;
 use gzre_teaching::{NarrationMode, Segment};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(not(windows))]
+use std::time::Instant;
 use tauri::{AppHandle, Emitter};
 
 pub(crate) const NARRATION_KIND: &str = "teaching-narration";
@@ -15,6 +18,7 @@ pub(crate) const RESUME_KEY: &str = "narration-resume";
 const DEFAULT_LIMIT_MB: u64 = 1024;
 pub(crate) const MB: u64 = 1024 * 1024;
 const SCRIPT_MAX_TOKENS: u32 = 4096;
+#[cfg(not(windows))]
 const SAMPLE_RATE: u32 = 22_050;
 /// Far longer than one spoken line ever takes to read.
 const SAY_LIMIT: Duration = Duration::from_secs(120);
@@ -349,11 +353,29 @@ pub(crate) fn last_narration(state: State<'_, Shared>) -> CmdResult<Option<Narra
 const MAC_VOICES: [&str; 7] = [
     "Samantha", "Daniel", "Karen", "Moira", "Rishi", "Tessa", "Fred",
 ];
+/// The same for Windows, by the languages it can have.
+const WINDOWS_VOICES: [&str; 13] = [
+    "Microsoft Zira",
+    "Microsoft David",
+    "Microsoft Mark",
+    "Microsoft Hazel",
+    "Microsoft George",
+    "Microsoft Susan",
+    "Microsoft Catherine",
+    "Microsoft James",
+    "Microsoft Linda",
+    "Microsoft Richard",
+    "Microsoft Heera",
+    "Microsoft Ravi",
+    "Microsoft Sean",
+];
+/// Whether the system reads aloud and compresses sound by itself.
+const NATIVE: bool = cfg!(any(target_os = "macos", windows));
 
-/// Who reads: the Mac's own voices by name, or a downloaded model whose
+/// Who reads: the system's own voices by name, or a downloaded model whose
 /// speakers are numbered.
 enum Voices {
-    Mac(Vec<Option<String>>),
+    System(Vec<Option<String>>),
     /// `first` is the speaker picked for one reader; others follow it.
     Model {
         id: String,
@@ -362,6 +384,7 @@ enum Voices {
     },
 }
 
+#[cfg(any(not(windows), test))]
 /// Voice names in `say -v ?`: "Daniel              en_GB    # Hello! ...".
 fn voice_names(listing: &str) -> Vec<String> {
     listing
@@ -380,6 +403,8 @@ fn same_voice(listed: &str, name: &str) -> bool {
         || listed
             .strip_prefix(name)
             .is_some_and(|r| r.starts_with(" ("))
+        // The web view on Windows adds the language: "Microsoft Zira - English (United States)".
+        || cfg!(windows) && name.strip_prefix(listed).is_some_and(|r| r.starts_with(" - "))
 }
 
 /// One voice per person: the learner's choice first, then others that differ.
@@ -394,7 +419,7 @@ fn cast_voices(installed: &[String], chosen: &str, people: usize) -> Vec<Option<
         return vec![chosen];
     }
     let mut cast: Vec<String> = chosen.into_iter().collect();
-    for v in MAC_VOICES {
+    for v in MAC_VOICES.into_iter().chain(WINDOWS_VOICES) {
         if cast.iter().any(|c| same_voice(c, v)) {
             continue;
         }
@@ -402,6 +427,20 @@ fn cast_voices(installed: &[String], chosen: &str, people: usize) -> Vec<Option<
     }
     cast.truncate(people);
     cast.into_iter().map(Some).collect()
+}
+
+#[cfg(not(windows))]
+fn system_voices() -> CmdResult<Vec<String>> {
+    let list = std::process::Command::new("/usr/bin/say")
+        .args(["-v", "?"])
+        .output()
+        .map_err(err)?;
+    Ok(voice_names(&String::from_utf8_lossy(&list.stdout)))
+}
+
+#[cfg(windows)]
+fn system_voices() -> CmdResult<Vec<String>> {
+    winaudio::voices()
 }
 
 fn voices(state: &Shared, engine: &str, voice: &str, people: usize) -> CmdResult<Voices> {
@@ -416,24 +455,20 @@ fn voices(state: &Shared, engine: &str, voice: &str, people: usize) -> CmdResult
             first: voice.parse().unwrap_or(0),
         });
     }
-    if !cfg!(target_os = "macos") {
+    if !NATIVE {
         return Err("Download a voice in Settings, Models to keep audio on this computer.".into());
     }
-    let list = std::process::Command::new("/usr/bin/say")
-        .args(["-v", "?"])
-        .output()
-        .map_err(err)?;
-    let installed = voice_names(&String::from_utf8_lossy(&list.stdout));
+    let installed = system_voices()?;
     let cast = cast_voices(&installed, voice, people);
     if cast.len() < people {
-        return Err(
-            "This Mac has too few voices for a discussion. Download one in Settings, Models."
-                .into(),
-        );
+        return Err(here(
+            "This Mac has too few voices for a discussion. Download one in Settings, Models.",
+        ));
     }
-    Ok(Voices::Mac(cast))
+    Ok(Voices::System(cast))
 }
 
+#[cfg(not(windows))]
 /// Wait for a program, but stop it at the limit: a voice that hangs would
 /// keep every other recording waiting. False when it failed or was stopped.
 fn finished(child: &mut std::process::Child, limit: Duration) -> CmdResult<bool> {
@@ -451,9 +486,47 @@ fn finished(child: &mut std::process::Child, limit: Duration) -> CmdResult<bool>
     }
 }
 
+#[cfg(any(not(windows), test))]
 /// `say` runs commands it finds in double brackets; book text has none to give.
 fn plain(text: &str) -> String {
     text.replace("[[", "[ [")
+}
+
+const UNREAD: &str = "The voice couldn't read that. Pick another in Settings, Voice and sound.";
+
+/// One line in a system voice, as a WAV file. No name is the voice picked in
+/// the system's own settings.
+#[cfg(not(windows))]
+fn system_read(voice: Option<&str>, text: &str, scratch: &Path, line: usize) -> CmdResult<Vec<u8>> {
+    let (script, wav) = (
+        scratch.join(format!("{line}.txt")),
+        scratch.join(format!("{line}.wav")),
+    );
+    std::fs::write(&script, plain(text)).map_err(err)?;
+    let mut say = std::process::Command::new("/usr/bin/say");
+    if let Some(v) = voice {
+        say.arg("-v").arg(v);
+    }
+    let mut say = say
+        .arg("-f")
+        .arg(&script)
+        .arg("-o")
+        .arg(&wav)
+        .arg("--file-format=WAVE")
+        .arg(format!("--data-format=LEI16@{SAMPLE_RATE}"))
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(err)?;
+    if !finished(&mut say, SAY_LIMIT)? {
+        return Err(UNREAD.into());
+    }
+    std::fs::read(&wav).map_err(err)
+}
+
+#[cfg(windows)]
+fn system_read(voice: Option<&str>, text: &str, _: &Path, _: usize) -> CmdResult<Vec<u8>> {
+    winaudio::read(voice, text, SAY_LIMIT)?.ok_or_else(|| UNREAD.into())
 }
 
 /// `line` names the working files, so several lines can be read at once.
@@ -468,34 +541,9 @@ fn read_aloud(
         Voices::Model { id, dir, first } => {
             voice::synth(id, dir, text, 1.0, first.saturating_add(person as i32))
         }
-        Voices::Mac(cast) => {
-            let (script, wav) = (
-                scratch.join(format!("{line}.txt")),
-                scratch.join(format!("{line}.wav")),
-            );
-            std::fs::write(&script, plain(text)).map_err(err)?;
-            let mut say = std::process::Command::new("/usr/bin/say");
-            if let Some(Some(v)) = cast.get(person % cast.len().max(1)) {
-                say.arg("-v").arg(v);
-            }
-            let mut say = say
-                .arg("-f")
-                .arg(&script)
-                .arg("-o")
-                .arg(&wav)
-                .arg("--file-format=WAVE")
-                .arg(format!("--data-format=LEI16@{SAMPLE_RATE}"))
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .spawn()
-                .map_err(err)?;
-            if !finished(&mut say, SAY_LIMIT)? {
-                return Err(
-                    "The voice couldn't read that. Pick another in Settings, Voice and sound."
-                        .into(),
-                );
-            }
-            std::fs::read(&wav).map_err(err)
+        Voices::System(cast) => {
+            let voice = cast.get(person % cast.len().max(1));
+            system_read(voice.and_then(|v| v.as_deref()), text, scratch, line)
         }
     }
 }
@@ -768,6 +816,7 @@ pub(crate) async fn narrate_chapter(
     .map_err(err)?
 }
 
+#[cfg(not(windows))]
 /// Run the Mac's own audio converter.
 fn convert(args: &[&str], from: &Path, to: &Path) -> CmdResult<()> {
     let mut child = std::process::Command::new("/usr/bin/afconvert")
@@ -785,11 +834,41 @@ fn convert(args: &[&str], from: &Path, to: &Path) -> CmdResult<()> {
     }
 }
 
-const TO_AAC: [&str; 6] = ["-f", "m4af", "-d", "aac", "-b", "48000"];
+/// A WAV file as AAC.
+#[cfg(not(windows))]
+fn to_aac(from: &Path, to: &Path) -> CmdResult<()> {
+    convert(&["-f", "m4af", "-d", "aac", "-b", "48000"], from, to)
+}
 
-/// A WAV file as AAC, about a seventh of the size. Other systems keep the WAV.
+#[cfg(windows)]
+fn to_aac(from: &Path, to: &Path) -> CmdResult<()> {
+    // Media Foundation takes no path over 260 characters. Copying does.
+    let made = from.with_extension("made.m4a");
+    winaudio::to_aac(from, &made).map_err(|e| format!("The audio could not be converted. {e}"))?;
+    std::fs::copy(&made, to).map_err(err)?;
+    std::fs::remove_file(&made).map_err(err)
+}
+
+/// The sound of one recording, 16-bit mono at `SAVE_RATE`, without a header.
+#[cfg(not(windows))]
+fn sound(from: &Path, scratch: &Path) -> CmdResult<Vec<u8>> {
+    let plain = scratch.join("clip.wav");
+    let format = format!("LEI16@{SAVE_RATE}");
+    convert(&["-f", "WAVE", "-d", &format, "-c", "1"], from, &plain)?;
+    let wav = std::fs::read(&plain).map_err(err)?;
+    Ok(wav_data(&wav)
+        .ok_or("The audio could not be read.")?
+        .to_vec())
+}
+
+#[cfg(windows)]
+fn sound(from: &Path, _: &Path) -> CmdResult<Vec<u8>> {
+    winaudio::sound(from, SAVE_RATE).map_err(|e| format!("The audio could not be read. {e}"))
+}
+
+/// A WAV file as AAC, about a seventh of the size on a Mac and a third on Windows. Other systems keep the WAV.
 fn smaller(wav: Vec<u8>, scratch: &Path, line: usize) -> CmdResult<Vec<u8>> {
-    if !cfg!(target_os = "macos") {
+    if !NATIVE {
         return Ok(wav);
     }
     let (from, to) = (
@@ -797,10 +876,11 @@ fn smaller(wav: Vec<u8>, scratch: &Path, line: usize) -> CmdResult<Vec<u8>> {
         scratch.join(format!("{line}.m4a")),
     );
     std::fs::write(&from, wav).map_err(err)?;
-    convert(&TO_AAC, &from, &to)?;
+    to_aac(&from, &to)?;
     std::fs::read(&to).map_err(err)
 }
 
+#[cfg(any(not(windows), test))]
 /// The sound itself in a WAV file.
 fn wav_data(wav: &[u8]) -> Option<&[u8]> {
     let mut at = 12;
@@ -838,21 +918,14 @@ fn wav_of(data: &[u8]) -> CmdResult<Vec<u8>> {
 
 /// The clips of one recording as a single AAC file.
 fn join(clips: &[Vec<u8>], out: &Path, scratch: &Path) -> CmdResult<()> {
-    let (from, plain, whole) = (
-        scratch.join("clip"),
-        scratch.join("clip.wav"),
-        scratch.join("whole.wav"),
-    );
-    let format = format!("LEI16@{SAVE_RATE}");
+    let (from, whole) = (scratch.join("clip"), scratch.join("whole.wav"));
     let mut data = Vec::new();
     for clip in clips {
         std::fs::write(&from, clip).map_err(err)?;
-        convert(&["-f", "WAVE", "-d", &format, "-c", "1"], &from, &plain)?;
-        let wav = std::fs::read(&plain).map_err(err)?;
-        data.extend_from_slice(wav_data(&wav).ok_or("The audio could not be read.")?);
+        data.extend(sound(&from, scratch)?);
     }
     std::fs::write(&whole, wav_of(&data)?).map_err(err)?;
-    convert(&TO_AAC, &whole, out)
+    to_aac(&whole, out)
 }
 
 /// A title as a file name.
@@ -860,7 +933,8 @@ fn file_name(title: &str) -> String {
     let name: String = title
         .chars()
         .map(|c| {
-            if c == '/' || c == ':' || c == '\\' || c.is_control() {
+            let taken = cfg!(windows) && matches!(c, '<' | '>' | '"' | '|' | '?' | '*');
+            if c == '/' || c == ':' || c == '\\' || c.is_control() || taken {
                 ' '
             } else {
                 c
@@ -869,6 +943,12 @@ fn file_name(title: &str) -> String {
         .take(80)
         .collect();
     let name = name.trim().trim_start_matches('.').trim();
+    // Windows drops dots at the end of a folder's name.
+    let name = if cfg!(windows) {
+        name.trim_end_matches(['.', ' '])
+    } else {
+        name
+    };
     if name.is_empty() { "Untitled" } else { name }.to_string()
 }
 
@@ -881,8 +961,8 @@ pub(crate) async fn export_audiobook(
     state: State<'_, Shared>,
     book_id: String,
 ) -> CmdResult<Option<String>> {
-    if !cfg!(target_os = "macos") {
-        return Err("Saving audio as files works on a Mac only.".into());
+    if !NATIVE {
+        return Err("Saving audio as files works on macOS and Windows only.".into());
     }
     let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -1034,6 +1114,7 @@ fn tempdir() -> CmdResult<Scratch> {
 mod tests {
     use super::*;
 
+    #[cfg(not(windows))]
     #[test]
     fn a_voice_that_hangs_is_stopped() {
         let run = |seconds: &str, limit| {
@@ -1190,7 +1271,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     #[ignore = "needs kokoro-en in GZRE_MODELS_DIR"]
     fn kokoro_narration_and_audiobook_export() {
         let root = PathBuf::from(std::env::var_os("GZRE_MODELS_DIR").unwrap());
@@ -1222,18 +1303,23 @@ mod tests {
         assert!(saved.len() > clips[0].len() * 2);
     }
 
-    /// Real run of this Mac's voices: three people, three different files.
+    #[cfg(windows)]
     #[test]
-    #[cfg(target_os = "macos")]
-    #[ignore = "speaks with the Mac's voices"]
-    fn mac_voices_write_audio() {
-        let list = std::process::Command::new("/usr/bin/say")
-            .args(["-v", "?"])
-            .output()
-            .unwrap();
-        let cast = cast_voices(&voice_names(&String::from_utf8_lossy(&list.stdout)), "", 3);
+    fn a_voice_picked_in_the_page_is_found_in_windows() {
+        let picked = "Microsoft Mark - English (United States)";
+        assert!(same_voice("Microsoft Mark", picked));
+        assert!(!same_voice("Microsoft Zira", picked));
+        assert_eq!(file_name("Why? \"Because\"..."), "Why   Because");
+    }
+
+    /// Real run of this computer's voices: three people, three different files.
+    #[test]
+    #[cfg(any(target_os = "macos", windows))]
+    #[ignore = "speaks with the system's voices"]
+    fn system_voices_write_audio() {
+        let cast = cast_voices(&system_voices().unwrap(), "", 3);
         assert_eq!(cast.len(), 3);
-        let (voices, scratch) = (Voices::Mac(cast), tempdir().unwrap());
+        let (voices, scratch) = (Voices::System(cast), tempdir().unwrap());
         let mut seen = HashSet::new();
         for person in 0..3 {
             let wav = read_aloud(&voices, person, "War costs silver.", &scratch.0, person).unwrap();
@@ -1241,10 +1327,14 @@ mod tests {
             assert!(seen.insert(digest(&wav)), "each person sounds different");
             // Compressed for a book, then two clips joined into a saved file.
             let small = smaller(wav.clone(), &scratch.0, person).unwrap();
-            assert!(small.len() * 3 < wav.len() && &small[4..8] == b"ftyp");
+            let times = if cfg!(windows) { 2 } else { 3 };
+            assert!(small.len() * times < wav.len() && &small[4..8] == b"ftyp");
             let out = scratch.0.join("saved.m4a");
             join(&[small.clone(), small.clone()], &out, &scratch.0).unwrap();
             assert!(std::fs::metadata(&out).unwrap().len() as usize > small.len() * 3 / 2);
+            // The saved file plays for as long as its two clips do.
+            let saved = wav_ms(&wav_of(&sound(&out, &scratch.0).unwrap()).unwrap()).unwrap();
+            assert!(saved.abs_diff(wav_ms(&wav).unwrap() * 2) < 400, "{saved}");
         }
     }
 }

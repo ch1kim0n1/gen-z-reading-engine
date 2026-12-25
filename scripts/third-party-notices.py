@@ -23,6 +23,9 @@ Voice models downloaded separately keep their publishers' terms.
 """
 
 
+FONT = "XCharter 1.26, an extension of Bitstream Charter, https://ctan.org/pkg/xcharter. Its license is below."
+
+
 def texts(folder):
     found = [f for f in sorted(folder.iterdir()) if f.is_file() and f.name.upper().startswith(NAMES)]
     return [f.read_text(errors="replace").strip() for f in found]
@@ -71,7 +74,8 @@ def main():
         for text in found:
             shared.setdefault(text, []).append(name)
     assert any(name == f"sherpa-onnx-sys {VOICE_VERSION}" for name, *_ in entries), "sherpa-onnx changed: check VOICE"
-    out += ["", "Voice", "", VOICE.replace("VERSION", VOICE_VERSION), "PDF rendering", ""]
+    out += ["", "Voice", "", VOICE.replace("VERSION", VOICE_VERSION), "Font", "", FONT, "", "PDF rendering", ""]
+    shared.setdefault((ROOT / "ui/src/fonts/LICENSE.txt").read_text().strip(), []).append("XCharter")
     # Upstream versions from Sherpa's cmake files for the pinned native build.
     for name in ("onnxruntime", "kissfft", "utf8proc"):
         notice = (ROOT / "scripts/licenses" / f"{name}.txt").read_text().strip()

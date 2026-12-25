@@ -2,6 +2,7 @@
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { MousePointerClick } from "lucide-react";
 import { useEffect, useState } from "react";
+import { COMPUTER } from "./os";
 
 /** Each step is what to do and, where there is one, the label of the button to press. */
 type Guide = { title: string; steps: [string, string?][]; best: string };
@@ -34,7 +35,7 @@ const GUIDES = {
   },
   audiobook: {
     title: "Listen to this book",
-    steps: [["Choose who reads and try the voice", "Hear it"], ["Make audio for a chapter, or everything", "Make the whole audiobook"], ["Keep the files on your Mac", "Save as files"]],
+    steps: [["Choose who reads and try the voice", "Hear it"], ["Make audio for a chapter, or everything", "Make the whole audiobook"], [`Keep the files on your ${COMPUTER}`, "Save as files"]],
     best: "Make one chapter first to see if you like the voice.",
   },
   paths: {
@@ -74,8 +75,8 @@ const GUIDES = {
   },
 } satisfies Record<string, Guide>;
 
-// Saving audio as files is offered on a Mac only.
-if (!navigator.userAgent.includes("Mac")) GUIDES.audiobook.steps.pop();
+// Saving audio as files is offered on a Mac and on Windows.
+if (!/Mac|Windows/.test(navigator.userAgent)) GUIDES.audiobook.steps.pop();
 
 export default function Help({ of }: { of: keyof typeof GUIDES }) {
   const guide: Guide = GUIDES[of];

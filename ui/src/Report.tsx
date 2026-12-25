@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Check } from "lucide-react";
 import { api, errorText, type TesterPath, type TesterStats } from "./api";
 import { Bars, Columns, Waffle } from "./Charts";
+import { COMPUTER, OS } from "./os";
 
 let opened = false;
 /** Counts the window opening once, then each minute it is in front while the
@@ -101,7 +102,7 @@ export function ReportSettings({ onStudy }: { onStudy: () => void }) {
           <h4>Learning study</h4>
           <p className="muted">
             Three chapters of a short book, each learnt a different way, with questions before, right after and seven days later. It helps
-            show whether the app's lessons teach better than reading. Your answers stay on this Mac.
+            show whether the app's lessons teach better than reading. Your answers stay on this {COMPUTER}.
           </p>
           <div className="row">
             <button className="btn" onClick={onStudy}>
@@ -125,7 +126,7 @@ export function ReportSettings({ onStudy }: { onStudy: () => void }) {
               <textarea ref={form} rows={5} maxLength={20000} value={told} onChange={(e) => setTold(e.target.value)} placeholder="What you did, what you expected and what the app did instead." />
             </label>
             <p className="muted">
-              The report adds the app and macOS version, the kind of processor, which versions you hear of, whether the AI runs on this
+              The report adds the app and {OS} version, the kind of processor, which versions you hear of, whether the AI runs on this
               computer or in the cloud, how many books and lessons you have, your test path, the stats above, and where and when the app showed its last twenty
               errors in this window. Not the words of those errors, book text, notes, keys or addresses. If you took part in the learning
               study, the report also includes your study answers, written answers and active minutes. If an error message helps, copy it into
@@ -229,7 +230,7 @@ function StatsSection() {
       )}
 
       <p className="muted">
-        Mac: {s.hardware.chip}, {s.hardware.memory_gb.toFixed(1)} GB memory.
+        {COMPUTER}: {s.hardware.chip}, {s.hardware.memory_gb.toFixed(1)} GB memory.
         {s.first_lesson_seconds !== null && ` First lesson after a book: ${s.first_lesson_seconds} s.`}
         {s.peak_memory_mb !== null && ` Peak engine memory: ${(s.peak_memory_mb / 1024).toFixed(1)} GB.`}
         {s.library_bytes !== null && ` Library on disk: ${(s.library_bytes / 1_048_576).toFixed(1)} MB.`}

@@ -2,7 +2,9 @@
 //! version before when the new one does not work (P06, ADR 0020).
 //!
 //! The two versions change places in one step, so there is always a whole app
-//! where the learner keeps it. Going back is the same step again. All of it is
+//! where the learner keeps it. Windows can't do that with folders: there the
+//! files change places one by one, the program last, and a step that fails takes
+//! back the ones before it (ADR 0028). Going back is the same again. All of it is
 //! off in a build without `GZRE_UPDATE_KEY`.
 
 use std::fs::{self, File};
@@ -52,7 +54,12 @@ struct Update {
 
 /// The file of one version for this kind of computer. The signature names it.
 pub(crate) fn file_name(version: &Version) -> String {
-    format!("Reading-Engine-{version}-mac-arm64.app.tar.gz")
+    let system = if cfg!(windows) {
+        "windows-x64"
+    } else {
+        "mac-arm64"
+    };
+    format!("Reading-Engine-{version}-{system}.app.tar.gz")
 }
 
 // --------------------------------------------------------------- on the disk
@@ -86,6 +93,7 @@ fn save(data_dir: &Path, update: &Update) -> CmdResult<()> {
 
 /// The app this program runs from. Nothing when it is no app, or when it can't
 /// be replaced: it runs from the installer window, or someone else owns it.
+#[cfg(not(windows))]
 fn this_app(data_dir: &Path) -> Option<PathBuf> {
     let app = std::env::current_exe()
         .ok()?
@@ -96,6 +104,27 @@ fn this_app(data_dir: &Path) -> Option<PathBuf> {
     (is_app && can_swap(&app, data_dir)).then_some(app)
 }
 
+/// On Windows the installer puts its `uninstall.exe` beside the program. A copy
+/// without one was not installed for this person alone, or not installed at all.
+#[cfg(windows)]
+fn this_app(data_dir: &Path) -> Option<PathBuf> {
+    let app = std::env::current_exe().ok()?.parent()?.to_path_buf();
+    let is_app = app.join(UNINSTALL).is_file() && !app.is_symlink();
+    (is_app && can_swap(&app, data_dir)).then_some(app)
+}
+
+/// Belongs to the installer and stays where it is.
+#[cfg(windows)]
+const UNINSTALL: &str = "uninstall.exe";
+
+/// The program in an app folder.
+fn program(app: &Path) -> CmdResult<PathBuf> {
+    let name = std::env::current_exe().map_err(err)?;
+    let name = name.file_name().ok_or("This app has no name.")?;
+    let folder = if cfg!(windows) { "" } else { "Contents/MacOS" };
+    Ok(app.join(folder).join(name))
+}
+
 #[cfg(target_os = "macos")]
 fn can_swap(app: &Path, data_dir: &Path) -> bool {
     use std::os::unix::fs::MetadataExt;
@@ -104,7 +133,22 @@ fn can_swap(app: &Path, data_dir: &Path) -> bool {
     writable(app) && app.parent().is_some_and(writable) && disk(app) == disk(data_dir)
 }
 
-#[cfg(not(target_os = "macos"))]
+/// Files move only inside one drive, and only where this person may write.
+#[cfg(windows)]
+fn can_swap(app: &Path, data_dir: &Path) -> bool {
+    let drive = |p: &Path| {
+        p.canonicalize()
+            .ok()?
+            .components()
+            .next()
+            .map(|c| c.as_os_str().to_owned())
+    };
+    let probe = app.join(".can-write");
+    let writable = File::create(&probe).is_ok() && fs::remove_file(&probe).is_ok();
+    writable && drive(app).is_some() && drive(app) == drive(data_dir)
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
 fn can_swap(_: &Path, _: &Path) -> bool {
     false
 }
@@ -117,14 +161,111 @@ fn swap(a: &Path, b: &Path) -> CmdResult<()> {
         .map_err(|e| format!("macOS did not let the app replace itself: {e}"))
 }
 
-#[cfg(not(target_os = "macos"))]
+/// The files of the two folders change places. The program is the last one, so
+/// until then the version of before starts.
+#[cfg(windows)]
+fn swap(a: &Path, b: &Path) -> CmdResult<()> {
+    let exe = program(Path::new(""))?;
+    let work = || -> std::io::Result<()> {
+        // A power cut can have left a file under its waiting name.
+        for name in files_of(b, Path::new(""))? {
+            if let Some(whole) = name.to_str().and_then(|n| n.strip_suffix(HELD))
+                && !b.join(whole).exists()
+            {
+                fs::rename(b.join(&name), b.join(whole))?;
+            }
+        }
+        let mut names = files_of(a, Path::new(""))?;
+        names.extend(files_of(b, Path::new(""))?);
+        names.sort();
+        names.dedup();
+        names.retain(|n| n != Path::new(UNINSTALL));
+        names.sort_by_key(|n| *n == exe);
+        if !a.join(&exe).is_file() || !b.join(&exe).is_file() {
+            return Err(std::io::ErrorKind::NotFound.into());
+        }
+        for (i, name) in names.iter().enumerate() {
+            if let Err(e) = swap_file(&a.join(name), &b.join(name)) {
+                for name in names[..i].iter().rev() {
+                    swap_file(&a.join(name), &b.join(name))?;
+                }
+                return Err(e);
+            }
+        }
+        Ok(())
+    };
+    work().map_err(|e| format!("Windows did not let the app replace itself: {e}"))
+}
+
+/// Every file in a folder, by its name from there.
+#[cfg(windows)]
+fn files_of(root: &Path, inside: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let mut found = vec![];
+    for entry in fs::read_dir(root.join(inside))? {
+        let entry = entry?;
+        let (kind, name) = (entry.file_type()?, inside.join(entry.file_name()));
+        if kind.is_dir() {
+            found.extend(files_of(root, &name)?);
+        } else if kind.is_file() {
+            found.push(name);
+        }
+    }
+    Ok(found)
+}
+
+/// Where a file waits for the moment in which two change places.
+#[cfg(windows)]
+fn held(file: &Path) -> PathBuf {
+    let mut name = file.as_os_str().to_owned();
+    name.push(HELD);
+    name.into()
+}
+
+#[cfg(windows)]
+const HELD: &str = ".swap";
+
+/// Two files change places, or nothing happens. One of them may be missing.
+/// Windows lets a running program be renamed, not overwritten.
+#[cfg(windows)]
+fn swap_file(a: &Path, b: &Path) -> std::io::Result<()> {
+    use windows::Win32::Storage::FileSystem::{REPLACEFILE_IGNORE_MERGE_ERRORS, ReplaceFileW};
+    use windows::core::HSTRING;
+    let to = |p: &Path| p.parent().map_or(Ok(()), fs::create_dir_all);
+    match (a.exists(), b.exists()) {
+        (true, true) => {
+            let held = held(b);
+            // SAFETY: the three names live through the call.
+            unsafe {
+                ReplaceFileW(
+                    &HSTRING::from(a),
+                    &HSTRING::from(b),
+                    &HSTRING::from(held.as_path()),
+                    REPLACEFILE_IGNORE_MERGE_ERRORS,
+                    None,
+                    None,
+                )?;
+            }
+            fs::rename(&held, b).inspect_err(|_| {
+                // Halfway: the one from `b` is in `a`. Both go back.
+                let _ = fs::rename(a, b).and_then(|()| fs::rename(&held, a));
+            })
+        }
+        (true, false) => to(b).and_then(|()| fs::rename(a, b)),
+        (false, true) => to(a).and_then(|()| fs::rename(b, a)),
+        (false, false) => Ok(()),
+    }
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
 fn swap(_: &Path, _: &Path) -> CmdResult<()> {
     Err("The app can't replace itself on this system.".into())
 }
 
 /// Whether this build and this copy of the app can install an update.
 pub(crate) fn can_install(data_dir: &Path) -> bool {
-    KEY.is_some() && cfg!(target_arch = "aarch64") && this_app(data_dir).is_some()
+    let built_for = cfg!(all(target_os = "macos", target_arch = "aarch64"))
+        || cfg!(all(windows, target_arch = "x86_64"));
+    KEY.is_some() && built_for && this_app(data_dir).is_some()
 }
 
 // ------------------------------------------------------------------- checks
@@ -193,23 +334,26 @@ fn settle_folder(dir: &Path) -> std::io::Result<()> {
         if kind.is_dir() {
             settle_folder(&entry.path())?;
         } else if kind.is_file() {
-            settle(&File::open(entry.path())?)?;
+            // Windows settles only what is open for writing.
+            let mut how = File::options();
+            settle(&how.read(true).write(cfg!(windows)).open(entry.path())?)?;
         }
     }
-    settle(&File::open(dir)?)
+    // And no folder at all.
+    if cfg!(unix) {
+        settle(&File::open(dir)?)?;
+    }
+    Ok(())
 }
 
 /// Starts the new version only to ask which one it is. One that macOS refuses,
 /// or that can't run on this Mac, is found out before anything changed.
 fn check_starts(app: &Path, version: &Version, wait: Duration) -> CmdResult<()> {
-    let name = std::env::current_exe().map_err(err)?;
-    let program = app
-        .join("Contents/MacOS")
-        .join(name.file_name().ok_or("This app has no name.")?);
     let no = |why: &str| {
-        format!("The new version does not start on this Mac ({why}). Nothing was installed.")
+        let start = here("The new version does not start on this Mac");
+        format!("{start} ({why}). Nothing was installed.")
     };
-    let mut child = std::process::Command::new(program)
+    let mut child = windowless(&mut std::process::Command::new(program(app)?))
         .arg("--version")
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
@@ -327,7 +471,12 @@ pub(crate) async fn install_update(
             return Err("That version is not an update for this app.".into());
         }
         let (Some(key), true) = (KEY, can_install(data_dir)) else {
-            return Err("This copy of the app can't update itself. Move it to Applications, or use the download page.".into());
+            return Err(if cfg!(windows) {
+                "This copy of the app can't update itself. Use the installer from the download page."
+            } else {
+                "This copy of the app can't update itself. Move it to Applications, or use the download page."
+            }
+            .into());
         };
         let this = this_app(data_dir).ok_or("This copy of the app can't be replaced.")?;
         let name = file_name(&version);
@@ -532,7 +681,7 @@ pub(crate) async fn undo_update(app: tauri::AppHandle, state: State<'_, Shared>)
     .map_err(err)?
 }
 
-#[cfg(all(test, target_os = "macos"))]
+#[cfg(all(test, any(target_os = "macos", windows)))]
 mod tests {
     use super::*;
 
@@ -611,20 +760,82 @@ mod tests {
     }
 
     /// A stand-in for an app: it only answers which version it is.
+    #[cfg(not(windows))]
     fn app(at: &Path, version: &str) {
+        acts(at, &format!("echo {version}"));
+    }
+
+    #[cfg(not(windows))]
+    fn acts(at: &Path, does: &str) {
         use std::os::unix::fs::PermissionsExt;
-        let exe = std::env::current_exe().unwrap();
-        let program = at.join("Contents/MacOS").join(exe.file_name().unwrap());
+        let program = program(at).unwrap();
         fs::create_dir_all(program.parent().unwrap()).unwrap();
-        fs::write(&program, format!("#!/bin/sh\necho {version}\n")).unwrap();
+        fs::write(&program, format!("#!/bin/sh\n{does}\n")).unwrap();
         fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
     }
 
+    #[cfg(not(windows))]
     fn says(app: &Path) -> String {
-        let exe = std::env::current_exe().unwrap();
-        let program = app.join("Contents/MacOS").join(exe.file_name().unwrap());
-        let text = fs::read_to_string(program).unwrap();
+        let text = fs::read_to_string(program(app).unwrap()).unwrap();
         text.split("echo ").last().unwrap().trim().to_string()
+    }
+
+    /// Windows starts no scripts as programs, so this one is compiled once. The
+    /// file beside it says what it does.
+    #[cfg(windows)]
+    fn app(at: &Path, version: &str) {
+        acts(at, &format!("echo {version}"));
+        // A file in a folder, and one that no other version has.
+        fs::create_dir_all(at.join("study")).unwrap();
+        fs::write(at.join("study/book"), version).unwrap();
+        fs::write(at.join(format!("only-{version}")), "").unwrap();
+    }
+
+    #[cfg(windows)]
+    fn acts(at: &Path, does: &str) {
+        static PROGRAM: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+        let bytes = PROGRAM.get_or_init(|| {
+            let dir = std::env::temp_dir().join(format!("gzre-stub-{}", std::process::id()));
+            fs::create_dir_all(&dir).unwrap();
+            let source = r#"fn main() {
+                let beside = std::env::current_exe().unwrap().with_file_name("does");
+                let does = std::fs::read_to_string(beside).unwrap();
+                match does.split_once(' ').unwrap() {
+                    ("echo", what) => println!("{what}"),
+                    ("sleep", n) => std::thread::sleep(std::time::Duration::from_secs(n.parse().unwrap())),
+                    (_, code) => std::process::exit(code.parse().unwrap()),
+                }
+            }"#;
+            fs::write(dir.join("stub.rs"), source).unwrap();
+            let done = std::process::Command::new("rustc")
+                .current_dir(&dir)
+                .args(["stub.rs", "-o", "stub.exe"])
+                .status()
+                .unwrap();
+            assert!(done.success());
+            let bytes = fs::read(dir.join("stub.exe")).unwrap();
+            fs::remove_dir_all(dir).unwrap();
+            bytes
+        });
+        fs::create_dir_all(at).unwrap();
+        fs::write(program(at).unwrap(), bytes).unwrap();
+        fs::write(at.join("does"), does).unwrap();
+    }
+
+    #[cfg(windows)]
+    fn says(app: &Path) -> String {
+        let out = std::process::Command::new(program(app).unwrap()).output();
+        let version = String::from_utf8(out.unwrap().stdout).unwrap();
+        let version = version.trim();
+        // The files of one version stay together.
+        assert_eq!(fs::read_to_string(app.join("study/book")).unwrap(), version);
+        let only = fs::read_dir(app).unwrap().flatten();
+        let only: Vec<_> = only
+            .map(|e| e.file_name().into_string().unwrap())
+            .filter(|n| n.starts_with("only-") || n.ends_with(".swap"))
+            .collect();
+        assert_eq!(only, [format!("only-{version}")]);
+        version.into()
     }
 
     fn packed(dir: &Path, version: &str) -> Vec<u8> {
@@ -647,7 +858,9 @@ mod tests {
 
     #[test]
     fn only_the_signed_bytes_under_their_own_name_pass() {
-        let name = file_name(&Version::new(2, 0, 0));
+        // The names that were signed, on every system.
+        let file_name = |v: Version| format!("Reading-Engine-{v}-mac-arm64.app.tar.gz");
+        let name = file_name(Version::new(2, 0, 0));
         let check = |key, file: &[u8], signature: &str, name: &str| {
             check_signature(key, file, signature, name)
         };
@@ -658,7 +871,7 @@ mod tests {
         assert!(check("nonsense", b"an update\n", SIGNATURE, &name).is_err());
         assert!(check(TEST_KEY, b"an update\n", "", &name).is_err());
         // The old file, offered as a newer version.
-        let newer = file_name(&Version::new(3, 0, 0));
+        let newer = file_name(Version::new(3, 0, 0));
         let e = check(TEST_KEY, b"an update\n", SIGNATURE, &newer).unwrap_err();
         assert!(e.contains("different version"), "{e}");
         // The name in the signature was changed to fit.
@@ -838,14 +1051,16 @@ mod tests {
                 .unwrap_err()
                 .contains("another version")
         );
-        let exe = std::env::current_exe().unwrap();
-        let program = h
-            .app()
-            .join("Contents/MacOS")
-            .join(exe.file_name().unwrap());
-        fs::write(&program, "#!/bin/sh\nexit 3\n").unwrap();
+        acts(&h.app(), "exit 3");
         assert!(check_starts(&h.app(), &two, ANSWER).is_err());
-        fs::write(&program, "#!/bin/sh\nexec sleep 20\n").unwrap();
+        acts(
+            &h.app(),
+            if cfg!(windows) {
+                "sleep 20"
+            } else {
+                "exec sleep 20"
+            },
+        );
         assert!(
             check_starts(&h.app(), &two, short)
                 .unwrap_err()
@@ -856,5 +1071,46 @@ mod tests {
         unpack(&h.data(), &two, &packed(&h.dir, "2.0.0")).unwrap();
         window_ready(&h.data(), "1.0.0").unwrap();
         assert!(!h.data().join("updates/2.0.0").exists());
+    }
+
+    /// Windows: the program that runs is replaced, and a file that can't be
+    /// moved takes everything back.
+    #[cfg(windows)]
+    #[test]
+    fn a_running_app_is_swapped_whole_or_not_at_all() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let h = Home::new();
+        let other = h.dir.join("other");
+        app(&other, "2.0.0");
+        fs::write(h.app().join(UNINSTALL), "installer").unwrap();
+        fs::write(h.app().join("does"), "sleep 20").unwrap();
+        let mut running = std::process::Command::new(program(&h.app()).unwrap())
+            .spawn()
+            .unwrap();
+        std::thread::sleep(Duration::from_millis(300));
+        fs::write(h.app().join("does"), "echo 1.0.0").unwrap();
+        let kept_open = File::options()
+            .read(true)
+            .share_mode(1)
+            .open(h.app().join("study/book"))
+            .unwrap();
+        assert!(swap(&h.app(), &other).is_err());
+        drop(kept_open);
+        assert_eq!(
+            (h.running().as_str(), says(&other).as_str()),
+            ("1.0.0", "2.0.0")
+        );
+        // As a power cut in the middle of the last try would leave it.
+        fs::rename(other.join("study/book"), held(&other.join("study/book"))).unwrap();
+        swap(&h.app(), &other).unwrap();
+        let still = running.try_wait().unwrap().is_none();
+        running.kill().unwrap();
+        running.wait().unwrap();
+        assert!(still, "it ran the whole time");
+        assert_eq!(
+            (h.running().as_str(), says(&other).as_str()),
+            ("2.0.0", "1.0.0")
+        );
+        assert!(h.app().join(UNINSTALL).is_file());
     }
 }

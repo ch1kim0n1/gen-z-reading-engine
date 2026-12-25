@@ -21,7 +21,7 @@ use serde_json::Value;
 use tauri::{AppHandle, State};
 
 use crate::install::Before;
-use crate::{AppState, CmdResult, Shared, err, list_books, now_secs, portable};
+use crate::{AppState, CmdResult, Shared, err, here, list_books, now_secs, portable};
 
 const PLAN_KEY: &str = "backup.plan";
 const STATUS_KEY: &str = "backup.status";
@@ -498,14 +498,14 @@ fn unpack(
     let newer = "A newer version of the app made this backup. Update the app first.";
     let quota = crate::ASSET_QUOTA_BYTES;
     if !regular(backup) {
-        return Err(UNREADABLE.into());
+        return Err(here(UNREADABLE));
     }
     fs::create_dir(dir).map_err(err)?;
     let db = dir.join(DB);
     fs::copy(backup, &db).map_err(|e| format!("Couldn't copy the backup: {e}"))?;
     Storage::open_copy(&db, key)
         .and_then(|s| s.check())
-        .map_err(|_| UNREADABLE)?;
+        .map_err(|_| here(UNREADABLE))?;
     let mut storage = Storage::open(&db, key).map_err(|e| match e {
         StorageError::SchemaMismatch { .. } => newer.to_string(),
         e => e.to_string(),
@@ -513,11 +513,11 @@ fn unpack(
     let manifest: Value = storage
         .setting(MANIFEST_KEY)
         .map_err(err)?
-        .ok_or(UNREADABLE)?;
+        .ok_or_else(|| here(UNREADABLE))?;
     if manifest["version"] != VERSION {
         return Err(newer.into());
     }
-    let manifest: Manifest = serde_json::from_value(manifest).map_err(|_| UNREADABLE)?;
+    let manifest: Manifest = serde_json::from_value(manifest).map_err(|_| here(UNREADABLE))?;
 
     let sealer = Sealer::new(key).map_err(err)?;
     let sealed = backup.with_file_name("files");
@@ -644,7 +644,11 @@ fn write_swap(data_dir: &Path, swap: &Swap) -> CmdResult<()> {
         file.write_all(&serde_json::to_vec(swap)?)?;
         file.sync_all()?;
         fs::rename(&part, data_dir.join(MARKER))?;
-        File::open(data_dir)?.sync_all()
+        // Windows can't open a folder for this.
+        if cfg!(unix) {
+            File::open(data_dir)?.sync_all()?;
+        }
+        Ok(())
     };
     work().map_err(|e| format!("Couldn't start moving the library: {e}"))
 }
@@ -1026,6 +1030,16 @@ pub(crate) async fn backups_view(state: State<'_, Shared>) -> CmdResult<View> {
     slow(&state, |s| view(s)).await
 }
 
+/// Windows puts `\\?\` before a path it has looked up. Without it the folder
+/// reads as the learner knows it. Network paths keep it: there it means more.
+fn readable(folder: PathBuf) -> PathBuf {
+    let plain = folder.to_str().and_then(|f| f.strip_prefix(r"\\?\"));
+    match plain {
+        Some(p) if cfg!(windows) && p.as_bytes().get(1) == Some(&b':') => p.into(),
+        _ => folder,
+    }
+}
+
 /// The folder picker opens here, so the page never chooses a path.
 #[tauri::command]
 pub(crate) async fn choose_backup_folder(
@@ -1045,6 +1059,7 @@ pub(crate) async fn choose_backup_folder(
         if folder.starts_with(data_dir(state).canonicalize().map_err(err)?) {
             return Err("That folder is part of the library itself. Choose another one.".into());
         }
+        let folder = readable(folder);
         {
             let mut storage = state.storage()?;
             let id = load_plan(&storage)?.map_or_else(|| RecordId::new().to_string(), |p| p.id);
@@ -1219,7 +1234,8 @@ pub(crate) fn why_closed(error: &StorageError) -> String {
         }
         StorageError::UpgradeFailed(_) => error.to_string(),
         _ => format!(
-            "The library file is damaged, or its key is no longer in this Mac's keychain. ({error})"
+            "{} ({error})",
+            here("The library file is damaged, or its key is no longer in this Mac's keychain.")
         ),
     }
 }
@@ -1243,6 +1259,11 @@ pub(crate) type Back = Option<(Before, Option<i64>, Option<StorageKey>)>;
 /// Shown instead of the app when the library can't be opened, or when an
 /// update does not work.
 pub(crate) fn rescue(reason: String, way: Way, back: Back) -> ! {
+    let reason = if reason == KEY_LOST {
+        here(KEY_LOST)
+    } else {
+        reason
+    };
     let mut context = crate::context();
     context.config_mut().app.windows.clear();
     let app = tauri::Builder::default()
@@ -1315,7 +1336,7 @@ fn offer(app: &AppHandle, reason: &str, way: Way, back: Back) {
     }
     // Comes back only when the learner cancels or it can't be done.
     let start_empty = |dir: &Path, text: &mut String| {
-        if ask(START_EMPTY.into(), "Start empty", "Cancel") {
+        if ask(here(START_EMPTY), "Start empty", "Cancel") {
             match plan_swap(dir, None) {
                 Ok(()) => app.restart(),
                 Err(e) => *text = e,
@@ -1355,7 +1376,7 @@ fn offer(app: &AppHandle, reason: &str, way: Way, back: Back) {
     } else {
         ""
     };
-    text += hint;
+    text += &here(hint);
     loop {
         let restore = if unreadable {
             // Quit is last: an alert that is dismissed counts as the last button.
@@ -1791,6 +1812,8 @@ mod tests {
         assert_eq!(h.note(), "second", "checking changes nothing");
         // Still open here, so its newest writes are in a file of their own.
         plan_swap(&h.lib(), Some(&ready.stage)).unwrap();
+        // Windows moves no open file. There the app has ended by now.
+        let live = (!cfg!(windows)).then_some(live);
         at_start(&h.lib()).unwrap();
         drop(live);
         assert_eq!(h.note(), "first");
@@ -2024,7 +2047,7 @@ mod tests {
 
             // The new key doesn't open it and doesn't harm it. The old one does.
             let e = confirm(&lib, &keep, &key).unwrap_err();
-            assert!(e.contains("keychain"), "{e}");
+            assert!(e.contains(&here("keychain")), "{e}");
             let old = Storage::open(keep.join(DB), &h.key).unwrap();
             assert_eq!(old.setting::<String>("note").unwrap().unwrap(), "first");
             old.check().unwrap();

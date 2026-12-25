@@ -7,6 +7,7 @@ import { useFocusBack } from "./Comfort";
 import { reducedMotion } from "./Play";
 import markSvg from "./assets/brand/mark.svg?raw";
 import SampleLesson from "./Sample";
+import { COMPUTER } from "./os";
 
 /*
  * First run (UX22): what the app does, where the AI runs, the first book. One picture runs
@@ -234,7 +235,7 @@ export default function Guide({ onSettings, onAdd, onClose }: {
                       icon={<Laptop size={18} />} name="On this computer" done={ready === "local"}
                       onShow={(on) => setWhere(on ? "local" : null)} onClick={() => onSettings(true)}
                     >
-                      Free, private and works offline. You download a model once: 2.4 GB for Qwen3 4B, 4.8 GB for Qwen3 8B, up to 17 GB for larger ones. It needs 8 to 32 GB of memory, and lessons are slower and simpler. Nothing from your book leaves this Mac.
+                      Free, private and works offline. You download a model once: 2.4 GB for Qwen3 4B, 4.8 GB for Qwen3 8B, up to 17 GB for larger ones. It needs 8 to 32 GB of memory, and lessons are slower and simpler. Nothing from your book leaves this {COMPUTER}.
                     </Choice>
                     <Choice
                       icon={<Cloud size={18} />} name="Cloud provider" done={ready === "cloud"}

@@ -14,7 +14,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Emitter, State};
 
-use crate::{CmdResult, Shared, err};
+use crate::{CmdResult, Shared, err, windowless};
 
 macro_rules! sherpa {
     ($path:literal) => {
@@ -329,6 +329,12 @@ fn cancelled(id: &str) -> bool {
 /// The system's tar: on Windows the built-in bsdtar (reads zip, gz and bz2) by
 /// full path, since another `tar` earlier on PATH may not read zip.
 pub(crate) fn tar() -> std::process::Command {
+    let mut tar = system_tar();
+    windowless(&mut tar);
+    tar
+}
+
+fn system_tar() -> std::process::Command {
     #[cfg(windows)]
     if let Some(root) = std::env::var_os("SystemRoot") {
         let built_in = Path::new(&root).join("System32").join("tar.exe");
@@ -499,6 +505,12 @@ pub fn delete_model(state: State<'_, Shared>, id: String) -> CmdResult<()> {
     if model.kind == "embed" {
         // Its server holds the file open; Windows can't delete it while it runs.
         state.embed.lock().map_err(|_| "lock poisoned")?.shutdown();
+    }
+    if cfg!(windows) && (is_llm(model.id) || model.kind == "engine") {
+        // The same for the AI model, unless it is writing something now.
+        const BUSY: &str = "The local AI is still working. Try again when it is done.";
+        let mut local = state.local.try_lock().map_err(|_| BUSY)?;
+        *local = gzre_inference::LocalBackendPool::new();
     }
     if path.is_dir() {
         std::fs::remove_dir_all(&path).map_err(err)?;

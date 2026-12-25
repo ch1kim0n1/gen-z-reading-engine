@@ -200,9 +200,27 @@ pub(crate) fn memory_mb(pids: &[u32]) -> Option<u64> {
     if !testing() {
         return None;
     }
-    if pids.is_empty() || !cfg!(unix) {
+    if pids.is_empty() {
         return None;
     }
+    in_use(pids)
+}
+
+#[cfg(windows)]
+fn in_use(pids: &[u32]) -> Option<u64> {
+    let pids: Vec<_> = pids.iter().map(|p| sysinfo::Pid::from_u32(*p)).collect();
+    let mut system = sysinfo::System::new().ok()?;
+    system.refresh_processes(sysinfo::ProcessesToUpdate::Some(&pids), true);
+    let bytes: u64 = pids
+        .iter()
+        .filter_map(|p| system.process(*p))
+        .map(|p| p.memory())
+        .sum();
+    (bytes > 0).then_some(bytes / (1024 * 1024))
+}
+
+#[cfg(not(windows))]
+fn in_use(pids: &[u32]) -> Option<u64> {
     let list = pids
         .iter()
         .map(u32::to_string)
@@ -548,8 +566,10 @@ pub(crate) fn report_section(
     if v.testing {
         out += "\nA03 measurements (counted on this computer, test versions only):\n";
         out += &format!(
-            "- Mac: {}, {:.1} GB memory\n",
-            v.hardware.chip, v.hardware.memory_gb
+            "- {}: {}, {:.1} GB memory\n",
+            here("Mac"),
+            v.hardware.chip,
+            v.hardware.memory_gb
         );
         out += &format!(
             "- Library storage on disk: {}\n",

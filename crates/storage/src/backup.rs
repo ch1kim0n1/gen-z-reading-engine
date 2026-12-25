@@ -262,7 +262,12 @@ mod tests {
         };
         live.save_visual_profile(&profile).unwrap();
         // A name that means something in a file address.
-        let copy = dir.path().join("a copy? 100% #1.sqlite");
+        let copy = dir.path().join(if cfg!(windows) {
+            // Windows allows no "?" in a name.
+            "a copy 100% #1.sqlite"
+        } else {
+            "a copy? 100% #1.sqlite"
+        });
         live.snapshot(&copy).unwrap();
         live.set_setting("secret", &"changed later").unwrap();
 

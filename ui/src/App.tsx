@@ -116,10 +116,10 @@ import { StudyPage } from "./Study";
 import { CopySettings } from "./Copy";
 import { FindPapers, Research } from "./Research";
 import { LessonView } from "./Lesson";
+import { SYSTEM_KEYCHAIN, WINDOWS as IS_WINDOWS } from "./os";
 
 const IS_MAC = navigator.userAgent.includes("Mac");
 // Windows runs frameless (tauri.windows.conf.json); macOS keeps its traffic lights.
-const IS_WINDOWS = navigator.userAgent.includes("Windows");
 
 type Route =
   | { view: "library" }
@@ -1857,7 +1857,7 @@ function SettingsModal({
             ) : (
             <>
             <p className="sub">
-              Pick your provider and paste its API key. The key stays in your system keychain and is
+              Pick your provider and paste its API key. The key stays in your {SYSTEM_KEYCHAIN} and is
               only ever sent to {host}: once when you save it, to check it, and then with each request.
               Lessons and answers also send text from your book and what you write. Your learning profile is sent only if you allow it in Privacy.
             </p>

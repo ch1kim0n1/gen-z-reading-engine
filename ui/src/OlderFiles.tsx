@@ -7,8 +7,9 @@ import { api, errorText, type KeptLibrary, type OlderFiles } from "./api";
 import { count, size } from "./Copy";
 import { useFocusBack } from "./Comfort";
 import { AskFirst } from "./Privacy";
+import { DISK_COPIES, KEYCHAIN } from "./os";
 
-const LOSS = "If this computer's keychain is lost, these files are lost with it, as your lessons and notes already are. A library copy, saved somewhere safe, can be opened again.";
+const LOSS = `If this computer's ${KEYCHAIN} is lost, these files are lost with it, as your lessons and notes already are. A library copy, saved somewhere safe, can be opened again.`;
 
 /** Asks once. Escape and a click outside do nothing: both answers are one press away. */
 export function OlderFilesNotice({ onCopy, fail }: { onCopy: () => void; fail: (e: unknown) => void }) {
@@ -37,7 +38,7 @@ export function OlderFilesNotice({ onCopy, fail }: { onCopy: () => void; fail: (
             </Dialog.Description>
             <p>{LOSS}</p>
             <p>The app encrypts them in the background, and you can go on reading. It checks each one before it deletes the old file.</p>
-            <p className="muted">Nothing is sent anywhere. Time Machine and other copies of this disk keep the old files. If you choose Later, the button is in Settings, Privacy.</p>
+            <p className="muted">Nothing is sent anywhere. {DISK_COPIES} and other copies of this disk keep the old files. If you choose Later, the button is in Settings, Privacy.</p>
             <div className="modal-actions">
               <button className="btn ghost" onClick={() => (setLeft(0), onCopy())}>Save a library copy first</button>
               <button className="btn ghost" onClick={() => answer(api.encryptLater)}>Later</button>

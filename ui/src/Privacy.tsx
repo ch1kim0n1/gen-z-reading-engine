@@ -5,6 +5,7 @@ import { Trash2 } from "lucide-react";
 import { api, errorText, type PrivacyView, type SentRequest } from "./api";
 import { count } from "./Copy";
 import { OlderFilesSection } from "./OlderFiles";
+import { COMPUTER, DISK_COPIES, DISK_LOCK, SYSTEM_KEYCHAIN } from "./os";
 
 /** A button that asks once more before it acts. Focus follows the question. */
 export function AskFirst({ label, ask, yes, disabled, onYes }: {
@@ -205,17 +206,17 @@ export function PrivacySettings({ reason, onStorage }: { reason?: string; onStor
         <h4>What is stored here</h4>
         <p>
           The app encrypts your library on this disk: books, recordings, drawings and pictures, and the database with your lessons, notes, answers
-          and profile. Backups are encrypted too. The key is in your system keychain. Without it nobody can open the library, and neither can you.
+          and profile. Backups are encrypted too. The key is in your {SYSTEM_KEYCHAIN}. Without it nobody can open the library, and neither can you.
         </p>
         <OlderFilesSection />
         <p className="muted">
           Not encrypted: downloaded AI models, and a library copy, a part of a lesson or an audiobook you save as files. While the system's
           voice records, a book's audio is compressed or saved, or Codex draws, working files are in your temporary folder, and the app deletes them after. Codex also keeps its own
           copy of each drawing in its folder, and the app leaves that one alone. A deleted file can stay
-          readable in free space, in Time Machine and in disk snapshots. FileVault covers the whole disk.
+          readable in free space, in {DISK_COPIES} and in disk snapshots. {DISK_LOCK} covers the whole disk.
         </p>
         <p>
-          On test versions, the app also counts on this computer: the Mac's chip and memory, library size on disk, peak engine memory,
+          On test versions, the app also counts on this computer: the {COMPUTER}'s chip and memory, library size on disk, peak engine memory,
           seconds to the first lesson of a book, seconds to switch into and out of a book's look, AI p50 and p95 times, failed AI calls and
           estimated cloud cost per kind of work. These go only into a report you save yourself.
         </p>

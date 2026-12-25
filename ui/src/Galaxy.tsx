@@ -416,7 +416,7 @@ export function Galaxy({
       const planets: typeof hits.current.planets = [];
       const systems: typeof hits.current.systems = [];
       const gals: typeof hits.current.galaxies = [];
-      const font = (px: number, weight = 500) => `${weight} ${px}px -apple-system, 'Segoe UI', system-ui, sans-serif`;
+      const font = (px: number, weight = 500) => `${weight} ${px}px -apple-system, 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif`;
       for (const g of galaxies) {
         const C = S(g.center);
         const R = g.radius * k;

@@ -28,7 +28,16 @@
 
 <sub>Screenshots from the desktop app built from the main branch (1.0.0-beta.1.1). The books are in the public domain; the lessons shown were written by a local model (Qwen3 4B). Logo, icons and sounds: [brand kit](brand/README.md).</sub>
 
-## Install on your Mac
+## Install on Windows
+
+Needs Windows 11 on a 64-bit Intel or AMD computer.
+
+1. [Download the Windows installer](https://github.com/ch1kim0n1/gen-z-reading-engine/releases/download/v1.0.0-beta.1.1.8/Reading-Engine-1.0.0-beta.1.1.8-windows-x64-setup.exe) (1.0.0-beta.1.1.8), open it and follow the steps. It installs for your user account only.
+2. Windows may show "Windows protected your PC", because this beta has no paid signing certificate. Press More info, then Run anyway.
+
+The [release notes](docs/releases/v1.0.0-beta.1.1.8.md) say how to check the file and list the known limits.
+
+## Install on a Mac
 
 Needs a Mac with Apple silicon (M1 or later) and macOS 13.3 or later.
 
@@ -70,12 +79,12 @@ Gen Z Reading Engine is a free, local-first reading app written in Rust. Its sou
 > Product design baseline: 2026-12-13. Discovery complete (134 decisions); primary UI/UX direction approved (24 decisions), refined by VD01 (cosmos / book worlds). Educational effectiveness is not yet validated.
 
 ## What it does
-- Imports books as PDF or EPUB, scanned pages included (text recognition runs on your Mac).
+- Imports books as PDF or EPUB, scanned pages included (text recognition runs on your computer).
 - Maps the main ideas of each chapter and builds a lesson for each one, with quotes linked to their page.
 - Checks what you understood with questions and decision scenarios, and tracks that separately from what you have only read.
 - Offers review, learning paths, knowledge gaps, highlights, notes and search.
 - Reads aloud, handles papers and videos, and can draw lesson pictures and comics with your ChatGPT plan (through Codex) or an OpenAI key.
-- Runs the AI on your Mac, or through a cloud provider with your own key and a spending limit. No account.
+- Runs the AI on your computer, or through a cloud provider with your own key and a spending limit. No account.
 - Keeps an encrypted library, encrypted backups and a portable library copy.
 
 ## Documentation
@@ -94,7 +103,7 @@ Gen Z Reading Engine is a free, local-first reading app written in Rust. Its sou
 | [Open decisions and risks](docs/OPEN-DECISIONS.md) | Proposed additions, unresolved tradeoffs, research gates |
 
 ## Status
-**Public beta.** 1.0.0 beta 1 for macOS is the first public build. It runs lessons, review, learning paths, search, narration, comics, papers, backups and library copies, with AI on your Mac or through your own API key. The [progress dashboard](docs/PROGRESS.md) says what is checked and what is open. Educational effectiveness is not yet validated. To run it from source, see [BUILD](docs/BUILD.md).
+**Public beta.** 1.0.0 beta 1 for macOS was the first public build, and 1.0.0 beta 1.1.8 is the first for Windows. The app runs lessons, review, learning paths, search, narration, comics, papers, backups and library copies, with AI on your computer or through your own API key. The [progress dashboard](docs/PROGRESS.md) says what is checked and what is open. Educational effectiveness is not yet validated. To run it from source, see [BUILD](docs/BUILD.md).
 
 ## License
 The current source uses [MIT + NO CLAUDE (MITNC-1.0)](LICENSE). You can use, change and sell the code under its terms. Keep the notices and the exclusion of Anthropic and the other parties defined in section 2.
