@@ -3,6 +3,12 @@
 Date: 2026-12-22. Phase: 0.8 started, A01 tester side and alpha stats built (#51), A02 study protocol accepted and study mode built (#52). Milestone 0.7 accepted on 2026-12-20 ("Accept 0.7"), open checks in #193. Milestones 0.1 to 0.3 and 0.5 to 0.7 signed off (gates #1, #2, #3, #5, #6 and #7 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
 
 
+## 2026-12-25. Beta 1.1.8 published
+
+- [1.0.0-beta.1.1.8](https://github.com/ch1kim0n1/gen-z-reading-engine/releases/tag/v1.0.0-beta.1.1.8) is published at the owner's request, with four assets. The downloaded copies matched the built files and the update signature verified.
+- It is the first release under MITNC-1.0. The in-app update from 1.1.7 to 1.1.8 was not tried.
+- Checks before it: docs/evidence/release-1.1.8.
+
 ## 2026-12-25. "?" guides
 
 - The owner asked for a ? next to each part that shows an animated guide on hover, instead of the How do I? list. `ui/src/Help.tsx` holds the guides: library, chapter, comic, explain back, check, audiobook, paths, knowledge, stats, notebook, across books, AI provider and drawing setup.
