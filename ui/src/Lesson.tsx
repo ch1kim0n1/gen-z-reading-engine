@@ -144,6 +144,7 @@ export function LessonView({
   onRead,
   onFullLesson,
   readFirst = false,
+  comic,
   fail,
 }: {
   bookId: string;
@@ -152,6 +153,8 @@ export function LessonView({
   concept: number;
   /** The short lesson for someone who has just read the pages. */
   readFirst?: boolean;
+  /** Open at the comic card. */
+  comic?: boolean;
   /** Switch from the after-reading lesson to the full one. */
   onFullLesson: () => void;
   onNext: (concept: number) => void;
@@ -444,7 +447,7 @@ export function LessonView({
     if (!el || !root || !shown) return;
     const io = new IntersectionObserver(
       ([e]) => {
-        if (!e.isIntersecting) return;
+        if (!e.isIntersecting || jumped.current === doneKey) return;
         // Counted once, the first time it is read to the end.
         const before = learntNow.current;
         if (before && !before.done.includes(doneKey) && !counted.current.has(doneKey)) {
@@ -572,6 +575,10 @@ export function LessonView({
     const el = scroller.current;
     if (!el) return;
     setProgress(el.scrollTop / Math.max(1, el.scrollHeight - el.clientHeight));
+    // Back above the comic means reading again.
+    const card = document.getElementById("lesson-comic");
+    if (jumped.current && card && card.getBoundingClientRect().top > el.getBoundingClientRect().bottom)
+      jumped.current = null;
     // Remember the part on screen, to resume there next time.
     clearTimeout(saveSpot.current);
     saveSpot.current = window.setTimeout(() => {
@@ -629,6 +636,19 @@ export function LessonView({
   }, [next, concept, keys, focus, onNext, lesson]);
 
   // Wait for progress too: quizzes restore earlier answers when they mount.
+  const ready = !!lesson && !!learnt;
+  // Jumping to the comic passes the end of the lesson without reading it, so that must not count.
+  const jumped = useRef<string | null>(null);
+  const toComic = () => {
+    jumped.current = doneKey;
+    document.getElementById("lesson-comic")?.scrollIntoView({ block: "start" });
+  };
+  useEffect(() => {
+    if (!ready || !comic) return;
+    // After the lesson's own scroll to where the reader was.
+    const t = setTimeout(toComic, 300);
+    return () => clearTimeout(t);
+  }, [ready, comic]);
   if (!lesson || !learnt) {
     return failed ? (
       <div className="thinking">
@@ -782,17 +802,13 @@ export function LessonView({
                       </Tip>
                     )}
                     {/* Stories and steps read well as panels; drawing still needs approval below. */}
-                    {lesson.shape!.some((s) => s === "story" || s === "process") && (
-                      <>
-                        {" "}
-                        <button
-                          className="link-btn inline"
-                          onClick={() => document.getElementById("lesson-comic")?.scrollIntoView({ block: "start" })}
-                        >
-                          Good as a comic
-                        </button>
-                      </>
-                    )}
+                    {" "}
+                    <button
+                      className="link-btn inline"
+                      onClick={toComic}
+                    >
+                      {lesson.shape!.some((s) => s === "story" || s === "process") ? "Good as a comic" : "Make it a comic"}
+                    </button>
                   </p>
                 )}
                 {arm === "standard" && (
