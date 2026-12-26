@@ -247,12 +247,13 @@ function glow(key: string, stops: () => [number, string][]) {
   let c = glows.get(key);
   if (c) return c;
   c = document.createElement("canvas");
-  c.width = c.height = 256;
+  // Soft, so small is enough, and many books keep many of these.
+  c.width = c.height = 128;
   const x = c.getContext("2d")!;
-  const g = x.createRadialGradient(128, 128, 0, 128, 128, 128);
+  const g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
   for (const [at, colour] of stops()) g.addColorStop(at, colour);
   x.fillStyle = g;
-  x.fillRect(0, 0, 256, 256);
+  x.fillRect(0, 0, 128, 128);
   glows.set(key, c);
   return c;
 }
