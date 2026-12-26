@@ -1,7 +1,7 @@
 # ADR 0029: Planet worlds and Three.js
 
 Date: 2026-12-25
-Status: Proposed. The owner's approval of Three.js and of this record is pending.
+Status: Accepted on 2026-12-25. The owner approved merging and releasing this work ("push to main, its approved").
 Related: issue #297, VD01, UX19 (no gamification), ADR 0006 (desktop UI), ADR 0017 (privacy)
 
 ## Problem

@@ -4,6 +4,11 @@ The app shows the list under its own version once, the first time that version o
 
 ## Unreleased
 
+## 1.0.0-beta.1.1.9
+
+- Open a mapped concept as a small 3D world from the galaxy or from a lesson's More menu, and turn and zoom it.
+- A world changes as you learn and has places that list your saved lessons, practice, comics, recordings and notes.
+- The galaxy also shows the concepts you have mapped but not finished, as dark outlines you can turn off.
 - The galaxy draws faster, glides after a drag, and zooms smoothly on a trackpad.
 - In the galaxy you can find a book or concept by name, move with the keyboard, and see what a click will do.
 

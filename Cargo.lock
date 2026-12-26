@@ -2925,7 +2925,7 @@ dependencies = [
 
 [[package]]
 name = "gzre"
-version = "1.0.0-beta.1.1.8"
+version = "1.0.0-beta.1.1.9"
 dependencies = [
  "eframe",
  "egui",
@@ -2945,7 +2945,7 @@ dependencies = [
 
 [[package]]
 name = "gzre-assets"
-version = "1.0.0-beta.1.1.8"
+version = "1.0.0-beta.1.1.9"
 dependencies = [
  "gzre-domain",
  "gzre-storage",
@@ -2961,7 +2961,7 @@ dependencies = [
 
 [[package]]
 name = "gzre-bench"
-version = "1.0.0-beta.1.1.8"
+version = "1.0.0-beta.1.1.9"
 dependencies = [
  "clap",
  "eframe",
@@ -2981,7 +2981,7 @@ dependencies = [
 
 [[package]]
 name = "gzre-desktop"
-version = "1.0.0-beta.1.1.8"
+version = "1.0.0-beta.1.1.9"
 dependencies = [
  "base64 0.22.1",
  "deunicode",
@@ -3019,7 +3019,7 @@ dependencies = [
 
 [[package]]
 name = "gzre-domain"
-version = "1.0.0-beta.1.1.8"
+version = "1.0.0-beta.1.1.9"
 dependencies = [
  "hex",
  "serde",
@@ -3030,7 +3030,7 @@ dependencies = [
 
 [[package]]
 name = "gzre-inference"
-version = "1.0.0-beta.1.1.8"
+version = "1.0.0-beta.1.1.9"
 dependencies = [
  "gzre-domain",
  "gzre-storage",
@@ -3050,7 +3050,7 @@ dependencies = [
 
 [[package]]
 name = "gzre-ingestion"
-version = "1.0.0-beta.1.1.8"
+version = "1.0.0-beta.1.1.9"
 dependencies = [
  "image",
  "lopdf",
@@ -3067,7 +3067,7 @@ dependencies = [
 
 [[package]]
 name = "gzre-jobs"
-version = "1.0.0-beta.1.1.8"
+version = "1.0.0-beta.1.1.9"
 dependencies = [
  "gzre-domain",
  "gzre-storage",
@@ -3082,7 +3082,7 @@ dependencies = [
 
 [[package]]
 name = "gzre-library"
-version = "1.0.0-beta.1.1.8"
+version = "1.0.0-beta.1.1.9"
 dependencies = [
  "gzre-assets",
  "gzre-domain",
@@ -3098,7 +3098,7 @@ dependencies = [
 
 [[package]]
 name = "gzre-ocr"
-version = "1.0.0-beta.1.1.8"
+version = "1.0.0-beta.1.1.9"
 dependencies = [
  "image",
  "objc2 0.6.5",
@@ -3112,7 +3112,7 @@ dependencies = [
 
 [[package]]
 name = "gzre-retrieval"
-version = "1.0.0-beta.1.1.8"
+version = "1.0.0-beta.1.1.9"
 dependencies = [
  "gzre-ingestion",
  "gzre-library",
@@ -3124,7 +3124,7 @@ dependencies = [
 
 [[package]]
 name = "gzre-storage"
-version = "1.0.0-beta.1.1.8"
+version = "1.0.0-beta.1.1.9"
 dependencies = [
  "directories",
  "gzre-domain",
@@ -3143,7 +3143,7 @@ dependencies = [
 
 [[package]]
 name = "gzre-teaching"
-version = "1.0.0-beta.1.1.8"
+version = "1.0.0-beta.1.1.9"
 dependencies = [
  "gzre-ingestion",
  "serde",

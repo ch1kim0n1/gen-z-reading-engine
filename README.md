@@ -41,7 +41,7 @@ The [release notes](docs/releases/v1.0.0-beta.1.1.8.md) say how to check the fil
 
 Needs a Mac with Apple silicon (M1 or later) and macOS 13.3 or later.
 
-**By hand:** [download the beta](https://github.com/ch1kim0n1/gen-z-reading-engine/releases) and follow the [release notes](docs/releases/v1.0.0-beta.1.1.8.md), which also list the known limits.
+**By hand:** [download the beta](https://github.com/ch1kim0n1/gen-z-reading-engine/releases) and follow the [release notes](docs/releases/v1.0.0-beta.1.1.9.md), which also list the known limits.
 
 **With Claude Code:** open Claude Code on your Mac and paste this prompt.
 
