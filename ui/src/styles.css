@@ -811,6 +811,8 @@ button.review-card:hover { background: var(--surface-hover); }
 .galaxy-legend button[aria-pressed="false"] { opacity: 0.45; text-decoration: line-through; }
 .galaxy-legend i { display: inline-block; width: 22px; height: 0; border-top: 1.5px solid rgba(200, 210, 255, 0.8); }
 .galaxy-legend i.dashed { border-top-style: dashed; }
+.galaxy-legend i.dim { width: 11px; height: 11px; border: 1px solid rgba(200, 210, 255, 0.6); border-radius: 50%; background: #20222f; }
+.galaxy-legend i.due { width: 8px; height: 8px; border: 0; border-radius: 50%; background: #f2b84b; }
 .galaxy-legend i.ring { width: 16px; height: 6px; border: 1.5px solid rgba(220, 200, 255, 0.8); border-radius: 50%; }
 .galaxy-card { position: absolute; z-index: 5; top: 96px; right: 24px; width: 340px; max-height: calc(100% - 150px); overflow-y: auto; padding: var(--size-16); border-radius: 16px;
   background: rgba(14, 15, 30, 0.78); border: 0.5px solid rgba(255, 255, 255, 0.16); color: rgba(255, 255, 255, 0.94);
@@ -819,6 +821,9 @@ button.review-card:hover { background: var(--surface-hover); }
 .galaxy-card h3 { font-size: var(--text-lg); margin: 2px 0 0; }
 .galaxy-card .muted { color: var(--muted); }
 .galaxy-card .btn.primary { width: 100%; justify-content: center; margin-top: var(--size-12); }
+.gc-go { display: grid; gap: var(--size-8); margin-top: var(--size-12); }
+.galaxy-card .gc-go .btn { width: 100%; justify-content: center; margin: 0; }
+.gc-orb.dim { background: radial-gradient(circle at 35% 30%, #565b70, #23252f 60%, #111218); color: transparent; }
 .galaxy-close { position: absolute; top: 10px; right: 10px; color: var(--muted); }
 .gc-head { display: flex; gap: var(--size-12); align-items: center; padding-right: var(--size-24); }
 .gc-orb { flex: none; width: 38px; height: 38px; border-radius: 50%; box-shadow: 0 0 24px -2px currentColor; }

@@ -208,6 +208,14 @@ fn passes(met: usize, total: usize) -> bool {
     total > 0 && met as f64 >= MASTERY_SHARE * total as f64
 }
 
+/// Whether the evidence shows the concept was demonstrated at some point, also
+/// when newer evidence says it slipped. Not a mastery state: [`mastery`] is.
+pub fn ever_demonstrated(e: &ConceptEvidence) -> bool {
+    let quiz_pass = e.quizzes > 0 && passes(e.first_try, e.quizzes);
+    e.assessments.iter().any(|&(m, t)| passes(m, t))
+        || (quiz_pass && e.teach_backs.iter().any(|v| v == "solid"))
+}
+
 /// The mastery state from evidence. Demonstrated needs a passing rubric
 /// assessment, or quizzes passed plus a solid teach-back. Quizzes alone or
 /// reading alone are not enough.
@@ -215,8 +223,7 @@ pub fn mastery(e: &ConceptEvidence) -> Mastery {
     let quiz_pass = e.quizzes > 0 && passes(e.first_try, e.quizzes);
     let assessed = e.assessments.last().is_some_and(|&(m, t)| passes(m, t));
     let shown = assessed || (quiz_pass && e.teach_backs.last().is_some_and(|v| v == "solid"));
-    let ever = e.assessments.iter().any(|&(m, t)| passes(m, t))
-        || (quiz_pass && e.teach_backs.iter().any(|v| v == "solid"));
+    let ever = ever_demonstrated(e);
     let slipped = e.reviews.last() == Some(&false)
         || e.assessments.last().is_some_and(|&(m, t)| !passes(m, t));
     let any_evidence = e.quizzes > 0

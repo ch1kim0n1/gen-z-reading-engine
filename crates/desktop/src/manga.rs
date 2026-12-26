@@ -561,6 +561,20 @@ pub(crate) fn drawings_of<'a>(
     out
 }
 
+/// The pages of this storyboard that have a drawing, in order. A page counts
+/// once, however often it was drawn.
+pub(crate) fn drawn_pages(c: &ComicRecord, art: &[ArtRecord]) -> Vec<usize> {
+    (1..=pages(c.comic.panels.len()).len())
+        .filter(|page| {
+            let slot = format!("page-{page}");
+            art.iter().any(|r| {
+                r.book_id == c.book_id
+                    && (r.chapter, r.concept, &r.slot) == (c.chapter, c.concept, &slot)
+            })
+        })
+        .collect()
+}
+
 fn approved(
     storage: &Storage,
     book_id: &str,

@@ -53,6 +53,28 @@ pub(crate) struct VideoRecord {
     at: String,
 }
 
+impl VideoRecord {
+    /// The learner added it to this concept. A suggestion turned down is not.
+    pub(crate) fn attached_to(&self, book_id: &str, chapter: usize, concept: usize) -> bool {
+        self.choice == Choice::Accepted
+            && self.book_id == book_id
+            && self.chapter == chapter
+            && self.concept == concept
+    }
+
+    /// As of the last check.
+    pub(crate) fn plays(&self) -> bool {
+        self.unavailable.is_none()
+    }
+
+    pub(crate) fn title(&self) -> &str {
+        self.segment
+            .chapter
+            .as_deref()
+            .unwrap_or(&self.segment.title)
+    }
+}
+
 #[derive(Serialize)]
 pub(crate) struct AttachedVideo {
     record_id: String,

@@ -72,17 +72,40 @@ pub(crate) fn evidence(
         .setting(&progress_key(book_id))
         .map_err(err)?
         .unwrap_or_default();
+    let mine = |b: &str, ch, k| b == book_id && ch == chapter && k == concept;
+    let lessons = cached::<LessonRecord>(storage, LESSON_KIND, |r| {
+        mine(&r.book_id, r.chapter, r.concept)
+    })?;
+    let explains = cached::<ExplainRecord>(storage, EXPLAIN_KIND, |r| {
+        mine(&r.book_id, r.chapter, r.concept)
+    })?;
+    let records = cached::<EvidenceRecord>(storage, EVIDENCE_KIND, |r| {
+        mine(&r.book_id, r.chapter, r.concept)
+    })?;
     let key = format!("{chapter}/{concept}");
+    let read = progress.done.contains(&key);
+    Ok(collect(
+        &progress, &key, read, &lessons, &explains, &records,
+    ))
+}
+
+/// What the records of one concept say, each list oldest first. `key` is its
+/// `chapter/concept` in the progress.
+fn collect<'a>(
+    progress: &Progress,
+    key: &str,
+    read: bool,
+    lessons: impl IntoIterator<Item = &'a LessonRecord, IntoIter: DoubleEndedIterator>,
+    explains: impl IntoIterator<Item = &'a ExplainRecord>,
+    records: impl IntoIterator<Item = &'a EvidenceRecord>,
+) -> ConceptEvidence {
     let mut e = ConceptEvidence {
-        read: progress.done.contains(&key),
+        read,
         ..Default::default()
     };
     // Quizzes of the newest lesson; picks are kept per question text.
-    let lessons = cached::<LessonRecord>(storage, LESSON_KIND, |r| {
-        r.book_id == book_id && r.chapter == chapter && r.concept == concept
-    })?;
     let mut seen = std::collections::BTreeSet::new();
-    for l in lessons.iter().rev() {
+    for l in lessons.into_iter().rev() {
         for b in &l.lesson.blocks {
             if let gzre_teaching::Block::Quiz {
                 question, answer, ..
@@ -98,25 +121,120 @@ pub(crate) fn evidence(
             }
         }
     }
-    e.teach_backs = cached::<ExplainRecord>(storage, EXPLAIN_KIND, |r| {
-        r.book_id == book_id && r.chapter == chapter && r.concept == concept
-    })?
-    .into_iter()
-    .map(|r| r.feedback.verdict)
-    .collect();
-    for r in cached::<EvidenceRecord>(storage, EVIDENCE_KIND, |r| {
-        r.book_id == book_id && r.chapter == chapter && r.concept == concept
-    })? {
-        match r.item {
+    e.teach_backs = explains
+        .into_iter()
+        .map(|r| r.feedback.verdict.clone())
+        .collect();
+    for r in records {
+        match &r.item {
             Item::Assessment { judgements, .. } => {
-                e.assessments.push(gzre_teaching::rubric_score(&judgements))
+                e.assessments.push(gzre_teaching::rubric_score(judgements))
             }
-            Item::Review { correct } => e.reviews.push(correct),
-            Item::Misconception { text } => e.misconceptions.push(text),
-            Item::Scenario { best, .. } => e.scenarios.push(best),
+            Item::Review { correct } => e.reviews.push(*correct),
+            Item::Misconception { text } => e.misconceptions.push(text.clone()),
+            Item::Scenario { best, .. } => e.scenarios.push(*best),
         }
     }
-    Ok(e)
+    e
+}
+
+/// A record and when it was stored.
+type Dated<T> = (String, T);
+/// Records per (book, chapter, concept), oldest first.
+type ByConcept<T> = HashMap<(String, usize, usize), Vec<Dated<T>>>;
+
+/// The learning records of the library, read in one pass, for a page that
+/// shows many concepts. [`evidence`] reads them again for every concept.
+pub(crate) struct Library {
+    pub lessons: ByConcept<LessonRecord>,
+    explains: ByConcept<ExplainRecord>,
+    records: ByConcept<EvidenceRecord>,
+}
+
+impl Library {
+    /// Of one book, or of all of them.
+    pub(crate) fn load(storage: &Storage, book: Option<&str>) -> CmdResult<Self> {
+        fn grouped<T: for<'de> Deserialize<'de>>(
+            storage: &Storage,
+            kind: &str,
+            book: Option<&str>,
+            key: impl Fn(&T) -> (String, usize, usize),
+        ) -> CmdResult<ByConcept<T>> {
+            let mut out: ByConcept<T> = HashMap::new();
+            for (at, r) in dated::<T>(storage, kind)? {
+                let key = key(&r);
+                if book.is_none_or(|b| b == key.0) {
+                    out.entry(key).or_default().push((at, r));
+                }
+            }
+            Ok(out)
+        }
+        Ok(Self {
+            lessons: grouped(storage, LESSON_KIND, book, |r: &LessonRecord| {
+                (r.book_id.clone(), r.chapter, r.concept)
+            })?,
+            explains: grouped(storage, EXPLAIN_KIND, book, |r: &ExplainRecord| {
+                (r.book_id.clone(), r.chapter, r.concept)
+            })?,
+            records: grouped(storage, EVIDENCE_KIND, book, |r: &EvidenceRecord| {
+                (r.book_id.clone(), r.chapter, r.concept)
+            })?,
+        })
+    }
+
+    /// The same as [`evidence`]. `since` leaves out what was saved before the
+    /// chapter was mapped again with another concept in this place. Progress
+    /// has no dates, so reading then counts only with a lesson made since.
+    pub(crate) fn evidence(
+        &self,
+        progress: &Progress,
+        concept: &(String, usize, usize),
+        since: Option<&str>,
+    ) -> ConceptEvidence {
+        fn of<'a, T>(
+            all: &'a ByConcept<T>,
+            concept: &(String, usize, usize),
+            since: Option<&str>,
+        ) -> Vec<&'a T> {
+            let found = all.get(concept).map(Vec::as_slice).unwrap_or_default();
+            let new = |at: &str| since.is_none_or(|s| !earlier(at, s));
+            found
+                .iter()
+                .filter(|(at, _)| new(at))
+                .map(|(_, r)| r)
+                .collect()
+        }
+        let lessons = of(&self.lessons, concept, since);
+        let key = format!("{}/{}", concept.1, concept.2);
+        let read = progress.done.contains(&key) && (since.is_none() || !lessons.is_empty());
+        collect(
+            progress,
+            &key,
+            read,
+            lessons,
+            of(&self.explains, concept, since),
+            of(&self.records, concept, since),
+        )
+    }
+}
+
+/// Every record of a kind that can be read, with when it was stored, oldest first.
+pub(crate) fn dated<T: for<'de> Deserialize<'de>>(
+    storage: &Storage,
+    kind: &str,
+) -> CmdResult<Vec<Dated<T>>> {
+    Ok(storage
+        .records_by_kind(kind)
+        .map_err(err)?
+        .into_iter()
+        .filter_map(|r| Some((r.created_at, serde_json::from_str(&r.payload_json).ok()?)))
+        .collect())
+}
+
+/// Whether one stored time is before another. Both are UTC; without the "Z" a
+/// dropped trailing zero no longer changes the order.
+pub(crate) fn earlier(a: &str, b: &str) -> bool {
+    a.trim_end_matches('Z') < b.trim_end_matches('Z')
 }
 
 /// The learner played a scenario to an end; only the first run of each

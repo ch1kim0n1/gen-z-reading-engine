@@ -1,14 +1,17 @@
-import { ArrowRight, Minus, Orbit, Plus, RefreshCw, Sparkles, X } from "lucide-react";
+import { ArrowRight, Minus, Orbit, Telescope, Plus, RefreshCw, Sparkles, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { coverHue, Thinking } from "./App";
-import { api, bookHue, type Galaxy as GalaxyData, type GalaxyBook, type Planet, type PlanetLink } from "./api";
+import { api, bookHue, type Galaxy as GalaxyData, type GalaxyBook, type Planet, type PlanetLink, type Silhouette, type TerrainStage } from "./api";
+import { MASTERY_LABEL } from "./Lesson";
+import { reducedMotion } from "./Play";
 
 /*
  * The book galaxy. Every book is a spiral galaxy that exists from the moment
  * it is imported. Each mapped chapter is a star system (a sun), placed on a
  * sunflower spiral from the core outward; each completed concept is a planet
- * orbiting its chapter's sun. Zoom decides the detail: from afar you see suns
+ * orbiting its chapter's sun. A mapped concept that is not complete yet is a dark
+ * outline on the same orbit, seen only up close and never counted. Zoom decides the detail: from afar you see suns
  * (brighter the more of the chapter is done), closer in their planets fade in,
  * so a 2000-concept book reads as about 30 lights, not 2000 dots. Links between
  * chapters merge into one line between suns. Canvas 2D, one pass per frame;
@@ -16,7 +19,8 @@ import { api, bookHue, type Galaxy as GalaxyData, type GalaxyBook, type Planet, 
  */
 
 const TAU = Math.PI * 2;
-const REDUCED = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** The app's motion setting, read again when it changes: the loop below asks for every star. */
+let REDUCED = reducedMotion();
 const DIFFICULTY = ["", "Foundational", "Intermediate", "Advanced"];
 
 type Vec = { x: number; y: number };
@@ -49,11 +53,14 @@ type Built = {
   nebulae: { d: number; a: number; s: number; h: number }[];
   systems: Sys[];
   planets: Pl[];
+  /** Mapped, not complete. */
+  dims: Orb<Silhouette>[];
 };
 /** A chapter's star system. `d`/`a`: place in the galaxy (world units), `r`: its outer orbit. */
-type Sys = { chapter: number; title: string; concepts: number; lit: number; d: number; a: number; r: number; sun: number; orbits: number[] };
+type Sys = { chapter: number; title: string; concepts: number; lit: number; d: number; a: number; r: number; sun: number; orbits: { r: number; lit: boolean }[] };
 /** A planet: orbit radius `or` and start angle `a` around its system's sun. */
-type Pl = { p: Planet; sys: Sys; or: number; a: number; size: number; hue: number; ring: boolean };
+type Orb<T> = { p: T; sys: Sys; or: number; a: number; size: number; hue: number; ring: boolean };
+type Pl = Orb<Planet>;
 
 const STRIDE = 5;
 /** Orbit length per planet, and the distance between orbits (world units). */
@@ -90,27 +97,30 @@ function build(data: GalaxyData, tints: Map<string, number>): Built[] {
       .map((x) => ({ ...x, lit: 0, d: 0, a: 0, r: 0, sun: 0, orbits: [] }));
     const sysOf = new Map(systems.map((x) => [x.chapter, x]));
     // Planets fill orbits from the sun outward, about one planet per GAP of orbit length.
-    const slots = new Map<Sys, number>();
-    const planets: Pl[] = [...book.planets]
-      .sort((x, y) => x.chapter - y.chapter || x.concept - y.concept)
-      .map((p) => {
+    // The place is the concept's own, so completing one moves none of the others.
+    const place = <T extends Planet | Silhouette>(p: T, lit: boolean): Orb<T> => {
         const sys = sysOf.get(p.chapter)!;
-        sys.lit++;
-        let n = slots.get(sys) ?? 0;
-        slots.set(sys, n + 1);
+        if (lit) sys.lit++;
+        let n = p.concept;
         let or = 16;
         for (let cap = Math.floor((TAU * or) / GAP); n >= cap; cap = Math.floor((TAU * or) / GAP)) {
           n -= cap;
           or += GAP;
         }
-        if (!sys.orbits.includes(or)) sys.orbits.push(or);
-        const cap = Math.floor((TAU * or) / GAP);
+        const orbit = sys.orbits.find((o) => o.r === or);
+        if (!orbit) sys.orbits.push({ r: or, lit });
+        else orbit.lit ||= lit;
+        // The last orbit shares out its whole circle.
+        const cap = Math.min(Math.floor((TAU * or) / GAP), n + Math.max(1, sys.concepts - p.concept));
         return { p, sys, or, a: (n / cap) * TAU + or * 0.7, size: 1.8 + p.difficulty * 0.55, hue: (hue + p.chapter * 47) % 360, ring: p.difficulty >= 3 };
-      });
+    };
+    const order = (x: Planet | Silhouette, y: Planet | Silhouette) => x.chapter - y.chapter || x.concept - y.concept;
+    const planets = [...book.planets].sort(order).map((p) => place(p, true));
+    const dims = book.silhouettes.filter((p) => sysOf.has(p.chapter)).sort(order).map((p) => place(p, false));
     for (const x of systems) {
       x.concepts = Math.max(x.concepts, x.lit);
       x.sun = 3 + Math.sqrt(x.concepts) * 1.1;
-      x.r = Math.max(x.sun * 2.5, ...x.orbits) + 8;
+      x.r = Math.max(x.sun * 2.5, ...x.orbits.map((o) => o.r)) + 8;
     }
     // Sunflower spiral: neighbours sit at least 1.55 steps apart, so a step of
     // 1.5x the largest system keeps every system clear of the others.
@@ -124,7 +134,7 @@ function build(data: GalaxyData, tints: Map<string, number>): Built[] {
     });
     const outer = Math.max(0, ...systems.map((x) => x.d + x.r));
     const radius = Math.max(base, outer / 0.9);
-    return { book, center, radius, hue, arms, twist, spin: r() < 0.5 ? 1 : -1, stars, nebulae, systems, planets };
+    return { book, center, radius, hue, arms, twist, spin: r() < 0.5 ? 1 : -1, stars, nebulae, systems, planets, dims };
   });
   // Galaxies on a golden-angle spiral, spaced for the biggest one; screens are wide, so sideways more.
   const spread = Math.max(820, 1.4 * Math.max(0, ...built.map((g) => g.radius)));
@@ -143,7 +153,7 @@ function sysPos(g: Built, s: Sys): Vec {
 }
 
 /** Planets orbit their sun, slowly, the outer ones slower. */
-function planetPos(g: Built, pl: Pl, t: number): Vec {
+function planetPos(g: Built, pl: Pl | Orb<Silhouette>, t: number): Vec {
   const c = sysPos(g, pl.sys);
   const a = pl.a + (REDUCED ? 0 : (g.spin * t * 0.05 * 16) / pl.or);
   return { x: c.x + Math.cos(a) * pl.or, y: c.y + Math.sin(a) * pl.or * 0.62 };
@@ -151,12 +161,15 @@ function planetPos(g: Built, pl: Pl, t: number): Vec {
 
 /** How far a system's planets have faded in at zoom `k`: 0 below 70 px on screen, 1 above 130. */
 const reveal = (s: Sys, k: number) => Math.max(0, Math.min(1, (s.r * k - 70) / 60));
+/** The same for the outlines of concepts not complete yet, which wait until the reader is closer. */
+const revealDim = (s: Sys, k: number) => Math.max(0, Math.min(1, (s.r * k - 120) / 80));
 
-/** A planet's sphere and atmosphere, drawn once per color and reused (radius 24 at the center of 160 px). */
-const sprites = new Map<number, HTMLCanvasElement>();
-function sprite(hue: number) {
+/** A planet's sphere and atmosphere, drawn once per color and reused (radius 24 at the center of 160 px).
+ *  Land shows from "developing" on, and lights in the shade once the concept was demonstrated. */
+const sprites = new Map<string, HTMLCanvasElement>();
+function sprite(hue: number, stage: TerrainStage) {
   const h = Math.round(hue) % 360;
-  let c = sprites.get(h);
+  let c = sprites.get(`${h}${stage}`);
   if (c) return c;
   c = document.createElement("canvas");
   c.width = c.height = 160;
@@ -174,8 +187,58 @@ function sprite(hue: number) {
   x.beginPath();
   x.arc(80, 80, 24, 0, TAU);
   x.fill();
-  sprites.set(h, c);
+  if (stage === "developing" || stage === "mastered") {
+    x.save();
+    x.clip();
+    x.fillStyle = `hsla(${(h + 150) % 360},45%,70%,0.4)`;
+    for (const [px, py, rx, ry, a] of [[70, 72, 9, 5, 0.5], [88, 84, 8, 5, -0.6], [76, 95, 7, 3, 0.2], [92, 66, 5, 3, 0.9]]) {
+      x.beginPath();
+      x.ellipse(px, py, rx, ry, a, 0, TAU);
+      x.fill();
+    }
+    x.fillStyle = "rgba(255,226,160,0.95)";
+    if (stage === "mastered") for (const [px, py] of [[90, 92], [95, 86], [86, 97], [97, 79], [84, 90], [92, 97]]) x.fillRect(px, py, 1.6, 1.6);
+    x.restore();
+  }
+  sprites.set(`${h}${stage}`, c);
   return c;
+}
+
+/** A world nobody has completed: dark rock with a thin lit edge. */
+function drawDim(ctx: CanvasRenderingContext2D, P: Vec, r: number, hue: number, show: number, on: boolean) {
+  ctx.globalAlpha = show * (on ? 1 : 0.8);
+  ctx.fillStyle = `hsl(${hue},14%,${on ? 22 : 14}%)`;
+  ctx.beginPath();
+  ctx.arc(P.x, P.y, r, 0, TAU);
+  ctx.fill();
+  if (r > 5) {
+    ctx.fillStyle = "rgba(0,0,0,0.3)";
+    for (const [x, y, s] of [[-0.3, -0.25, 0.24], [0.35, 0.1, 0.17], [-0.1, 0.45, 0.2], [0.2, -0.5, 0.12]]) {
+      ctx.beginPath();
+      ctx.arc(P.x + x * r, P.y + y * r, s * r, 0, TAU);
+      ctx.fill();
+    }
+  }
+  ctx.strokeStyle = `hsla(${hue},30%,75%,${on ? 0.9 : 0.45})`;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(P.x, P.y, r, Math.PI * 0.85, Math.PI * 1.75);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+}
+
+/** Review suggested: a small amber mark beside the world, named in its card and in the legend. */
+function reviewMark(ctx: CanvasRenderingContext2D, P: Vec, r: number) {
+  const op = ctx.globalCompositeOperation;
+  ctx.globalCompositeOperation = "source-over";
+  ctx.fillStyle = "#f2b84b";
+  ctx.strokeStyle = "#0b0c1d";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(P.x + r * 0.8, P.y - r * 0.8, Math.max(2, Math.min(4.5, r * 0.3)), 0, TAU);
+  ctx.fill();
+  ctx.stroke();
+  ctx.globalCompositeOperation = op;
 }
 
 const ease = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
@@ -186,20 +249,32 @@ type Pick =
   | { kind: "link"; link: PlanetLink; at: Vec }
   | { kind: "galaxy"; id: string; at: Vec };
 
+/** How the galaxy was left for a planet, to come back to. */
+type Place = { cam: Cam; focused: string | null; pick: Pick | null; mapped: boolean; off: ReadonlySet<PlanetLink["kind"]> };
+let place: Place | null = null;
+
 export function Galaxy({
   focus,
+  restore,
+  onExplore,
   onLesson,
   fail,
 }: {
   /** Book to fly into on open; omitted = the whole universe. */
   focus?: string;
+  /** Open where it was left. */
+  restore?: boolean;
+  onExplore: (bookId: string, title: string, chapter: number, concept: number) => void;
   onLesson: (bookId: string, chapter: number, concept: number) => void;
   fail: (e: unknown) => void;
 }) {
+  const [left] = useState(() => (restore ? place : null));
   const [data, setData] = useState<GalaxyData | null>(null);
   const [tints, setTints] = useState<Map<string, number>>(new Map());
-  const [focused, setFocused] = useState<string | null>(focus ?? null);
-  const [pick, setPick] = useState<Pick | null>(null);
+  const [focused, setFocused] = useState<string | null>(left ? left.focused : (focus ?? null));
+  const [pick, setPick] = useState<Pick | null>(left?.pick ?? null);
+  // Outlines of the concepts that are mapped but not complete.
+  const [mapped, setMapped] = useState(left?.mapped ?? true);
   const [hover, setHover] = useState<Pick | null>(null);
   const [building, setBuilding] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -215,11 +290,21 @@ export function Galaxy({
   const births = useRef(new Map<string, number>());
 
   // Kinds of link the reader turned off in the legend.
-  const [off, setOff] = useState<ReadonlySet<PlanetLink["kind"]>>(new Set());
+  const [off, setOff] = useState<ReadonlySet<PlanetLink["kind"]>>(left?.off ?? new Set());
   const links = useMemo(() => (data?.links ?? []).filter((l) => !off.has(l.kind)), [data, off]);
   const load = useCallback(() => api.galaxy().then(setData, fail), [fail]);
   useEffect(() => {
     load();
+  }, [load]);
+  useEffect(() => {
+    const motion = () => void (REDUCED = reducedMotion());
+    motion();
+    window.addEventListener("motionpref", motion);
+    window.addEventListener("history-deleted", load);
+    return () => {
+      window.removeEventListener("motionpref", motion);
+      window.removeEventListener("history-deleted", load);
+    };
   }, [load]);
   // Galaxies take the color of their book's cover once it is known.
   useEffect(() => {
@@ -233,6 +318,11 @@ export function Galaxy({
   const planetById = useMemo(() => {
     const m = new Map<string, { g: Built; pl: Pl }>();
     for (const g of galaxies) for (const pl of g.planets) m.set(pl.p.id, { g, pl });
+    return m;
+  }, [galaxies]);
+  const dimById = useMemo(() => {
+    const m = new Map<string, { g: Built; pl: Orb<Silhouette> }>();
+    for (const g of galaxies) for (const pl of g.dims) m.set(pl.p.id, { g, pl });
     return m;
   }, [galaxies]);
   const systemById = useMemo(() => {
@@ -298,6 +388,10 @@ export function Galaxy({
   useEffect(() => {
     if (opened.current || !galaxies.length || !canvas.current) return;
     opened.current = true;
+    if (left) {
+      cam.current = left.cam;
+      return;
+    }
     const all = fitAll();
     const g = focused ? byId.get(focused) : null;
     cam.current = { ...all, k: all.k * 0.35 };
@@ -318,7 +412,7 @@ export function Galaxy({
     fly(fitAll(), 1200);
   };
   const toPlanet = (id: string) => {
-    const hit = planetById.get(id);
+    const hit = planetById.get(id) ?? dimById.get(id);
     if (!hit) return;
     setFocused(hit.g.book.id);
     const p = planetPos(hit.g, hit.pl, performance.now() / 1000);
@@ -333,6 +427,25 @@ export function Galaxy({
     setPick({ kind: "system", id, at: { x: view().w / 2, y: view().h / 2 } });
   };
 
+  // Fly at the world, then open it. A click or the wheel stops the flight and stays here.
+  const leaving = useRef(0);
+  useEffect(() => () => clearTimeout(leaving.current), []);
+  const explore = (id: string) => {
+    const hit = planetById.get(id) ?? dimById.get(id);
+    if (!hit) return;
+    clearTimeout(leaving.current);
+    place = { cam: flight.current?.to ?? cam.current, focused, pick: { kind: "planet", id, at: { x: 0, y: 0 } }, mapped, off };
+    const go = () => onExplore(hit.g.book.id, hit.g.book.title, hit.pl.p.chapter, hit.pl.p.concept);
+    if (REDUCED) return go();
+    const p = planetPos(hit.g, hit.pl, performance.now() / 1000 + 0.45);
+    fly({ x: p.x, y: p.y, k: Math.max(cam.current.k * 2.5, 14) }, 450);
+    leaving.current = window.setTimeout(go, 450);
+  };
+  const stay = () => {
+    clearTimeout(leaving.current);
+    flight.current = null;
+  };
+
   // ------------------------------------------------------------- render loop
   useEffect(() => {
     const c = canvas.current;
@@ -343,7 +456,7 @@ export function Galaxy({
     const far = Array.from({ length: 420 }, () => ({ x: bgr(), y: bgr(), s: bgr() * 1.3 + 0.2, a: bgr() * 0.6 + 0.15, p: bgr() * TAU }));
     let raf = 0;
     const frame = (now: number) => {
-      const t = now / 1000;
+      const t = REDUCED ? 0 : now / 1000;
       const dpr = window.devicePixelRatio || 1;
       const w = c.clientWidth;
       const h = c.clientHeight;
@@ -353,7 +466,8 @@ export function Galaxy({
       }
       const f = flight.current;
       if (f) {
-        const x = Math.min(1, (now - f.start) / f.ms);
+        // A frame's time can be a little before the flight began.
+        const x = Math.max(0, Math.min(1, (now - f.start) / f.ms));
         const e = ease(x);
         // Zoom in log space so the fly-in feels like constant speed.
         const k = Math.exp(Math.log(f.from.k) + (Math.log(f.to.k) - Math.log(f.from.k)) * e);
@@ -494,6 +608,7 @@ export function Galaxy({
           if (!inside) continue;
           systems.push({ id, x: P.x, y: P.y, r: Math.max(10, sun * 2.2) });
           const show = reveal(x, k);
+          const showDim = mapped ? revealDim(x, k) : 0;
           ctx.globalCompositeOperation = "source-over";
           if (sr > 10) {
             const ring = sun * 1.9 + 3;
@@ -512,10 +627,10 @@ export function Galaxy({
           // Orbits, as the planets fade in.
           if (show > 0) {
             ctx.lineWidth = 1;
-            ctx.strokeStyle = `rgba(255,255,255,${0.08 * show})`;
             for (const o of x.orbits) {
+              ctx.strokeStyle = `rgba(255,255,255,${0.08 * (o.lit ? show : showDim)})`;
               ctx.beginPath();
-              ctx.ellipse(P.x, P.y, o * k, o * k * 0.62, 0, 0, TAU);
+              ctx.ellipse(P.x, P.y, o.r * k, o.r * k * 0.62, 0, 0, TAU);
               ctx.stroke();
             }
           }
@@ -606,6 +721,25 @@ export function Galaxy({
       // Planets, only in systems close enough to show them (plus a picked one).
       for (const g of galaxies) {
         if (g.book.id !== focused) continue;
+        ctx.globalCompositeOperation = "source-over";
+        for (const pl of g.dims) {
+          const on = lit(pl.p.id);
+          const show = on ? 1 : mapped ? revealDim(pl.sys, k) : 0;
+          if (show <= 0) continue;
+          const P = S(planetPos(g, pl, t));
+          if (P.x < -40 || P.x > w + 40 || P.y < -40 || P.y > h + 40) continue;
+          const r = Math.max(1.6, pl.size * k) * (on ? 1.3 : 1);
+          planets.push({ id: pl.p.id, x: P.x, y: P.y, r: Math.max(5, r * 1.3) });
+          drawDim(ctx, P, r, pl.hue, show, on);
+          if (pl.p.review_suggested) reviewMark(ctx, P, r);
+          if ((GAP * k >= 80 && show >= 1) || on) {
+            ctx.font = font(12, on ? 600 : 500);
+            ctx.textAlign = "center";
+            ctx.fillStyle = `rgba(255,255,255,${on ? 0.95 : 0.42})`;
+            ctx.fillText(pl.p.title.length > 34 ? pl.p.title.slice(0, 32) + "…" : pl.p.title, P.x, P.y + r + 15);
+          }
+        }
+        ctx.globalCompositeOperation = "lighter";
         for (const pl of g.planets) {
           const show = lit(pl.p.id) ? 1 : reveal(pl.sys, k);
           if (show <= 0) continue;
@@ -614,7 +748,7 @@ export function Galaxy({
           let born = 1;
           if (!seen.current.has(pl.p.id) && !flight.current) {
             if (!births.current.has(pl.p.id)) births.current.set(pl.p.id, now + Math.min(births.current.size, 40) * 120);
-            born = Math.max(0.001, Math.min(1, (now - births.current.get(pl.p.id)!) / 1600));
+            born = REDUCED ? 1 : Math.max(0.001, Math.min(1, (now - births.current.get(pl.p.id)!) / 1600));
             if (born >= 1) {
               seen.current.add(pl.p.id);
               localStorage.setItem("galaxySeen", JSON.stringify([...seen.current]));
@@ -640,12 +774,13 @@ export function Galaxy({
             ctx.stroke();
           }
           const sz = (r / 24) * 160;
-          ctx.drawImage(sprite(pl.hue), P.x - sz / 2, P.y - sz / 2, sz, sz);
+          ctx.drawImage(sprite(pl.hue, pl.p.stage), P.x - sz / 2, P.y - sz / 2, sz, sz);
           if (pl.ring) {
             ctx.beginPath();
             ctx.ellipse(P.x, P.y, r * 1.9, r * 0.55, -0.35, Math.PI * 0.05, Math.PI * 0.95);
             ctx.stroke();
           }
+          if (pl.p.review_suggested) reviewMark(ctx, P, r);
           // Names only when neighbours are far enough apart for them, or for the planet you point at.
           if ((GAP * k >= 80 && show >= 1) || lit(pl.p.id)) {
             ctx.font = font(12, lit(pl.p.id) ? 600 : 500);
@@ -663,7 +798,7 @@ export function Galaxy({
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
-  }, [data, links, galaxies, byId, planetById, systemById, chapterLinks, focused]);
+  }, [data, links, galaxies, byId, planetById, systemById, chapterLinks, focused, mapped]);
 
   // ------------------------------------------------------------- input
   const hitTest = (x: number, y: number): Pick | null => {
@@ -692,6 +827,7 @@ export function Galaxy({
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
   const onDown = (e: React.PointerEvent) => {
+    clearTimeout(leaving.current);
     drag.current = { ...local(e), moved: false };
   };
   const onMove = (e: React.PointerEvent) => {
@@ -731,7 +867,7 @@ export function Galaxy({
     // Keep the point under the cursor fixed.
     const wx = (p.x - w / 2) / c.k + c.x;
     const wy = (p.y - h / 2) / c.k + c.y;
-    flight.current = null;
+    stay();
     cam.current = { k, x: wx - (p.x - w / 2) / k, y: wy - (p.y - h / 2) / k };
   };
   const zoomBy = (f: number) => fly({ ...cam.current, k: Math.min(6, Math.max(0.02, cam.current.k * f)) }, 350);
@@ -822,7 +958,17 @@ export function Galaxy({
             <i className={line} /> {label}
           </button>
         ))}
+        <button
+          aria-pressed={mapped}
+          onClick={() => {
+            setMapped(!mapped);
+            if (mapped) setPick((p) => (p?.kind === "planet" && dimById.has(p.id) ? null : p));
+          }}
+        >
+          <i className="dim" /> Mapped, not complete
+        </button>
         <span><i className="ring" /> Advanced concept</span>
+        <span><i className="due" /> Review suggested</span>
       </div>
 
       {/* Keyboard and screen-reader access to the planets drawn on the canvas. */}
@@ -841,9 +987,18 @@ export function Galaxy({
                       .filter((pl) => pl.sys === x)
                       .map((pl) => (
                         <li key={pl.p.id}>
-                          <button onClick={() => toPlanet(pl.p.id)}>{pl.p.title}</button>
+                          <button onClick={() => toPlanet(pl.p.id)}>{pl.p.title}{pl.p.review_suggested ? ", review suggested" : ""}</button>
                         </li>
                       ))}
+                    {/* Only the open book's: a large library has thousands. */}
+                    {mapped && g === fg &&
+                      g.dims
+                        .filter((pl) => pl.sys === x)
+                        .map((pl) => (
+                          <li key={pl.p.id}>
+                            <button onClick={() => toPlanet(pl.p.id)}>{pl.p.title}, mapped, not complete</button>
+                          </li>
+                        ))}
                   </ul>
                 </li>
               ))}
@@ -853,7 +1008,7 @@ export function Galaxy({
       </ul>
 
       <AnimatePresence>
-        {pick && (
+        {pick && (pick.kind !== "planet" || planetById.has(pick.id) || dimById.has(pick.id)) && (
           <motion.div
             key={pick.kind === "link" ? `${pick.link.from}>${pick.link.to}` : pick.id}
             className="galaxy-card glass"
@@ -873,8 +1028,12 @@ export function Galaxy({
                 links={links.filter((l) => l.from === pick.id || l.to === pick.id)}
                 name={(id) => planetById.get(id)?.pl.p.title ?? id}
                 onPlanet={toPlanet}
+                onExplore={() => explore(pick.id)}
                 onLesson={onLesson}
               />
+            )}
+            {pick.kind === "planet" && dimById.get(pick.id) && (
+              <DimCard hit={dimById.get(pick.id)!} onExplore={() => explore(pick.id)} onLesson={onLesson} />
             )}
             {pick.kind === "link" && (
               <LinkCard link={pick.link} a={planetById.get(pick.link.from)} b={planetById.get(pick.link.to)} onPlanet={toPlanet} />
@@ -897,9 +1056,11 @@ function PlanetCard({
   links,
   name,
   onPlanet,
+  onExplore,
   onLesson,
 }: {
   hit: { g: Built; pl: Built["planets"][number] };
+  onExplore: () => void;
   links: PlanetLink[];
   name: (id: string) => string;
   onPlanet: (id: string) => void;
@@ -927,6 +1088,7 @@ function PlanetCard({
         <Stat label="Questions asked" value={String(p.questions)} />
         <Stat label="Added to lesson" value={String(p.additions)} />
       </div>
+      <p className="gc-why">Lesson complete. Mastery: {MASTERY_LABEL[p.mastery].toLowerCase()}.</p>
       <p className="gc-fun">
         Planet {rank} of {g.planets.length} in this galaxy
         {share !== null ? ` · ${share}% of the book explored` : ""}
@@ -945,10 +1107,52 @@ function PlanetCard({
           })}
         </div>
       )}
-      <button className="btn primary" onClick={() => onLesson(g.book.id, p.chapter, p.concept)}>
+      <CardActions onExplore={onExplore} onLesson={() => onLesson(g.book.id, p.chapter, p.concept)} />
+    </>
+  );
+}
+
+/** A concept that is mapped but not complete. It has no counts, because nothing was counted. */
+function DimCard({
+  hit: { g, pl },
+  onExplore,
+  onLesson,
+}: {
+  hit: { g: Built; pl: Orb<Silhouette> };
+  onExplore: () => void;
+  onLesson: (bookId: string, chapter: number, concept: number) => void;
+}) {
+  const p = pl.p;
+  return (
+    <>
+      <div className="gc-head">
+        <span className="gc-orb dim" />
+        <div>
+          <div className="eyebrow">Chapter {p.chapter + 1} · {p.chapter_title}</div>
+          <h3>{p.title}</h3>
+        </div>
+      </div>
+      <p className="gc-why">{p.why}</p>
+      <div className="gc-stats">
+        <Stat label="Lesson" value="Not complete" />
+        <Stat label="Mastery" value={MASTERY_LABEL[p.mastery]} />
+        <Stat label="Difficulty" value={DIFFICULTY[p.difficulty] ?? "?"} />
+      </div>
+      <CardActions onExplore={onExplore} onLesson={() => onLesson(g.book.id, p.chapter, p.concept)} />
+    </>
+  );
+}
+
+function CardActions({ onExplore, onLesson }: { onExplore: () => void; onLesson: () => void }) {
+  return (
+    <div className="gc-go">
+      <button className="btn primary" onClick={onExplore}>
+        <Telescope size={14} /> Explore planet
+      </button>
+      <button className="btn" onClick={onLesson}>
         Open the lesson <ArrowRight size={14} />
       </button>
-    </>
+    </div>
   );
 }
 

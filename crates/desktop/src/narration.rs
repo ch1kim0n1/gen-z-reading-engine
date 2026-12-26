@@ -78,6 +78,24 @@ impl Narration {
             self.read_first,
         )
     }
+
+    /// A recording of this lesson, in the same form (full or after-reading).
+    pub(crate) fn is_of(&self, l: &LessonRecord) -> bool {
+        !self.book && self.key() == (l.book_id.clone(), l.chapter, l.concept, l.read_first)
+    }
+
+    pub(crate) fn plays(&self) -> bool {
+        !self.clips.is_empty()
+    }
+
+    pub(crate) fn mode(&self) -> NarrationMode {
+        self.mode
+    }
+
+    /// Whether it was recorded from the lesson as it is now.
+    pub(crate) fn reads(&self, lesson: &Lesson) -> CmdResult<bool> {
+        Ok(self.lesson == lesson_hash(lesson)?)
+    }
 }
 
 type LessonKey = (String, usize, usize, bool);
@@ -139,7 +157,7 @@ fn digest(bytes: &[u8]) -> String {
 }
 
 /// Changes when any spoken word or part position does.
-fn lesson_hash(lesson: &Lesson) -> CmdResult<String> {
+pub(crate) fn lesson_hash(lesson: &Lesson) -> CmdResult<String> {
     let script = serde_json::to_vec(&gzre_teaching::exact_script(lesson)).map_err(err)?;
     Ok(digest(&script))
 }
