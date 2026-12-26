@@ -3,6 +3,12 @@
 Date: 2026-12-22. Phase: 0.8 started, A01 tester side and alpha stats built (#51), A02 study protocol accepted and study mode built (#52). Milestone 0.7 accepted on 2026-12-20 ("Accept 0.7"), open checks in #193. Milestones 0.1 to 0.3 and 0.5 to 0.7 signed off (gates #1, #2, #3, #5, #6 and #7 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
 
 
+## 2026-12-25. Beta 1.1.9 published for Mac
+
+- [1.0.0-beta.1.1.9](https://github.com/ch1kim0n1/gen-z-reading-engine/releases/tag/v1.0.0-beta.1.1.9): planet worlds and the galaxy changes. Windows stays on 1.1.8.
+- The update signing key was lost. The owner made a new one, and 1.1.9 carries its public half. Builds up to 1.1.8 cannot verify it, so 1.1.9 has no update archive and is installed by hand.
+- A later Windows release has to be built with the new public key, and Windows 1.1.8 needs one install by hand too.
+
 ## 2026-12-25. Galaxy speed and interaction, on top of the planet worlds branch
 
 - Branch `agent/galaxy-polish`, from 559bab5. Glows are drawn once and reused, a drag glides, wheel zoom follows the size of the step, and the Galaxy has a find box, keys, hints and a tooltip.
