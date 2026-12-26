@@ -3,6 +3,13 @@
 Date: 2026-12-22. Phase: 0.8 started, A01 tester side and alpha stats built (#51), A02 study protocol accepted and study mode built (#52). Milestone 0.7 accepted on 2026-12-20 ("Accept 0.7"), open checks in #193. Milestones 0.1 to 0.3 and 0.5 to 0.7 signed off (gates #1, #2, #3, #5, #6 and #7 closed). 0.6 open items in #150. Gate #4 waits on the VD01 signoff for M01 and M04; 0.2 open items in #116.
 
 
+## 2026-12-25. Galaxy speed and interaction, on top of the planet worlds branch
+
+- Branch `agent/galaxy-polish`, from 559bab5. Glows are drawn once and reused, a drag glides, wheel zoom follows the size of the step, and the Galaxy has a find box, keys, hints and a tooltip.
+- Draw time in a macOS debug build with seven synthetic books, measured with a temporary counter that was not committed: all galaxies 7.9 to 4.9 ms, one galaxy 17.8 to 3.6 ms.
+- Seen working on a real Mac: find, a chapter, a planet card, Escape, opening a 3D world and Back.
+- NOT RUN: the glide, the wheel or trackpad zoom, the tooltip, pinch, reduced motion, a screen reader, Windows.
+
 ## 2026-12-25: Planet worlds in the Galaxy (#297)
 
 - Branch `agent/planet-worlds` from 08dcf0c. [ADR 0029](adr/0029-planet-worlds.md) is proposed: the owner has not approved Three.js yet, nor seen the look of the worlds. Both are needed before a merge.

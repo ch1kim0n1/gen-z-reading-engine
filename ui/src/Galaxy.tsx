@@ -241,6 +241,23 @@ function reviewMark(ctx: CanvasRenderingContext2D, P: Vec, r: number) {
   ctx.globalCompositeOperation = op;
 }
 
+/** A glow drawn once per colour and stamped after: a gradient per frame cost most of the frame. */
+const glows = new Map<string, HTMLCanvasElement>();
+function glow(key: string, stops: () => [number, string][]) {
+  let c = glows.get(key);
+  if (c) return c;
+  c = document.createElement("canvas");
+  // Soft, so small is enough, and many books keep many of these.
+  c.width = c.height = 128;
+  const x = c.getContext("2d")!;
+  const g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+  for (const [at, colour] of stops()) g.addColorStop(at, colour);
+  x.fillStyle = g;
+  x.fillRect(0, 0, 128, 128);
+  glows.set(key, c);
+  return c;
+}
+
 const ease = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 
 type Pick =
@@ -281,6 +298,8 @@ export function Galaxy({
   const cam = useRef<Cam>({ x: 0, y: 0, k: 0.08 });
   const flight = useRef<{ from: Cam; to: Cam; start: number; ms: number } | null>(null);
   const hits = useRef<{ planets: { id: string; x: number; y: number; r: number }[]; systems: { id: string; x: number; y: number; r: number }[]; galaxies: { id: string; x: number; y: number; r: number }[]; links: { link: PlanetLink; pts: Vec[] }[] }>({ planets: [], systems: [], galaxies: [], links: [] });
+  // Speed of a drag in screen pixels per frame, so the sky glides on after it.
+  const glide = useRef({ x: 0, y: 0, at: 0 });
   const hoverRef = useRef<Pick | null>(null);
   const pickRef = useRef<Pick | null>(null);
   hoverRef.current = hover;
@@ -367,8 +386,9 @@ export function Galaxy({
     const xs = galaxies.flatMap((g) => [g.center.x - g.radius, g.center.x + g.radius]);
     const ys = galaxies.flatMap((g) => [g.center.y - g.radius * 0.7, g.center.y + g.radius * 0.7]);
     const { w, h } = view();
-    const k = Math.min(1.1, 0.85 * Math.min(w / (Math.max(...xs) - Math.min(...xs)), h / (Math.max(...ys) - Math.min(...ys))));
-    return { x: (Math.max(...xs) + Math.min(...xs)) / 2, y: (Math.max(...ys) + Math.min(...ys)) / 2, k };
+    // Leave room for the heading above, and for names and the legend below.
+    const k = Math.min(1.1, Math.min((0.85 * w) / (Math.max(...xs) - Math.min(...xs)), Math.max(100, h - 220) / (Math.max(...ys) - Math.min(...ys))));
+    return { x: (Math.max(...xs) + Math.min(...xs)) / 2, y: (Math.max(...ys) + Math.min(...ys)) / 2 + 10 / k, k };
   }, [galaxies]);
   const fitGalaxy = (g: Built): Cam => {
     const { w, h } = view();
@@ -380,6 +400,7 @@ export function Galaxy({
     return { x: c.x, y: c.y, k: Math.min(6, (Math.min(w, h * 1.4) * 0.36) / Math.max(x.r, 24)) };
   };
   const fly = (to: Cam, ms = 1400) => {
+    glide.current.x = glide.current.y = 0;
     flight.current = { from: { ...cam.current }, to, start: performance.now(), ms: REDUCED ? 1 : ms };
   };
 
@@ -474,15 +495,19 @@ export function Galaxy({
         cam.current = { x: f.from.x + (f.to.x - f.from.x) * e, y: f.from.y + (f.to.y - f.from.y) * e, k };
         if (x >= 1) flight.current = null;
       }
+      const v = glide.current;
+      if (!drag.current && !f && (v.x || v.y)) {
+        const c = cam.current;
+        cam.current = { ...c, x: c.x - v.x / c.k, y: c.y - v.y / c.k };
+        v.x *= 0.92;
+        v.y *= 0.92;
+        if (Math.hypot(v.x, v.y) < 0.3) v.x = v.y = 0;
+      }
       const { x: cx, y: cy, k } = cam.current;
       const S = (p: Vec): Vec => ({ x: (p.x - cx) * k + w / 2, y: (p.y - cy) * k + h / 2 });
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const bg = ctx.createRadialGradient(w * 0.5, h * 0.45, 0, w * 0.5, h * 0.5, Math.max(w, h) * 0.8);
-      bg.addColorStop(0, "#0b0c1d");
-      bg.addColorStop(1, "#030308");
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, w, h);
+      ctx.clearRect(0, 0, w, h);
       ctx.globalCompositeOperation = "lighter";
       for (const s of far) {
         const px = (((s.x * w - cx * k * 0.02 * s.s) % w) + w) % w;
@@ -542,11 +567,10 @@ export function Galaxy({
           const a = n.a + turn(g, n.d, t);
           const p = { x: C.x + Math.cos(a) * n.d * R, y: C.y + Math.sin(a) * n.d * R * 0.62 };
           const s = n.s * R;
-          const neb = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, s);
-          neb.addColorStop(0, `hsla(${(g.hue + n.h + 360) % 360},85%,60%,${0.18 * dim})`);
-          neb.addColorStop(1, "hsla(0,0%,0%,0)");
-          ctx.fillStyle = neb;
-          ctx.fillRect(p.x - s, p.y - s, s * 2, s * 2);
+          const hue = Math.round(g.hue + n.h + 360) % 360;
+          ctx.globalAlpha = dim;
+          ctx.drawImage(glow(`n${hue}`, () => [[0, `hsla(${hue},85%,60%,0.18)`], [1, "hsla(0,0%,0%,0)"]]), p.x - s, p.y - s, s * 2, s * 2);
+          ctx.globalAlpha = 1;
         }
         // Stars, thinned when the galaxy is small on screen.
         const step = R < 60 ? 4 : R < 160 ? 2 : 1;
@@ -567,13 +591,15 @@ export function Galaxy({
         ctx.save();
         ctx.translate(C.x, C.y);
         ctx.scale(1, 0.62);
-        const core = ctx.createRadialGradient(0, 0, 0, 0, 0, R * 0.5);
-        core.addColorStop(0, `hsla(${(g.hue + 30) % 360},60%,97%,${0.95 * dim})`);
-        core.addColorStop(0.08, `hsla(${(g.hue + 25) % 360},80%,85%,${0.7 * dim})`);
-        core.addColorStop(0.35, `hsla(${(g.hue + 15) % 360},85%,65%,${0.22 * dim})`);
-        core.addColorStop(1, "hsla(0,0%,0%,0)");
-        ctx.fillStyle = core;
-        ctx.fillRect(-R * 0.5, -R * 0.5, R, R);
+        const hue = Math.round(g.hue);
+        const bright = glow(`c${hue}`, () => [
+          [0, `hsla(${(hue + 30) % 360},60%,97%,0.95)`],
+          [0.08, `hsla(${(hue + 25) % 360},80%,85%,0.7)`],
+          [0.35, `hsla(${(hue + 15) % 360},85%,65%,0.22)`],
+          [1, "hsla(0,0%,0%,0)"],
+        ]);
+        ctx.globalAlpha = dim;
+        ctx.drawImage(bright, -R * 0.5, -R * 0.5, R, R);
         ctx.restore();
         // Galaxy name, in the universe view.
         if (!focused || focused !== g.book.id) {
@@ -599,12 +625,17 @@ export function Galaxy({
           const id = `${g.book.id}#${x.chapter}`;
           const on = (hov?.kind === "system" && hov.id === id) || (sel?.kind === "system" && sel.id === id);
           const sun = Math.max(1.5, x.sun * k);
-          const glow = ctx.createRadialGradient(P.x, P.y, 0, P.x, P.y, sun * 4);
-          glow.addColorStop(0, `hsla(${(g.hue + 40) % 360},70%,92%,${(0.35 + 0.65 * Math.min(1, done + (x.lit ? 0.3 : 0))) * dim})`);
-          glow.addColorStop(0.25, `hsla(${(g.hue + 30) % 360},90%,70%,${(0.12 + 0.4 * done) * dim})`);
-          glow.addColorStop(1, "hsla(0,0%,0%,0)");
-          ctx.fillStyle = glow;
-          ctx.fillRect(P.x - sun * 4, P.y - sun * 4, sun * 8, sun * 8);
+          const hue = Math.round(g.hue);
+          const level = Math.round(done * 10) / 10;
+          const any = x.lit ? 0.3 : 0;
+          const halo = glow(`s${hue},${level},${any}`, () => [
+            [0, `hsla(${(hue + 40) % 360},70%,92%,${0.35 + 0.65 * Math.min(1, level + any)})`],
+            [0.25, `hsla(${(hue + 30) % 360},90%,70%,${0.12 + 0.4 * level})`],
+            [1, "hsla(0,0%,0%,0)"],
+          ]);
+          ctx.globalAlpha = dim;
+          ctx.drawImage(halo, P.x - sun * 4, P.y - sun * 4, sun * 8, sun * 8);
+          ctx.globalAlpha = 1;
           if (!inside) continue;
           systems.push({ id, x: P.x, y: P.y, r: Math.max(10, sun * 2.2) });
           const show = reveal(x, k);
@@ -828,6 +859,7 @@ export function Galaxy({
   };
   const onDown = (e: React.PointerEvent) => {
     clearTimeout(leaving.current);
+    glide.current.x = glide.current.y = 0;
     drag.current = { ...local(e), moved: false };
   };
   const onMove = (e: React.PointerEvent) => {
@@ -842,6 +874,7 @@ export function Galaxy({
       d.x = p.x;
       d.y = p.y;
       flight.current = null;
+      glide.current = { x: dx, y: dy, at: e.timeStamp };
       cam.current = { ...cam.current, x: cam.current.x - dx / cam.current.k, y: cam.current.y - dy / cam.current.k };
       return;
     }
@@ -851,6 +884,8 @@ export function Galaxy({
   const onUp = (e: React.PointerEvent) => {
     const d = drag.current;
     drag.current = null;
+    // Held still before letting go means stay here.
+    if (REDUCED || e.timeStamp - glide.current.at > 80) glide.current.x = glide.current.y = 0;
     if (d?.moved) return;
     const h = hitTest(local(e).x, local(e).y);
     if (!h) return setPick(null);
@@ -863,14 +898,46 @@ export function Galaxy({
     const p = local(e);
     const { w, h } = view();
     const c = cam.current;
-    const k = Math.min(6, Math.max(0.02, c.k * (e.deltaY < 0 ? 1.15 : 1 / 1.15)));
+    // A mouse notch and a trackpad's many small steps both zoom by their own size.
+    const step = Math.max(-120, Math.min(120, e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY));
+    const k = Math.min(6, Math.max(0.02, c.k * Math.exp(-step * 0.0025)));
     // Keep the point under the cursor fixed.
     const wx = (p.x - w / 2) / c.k + c.x;
     const wy = (p.y - h / 2) / c.k + c.y;
     stay();
+    glide.current.x = glide.current.y = 0;
     cam.current = { k, x: wx - (p.x - w / 2) / k, y: wy - (p.y - h / 2) / k };
   };
   const zoomBy = (f: number) => fly({ ...cam.current, k: Math.min(6, Math.max(0.02, cam.current.k * f)) }, 350);
+
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const pan = { ArrowLeft: [-90, 0], ArrowRight: [90, 0], ArrowUp: [0, -90], ArrowDown: [0, 90] }[e.key];
+    const to = flight.current?.to ?? cam.current;
+    if (pan && e.target !== canvas.current) return;
+    if (pan) fly({ ...to, x: to.x + pan[0] / to.k, y: to.y + pan[1] / to.k }, 200);
+    else if (e.key === "+" || e.key === "=") zoomBy(1.4);
+    else if (e.key === "-") zoomBy(1 / 1.4);
+    else if (e.key === "0") focused ? enter(focused) : fly(fitAll(), 900);
+    else if (e.key === "Escape" && pick) setPick(null);
+    else if (e.key === "Escape" && focused) leave();
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  // Jump to a book or a concept by typing its name.
+  const [find, setFind] = useState("");
+  const places = useMemo(
+    () =>
+      new Map<string, () => void>([
+        ...galaxies.map((g): [string, () => void] => [g.book.title, () => enter(g.book.id)]),
+        ...galaxies.flatMap((g) =>
+          [...g.planets, ...(mapped ? g.dims : [])].map((pl): [string, () => void] => [`${pl.p.title} (${g.book.title})`, () => toPlanet(pl.p.id)]),
+        ),
+      ]),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [galaxies, mapped],
+  );
 
   const findConnections = async (id: string) => {
     setBuilding(true);
@@ -896,8 +963,19 @@ export function Galaxy({
   const total = galaxies.reduce((n, g) => n + g.planets.length, 0);
   const cursor = hover ? "pointer" : "grab";
 
+  const tip =
+    hover?.kind === "planet"
+      ? (planetById.get(hover.id) ?? dimById.get(hover.id))?.pl.p.title
+      : hover?.kind === "galaxy" && hover.id !== focused
+        ? "Click to fly in"
+        : hover?.kind === "system"
+          ? "Click to see its planets"
+          : hover?.kind === "link"
+            ? hover.link.why
+            : undefined;
+
   return (
-    <div className="galaxy-view">
+    <div className="galaxy-view" onKeyDown={onKey}>
       <canvas
         ref={canvas}
         className="galaxy-canvas"
@@ -908,7 +986,14 @@ export function Galaxy({
         onPointerUp={onUp}
         onPointerLeave={() => setHover(null)}
         onWheel={onWheel}
+        tabIndex={0}
+        autoFocus
       />
+      {hover && tip && !pick && (
+        <div className="galaxy-tip" style={{ left: hover.at.x, top: hover.at.y }} aria-hidden>
+          {tip}
+        </div>
+      )}
 
       <div className="galaxy-hud">
         <div>
@@ -917,12 +1002,40 @@ export function Galaxy({
           <p className="muted">
             {fg
               ? fg.planets.length
-                ? `${fg.planets.length} of ${fg.book.concepts || fg.book.mapped || "?"} concepts lit up across ${fg.systems.length} chapter systems. Click a sun to see its planets.`
+                ? `${fg.planets.length} of ${fg.book.concepts || fg.book.mapped || "?"} concepts lit up across ${fg.systems.length} chapter system${fg.systems.length === 1 ? "" : "s"}. Click a sun to see its planets.`
                 : "No planets yet. Complete a concept (read it and pass its quiz) and its planet appears here."
               : "Each book is a galaxy and each chapter a star system. Click one to fly in."}
           </p>
+          <p className="muted galaxy-keys">Drag to move, scroll to zoom, arrow keys and + - work too{fg ? ", Esc goes back" : ""}.</p>
         </div>
         <div className="galaxy-tools">
+          <input
+            className="galaxy-find"
+            type="search"
+            list="galaxy-places"
+            placeholder="Find a book or concept"
+            aria-label="Find a book or concept"
+            value={find}
+            onChange={(e) => {
+              const go = places.get(e.target.value);
+              setFind(go ? "" : e.target.value);
+              go?.();
+            }}
+            onKeyDown={(e) => {
+              e.stopPropagation();
+              if (e.key !== "Enter" || !find) return;
+              const hit = [...places.keys()].find((n) => n.toLowerCase().includes(find.toLowerCase()));
+              if (hit) {
+                setFind("");
+                places.get(hit)!();
+              }
+            }}
+          />
+          <datalist id="galaxy-places">
+            {[...places.keys()].slice(0, 2000).map((n) => (
+              <option key={n} value={n} />
+            ))}
+          </datalist>
           {fg && (
             <button className="btn" onClick={leave}>
               <Orbit size={14} /> All galaxies
