@@ -4,6 +4,9 @@ The app shows the list under its own version once, the first time that version o
 
 ## Unreleased
 
+- The galaxy draws faster, glides after a drag, and zooms smoothly on a trackpad.
+- In the galaxy you can find a book or concept by name, move with the keyboard, and see what a click will do.
+
 ## 1.0.0-beta.1.1.8
 
 - The app also runs on Windows 11, with the voices of Windows and the same features as on a Mac.

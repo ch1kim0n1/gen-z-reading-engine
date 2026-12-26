@@ -796,7 +796,7 @@ button.review-card:hover { background: var(--surface-hover); }
 .app.on-light ::-webkit-scrollbar-thumb { background: rgba(0, 0, 0, 0.2); background-clip: padding-box; }
 
 /* ---------- book galaxy ---------- */
-.galaxy-view { position: relative; height: 100%; overflow: hidden; background: #030308; }
+.galaxy-view { position: relative; height: 100%; overflow: hidden; background: radial-gradient(circle 80vmax at 50% 45%, #0b0c1d, #030308); }
 .galaxy-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
 .galaxy-hud { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: flex-start; gap: var(--size-24); padding: var(--size-16) var(--size-24); pointer-events: none; background: linear-gradient(rgba(3, 3, 8, 0.75), transparent); color: rgba(255, 255, 255, 0.94); --text: rgba(255, 255, 255, 0.94); --muted: rgba(235, 235, 245, 0.62); }
 .galaxy-hud h2 { font-size: var(--display-sm); margin: 2px 0 var(--size-4); }
@@ -804,8 +804,12 @@ button.review-card:hover { background: var(--surface-hover); }
 .galaxy-hud .muted { color: var(--muted); }
 .galaxy-tools { margin-left: auto; display: flex; gap: var(--size-8); pointer-events: auto; }
 .galaxy-tools .btn { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.16); color: #fff; backdrop-filter: blur(12px); }
+.galaxy-find { width: 220px; padding: var(--size-4) var(--size-12); border-radius: var(--radius-xs); border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.08); color: #fff; font: inherit; font-size: var(--text-md); }
+.galaxy-view .galaxy-hud p.galaxy-keys { font-size: var(--text-sm); margin-top: var(--size-4); }
+.galaxy-tip { position: absolute; z-index: 4; transform: translate(14px, 14px); max-width: 260px; padding: var(--size-4) var(--size-8); border-radius: var(--radius-xs); background: rgba(12, 13, 28, 0.94); color: #fff; font-size: var(--text-sm); pointer-events: none; }
+.galaxy-canvas:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.4); outline-offset: -2px; }
 .galaxy-tools .btn:hover { background: rgba(255, 255, 255, 0.16); }
-.galaxy-legend { position: absolute; left: 28px; bottom: 36px; display: flex; gap: var(--size-16); font-size: var(--text-sm); color: rgba(235, 235, 245, 0.55); pointer-events: none; }
+.galaxy-legend { position: absolute; left: 16px; bottom: 30px; padding: var(--size-8) var(--size-12); border-radius: var(--radius-xs); background: rgba(3, 3, 8, 0.75); display: flex; gap: var(--size-16); font-size: var(--text-sm); color: rgba(235, 235, 245, 0.55); pointer-events: none; }
 .galaxy-legend span, .galaxy-legend button { display: inline-flex; align-items: center; gap: var(--size-8); }
 .galaxy-legend button { pointer-events: auto; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .galaxy-legend button[aria-pressed="false"] { opacity: 0.45; text-decoration: line-through; }
